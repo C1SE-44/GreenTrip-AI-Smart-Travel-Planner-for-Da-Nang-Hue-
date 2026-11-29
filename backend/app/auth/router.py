@@ -671,22 +671,7 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
                 )
                 user = cursor.fetchone()
 
-                if user:
-                    user_id = user[0]
-                    if user[5] != "ACTIVE":
-                        cursor.execute(
-                            """
-                            UPDATE public.users
-                            SET status = 'ACTIVE',
-                                updated_at = CURRENT_TIMESTAMP
-                            WHERE user_id = %s
-                            RETURNING user_id, full_name, email, phone, role, status, created_at, updated_at
-                            """,
-                            (user_id,),
-                        )
-                        user = cursor.fetchone()
-                        connection.commit()
-                else:
+                if not user:
                     cursor.execute(
                         """
                         INSERT INTO public.users (
@@ -702,8 +687,9 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
                     )
                     user = cursor.fetchone()
                     connection.commit()
-                    user_id = user[0]
 
+        # A verified Google identity is not an account-unlock operation.
+        ensure_active_user_status(user[5])
         user_id = str(user[0])
         now = datetime.now(timezone.utc)
         full_name_val = user[1] if len(user) > 1 else full_name

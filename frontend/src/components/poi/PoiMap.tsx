@@ -619,6 +619,54 @@ function MapControlsLayer({
 }) {
   const map = useMap();
 
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const locationRequest = useRef({ id: 0, pending: false });
+  const locationTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const request = locationRequest.current;
+    return () => {
+      request.id += 1; request.pending = false;
+      if (locationTimeout.current) clearTimeout(locationTimeout.current);
+    };
+  }, []);
+
+  const locateUser = () => {
+    if (locationRequest.current.pending) return;
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationError('Trình duyệt không hỗ trợ vị trí. Bạn có thể kéo bản đồ để tìm địa điểm.');
+      return;
+    }
+    const id = ++locationRequest.current.id;
+    locationRequest.current.pending = true;
+    setLocating(true); setLocationError(null);
+    const settle = (apply: () => void) => {
+      if (locationRequest.current.id !== id) return;
+      locationRequest.current.id += 1; locationRequest.current.pending = false;
+      if (locationTimeout.current) clearTimeout(locationTimeout.current);
+      setLocating(false); apply();
+    };
+    locationTimeout.current = setTimeout(() => settle(() => setLocationError('Chưa lấy được vị trí. Bạn có thể thử lại.')), 10000);
+    try {
+      // Only request location on this explicit click. Never persist or substitute coordinates.
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => settle(() => {
+          if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)
+              || Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180) {
+            setLocationError('Vị trí nhận được không hợp lệ.'); return;
+          }
+          map.flyTo([coords.latitude, coords.longitude], 15, { duration: 0.8 });
+        }),
+        (error) => settle(() => setLocationError(error.code === 1
+          ? 'Bạn chưa cho phép truy cập vị trí. Bạn vẫn có thể kéo bản đồ để tìm địa điểm.'
+          : 'Chưa lấy được vị trí. Bạn có thể thử lại.')),
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 },
+      );
+    } catch {
+      settle(() => setLocationError('Không thể truy cập vị trí trên trình duyệt này.'));
+    }
+  };
+
   return (
     <>
       {!hideTopControls && (
@@ -661,7 +709,9 @@ function MapControlsLayer({
       {/* 2. Right Toolbar Layer - cách mép phải +15% khi ẩn top controls */}
       <div className={`absolute ${hideTopControls ? 'right-6' : 'right-4'} bottom-8 flex flex-col space-y-2 z-[1000]`}>
         <button 
-          onClick={() => map.flyTo([16.0590, 108.2230], 15, { duration: 0.8 })}
+          onClick={locateUser}
+          disabled={locating}
+          aria-busy={locating}
           aria-label="Your location" 
           className="map-floating-btn w-10 h-10 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:text-black transition cursor-pointer shadow-md"
         >
@@ -670,6 +720,7 @@ function MapControlsLayer({
             <path d="M12 2v3m0 14v3M2 12h3m14 0h3" strokeLinecap="round" strokeLinejoin="round"></path>
           </svg>
         </button>
+        {locationError && <p role="alert" className="max-w-60 rounded-xl bg-white p-3 text-sm text-neutral-800 shadow-md">{locationError}</p>}
 
         <button 
           aria-label="Map layers" 

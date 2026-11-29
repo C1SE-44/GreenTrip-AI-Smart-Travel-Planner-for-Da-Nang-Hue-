@@ -28,7 +28,7 @@ function deferred() { let resolve; const promise = new Promise(r => { resolve = 
 test('A: overlapping POI pages do not create duplicate cards/IDs', async () => {
   const service = loadCode(source('../src/services/poi.ts'), { require: () => ({ fetchJson: async url => {
     const page = Number(new URL('http://local' + url).searchParams.get('page'));
-    return { items: page === 1 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'b' }, { id: 'c' }], pagination: { total_pages: 2, total: 4 } };
+    return { items: page === 1 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'b' }, { id: 'c' }], pagination: { total_pages: 2, total: 3 } };
   } }) });
   const result = await service.getAllPois({ limit: 2 });
   assert.equal(result.items.length, new Set(result.items.map(p => p.id)).size);
@@ -162,12 +162,12 @@ test('A: late Explore filter response cannot replace the latest filter catalogue
   const effect = city => callback('../src/pages/ExplorePage.tsx', text => text.includes('async function loadPois()'), {
     needsPois: true, cityFilter: city, categoryFilter: 'all', filterValues: {},
     setLoading: () => {}, setError: () => {}, getAllPois: p => p.city === 'A' ? a.promise : b.promise,
-    normalizePois: items => items, mergeTripPackagePois: items => items, pois: [], setAllPois: items => applied.push(items[0].id),
+    normalizePois: items => items, setAllPois: items => applied.push(Array.from(items, item => item.id)),
   });
   const cleanup = effect('A')(); cleanup(); effect('B')();
   b.resolve({ items: [{ id: 'B' }] }); await new Promise(r => setImmediate(r));
   a.resolve({ items: [{ id: 'A' }] }); await new Promise(r => setImmediate(r));
-  assert.deepEqual(applied, ['B']);
+  assert.deepEqual(applied, [[], [], ['B']]);
 });
 
 test('C: Calendar civil dates do not shift a day in a browser west of UTC', () => {

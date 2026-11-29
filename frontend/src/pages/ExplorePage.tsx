@@ -9,7 +9,7 @@ import CreateTripCopilotModal from '@/components/planner/CreateTripCopilotModal'
 import IdeationChatView from '@/components/planner/IdeationChatView';
 import type { CopilotDayOutline, CopilotTripMessage } from '@/components/planner/copilotTripData';
 import type { PoiCategory, PoiCity, Poi } from '@/data/pois';
-import { pois, normalizePois, isCuratedHighlight, evaluateLocalAuthentic } from '@/data/pois';
+import { normalizePois, isCuratedHighlight, evaluateLocalAuthentic } from '@/data/pois';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import {
   CATEGORY_META,
@@ -41,7 +41,7 @@ import {
   type TripItinerary,
 } from '@/services/itineraryService';
 import HomeDashboardView from '@/components/home/HomeDashboardView';
-import { mergeTripPackagePois, type TripPackageLaunch } from '@/components/home/tripPackages';
+import type { TripPackageLaunch } from '@/components/home/tripPackages';
 import AccountMenu from '@/components/account/AccountMenu';
 import ProfileSettingsPage from '@/components/account/ProfileSettingsPage';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
@@ -59,7 +59,7 @@ import {
   tripStorageKey,
   writeGuestTrips,
 } from '@/utils/accountTrips';
-import { getPois, getAllPois } from '@/services/poi';
+import { getAllPois, clearAllPoisCache, matchesPoiSearch } from '@/services/poi';
 import ExploreFilterModal, {
   type ExploreFilterValues,
   type PoiCategoryFilter,
@@ -273,7 +273,9 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
   };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [allPois, setAllPois] = useState<Poi[]>(() => mergeTripPackagePois(pois));
+  const [allPois, setAllPois] = useState<Poi[]>([]);
+  const [poiReloadKey, setPoiReloadKey] = useState(0);
+  const reloadPois = () => { clearAllPoisCache(); setPoiReloadKey((value) => value + 1); };
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const hasSavedForPlanner = Boolean(currentUser) && (savedIds.size > 0 || savedCollections.length > 0);
@@ -621,6 +623,7 @@ const guestTrips = loadGuestTrips(localStorage);
       try {
         setLoading(true);
         setError(null);
+        setAllPois([]);
 
         const response = await getAllPois({
           city: cityFilter !== 'all' ? cityFilter : undefined,
@@ -634,12 +637,11 @@ const guestTrips = loadGuestTrips(localStorage);
 
         const normalized = normalizePois(response.items);
         if (!active) return;
-        setAllPois(mergeTripPackagePois(normalized.length > 0 ? normalized : pois));
+        setAllPois(normalized);
       } catch (loadError) {
         if (!active) return;
-        console.warn('Backend POIs fetch failed, using fallback data:', loadError);
-        setError(pois && pois.length > 0 ? null : (loadError instanceof Error ? loadError.message : 'Failed to load POIs'));
-        setAllPois(mergeTripPackagePois(pois));
+        setError(loadError instanceof Error ? loadError.message : 'Chưa tải được địa điểm. Vui lòng thử lại.');
+        setAllPois([]);
       } finally {
         if (active) {
           setLoading(false);
@@ -652,7 +654,7 @@ const guestTrips = loadGuestTrips(localStorage);
     return () => {
       active = false;
     };
-  }, [needsPois, cityFilter, categoryFilter, filterValues]);
+  }, [needsPois, cityFilter, categoryFilter, filterValues, poiReloadKey]);
 
   const handleTabChange = (tabId: ExploreTabId) => {
     setActiveTab(tabId);
@@ -692,13 +694,7 @@ const guestTrips = loadGuestTrips(localStorage);
       } else if (categoryFilter === 'luu-tru') {
         matchCat = poi.category === 'luu-tru';
       }
-      const s = search.trim().toLowerCase();
-      const matchSearch =
-        !s ||
-        poi.name.toLowerCase().includes(s) ||
-        (poi.cleanName && poi.cleanName.toLowerCase().includes(s)) ||
-        poi.description.toLowerCase().includes(s) ||
-        (poi.address && poi.address.toLowerCase().includes(s));
+      const matchSearch = matchesPoiSearch(poi, search);
 
       // Eco Priority
       let matchEco = true;
@@ -2246,10 +2242,21 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
             </div>
           )}
 
+          <div className="mb-3 flex justify-end">
+            <button type="button" onClick={reloadPois} disabled={loading} className="min-h-10 rounded-xl border border-neutral-200 px-3 text-sm font-medium text-neutral-800 disabled:opacity-50">
+              Làm mới địa điểm
+            </button>
+          </div>
+
           {/* Grid danh sách thẻ: Khoảng cách giữa các thẻ x1.5 (gap-[32px]) */}
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 lg:gap-[32px] pb-28 md:pb-16">
               {Array.from({ length: 6 }).map((_, i) => <PoiCardSkeleton key={i} />)}
+            </div>
+          ) : error ? (
+            <div role="alert" className="py-10 text-center text-sm text-neutral-800">
+              <p>{error}</p>
+              <button type="button" onClick={reloadPois} className="mt-3 min-h-10 rounded-xl border border-neutral-300 px-4 font-semibold">Thử lại</button>
             </div>
           ) : filteredPois.length === 0 ? (
             <div className="py-20 text-center text-gray-500 pb-28 md:pb-16">

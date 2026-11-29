@@ -6,6 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from psycopg import Connection, connect
 from psycopg.errors import UniqueViolation
@@ -18,6 +19,13 @@ logger = logging.getLogger(__name__)
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _DEFAULT_SQLITE_DB_PATH = _PROJECT_ROOT / "data" / "greentrip_local.db"
 _SQLITE_DB_PATH = _DEFAULT_SQLITE_DB_PATH
+
+
+def _adapt_sqlite_param(value: Any) -> Any:
+    """Convert Python UUID bind values to canonical strings for sqlite3."""
+    if isinstance(value, UUID):
+        return str(value)
+    return value
 
 
 def _sqlite_custom_like(pattern: Any, string: Any) -> bool:
@@ -65,6 +73,19 @@ class SQLiteCursorWrapper:
         )
         # 1g. SQLite không hỗ trợ IF NOT EXISTS trong ALTER TABLE ADD COLUMN
         clean_query = re.sub(r"\bADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\b", "ADD COLUMN", clean_query, flags=re.IGNORECASE)
+        # 1h. Bỏ FOR UPDATE và chuyển NOW() sang CURRENT_TIMESTAMP ở ngoài chuỗi SQL
+        clean_query = re.sub(
+            r"('(?:''|[^'])*')|\bFOR\s+UPDATE\b",
+            lambda match: match.group(1) if match.group(1) is not None else "",
+            clean_query,
+            flags=re.IGNORECASE,
+        )
+        clean_query = re.sub(
+            r"('(?:''|[^'])*')|\bNOW\s*\(\s*\)",
+            lambda match: match.group(1) if match.group(1) is not None else "CURRENT_TIMESTAMP",
+            clean_query,
+            flags=re.IGNORECASE,
+        )
 
         # 2. Xử lý tham số %s và = ANY(%s)
         if params is not None:
@@ -83,19 +104,19 @@ class SQLiteCursorWrapper:
                     if "ANY" in token.upper():
                         if isinstance(val, (list, tuple)) and len(val) > 0:
                             placeholders = ", ".join(["?"] * len(val))
-                            new_params.extend(val)
+                            new_params.extend(_adapt_sqlite_param(item) for item in val)
                             return f"IN ({placeholders})"
                         else:
                             return "IN (NULL)"
                     else:
-                        new_params.append(val)
+                        new_params.append(_adapt_sqlite_param(val))
                         return "?"
 
                 clean_query = pattern.sub(replacer, clean_query)
                 params_to_pass = tuple(new_params)
             else:
                 # Nếu query đã dùng sẵn cú pháp ? của sqlite hoặc không chứa %s
-                params_to_pass = tuple(param_list)
+                params_to_pass = tuple(_adapt_sqlite_param(item) for item in param_list)
         else:
             clean_query = clean_query.replace("%s", "?")
             params_to_pass = None
@@ -248,7 +269,14 @@ def _initialize_sqlite_tables_and_reference_data(
         pass
     conn.execute("""
     CREATE TABLE IF NOT EXISTS saved_place_collections (
-        collection_id TEXT PRIMARY KEY,
+        collection_id TEXT PRIMARY KEY DEFAULT (
+            lower(
+                hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+                substr(hex(randomblob(2)), 2) || '-' ||
+                substr('89ab', abs(random()) % 4 + 1, 1) ||
+                substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))
+            )
+        ),
         user_id TEXT NOT NULL,
         name TEXT NOT NULL,
         is_default INTEGER NOT NULL DEFAULT 0,
@@ -279,6 +307,7 @@ def _initialize_sqlite_tables_and_reference_data(
     conn.execute("CREATE INDEX IF NOT EXISTS idx_pois_city_active ON pois(city_id, is_active);")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_email_otps_lookup ON email_otps(email, created_at);")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_saved_place_collections_user ON saved_place_collections(user_id, is_default, created_at);")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_saved_place_collections_one_default ON saved_place_collections(user_id) WHERE is_default;")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_saved_place_collection_items_user_poi ON saved_place_collection_items(user_id, poi_id);")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_admin_created ON admin_audit_logs(admin_user_id, created_at);")
 

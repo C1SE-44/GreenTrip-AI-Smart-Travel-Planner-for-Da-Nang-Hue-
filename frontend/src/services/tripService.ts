@@ -1,4 +1,5 @@
 import { API_BASE_URL, fetchJson } from '../lib/api';
+import { getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt } from './itineraryService';
 import type { CopilotStop } from '@/components/planner/copilotTripData';
 import type { OwnedTripSummary } from '@/utils/accountTrips';
 
@@ -154,7 +155,13 @@ export async function validateTripParameters(
 }
 
 export async function getMyTrips(): Promise<OwnedTripSummary[]> {
-  return fetchJson<OwnedTripSummary[]>('/my-trips');
+  const trips = await fetchJson<OwnedTripSummary[]>('/my-trips');
+  for (const trip of trips) {
+    if (trip?.trip_id && trip.updated_at) {
+      recordSyncedTripUpdatedAt(trip.trip_id, trip.updated_at);
+    }
+  }
+  return trips;
 }
 
 export interface UpdateMyTripPayload {
@@ -166,11 +173,19 @@ export interface UpdateMyTripPayload {
 }
 
 export async function updateMyTrip(tripId: string, payload: UpdateMyTripPayload): Promise<OwnedTripSummary> {
-  return fetchJson<OwnedTripSummary>(`/my-trips/${encodeURIComponent(tripId)}`, {
+  const expectedUpdatedAt = payload.expected_updated_at ?? getSyncedTripUpdatedAt(tripId);
+  const requestPayload = expectedUpdatedAt
+    ? { ...payload, expected_updated_at: expectedUpdatedAt }
+    : payload;
+  const updated = await fetchJson<OwnedTripSummary>(`/my-trips/${encodeURIComponent(tripId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestPayload),
   });
+  if (updated?.updated_at) {
+    recordSyncedTripUpdatedAt(tripId, updated.updated_at);
+  }
+  return updated;
 }
 
 export async function deleteMyTrip(tripId: string): Promise<void> {

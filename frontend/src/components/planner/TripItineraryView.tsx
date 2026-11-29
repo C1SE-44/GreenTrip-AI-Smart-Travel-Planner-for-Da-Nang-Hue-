@@ -78,6 +78,9 @@ import {
   saveTripItineraryWithStatus,
   type ItinerarySaveResult,
   cachePendingItinerary,
+  clearConflictItineraryDraft,
+  getConflictItineraryDraft,
+  hasConflictItineraryDraft,
   hasPendingItinerarySync,
   hasItineraryAccountSession,
   stopFromPoi,
@@ -349,7 +352,7 @@ export default function TripItineraryView({
   const [isSchedulePreview, setIsSchedulePreview] = useState(false);
   const [saveSyncStatus, setSaveSyncStatus] = useState<'synced' | 'local' | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
-  const [saveErrorAction, setSaveErrorAction] = useState<'retry' | 'repair' | 'login' | null>(null);
+  const [saveErrorAction, setSaveErrorAction] = useState<'retry' | 'repair' | 'login' | 'reload' | 'conflict-draft' | null>(null);
 
   // Tham chiếu tự động lưu
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -861,15 +864,21 @@ export default function TripItineraryView({
         const apiError = cause as { status?: number; detail?: string; message?: string };
         const detailText = apiError.detail || apiError.message || '';
         const isConflict = apiError.status === 409;
+        const hasBackup = isConflict ? hasConflictItineraryDraft(snapshot.trip_id) : false;
         const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
         const isScheduleValidation =
           apiError.status === 422 || /quá khứ|khung giờ bị trùng|ngày bắt đầu/i.test(detailText);
         hasUnsyncedDraft.current = true;
+        if (isConflict) {
+          localDraftAvailable.current = hasBackup || hasPendingItinerarySync(snapshot.trip_id);
+        }
         setSaveSyncStatus('local');
         setHasUnsavedChanges(true);
         setErrorMessage(
           isConflict
-            ? apiError.detail || 'Chuyến đi đã được cập nhật ở tab hoặc thiết bị khác. Vui lòng tải lại để tránh ghi đè dữ liệu mới.'
+            ? (hasBackup
+                ? 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải bản mới nhất để tránh ghi đè dữ liệu mới.'
+                : 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Không thể ghi bản sao dự phòng trên thiết bị; hãy giữ nguyên tab này hoặc sao chép thay đổi trước khi tải lại.')
             : isOverlap
               ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
               : isScheduleValidation
@@ -880,7 +889,7 @@ export default function TripItineraryView({
                     ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
                     : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
         );
-        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : (isScheduleValidation || isConflict) ? null : 'retry');
+        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isConflict ? 'reload' : isScheduleValidation ? null : 'retry');
       }
       return null;
     } finally {
@@ -1204,6 +1213,9 @@ export default function TripItineraryView({
             setErrorMessage('Đã khôi phục bản nháp trên thiết bị. Trang này đang ở chế độ Khách; hãy đăng nhập trên tab này để đồng bộ lịch lên tài khoản.');
             setSaveErrorAction('login');
           }
+        } else if (hasConflictItineraryDraft(trip.id)) {
+          setErrorMessage('Đã tải bản mới nhất từ máy chủ. Bạn vẫn còn một bản nháp chưa đồng bộ từ lần xung đột trước được giữ an toàn trên thiết bị.');
+          setSaveErrorAction('conflict-draft');
         }
       } catch {
         if (isCancelled) return;
@@ -2304,6 +2316,61 @@ export default function TripItineraryView({
     persistPlan(latestPlan.current);
   };
 
+  const reloadLatestAfterConflict = async () => {
+    setIsSaving(true);
+    try {
+      const fresh = await getTripItinerary(trip.id);
+      const normalized = normalizeLegacyLunchBreaks(fresh);
+      const aligned = alignItineraryToTrip(normalized.itinerary, currentTrip.current);
+      savedPlan.current = aligned.itinerary;
+      latestPlan.current = aligned.itinerary;
+      setPlan(aligned.itinerary);
+      hasUnsyncedDraft.current = false;
+      localDraftAvailable.current = false;
+      setSaveSyncStatus('synced');
+      setHasUnsavedChanges(false);
+      if (hasConflictItineraryDraft(trip.id)) {
+        setErrorMessage('Đã tải bản mới nhất từ máy chủ. Bản nháp chưa đồng bộ của bạn vẫn được giữ an toàn trên thiết bị — bạn có thể chỉnh tiếp hoặc khôi phục bản nháp để xem và lưu lại.');
+        setSaveErrorAction('conflict-draft');
+      } else {
+        setErrorMessage('');
+        setSaveErrorAction(null);
+      }
+    } catch {
+      setErrorMessage('Không thể tải lại bản mới nhất từ máy chủ. Bản nháp của bạn vẫn đang được giữ trên thiết bị.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const restoreConflictDraft = () => {
+    const draft = getConflictItineraryDraft(trip.id);
+    if (!draft) {
+      setErrorMessage('');
+      setSaveErrorAction(null);
+      return;
+    }
+    const restoredPlan: TripItinerary = {
+      ...draft.itinerary,
+      updated_at: savedPlan.current.updated_at,
+      expected_updated_at: undefined,
+    };
+    latestPlan.current = restoredPlan;
+    setPlan(restoredPlan);
+    hasUnsyncedDraft.current = true;
+    localDraftAvailable.current = true;
+    setHasUnsavedChanges(true);
+    setSaveSyncStatus('local');
+    setErrorMessage('Đã khôi phục bản nháp trên nền phiên bản mới nhất. Hãy kiểm tra rồi bấm "Thử lưu lại" để lưu thay đổi lên máy chủ.');
+    setSaveErrorAction('retry');
+  };
+
+  const discardConflictDraft = () => {
+    clearConflictItineraryDraft(trip.id);
+    setErrorMessage('');
+    setSaveErrorAction(null);
+  };
+
   const repairConflictingTimes = () => {
     const repaired = clearOverlappingVisitTimes(latestPlan.current);
     if (!repaired.repairedCount) {
@@ -2865,6 +2932,13 @@ export default function TripItineraryView({
             <button type="button" onClick={repairConflictingTimes} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Sửa giờ trùng</button>
           ) : saveErrorAction === 'retry' ? (
             <button type="button" onClick={retrySave} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Thử lưu lại</button>
+          ) : saveErrorAction === 'reload' ? (
+            <button type="button" onClick={() => void reloadLatestAfterConflict()} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Tải bản mới nhất</button>
+          ) : saveErrorAction === 'conflict-draft' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={restoreConflictDraft} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Khôi phục bản nháp</button>
+              <button type="button" onClick={discardConflictDraft} className="min-h-10 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Bỏ bản nháp</button>
+            </div>
           ) : saveErrorAction === 'login' ? (
             <button type="button" onClick={() => setShowGuestSyncPrompt(true)} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Đăng nhập để đồng bộ</button>
           ) : null}

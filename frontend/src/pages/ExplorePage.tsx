@@ -312,11 +312,14 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     } catch (error) {
       const apiError = error as { status?: number; detail?: string; message?: string };
       const isUnauthorized = apiError.status === 401;
+      const isConflict = apiError.status === 409;
       const message = isUnauthorized
         ? 'Máy chủ không chấp nhận phiên đăng nhập. Bản nháp còn trên thiết bị; hãy đăng nhập lại rồi thử lưu.'
-        : apiError.status === 403
-          ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
-          : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
+        : isConflict
+          ? apiError.detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
+          : apiError.status === 403
+            ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
+            : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
       setTripSaveNotice({
         itinerary,
         status: 'error',
@@ -503,7 +506,10 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
               if (rawPlan) {
                 const parsedPlan = JSON.parse(rawPlan);
                 if (parsedPlan && parsedPlan.trip_id) {
-                  void saveTripItineraryWithStatus(parsedPlan).catch(() => undefined);
+                  void saveTripItineraryWithStatus({
+                    ...parsedPlan,
+                    expected_updated_at: parsedPlan.expected_updated_at ?? '__missing__',
+                  }).catch(() => undefined);
                 }
               }
             } catch {

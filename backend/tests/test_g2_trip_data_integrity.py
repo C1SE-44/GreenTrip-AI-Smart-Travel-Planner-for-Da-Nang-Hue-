@@ -652,3 +652,11 @@ def test_t047_invalid_expected_updated_at_returns_422_and_omitted_stays_backward
         second = client.post("/my-trips", json=_trip_payload(trip_id, title="Không token 2"), headers=headers)
         assert second.status_code == 201
         assert second.json()["title"] == "Không token 2"
+
+        unversioned_patch = client.patch(
+            f"/my-trips/{trip_id}",
+            json={"title": "Không token PATCH"},
+            headers=headers,
+        )
+        assert unversioned_patch.status_code == 200
+        assert unversioned_patch.json()["title"] == "Không token PATCH"

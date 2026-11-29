@@ -33,6 +33,8 @@ import AddToTripModal from '@/components/planner/AddToTripModal';
 import {
   buildItineraryFromOutline,
   clearLocalTripCaches,
+  getSyncedTripUpdatedAt,
+  recordSyncedTripUpdatedAt,
   saveTripItineraryWithStatus,
   type TripItinerary,
 } from '@/services/itineraryService';
@@ -1078,6 +1080,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         destination?: string;
         start_date?: string;
         metadata?: Record<string, unknown>;
+        expected_updated_at?: string;
       } = {};
       if (previousTrip?.title !== updatedTrip.title) payload.title = updatedTrip.title;
       if (previousTrip?.destination !== updatedTrip.destination) payload.destination = updatedTrip.destination;
@@ -1090,7 +1093,12 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         payload.metadata = nextMetadata;
       }
       if (Object.keys(payload).length > 0) {
-        await updateMyTrip(updatedTrip.id, payload);
+        const expectedUpdatedAt = getSyncedTripUpdatedAt(updatedTrip.id);
+        if (expectedUpdatedAt) {
+          payload.expected_updated_at = expectedUpdatedAt;
+        }
+        const updated = await updateMyTrip(updatedTrip.id, payload);
+        recordSyncedTripUpdatedAt(updatedTrip.id, updated?.updated_at);
       }
     }
 

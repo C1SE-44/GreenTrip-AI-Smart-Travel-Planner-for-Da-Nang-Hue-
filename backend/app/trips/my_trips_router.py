@@ -80,6 +80,7 @@ def update_my_trip(
         start_date=payload.start_date,
         destination=payload.destination,
         metadata=payload.metadata,
+        expected_updated_at=payload.expected_updated_at,
     )
 
 

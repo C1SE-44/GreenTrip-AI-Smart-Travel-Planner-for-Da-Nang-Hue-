@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import json
 import logging
 from typing import Any
@@ -256,6 +256,60 @@ def _serialize_metadata_json(metadata: dict[str, Any] | None) -> str:
     return json.dumps(metadata, ensure_ascii=False, separators=(",", ":"))
 
 
+_STALE_CONFLICT_DETAIL = "Chuyến đi đã được cập nhật ở nơi khác. Vui lòng tải lại để tránh ghi đè dữ liệu mới."
+
+
+def _parse_updated_at(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo is not None else value
+    raw = str(value).strip()
+    if not raw:
+        return None
+    normalized = f"{raw[:-1]}+00:00" if raw.endswith("Z") else raw
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo is not None else parsed
+
+
+def _updated_at_matches(actual: Any, expected: Any) -> bool:
+    parsed_actual = _parse_updated_at(actual)
+    parsed_expected = _parse_updated_at(expected)
+    if parsed_actual is not None and parsed_expected is not None:
+        return parsed_actual == parsed_expected
+    return str(actual or "").strip() == str(expected or "").strip()
+
+
+def _next_updated_at(previous_updated_at: Any, *, is_sqlite: bool) -> Any:
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    prev_dt = _parse_updated_at(previous_updated_at)
+    if prev_dt is not None and now_utc <= prev_dt:
+        now_utc = prev_dt + timedelta(microseconds=1)
+    if is_sqlite:
+        return now_utc.isoformat(sep=" ", timespec="microseconds")
+    return now_utc.replace(tzinfo=timezone.utc)
+
+
+def _begin_sqlite_immediate(connection: Any, cursor: Any) -> None:
+    if not isinstance(connection, SQLiteConnectionWrapper):
+        return
+    raw_conn = getattr(connection, "_conn", None)
+    if raw_conn is not None and not getattr(raw_conn, "in_transaction", False):
+        cursor.execute("BEGIN IMMEDIATE")
+
+
+def _safe_rollback(connection: Any) -> None:
+    rollback = getattr(connection, "rollback", None)
+    if callable(rollback):
+        try:
+            rollback()
+        except Exception:
+            pass
+
+
 def save_validated_itinerary(
     payload: TripItinerarySyncRequest,
     user_id: str | None,
@@ -272,7 +326,12 @@ def save_validated_itinerary(
         )
     previous = get_itinerary(payload.trip_id, user_id, allow_missing=True)
     validate_schedule_changes(payload, previous)
-    return save_itinerary(payload, user_id=user_id, allow_sample_write=False)
+    return save_itinerary(
+        payload,
+        user_id=user_id,
+        allow_sample_write=False,
+        expected_updated_at=payload.expected_updated_at,
+    )
 
 
 def save_itinerary(
@@ -280,6 +339,7 @@ def save_itinerary(
     user_id: str | None,
     *,
     allow_sample_write: bool = True,
+    expected_updated_at: str | datetime | None = None,
 ) -> TripItineraryResponse:
     is_sample = is_sample_trip_id(payload.trip_id)
     if is_sample and not allow_sample_write:
@@ -293,127 +353,161 @@ def save_itinerary(
             detail="Bạn cần đăng nhập để lưu hoặc chỉnh sửa lịch trình.",
         )
     effective_user_id = None if is_sample else user_id
+    effective_expected = expected_updated_at if expected_updated_at is not None else payload.expected_updated_at
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
                 has_metadata = _has_metadata_column(connection, cursor)
-                if has_metadata:
-                    cursor.execute(
-                        "SELECT user_id, metadata_json FROM public.itineraries WHERE trip_id = %s",
-                        (payload.trip_id,),
-                    )
-                else:
-                    cursor.execute("SELECT user_id FROM public.itineraries WHERE trip_id = %s", (payload.trip_id,))
-                existing = cursor.fetchone()
-                owner_id = existing[0] if existing else None
-                existing_metadata = _parse_metadata_json(existing[1]) if (existing and has_metadata) else None
-                if not is_sample and existing is not None and (not owner_id or str(owner_id) != str(user_id)):
-                    raise HTTPException(status_code=404, detail="Không tìm thấy lịch trình.")
-
-                effective_metadata = payload.metadata if payload.metadata is not None else existing_metadata
-                owner_user_uuid = _resolve_existing_uuid(cursor, "users", "user_id", effective_user_id)
-                if has_metadata:
-                    metadata_serialized = _serialize_metadata_json(effective_metadata)
-                    is_sqlite = isinstance(connection, SQLiteConnectionWrapper)
-                    metadata_param = metadata_serialized
-                    metadata_sql_expr = "%s" if is_sqlite else "CAST(%s AS JSONB)"
-                    cursor.execute(
-                        f"""
-                        INSERT INTO public.itineraries (
-                            trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days, metadata_json
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, %s, %s, {metadata_sql_expr})
-                        ON CONFLICT (trip_id) DO UPDATE SET
-                            -- ponytail: keep original ownership so anonymous trips cannot be claimed by another user
-                            user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE itineraries.user_id END,
-                            owner_user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE COALESCE(itineraries.owner_user_id, EXCLUDED.owner_user_id) END,
-                            title = EXCLUDED.title,
-                            destination = EXCLUDED.destination,
-                            start_date = EXCLUDED.start_date,
-                            days_count = EXCLUDED.days_count,
-                            itinerary_id = EXCLUDED.trip_id,
-                            total_days = EXCLUDED.days_count,
-                            metadata_json = EXCLUDED.metadata_json,
-                            updated_at = CURRENT_TIMESTAMP
-                        """,
-                        (
-                            payload.trip_id,
-                            effective_user_id,
-                            owner_user_uuid,
-                            payload.title,
-                            payload.destination,
-                            payload.start_date,
-                            payload.days_count,
-                            payload.trip_id,
-                            payload.days_count,
-                            metadata_param,
-                        ),
-                    )
-                else:
-                    cursor.execute(
-                        """
-                        INSERT INTO public.itineraries (
-                            trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, %s, %s)
-                        ON CONFLICT (trip_id) DO UPDATE SET
-                            -- ponytail: keep original ownership so anonymous trips cannot be claimed by another user
-                            user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE itineraries.user_id END,
-                            owner_user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE COALESCE(itineraries.owner_user_id, EXCLUDED.owner_user_id) END,
-                            title = EXCLUDED.title,
-                            destination = EXCLUDED.destination,
-                            start_date = EXCLUDED.start_date,
-                            days_count = EXCLUDED.days_count,
-                            itinerary_id = EXCLUDED.trip_id,
-                            total_days = EXCLUDED.days_count,
-                            updated_at = CURRENT_TIMESTAMP
-                        """,
-                        (
-                            payload.trip_id,
-                            effective_user_id,
-                            owner_user_uuid,
-                            payload.title,
-                            payload.destination,
-                            payload.start_date,
-                            payload.days_count,
-                            payload.trip_id,
-                            payload.days_count,
-                        ),
-                    )
-                cursor.execute(
-                    "DELETE FROM public.itinerary_stops WHERE day_id IN (SELECT day_id FROM public.itinerary_days WHERE trip_id = %s)",
-                    (payload.trip_id,),
-                )
-                cursor.execute("DELETE FROM public.itinerary_days WHERE trip_id = %s", (payload.trip_id,))
-                for day in payload.days:
-                    cursor.execute(
-                        "INSERT INTO public.itinerary_days (day_id, trip_id, day_number, date, title, note, itinerary_id, itinerary_day_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                        (day.day_id, payload.trip_id, day.day_number, day.date, day.title, day.note, payload.trip_id, day.day_id),
-                    )
-                    for stop in day.stops:
-                        stop_poi_uuid = _resolve_existing_uuid(cursor, "pois", "poi_id", stop.poi_id)
+                is_sqlite = isinstance(connection, SQLiteConnectionWrapper)
+                try:
+                    _begin_sqlite_immediate(connection, cursor)
+                    if has_metadata:
                         cursor.execute(
-                            """
-                            INSERT INTO public.itinerary_stops (
-                                stop_id, day_id, poi_id, poi_uuid, title, city, address, category, stop_type, source,
-                                sequence, duration_minutes, start_time, end_time, comment, latitude, longitude,
-                                itinerary_stop_id, itinerary_day_id, sequence_no
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            "SELECT user_id, updated_at, metadata_json FROM public.itineraries WHERE trip_id = %s FOR UPDATE",
+                            (payload.trip_id,),
+                        )
+                    else:
+                        cursor.execute(
+                            "SELECT user_id, updated_at FROM public.itineraries WHERE trip_id = %s FOR UPDATE",
+                            (payload.trip_id,),
+                        )
+                    existing = cursor.fetchone()
+                    owner_id = existing[0] if existing else None
+                    existing_updated_at = existing[1] if existing else None
+                    existing_metadata = _parse_metadata_json(existing[2]) if (existing and has_metadata) else None
+                    if not is_sample and existing is not None and (not owner_id or str(owner_id) != str(user_id)):
+                        raise HTTPException(status_code=404, detail="Không tìm thấy lịch trình.")
+
+                    if effective_expected is not None:
+                        if effective_expected == "__missing__":
+                            if existing is not None:
+                                raise HTTPException(
+                                    status_code=409,
+                                    detail="Chuyến đi đã tồn tại hoặc đã được tạo ở nơi khác. Vui lòng tải lại.",
+                                )
+                        else:
+                            if existing is None:
+                                raise HTTPException(
+                                    status_code=409,
+                                    detail="Chuyến đi đã bị xóa hoặc thay đổi ở nơi khác. Vui lòng tải lại trước khi lưu.",
+                                )
+                            if not _updated_at_matches(existing_updated_at, effective_expected):
+                                raise HTTPException(status_code=409, detail=_STALE_CONFLICT_DETAIL)
+
+                    effective_metadata = payload.metadata if payload.metadata is not None else existing_metadata
+                    owner_user_uuid = _resolve_existing_uuid(cursor, "users", "user_id", effective_user_id)
+                    next_updated_at = _next_updated_at(existing_updated_at, is_sqlite=is_sqlite)
+
+                    if effective_expected == "__missing__":
+                        conflict_clause = "ON CONFLICT (trip_id) DO NOTHING RETURNING trip_id"
+                    else:
+                        conflict_clause = """ON CONFLICT (trip_id) DO UPDATE SET
+                            -- ponytail: keep original ownership so anonymous trips cannot be claimed by another user
+                            user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE itineraries.user_id END,
+                            owner_user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE COALESCE(itineraries.owner_user_id, EXCLUDED.owner_user_id) END,
+                            title = EXCLUDED.title,
+                            destination = EXCLUDED.destination,
+                            start_date = EXCLUDED.start_date,
+                            days_count = EXCLUDED.days_count,
+                            itinerary_id = EXCLUDED.trip_id,
+                            total_days = EXCLUDED.days_count,{metadata_update}
+                            updated_at = EXCLUDED.updated_at"""
+
+                    if has_metadata:
+                        metadata_param = _serialize_metadata_json(effective_metadata)
+                        metadata_sql_expr = "%s" if is_sqlite else "CAST(%s AS JSONB)"
+                        resolved_conflict = conflict_clause.format(
+                            metadata_update="\n                            metadata_json = EXCLUDED.metadata_json,"
+                        )
+                        cursor.execute(
+                            f"""
+                            INSERT INTO public.itineraries (
+                                trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days, metadata_json
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, {metadata_sql_expr})
+                            {resolved_conflict}
                             """,
                             (
-                                stop.stop_id, day.day_id, stop.poi_id, stop_poi_uuid, stop.title, stop.city, stop.address, stop.category,
-                                stop.stop_type, stop.source, stop.sequence, stop.duration_minutes,
-                                stop.start_time, stop.end_time, stop.comment, stop.latitude, stop.longitude,
-                                stop.stop_id, day.day_id, stop.sequence,
+                                payload.trip_id,
+                                effective_user_id,
+                                owner_user_uuid,
+                                payload.title,
+                                payload.destination,
+                                payload.start_date,
+                                payload.days_count,
+                                next_updated_at,
+                                payload.trip_id,
+                                payload.days_count,
+                                metadata_param,
                             ),
                         )
-                connection.commit()
-                cursor.execute("SELECT updated_at FROM public.itineraries WHERE trip_id = %s", (payload.trip_id,))
-                row = cursor.fetchone()
-                dumped = payload.model_dump()
-                dumped["metadata"] = effective_metadata
-                return TripItineraryResponse(**dumped, updated_at=row[0] if row else datetime.utcnow())
+                    else:
+                        resolved_conflict = conflict_clause.format(metadata_update="")
+                        cursor.execute(
+                            f"""
+                            INSERT INTO public.itineraries (
+                                trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            {resolved_conflict}
+                            """,
+                            (
+                                payload.trip_id,
+                                effective_user_id,
+                                owner_user_uuid,
+                                payload.title,
+                                payload.destination,
+                                payload.start_date,
+                                payload.days_count,
+                                next_updated_at,
+                                payload.trip_id,
+                                payload.days_count,
+                            ),
+                        )
+
+                    if effective_expected == "__missing__" and cursor.fetchone() is None:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="Chuyến đi đã tồn tại hoặc đã được tạo ở nơi khác. Vui lòng tải lại.",
+                        )
+
+                    cursor.execute(
+                        "DELETE FROM public.itinerary_stops WHERE day_id IN (SELECT day_id FROM public.itinerary_days WHERE trip_id = %s)",
+                        (payload.trip_id,),
+                    )
+                    cursor.execute("DELETE FROM public.itinerary_days WHERE trip_id = %s", (payload.trip_id,))
+                    for day in payload.days:
+                        cursor.execute(
+                            "INSERT INTO public.itinerary_days (day_id, trip_id, day_number, date, title, note, itinerary_id, itinerary_day_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                            (day.day_id, payload.trip_id, day.day_number, day.date, day.title, day.note, payload.trip_id, day.day_id),
+                        )
+                        for stop in day.stops:
+                            stop_poi_uuid = _resolve_existing_uuid(cursor, "pois", "poi_id", stop.poi_id)
+                            cursor.execute(
+                                """
+                                INSERT INTO public.itinerary_stops (
+                                    stop_id, day_id, poi_id, poi_uuid, title, city, address, category, stop_type, source,
+                                    sequence, duration_minutes, start_time, end_time, comment, latitude, longitude,
+                                    itinerary_stop_id, itinerary_day_id, sequence_no
+                                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                """,
+                                (
+                                    stop.stop_id, day.day_id, stop.poi_id, stop_poi_uuid, stop.title, stop.city, stop.address, stop.category,
+                                    stop.stop_type, stop.source, stop.sequence, stop.duration_minutes,
+                                    stop.start_time, stop.end_time, stop.comment, stop.latitude, stop.longitude,
+                                    stop.stop_id, day.day_id, stop.sequence,
+                                ),
+                            )
+                    cursor.execute("SELECT updated_at FROM public.itineraries WHERE trip_id = %s", (payload.trip_id,))
+                    row = cursor.fetchone()
+                    connection.commit()
+                    dumped = payload.model_dump(exclude={"expected_updated_at"})
+                    dumped["metadata"] = effective_metadata
+                    return TripItineraryResponse(**dumped, updated_at=row[0] if row else next_updated_at)
+                except Exception:
+                    _safe_rollback(connection)
+                    raise
     except HTTPException:
         raise
     except Exception as error:
@@ -648,6 +742,7 @@ def update_itinerary_metadata(
     start_date: str | None = None,
     destination: str | None = None,
     metadata: dict[str, Any] | None = None,
+    expected_updated_at: str | datetime | None = None,
 ) -> TripItineraryResponse:
     """Update high-level metadata (title, start_date, destination, metadata_json) for a user's trip."""
     try:
@@ -655,58 +750,72 @@ def update_itinerary_metadata(
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
                 has_metadata = _has_metadata_column(connection, cursor)
+                is_sqlite = isinstance(connection, SQLiteConnectionWrapper)
                 meta_col = ", metadata_json" if has_metadata else ""
-                cursor.execute(
-                    f"SELECT trip_id, user_id, start_date{meta_col} FROM public.itineraries WHERE trip_id = %s",
-                    (trip_id,),
-                )
-                trip = cursor.fetchone()
-                if not trip:
-                    raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần cập nhật.")
-                owner_id = trip[1]
-                if not owner_id or str(owner_id) != str(user_id):
-                    raise HTTPException(status_code=403, detail="Bạn không có quyền chỉnh sửa chuyến đi này.")
-
-                updates = []
-                params: list[Any] = []
-                if title is not None:
-                    updates.append("title = %s")
-                    params.append(title)
-                normalized_start: str | None = None
-                if start_date is not None:
-                    prev_start = trip[2].isoformat() if hasattr(trip[2], "isoformat") else trip[2]
-                    normalized_start = validate_start_date_change(start_date, prev_start)
-                    updates.append("start_date = %s")
-                    params.append(normalized_start)
-                if destination is not None:
-                    updates.append("destination = %s")
-                    params.append(destination)
-                if metadata is not None and has_metadata:
-                    existing_meta = _parse_metadata_json(trip[3]) if len(trip) > 3 else None
-                    merged_meta = {**(existing_meta or {}), **metadata}
-                    is_sqlite = isinstance(connection, SQLiteConnectionWrapper)
-                    updates.append("metadata_json = %s" if is_sqlite else "metadata_json = CAST(%s AS JSONB)")
-                    params.append(_serialize_metadata_json(merged_meta))
-
-                if normalized_start is not None:
-                    base_date = date.fromisoformat(normalized_start)
+                try:
+                    _begin_sqlite_immediate(connection, cursor)
                     cursor.execute(
-                        "SELECT day_id, day_number FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
+                        f"SELECT trip_id, user_id, start_date, updated_at{meta_col} FROM public.itineraries WHERE trip_id = %s FOR UPDATE",
                         (trip_id,),
                     )
-                    for day_id, day_number in cursor.fetchall():
-                        day_date = (base_date + timedelta(days=int(day_number) - 1)).isoformat()
-                        cursor.execute(
-                            "UPDATE public.itinerary_days SET date = %s WHERE day_id = %s",
-                            (day_date, day_id),
-                        )
+                    trip = cursor.fetchone()
+                    if not trip:
+                        raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần cập nhật.")
+                    owner_id = trip[1]
+                    existing_updated_at = trip[3]
+                    if not owner_id or str(owner_id) != str(user_id):
+                        raise HTTPException(status_code=403, detail="Bạn không có quyền chỉnh sửa chuyến đi này.")
 
-                if updates:
-                    updates.append("updated_at = CURRENT_TIMESTAMP")
-                    params.append(trip_id)
-                    query = f"UPDATE public.itineraries SET {', '.join(updates)} WHERE trip_id = %s"
-                    cursor.execute(query, tuple(params))
-                    connection.commit()
+                    if expected_updated_at is not None:
+                        if expected_updated_at == "__missing__" or not _updated_at_matches(
+                            existing_updated_at, expected_updated_at
+                        ):
+                            raise HTTPException(status_code=409, detail=_STALE_CONFLICT_DETAIL)
+
+                    updates = []
+                    params: list[Any] = []
+                    if title is not None:
+                        updates.append("title = %s")
+                        params.append(title)
+                    normalized_start: str | None = None
+                    if start_date is not None:
+                        prev_start = trip[2].isoformat() if hasattr(trip[2], "isoformat") else trip[2]
+                        normalized_start = validate_start_date_change(start_date, prev_start)
+                        updates.append("start_date = %s")
+                        params.append(normalized_start)
+                    if destination is not None:
+                        updates.append("destination = %s")
+                        params.append(destination)
+                    if metadata is not None and has_metadata:
+                        existing_meta = _parse_metadata_json(trip[4]) if len(trip) > 4 else None
+                        merged_meta = {**(existing_meta or {}), **metadata}
+                        updates.append("metadata_json = %s" if is_sqlite else "metadata_json = CAST(%s AS JSONB)")
+                        params.append(_serialize_metadata_json(merged_meta))
+
+                    if normalized_start is not None:
+                        base_date = date.fromisoformat(normalized_start)
+                        cursor.execute(
+                            "SELECT day_id, day_number FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
+                            (trip_id,),
+                        )
+                        for day_id, day_number in cursor.fetchall():
+                            day_date = (base_date + timedelta(days=int(day_number) - 1)).isoformat()
+                            cursor.execute(
+                                "UPDATE public.itinerary_days SET date = %s WHERE day_id = %s",
+                                (day_date, day_id),
+                            )
+
+                    if updates:
+                        next_updated_at = _next_updated_at(existing_updated_at, is_sqlite=is_sqlite)
+                        updates.append("updated_at = %s")
+                        params.append(next_updated_at)
+                        params.append(trip_id)
+                        query = f"UPDATE public.itineraries SET {', '.join(updates)} WHERE trip_id = %s"
+                        cursor.execute(query, tuple(params))
+                        connection.commit()
+                except Exception:
+                    _safe_rollback(connection)
+                    raise
 
         return get_itinerary_with_ownership(trip_id, user_id)
     except HTTPException:
@@ -721,25 +830,30 @@ def delete_user_itinerary(trip_id: str, user_id: str) -> bool:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
-                cursor.execute(
-                    "SELECT trip_id, user_id FROM public.itineraries WHERE trip_id = %s",
-                    (trip_id,),
-                )
-                trip = cursor.fetchone()
-                if not trip:
-                    raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần xóa.")
-                owner_id = trip[1]
-                if not owner_id or str(owner_id) != str(user_id):
-                    raise HTTPException(status_code=403, detail="Bạn không có quyền xóa chuyến đi này.")
+                try:
+                    _begin_sqlite_immediate(connection, cursor)
+                    cursor.execute(
+                        "SELECT trip_id, user_id FROM public.itineraries WHERE trip_id = %s FOR UPDATE",
+                        (trip_id,),
+                    )
+                    trip = cursor.fetchone()
+                    if not trip:
+                        raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần xóa.")
+                    owner_id = trip[1]
+                    if not owner_id or str(owner_id) != str(user_id):
+                        raise HTTPException(status_code=403, detail="Bạn không có quyền xóa chuyến đi này.")
 
-                cursor.execute(
-                    "DELETE FROM public.itinerary_stops WHERE day_id IN (SELECT day_id FROM public.itinerary_days WHERE trip_id = %s)",
-                    (trip_id,),
-                )
-                cursor.execute("DELETE FROM public.itinerary_days WHERE trip_id = %s", (trip_id,))
-                cursor.execute("DELETE FROM public.itineraries WHERE trip_id = %s", (trip_id,))
-                connection.commit()
-                return True
+                    cursor.execute(
+                        "DELETE FROM public.itinerary_stops WHERE day_id IN (SELECT day_id FROM public.itinerary_days WHERE trip_id = %s)",
+                        (trip_id,),
+                    )
+                    cursor.execute("DELETE FROM public.itinerary_days WHERE trip_id = %s", (trip_id,))
+                    cursor.execute("DELETE FROM public.itineraries WHERE trip_id = %s", (trip_id,))
+                    connection.commit()
+                    return True
+                except Exception:
+                    _safe_rollback(connection)
+                    raise
     except HTTPException:
         raise
     except Exception as error:

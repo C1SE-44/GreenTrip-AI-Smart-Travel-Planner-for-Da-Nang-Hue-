@@ -573,6 +573,7 @@ export interface TripItinerary {
   days: ItineraryDay[];
   metadata?: Record<string, unknown> | null;
   updated_at?: string | null;
+  expected_updated_at?: string | null;
 }
 
 export function createEmptyItinerary(trip: UserTrip): TripItinerary {
@@ -793,6 +794,20 @@ export interface ItinerarySaveResult {
 
 const itineraryWrites = new Map<string, Promise<ItinerarySaveResult>>();
 const itineraryReads = new Map<string, Promise<TripItinerary>>();
+const syncedUpdatedAtByKey = new Map<string, string>();
+
+export function recordSyncedTripUpdatedAt(tripId: string, updatedAt?: string | null): void {
+  const context = storageContext(tripId);
+  if (context.token && updatedAt) {
+    syncedUpdatedAtByKey.set(context.operationKey, updatedAt);
+  }
+}
+
+export function getSyncedTripUpdatedAt(tripId: string): string | undefined {
+  const context = storageContext(tripId);
+  if (!context.token) return undefined;
+  return syncedUpdatedAtByKey.get(context.operationKey);
+}
 
 interface ItineraryStorageContext {
   token: string | null;
@@ -881,6 +896,7 @@ export function clearLocalTripCaches(tripId: string, userId?: string | null): vo
   const cleanId = tripId.trim();
   if (!cleanId) return;
   const context = storageContext(cleanId);
+  syncedUpdatedAtByKey.delete(context.operationKey);
   removeLocalValue(context.itineraryKey);
   removeLocalValue(context.pendingKey);
   removeLocalValue(`greentrip_itinerary_${cleanId}`);
@@ -996,6 +1012,9 @@ export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
         headers: { Authorization: `Bearer ${context.token}` },
       });
       if (remote && remote.trip_id) {
+        if (remote.updated_at) {
+          syncedUpdatedAtByKey.set(context.operationKey, remote.updated_at);
+        }
         const pendingAfterRead = readLocalValue(context.pendingKey);
         if (pendingAfterRead) return JSON.parse(pendingAfterRead) as TripItinerary;
         const current = readLocalValue(context.itineraryKey);
@@ -1095,6 +1114,9 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
         previous = await fetchJson<TripItinerary>(`/my-trips/${encodeURIComponent(itinerary.trip_id)}`, {
           headers: { Authorization: `Bearer ${context.token}` },
         });
+        if (previous?.updated_at) {
+          syncedUpdatedAtByKey.set(context.operationKey, previous.updated_at);
+        }
       } catch {
         previous = null;
       }
@@ -1115,6 +1137,12 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
       return { itinerary: localResult.itinerary, syncStatus: 'guest' };
     }
 
+    const expectedUpdatedAt =
+      itinerary.expected_updated_at ?? syncedUpdatedAtByKey.get(context.operationKey);
+    const requestPayload = expectedUpdatedAt
+      ? { ...itinerary, expected_updated_at: expectedUpdatedAt }
+      : itinerary;
+
     try {
       const saved = await fetchJson<TripItinerary>('/my-trips', {
         method: 'POST',
@@ -1122,8 +1150,11 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
           Authorization: `Bearer ${context.token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(itinerary),
+        body: JSON.stringify(requestPayload),
       });
+      if (saved?.updated_at) {
+        syncedUpdatedAtByKey.set(context.operationKey, saved.updated_at);
+      }
       writeLocalValue(context.itineraryKey, JSON.stringify(saved));
       if (readLocalValue(context.pendingKey) === JSON.stringify(itinerary)) removeLocalValue(context.pendingKey);
       if (context.token) {

@@ -860,6 +860,7 @@ export default function TripItineraryView({
         console.warn('Lỗi lưu lịch trình:', cause);
         const apiError = cause as { status?: number; detail?: string; message?: string };
         const detailText = apiError.detail || apiError.message || '';
+        const isConflict = apiError.status === 409;
         const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
         const isScheduleValidation =
           apiError.status === 422 || /quá khứ|khung giờ bị trùng|ngày bắt đầu/i.test(detailText);
@@ -867,17 +868,19 @@ export default function TripItineraryView({
         setSaveSyncStatus('local');
         setHasUnsavedChanges(true);
         setErrorMessage(
-          isOverlap
-            ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
-            : isScheduleValidation
-              ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
-              : apiError.status === 401
-                ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
-                : apiError.status === 403
-                  ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
-                  : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
+          isConflict
+            ? apiError.detail || 'Chuyến đi đã được cập nhật ở tab hoặc thiết bị khác. Vui lòng tải lại để tránh ghi đè dữ liệu mới.'
+            : isOverlap
+              ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
+              : isScheduleValidation
+                ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
+                : apiError.status === 401
+                  ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
+                  : apiError.status === 403
+                    ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
+                    : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
         );
-        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isScheduleValidation ? null : 'retry');
+        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : (isScheduleValidation || isConflict) ? null : 'retry');
       }
       return null;
     } finally {

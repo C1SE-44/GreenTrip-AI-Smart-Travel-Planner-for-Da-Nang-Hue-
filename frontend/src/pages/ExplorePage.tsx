@@ -1580,6 +1580,21 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           pois={allPois}
           poisLoading={loading}
           poisError={error}
+          poisCatalogStatus={
+            loading || Boolean(error) || allPois.length === 0
+              ? 'unavailable'
+              : (
+                cityFilter !== 'all'
+                || categoryFilter !== 'all'
+                || Boolean(filterValues.ecoPriority)
+                || Boolean(filterValues.budget)
+                || filterValues.ecoCertifiedOnly
+                || filterValues.greenTransitOnly
+                || filterValues.localAuthenticOnly
+              )
+                ? 'incomplete'
+                : 'complete'
+          }
           currentUser={currentUser}
         />
       ) : viewMode === 'trips' ? (

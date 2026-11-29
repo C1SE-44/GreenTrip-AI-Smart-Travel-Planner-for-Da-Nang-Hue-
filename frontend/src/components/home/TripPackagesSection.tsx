@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
 import { CalendarDays, ChevronDown, ChevronRight, Clock3, ExternalLink, Hotel, MapPin, Phone, RotateCcw, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import type { Poi } from '@/data/pois';
+import type { AuthoritativeCatalogStatus } from '@/utils/samplePoiValidation';
 import {
   hasPoiContactInfo,
   packageBudgetLabel,
@@ -61,6 +62,7 @@ interface TripPackagesSectionProps {
   pois: Poi[];
   isLoading: boolean;
   loadError: string | null;
+  catalogStatus?: AuthoritativeCatalogStatus;
   onSelectPackage: (launch: TripPackageLaunch) => void;
   onExplorePois: () => void;
 }
@@ -178,6 +180,16 @@ function PackageDetail({
 
           <div className="space-y-3">
             <h4 className="text-base font-bold text-neutral-950">Lịch trình và điểm dừng cụ thể</h4>
+            {tripPackage.availability.warning && (
+              <div
+                role={tripPackage.availability.canSave ? 'status' : 'alert'}
+                className={tripPackage.availability.canSave
+                  ? 'rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs leading-relaxed text-sky-900'
+                  : 'rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-medium leading-relaxed text-amber-950'}
+              >
+                {tripPackage.availability.warning}
+              </div>
+            )}
             {tripPackage.days.map((day, index) => (
               <section key={`${tripPackage.definition.id}-day-${index + 1}`} className="rounded-2xl border border-neutral-200 p-4">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -185,15 +197,23 @@ function PackageDetail({
                   <span className="text-xs font-medium text-neutral-700">{day.city}</span>
                 </div>
                 <ol className="space-y-2">
-                  {day.stops.map(({ poi, timeSlot }, stopIndex) => (
-                    <li key={poi.id} className="flex items-center gap-3 rounded-xl bg-neutral-50 p-2.5">
+                  {day.stops.map(({ poi, timeSlot }, stopIndex) => {
+                    const isUnavailable =
+                      tripPackage.availability.inactivePoiIds.includes(poi.id)
+                      || tripPackage.availability.missingPoiIds.includes(poi.id);
+                    return (
+                    <li key={poi.id} className={`flex items-center gap-3 rounded-xl p-2.5 ${isUnavailable ? 'border border-amber-300 bg-amber-50/70' : 'bg-neutral-50'}`}>
                       {packagePoiImage(poi) ? <img src={packagePoiImage(poi) || undefined} alt="" loading="lazy" onError={(event) => handlePackageImageError(event, poi)} className="h-12 w-14 shrink-0 rounded-lg bg-neutral-200 object-cover" /> : <div className="flex h-12 w-14 shrink-0 items-center justify-center rounded-lg bg-neutral-100" aria-hidden="true"><MapPin size={18} className="text-neutral-500" /></div>}
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-neutral-950">{stopIndex + 1}. {poi.cleanName || poi.name}</p>
+                        <p className="text-sm font-semibold text-neutral-950">
+                          {stopIndex + 1}. {poi.cleanName || poi.name}
+                          {isUnavailable && <span className="ml-2 inline-flex rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-950">Không khả dụng</span>}
+                        </p>
                         <p className="mt-0.5 text-xs text-neutral-700">{timeSlot} dự kiến · {poi.visitDuration} · {packageStopCost(poi)}</p>
                       </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ol>
               </section>
             ))}
@@ -205,11 +225,17 @@ function PackageDetail({
               const price = packageNightlyPrice(stay);
               const links = contactLinks(stay);
               const verifiedAt = lastVerifiedLabel(stay);
+              const isUnavailable =
+                tripPackage.availability.inactivePoiIds.includes(stay.id)
+                || tripPackage.availability.missingPoiIds.includes(stay.id);
               return (
-                <article key={stay.id} className="flex flex-col gap-3 rounded-2xl border border-neutral-200 p-3 sm:flex-row">
+                <article key={stay.id} className={`flex flex-col gap-3 rounded-2xl border p-3 sm:flex-row ${isUnavailable ? 'border-amber-300 bg-amber-50/70' : 'border-neutral-200'}`}>
                   {!isGenericFallbackImage(stay.image) ? <img src={stay.image} alt={`Ảnh ${stay.name}`} loading="lazy" onError={(event) => handlePackageImageError(event, stay)} className="h-36 w-full rounded-xl bg-neutral-100 object-cover sm:h-28 sm:w-40" /> : <div role="img" aria-label={`Chưa có ảnh xác minh cho ${stay.name}`} className="flex h-36 w-full items-center justify-center rounded-xl bg-neutral-100 text-neutral-600 sm:h-28 sm:w-40"><Hotel size={24} aria-hidden="true" /></div>}
                   <div className="min-w-0 flex-1">
-                    <h5 className="font-semibold text-neutral-950">{stay.name}</h5>
+                    <h5 className="font-semibold text-neutral-950">
+                      {stay.name}
+                      {isUnavailable && <span className="ml-2 inline-flex rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-950">Không khả dụng</span>}
+                    </h5>
                     <p className="mt-1 text-sm text-neutral-700">{stay.city} · {packageBudgetLabel(stay)}</p>
                     <p className="mt-1 text-sm font-medium text-neutral-800">{price ? `${price} (tham khảo theo đêm)` : 'Chưa có giá theo đêm trong dữ liệu; vui lòng liên hệ cơ sở.'}</p>
                     {stay.address && <p className="mt-1 text-sm text-neutral-700">{stay.address}</p>}
@@ -232,21 +258,21 @@ function PackageDetail({
 
         <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-neutral-200 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-7">
           <button type="button" onClick={onClose} className="min-h-11 rounded-full border border-neutral-300 px-5 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Để xem sau</button>
-          <button type="button" onClick={onSelect} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-neutral-950 px-5 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"><Sparkles size={16} />Dùng gói này</button>
+          <button type="button" disabled={!tripPackage.availability.canSave} onClick={onSelect} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-neutral-950 px-5 text-sm font-semibold text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-300 disabled:text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"><Sparkles size={16} />{tripPackage.availability.canSave ? 'Dùng gói này' : 'Có điểm không khả dụng'}</button>
         </div>
       </section>
     </div>
   );
 }
 
-export default function TripPackagesSection({ pois, isLoading, loadError, onSelectPackage, onExplorePois }: TripPackagesSectionProps) {
+export default function TripPackagesSection({ pois, isLoading, loadError, catalogStatus, onSelectPackage, onExplorePois }: TripPackagesSectionProps) {
   const [filter, setFilter] = useState<PackageFilter>('all');
   const [durationFilter, setDurationFilter] = useState<DurationFilter>('all');
   const [stayBudgetFilter, setStayBudgetFilter] = useState<StayBudgetFilter>('all');
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [selectedPackage, setSelectedPackage] = useState<ResolvedTripPackage | null>(null);
-  const resolvedPackages = useMemo(() => resolveTripPackages(pois), [pois]);
+  const resolvedPackages = useMemo(() => resolveTripPackages(pois, { catalogStatus }), [pois, catalogStatus]);
   const filteredPackages = useMemo(() => resolvedPackages.filter((tripPackage) => {
     const matchesCategory = filter === 'all'
       || (filter === 'Đà Nẵng' || filter === 'Huế'
@@ -409,6 +435,11 @@ export default function TripPackagesSection({ pois, isLoading, loadError, onSele
                       </div>
                     </div>
                     <p className="text-xs leading-relaxed text-neutral-700">Mùa phù hợp: {definition.season}</p>
+                    {!tripPackage.availability.canSave && tripPackage.availability.warning && (
+                      <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950">
+                        {tripPackage.availability.warning}
+                      </p>
+                    )}
                     <p className="text-xs leading-relaxed text-neutral-700">Giá hiển thị là dữ liệu tham khảo của nơi lưu trú; chưa phải tổng giá chuyến đi.</p>
                     <button type="button" onClick={() => setSelectedPackage(tripPackage)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-neutral-950 px-4 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Xem điểm theo ngày và liên hệ <ChevronRight size={16} /></button>
                   </div>
@@ -437,6 +468,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, onSele
           tripPackage={selectedPackage}
           onClose={() => setSelectedPackage(null)}
           onSelect={() => {
+            if (!selectedPackage.availability.canSave) return;
             onSelectPackage(selectedPackage.launch);
             setSelectedPackage(null);
           }}

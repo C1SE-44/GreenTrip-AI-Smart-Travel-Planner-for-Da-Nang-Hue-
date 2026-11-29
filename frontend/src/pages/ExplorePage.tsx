@@ -48,7 +48,6 @@ import Logo from '@/components/ui/Logo';
 import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, type UserProfile } from '@/services/auth';
 import { deleteMyTrip, getMyTrips, updateMyTrip } from '@/services/tripService';
-import { deleteTripWorkspace } from '@/services/tripWorkspace';
 import {
   extractTripMetadata,
   loadAccountTrips,
@@ -471,8 +470,8 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     }
     if (!tripsOwner || tripsOwner !== currentUser.user_id) return;
     const storageKey = tripStorageKey(tripsOwner);
-    if (!privateTrips.length && localStorage.getItem(storageKey) === null) return;
     try {
+      if (!privateTrips.length && localStorage.getItem(storageKey) === null) return;
       localStorage.setItem(storageKey, JSON.stringify(privateTrips));
     } catch (e) {
       console.error(e);
@@ -1924,13 +1923,14 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                           </div>
                           <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
                             <button
-                              onClick={(e) => {
+                              onClick={async (e) => {
                                 e.stopPropagation();
-                                setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
-                                clearLocalTripCaches(trip.id, currentUser?.user_id);
-                                if (currentUser && !trip.id.startsWith('sample-')) {
-                                  deleteMyTrip(trip.id).catch(() => undefined);
-                                  deleteTripWorkspace(trip.id).catch(() => undefined);
+                                try {
+                                  if (currentUser && !trip.id.startsWith('sample-')) await deleteMyTrip(trip.id);
+                                  clearLocalTripCaches(trip.id, currentUser?.user_id);
+                                  setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
+                                } catch (error) {
+                                  window.alert(error instanceof Error ? error.message : 'Chưa xóa được chuyến đi. Vui lòng thử lại.');
                                 }
                               }}
                               className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1 cursor-pointer"

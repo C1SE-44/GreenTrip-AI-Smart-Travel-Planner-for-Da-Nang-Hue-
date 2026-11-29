@@ -395,7 +395,10 @@ def save_itinerary(
                             if not _updated_at_matches(existing_updated_at, effective_expected):
                                 raise HTTPException(status_code=409, detail=_STALE_CONFLICT_DETAIL)
 
-                    effective_metadata = payload.metadata if payload.metadata is not None else existing_metadata
+                    effective_metadata = (
+                        {**(existing_metadata or {}), **payload.metadata}
+                        if payload.metadata is not None else existing_metadata
+                    )
                     owner_user_uuid = _resolve_existing_uuid(cursor, "users", "user_id", effective_user_id)
                     next_updated_at = _next_updated_at(existing_updated_at, is_sqlite=is_sqlite)
 

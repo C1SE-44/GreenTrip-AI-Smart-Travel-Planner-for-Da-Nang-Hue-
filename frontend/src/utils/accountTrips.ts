@@ -188,6 +188,7 @@ function loadPendingAccountTrips(storage: Storage, userId: string, cached: UserT
           days_count?: unknown;
           start_date?: unknown;
         };
+        if (typeof itinerary.trip_id === 'string' && storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${itinerary.trip_id}`)) continue;
         if (
           typeof itinerary.trip_id !== 'string' || itinerary.trip_id.startsWith('sample-') ||
           key !== `${prefix}${itinerary.trip_id}` || typeof itinerary.title !== 'string' ||
@@ -233,7 +234,10 @@ export async function loadAccountTrips(
   migrate?: (trip: UserTrip) => Promise<UserTrip>
 ): Promise<UserTrip[]> {
   // Cache is a migration backup, never proof of ownership or the source of current server data.
-  const cached = readTrips(storage, tripStorageKey(userId)) || [];
+  const cached = (readTrips(storage, tripStorageKey(userId)) || []).filter((trip) => {
+    try { return !storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`); }
+    catch { return true; }
+  });
   const legacy = readTrips(storage, 'greentrip_user_trips') || [];
   const guestDrafts = readGuestTrips(storage);
   const owned = await getOwned();
@@ -255,7 +259,7 @@ export async function loadAccountTrips(
       title: remote.title,
       destination: remote.destination,
       daysCount: remote.days_count,
-      startDate: remote.start_date || previous?.startDate || '',
+      startDate: remote.start_date || '',
       peopleCount:
         typeof remoteMeta.peopleCount === 'number'
           ? remoteMeta.peopleCount
@@ -265,6 +269,12 @@ export async function loadAccountTrips(
     result.push(migrate ? await migrate(trip) : trip);
   }
   for (const pending of loadPendingAccountTrips(storage, userId, cached)) {
+    // A draft of a previously synced trip missing from the server is not a new trip.
+    if (!owned.some((trip) => ('id' in trip ? trip.id : trip.trip_id) === pending.id)) {
+      try {
+        if (storage.getItem(`greentrip_itinerary_synced_at_account-${encodeURIComponent(userId)}_${pending.id}`)) continue;
+      } catch { /* The draft remains available when storage access recovers. */ }
+    }
     if (!result.some((trip) => trip.id === pending.id)) result.push(pending);
   }
   if (migrate) {

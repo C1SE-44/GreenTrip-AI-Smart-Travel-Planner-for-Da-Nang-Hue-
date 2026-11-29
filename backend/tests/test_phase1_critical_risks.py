@@ -32,6 +32,21 @@ def isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     get_settings.cache_clear()
 
 
+def _seed_active_users(*user_ids: str) -> None:
+    with postgres.get_connection() as conn:
+        if isinstance(conn, postgres.SQLiteConnectionWrapper):
+            postgres._ensure_sqlite_tables(conn._conn)
+        with conn.cursor() as cur:
+            for uid in user_ids:
+                cur.execute("SELECT 1 FROM public.users WHERE user_id = %s", (uid,))
+                if cur.fetchone() is None:
+                    cur.execute(
+                        "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                        (uid, f"User {uid[:8]}", f"{uid}@example.invalid"),
+                    )
+        conn.commit()
+
+
 def _sample_trip_payload(
     trip_id: str,
     *,
@@ -106,6 +121,7 @@ def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
 ) -> None:
     monkeypatch.setattr("app.itineraries.routing_service.fetch_osrm_json", lambda *args, **kwargs: None)
 
+    _seed_active_users("owner-user-1", "attacker-user-2")
     owner_token = create_access_token("owner-user-1")
     attacker_token = create_access_token("attacker-user-2")
     trip_id = "trip-idor-strict-1"
@@ -290,6 +306,7 @@ def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
 
 
 def test_risk1_sample_trip_is_public_read_only(isolated_env: Path) -> None:
+    _seed_active_users("sample-tester")
     token = create_access_token("sample-tester")
     sample_payload = _sample_trip_payload("sample-readonly-1")
     itinerary_repository.save_itinerary(
@@ -333,6 +350,7 @@ def test_risk2_migration_021_and_long_100_char_ids(isolated_env: Path) -> None:
     for expected in ("itinerary_id", "user_id", "itinerary_day_id", "itinerary_stop_id", "poi_id", "metadata_json"):
         assert expected in migration_sql
 
+    _seed_active_users("user-" + "u" * 95)
     token = create_access_token("user-" + "u" * 95)
     long_trip_id = "trip-" + "t" * 95
     long_day_id = "day-" + "d" * 96
@@ -361,6 +379,7 @@ def test_risk2_migration_021_and_long_100_char_ids(isolated_env: Path) -> None:
 
 
 def test_risk3_unified_vn_time_validation_and_day_date_sync(isolated_env: Path) -> None:
+    _seed_active_users("vn-time-user")
     token = create_access_token("vn-time-user")
     yesterday = (vietnam_today() - timedelta(days=1)).isoformat()
     day_plus_5 = (vietnam_today() + timedelta(days=5)).isoformat()
@@ -411,6 +430,7 @@ def test_risk3_unified_vn_time_validation_and_day_date_sync(isolated_env: Path) 
 def test_risk4_metadata_ssot_roundtrip_limit_and_fallback(
     isolated_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _seed_active_users("metadata-owner")
     token = create_access_token("metadata-owner")
     trip_id = "trip-metadata-ssot-1"
     metadata = {
@@ -490,6 +510,7 @@ def test_risk5_experimental_endpoints_disabled_by_default(
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("ENABLE_EXPERIMENTAL_IN_TRIP_COMMUNITY", "false")
     get_settings.cache_clear()
+    _seed_active_users("flag-tester")
 
     with TestClient(app) as client:
         assert (

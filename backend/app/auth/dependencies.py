@@ -23,8 +23,8 @@ def _normalize_role(raw_role: object) -> UserRole:
     return "ADMIN" if isinstance(raw_role, str) and raw_role.strip().upper() == "ADMIN" else "USER"
 
 
-def get_current_user_id(authorization: str | None = Header(default=None)) -> str:
-    """Return the verified account ID from GreenTrip's existing Bearer JWT."""
+def _decode_bearer_user_id(authorization: str | None = Header(default=None)) -> str:
+    """Decode and validate the Bearer JWT subject without hitting the database yet."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -47,14 +47,18 @@ def get_current_user_id(authorization: str | None = Header(default=None)) -> str
     return user_id
 
 
-def get_optional_user_id(authorization: str | None = Header(default=None)) -> str | None:
-    """Return verified account ID when Bearer Authorization is sent, or None for anonymous callers."""
-    if not authorization:
-        return None
-    return get_current_user_id(authorization)
+def ensure_active_user_status(raw_status: object) -> str:
+    """Enforce that the persisted account status is ACTIVE (reject LOCKED/DISABLED/etc.)."""
+    status_val = str(raw_status or "").strip().upper()
+    if status_val != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản hiện không ở trạng thái hoạt động.",
+        )
+    return status_val
 
 
-def get_current_user(user_id: str = Depends(get_current_user_id)) -> AuthenticatedUser:
+def get_current_user(user_id: str = Depends(_decode_bearer_user_id)) -> AuthenticatedUser:
     """Load the authenticated user's authoritative role and active status directly from DB."""
     try:
         with get_connection() as connection:
@@ -80,12 +84,7 @@ def get_current_user(user_id: str = Depends(get_current_user_id)) -> Authenticat
             detail="Tài khoản không tồn tại hoặc phiên đăng nhập đã thu hồi.",
         )
 
-    status_val = str(row[4] or "").strip().upper()
-    if status_val != "ACTIVE":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản hiện không ở trạng thái hoạt động.",
-        )
+    status_val = ensure_active_user_status(row[4])
 
     return AuthenticatedUser(
         user_id=str(row[0]),
@@ -94,6 +93,19 @@ def get_current_user(user_id: str = Depends(get_current_user_id)) -> Authenticat
         role=_normalize_role(row[3]),
         status=status_val,
     )
+
+
+def get_current_user_id(current_user: AuthenticatedUser = Depends(get_current_user)) -> str:
+    """Return the verified ACTIVE account ID from GreenTrip's Bearer JWT + live DB status."""
+    return current_user.user_id
+
+
+def get_optional_user_id(authorization: str | None = Header(default=None)) -> str | None:
+    """Return verified ACTIVE account ID when Bearer Authorization is sent, or None for anonymous callers."""
+    if not authorization:
+        return None
+    user_id = _decode_bearer_user_id(authorization)
+    return get_current_user(user_id).user_id
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[[AuthenticatedUser], AuthenticatedUser]:

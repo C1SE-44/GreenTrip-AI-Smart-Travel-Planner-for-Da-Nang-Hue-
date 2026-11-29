@@ -8,7 +8,7 @@ from app.rate_limit import rate_limit
 
 from app.auth.email import send_otp_email, send_verification_email
 from app.auth.avatar_storage import AvatarStorageError, delete_avatar, get_signed_avatar_url, upload_avatar
-from app.auth.dependencies import get_current_user_id
+from app.auth.dependencies import ensure_active_user_status, get_current_user_id
 from app.auth.password import hash_password, verify_password
 from app.auth.schemas import (
     CheckEmailRequest,
@@ -110,6 +110,7 @@ def get_current_user_profile(authorization: str | None = Header(default=None)) -
                         status_code=status.HTTP_404_NOT_FOUND,
                         detail="Không tìm thấy thông tin người dùng.",
                     )
+                ensure_active_user_status(user[5])
 
                 avatar_path = None
                 try:

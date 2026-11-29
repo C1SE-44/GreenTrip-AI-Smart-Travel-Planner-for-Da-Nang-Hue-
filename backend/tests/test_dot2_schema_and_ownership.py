@@ -81,6 +81,16 @@ def test_logged_in_user_cannot_hijack_existing_anonymous_trip(tmp_path, monkeypa
         "days": [{"day_id": "guest-day-1", "day_number": 1, "date": None, "title": "Ngày 1", "stops": []}],
     }
     try:
+        with postgres.get_connection() as conn:
+            postgres._ensure_sqlite_tables(conn._conn)
+            with conn.cursor() as cur:
+                for uid in ("owner-user-1", "attacker-user-99"):
+                    cur.execute(
+                        "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                        (uid, uid, f"{uid}@example.invalid"),
+                    )
+            conn.commit()
+
         owner_token = create_access_token("owner-user-1")
         attacker_token = create_access_token("attacker-user-99")
         with TestClient(app) as client:

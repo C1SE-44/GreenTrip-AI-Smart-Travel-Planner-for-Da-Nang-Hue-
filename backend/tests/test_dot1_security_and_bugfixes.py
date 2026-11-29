@@ -101,7 +101,17 @@ def test_cors_blocks_untrusted_origin_and_allows_local_dev() -> None:
 
 
 def test_saved_places_errors_use_valid_utf8(jwt_settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    headers = {"Authorization": f"Bearer {auth_service.create_access_token(str(uuid4()))}"}
+    from app.auth import dependencies as auth_dependencies
+
+    uid = str(uuid4())
+    mock_conn = MagicMock()
+    mock_cursor = MagicMock()
+    mock_conn.__enter__.return_value = mock_conn
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+    mock_cursor.fetchone.return_value = (uid, "saved@example.invalid", "Saved User", "USER", "ACTIVE")
+    monkeypatch.setattr(auth_dependencies, "get_connection", lambda: mock_conn)
+
+    headers = {"Authorization": f"Bearer {auth_service.create_access_token(uid)}"}
 
     monkeypatch.setattr(
         saved_places_router,

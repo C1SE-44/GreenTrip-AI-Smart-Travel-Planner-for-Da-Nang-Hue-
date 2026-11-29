@@ -31,6 +31,17 @@ def client():
 
 
 def auth_header(user_id: str) -> dict[str, str]:
+    with postgres.get_connection() as conn:
+        if isinstance(conn, postgres.SQLiteConnectionWrapper):
+            postgres._ensure_sqlite_tables(conn._conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM public.users WHERE user_id = %s", (user_id,))
+            if cur.fetchone() is None:
+                cur.execute(
+                    "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                    (user_id, f"User {user_id[:8]}", f"{user_id}@example.invalid"),
+                )
+        conn.commit()
     token = create_access_token(user_id)
     return {"Authorization": f"Bearer {token}"}
 

@@ -13,6 +13,19 @@ from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 _REDIS_RETRY_COOLDOWN_SECONDS = 30.0
+_ADMIT_SLIDING_WINDOW = """
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)
+if redis.call('ZCARD', key) >= tonumber(ARGV[3]) then
+    local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')
+    return {0, math.max(1, math.ceil(tonumber(oldest[2]) + window - now))}
+end
+redis.call('ZADD', key, now, ARGV[4])
+redis.call('EXPIRE', key, window + 5)
+return {1, 0}
+"""
 
 
 class SlidingWindowRateLimiter:
@@ -64,25 +77,12 @@ class SlidingWindowRateLimiter:
         window_seconds: int,
     ) -> tuple[bool, int]:
         now = time.time()
-        cutoff = now - window_seconds
         redis_key = f"greentrip:rl:{bucket}:{client_ip}"
-        pipe = client.pipeline(transaction=True)
-        pipe.zremrangebyscore(redis_key, "-inf", cutoff)
-        pipe.zcard(redis_key)
-        pipe.zrange(redis_key, 0, 0, withscores=True)
-        _, current_count, oldest_items = pipe.execute()
-
-        if int(current_count) >= max_requests:
-            oldest_score = float(oldest_items[0][1]) if oldest_items else now
-            retry_after = max(1, math.ceil(oldest_score + window_seconds - now))
-            return False, retry_after
-
-        member = f"{now}:{uuid4().hex[:8]}"
-        write_pipe = client.pipeline(transaction=True)
-        write_pipe.zadd(redis_key, {member: now})
-        write_pipe.expire(redis_key, int(window_seconds) + 5)
-        write_pipe.execute()
-        return True, 0
+        # One Redis operation: concurrent workers cannot both admit the last slot.
+        allowed, retry_after = client.eval(
+            _ADMIT_SLIDING_WINDOW, 1, redis_key, now, window_seconds, max_requests, uuid4().hex,
+        )
+        return bool(int(allowed)), int(retry_after)
 
     def check(self, bucket: str, client_ip: str, max_requests: int, window_seconds: int) -> tuple[bool, int]:
         client = self._get_redis_client()
@@ -111,11 +111,7 @@ rate_limiter = SlidingWindowRateLimiter()
 
 
 def _extract_client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    if forwarded_for:
-        first_ip = forwarded_for.split(",", 1)[0].strip()
-        if first_ip:
-            return first_ip
+    # Trusted proxy middleware sets request.client; raw forwarding headers are user input.
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

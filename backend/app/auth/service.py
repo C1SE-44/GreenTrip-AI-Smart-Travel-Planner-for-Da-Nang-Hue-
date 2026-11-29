@@ -229,8 +229,12 @@ def verify_otp_session_token(token: str) -> dict | None:
         )
         if payload.get("scope") != "otp_pending":
             return None
+        if not isinstance(payload.get("sub"), str) or not payload["sub"].strip():
+            return None
+        if not isinstance(payload.get("email"), str) or not payload["email"].strip():
+            return None
         return {
-            "user_id": str(payload.get("sub")),
+            "user_id": payload["sub"],
             "email": payload.get("email"),
         }
     except (jwt.PyJWTError, ValueError, TypeError):

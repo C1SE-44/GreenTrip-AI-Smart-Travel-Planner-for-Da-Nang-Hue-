@@ -43,6 +43,7 @@ import {
 } from '@/data/pois';
 import { getPois, getAllPois } from '@/services/poi';
 import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copilotPoiGuard';
+import { applyCopilotProposalSafely } from '@/utils/copilotApplyGuard';
 import { fetchJson } from '@/lib/api';
 import PoiMap from '@/components/poi/PoiMap';
 import PoiCard from '@/components/poi/PoiCard';
@@ -108,7 +109,7 @@ export interface TripOverviewViewProps {
   isCopilotDrawer?: boolean;
   onCloseCopilot?: () => void;
   initialItineraryPlan?: TripItinerary;
-  onApplyItineraryPlan?: (plan: TripItinerary) => void;
+  onApplyItineraryPlan?: (plan: TripItinerary) => Promise<void> | void;
 }
 
 type RecommendedPoi = PlannerRecommendationPoi & {
@@ -414,7 +415,21 @@ export default function TripOverviewView({
     setChatMessages((previous) => [...previous, message]);
   };
 
+  const [isApplyingProposal, setIsApplyingProposal] = useState(false);
+  const proposalApplyInFlightRef = useRef(false);
+  const activeProposalContextRef = useRef({ tripId: trip.id, mounted: true });
+
+  useEffect(() => {
+    activeProposalContextRef.current = { tripId: trip.id, mounted: true };
+    proposalApplyInFlightRef.current = false;
+    setIsApplyingProposal(false);
+    return () => {
+      activeProposalContextRef.current.mounted = false;
+    };
+  }, [trip.id]);
+
   const rejectCopilotProposal = () => {
+    if (proposalApplyInFlightRef.current) return;
     setPendingCopilotProposal(null);
     recordCopilotProposalStatus('Bạn đã từ chối đề xuất. Lịch trình hiện tại được giữ nguyên.');
   };
@@ -422,57 +437,79 @@ export default function TripOverviewView({
   const confirmCopilotProposal = async () => {
     if (!pendingCopilotProposal) return;
     const proposal = pendingCopilotProposal;
+    const targetTripId = trip.id;
+    const tokenAtStart =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null)
+        : null;
     const destination = proposal.destination || trip.destination;
     const daysCount = proposal.daysCount || proposal.plan?.days_count || trip.daysCount || 4;
+    const isCurrentContext = () => {
+      const currentToken =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null)
+          : null;
+      return (
+        activeProposalContextRef.current.mounted &&
+        activeProposalContextRef.current.tripId === targetTripId &&
+        currentToken === tokenAtStart
+      );
+    };
 
-    try {
-      if (proposal.plan) {
-        const invalidStops = findInvalidProposalStops(
-          proposal.plan,
+    await applyCopilotProposalSafely({
+      proposal,
+      inFlightRef: proposalApplyInFlightRef,
+      isCurrent: isCurrentContext,
+      validatePlan: (plan) =>
+        findInvalidProposalStops(
+          plan,
           itineraryPlan,
           allPois,
-          proposal.destination || proposal.plan.destination || trip.destination,
+          proposal.destination || plan.destination || trip.destination,
+        ),
+      onApplyItineraryPlan,
+      saveTripItinerary,
+      onPendingChange: (pending) => {
+        if (activeProposalContextRef.current.mounted && activeProposalContextRef.current.tripId === targetTripId) {
+          setIsApplyingProposal(pending);
+        }
+      },
+      onInvalidPlan: (invalidStops) => {
+        setPendingCopilotProposal(null);
+        const notice = proposalRejectionMessage(invalidStops);
+        recordCopilotProposalStatus(notice);
+        setToastMessage(notice);
+      },
+      onCommitted: () => {
+        if (proposal.plan) {
+          setItineraryPlan(proposal.plan);
+        }
+        if (proposal.destination || proposal.daysCount) {
+          const updatedTrip: UserTrip = {
+            ...trip,
+            destination,
+            daysCount,
+            ...(proposal.daysCount ? { startDate: `${proposal.daysCount} ngày • ${selectedMonth}` } : {}),
+            title: `Chuyến đi ${destination} (${daysCount} ngày)`,
+          };
+          setFlexibleDays(daysCount);
+          setWhereTarget(destination);
+          onUpdateTrip?.(updatedTrip);
+        }
+        setPendingCopilotProposal(null);
+        recordCopilotProposalStatus('Bạn đã xác nhận áp dụng đề xuất này.');
+        setToastMessage('Đã áp dụng đề xuất của GreenTrip AI.');
+        setTimeout(() => setToastMessage(null), 3500);
+      },
+      onError: (message, error) => {
+        const errMsg = error instanceof Error ? error.message : '';
+        setToastMessage(
+          errMsg.includes('quá khứ')
+            ? 'Lịch trình đang ở ngày quá khứ — hãy bấm "Dời sang hôm nay" để lưu thay đổi.'
+            : message
         );
-        if (invalidStops.length > 0) {
-          setPendingCopilotProposal(null);
-          const notice = proposalRejectionMessage(invalidStops);
-          recordCopilotProposalStatus(notice);
-          setToastMessage(notice);
-          return;
-        }
-        if (onApplyItineraryPlan) {
-          onApplyItineraryPlan(proposal.plan);
-        } else {
-          await saveTripItinerary(proposal.plan);
-        }
-        setItineraryPlan(proposal.plan);
-      }
-
-      if (proposal.destination || proposal.daysCount) {
-        const updatedTrip: UserTrip = {
-          ...trip,
-          destination,
-          daysCount,
-          ...(proposal.daysCount ? { startDate: `${proposal.daysCount} ngày • ${selectedMonth}` } : {}),
-          title: `Chuyến đi ${destination} (${daysCount} ngày)`,
-        };
-        setFlexibleDays(daysCount);
-        setWhereTarget(destination);
-        onUpdateTrip?.(updatedTrip);
-      }
-
-      setPendingCopilotProposal(null);
-      recordCopilotProposalStatus('Bạn đã xác nhận áp dụng đề xuất này.');
-      setToastMessage('Đã áp dụng đề xuất của GreenTrip AI.');
-      setTimeout(() => setToastMessage(null), 3500);
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : '';
-      setToastMessage(
-        errMsg.includes('quá khứ')
-          ? 'Lịch trình đang ở ngày quá khứ — hãy bấm "Dời sang hôm nay" để lưu thay đổi.'
-          : errMsg || 'Chưa thể áp dụng đề xuất.'
-      );
-    }
+      },
+    });
   };
 
   // Tự động cuộn xuống khi có tin nhắn mới hoặc AI đang suy nghĩ
@@ -2027,17 +2064,19 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                 <div className="mt-3 flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
+                    disabled={isApplyingProposal}
                     onClick={rejectCopilotProposal}
-                    className="min-h-10 rounded-full border border-amber-800 px-3.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
+                    className="min-h-10 rounded-full border border-amber-800 px-3.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
                   >
                     Từ chối
                   </button>
                   <button
                     type="button"
+                    disabled={isApplyingProposal}
                     onClick={() => void confirmCopilotProposal()}
-                    className="min-h-10 rounded-full bg-emerald-900 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="min-h-10 rounded-full bg-emerald-900 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    Xác nhận và áp dụng
+                    {isApplyingProposal ? 'Đang áp dụng...' : 'Xác nhận và áp dụng'}
                   </button>
                 </div>
               </section>

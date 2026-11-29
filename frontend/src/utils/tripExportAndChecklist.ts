@@ -340,6 +340,89 @@ export function getPackingItemsForSeason(season: WeatherSeason): EcoPackingItem[
   return ECO_PACKING_ITEMS.filter((item) => !item.season || item.season === season);
 }
 
+function readPackingAccessToken(): string | null {
+  try {
+    return (
+      (typeof localStorage !== 'undefined' && localStorage.getItem('access_token')) ||
+      (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('access_token')) ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function decodeJwtSubject(token: string): string | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[1] || typeof atob !== 'function') return null;
+    const normalized = parts[1]
+      .replace(/-/g, '+')
+      .replace(/_/g, '/')
+      .padEnd(Math.ceil(parts[1].length / 4) * 4, '=');
+    const payload = JSON.parse(atob(normalized)) as { sub?: unknown };
+    if (typeof payload.sub === 'string' && payload.sub.trim()) {
+      return payload.sub.trim();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function stablePackingScopeHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Resolve a non-raw account scope matching itineraryService.accountStorageScope:
+ * - 'guest' when unauthenticated
+ * - 'account-<encoded-sub>' when a JWT subject or user ID is available
+ * - 'account-token-<hash>' when only an opaque token is present (never stores raw tokens)
+ */
+export function resolvePackingAccountScope(accountHint?: string | null): string {
+  const source = accountHint === undefined ? readPackingAccessToken() : accountHint;
+  const trimmed = typeof source === 'string' ? source.trim() : '';
+  if (!trimmed || trimmed === 'guest') return 'guest';
+
+  const jwtSub = decodeJwtSubject(trimmed);
+  if (jwtSub) return `account-${encodeURIComponent(jwtSub)}`;
+
+  if (accountHint !== undefined) {
+    if (trimmed.startsWith('account-')) return trimmed;
+    return `account-${encodeURIComponent(trimmed)}`;
+  }
+
+  return `account-token-${stablePackingScopeHash(trimmed)}`;
+}
+
+export function packingStorageKey(tripId: string, accountHint?: string | null): string {
+  const scope = resolvePackingAccountScope(accountHint);
+  return `${PACKING_STORAGE_PREFIX}${scope}_${tripId}`;
+}
+
+export function subscribePackingAccountSwitch(onAccountChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  let lastScope = resolvePackingAccountScope();
+  const handleChange = () => {
+    const nextScope = resolvePackingAccountScope();
+    if (nextScope !== lastScope) {
+      lastScope = nextScope;
+      onAccountChange();
+    }
+  };
+  window.addEventListener('auth-change', handleChange);
+  window.addEventListener('storage', handleChange);
+  return () => {
+    window.removeEventListener('auth-change', handleChange);
+    window.removeEventListener('storage', handleChange);
+  };
+}
+
 function getSafeStorage(customStorage?: Pick<Storage, 'getItem' | 'setItem'>): Pick<Storage, 'getItem' | 'setItem'> | null {
   if (customStorage) return customStorage;
   if (typeof localStorage !== 'undefined') return localStorage;
@@ -349,12 +432,14 @@ function getSafeStorage(customStorage?: Pick<Storage, 'getItem' | 'setItem'>): P
 export function loadPackingState(
   tripId: string,
   defaultSeason: WeatherSeason,
-  customStorage?: Pick<Storage, 'getItem' | 'setItem'>
+  customStorage?: Pick<Storage, 'getItem' | 'setItem'>,
+  accountHint?: string | null
 ): PackingChecklistState {
   const storage = getSafeStorage(customStorage);
   if (!storage) return { checkedIds: [], season: defaultSeason };
   try {
-    const raw = storage.getItem(`${PACKING_STORAGE_PREFIX}${tripId}`);
+    // T098: read only the account+trip scoped key; never auto-import legacy unscoped keys.
+    const raw = storage.getItem(packingStorageKey(tripId, accountHint));
     if (!raw) return { checkedIds: [], season: defaultSeason };
     const parsed = JSON.parse(raw) as Partial<PackingChecklistState>;
     const checkedIds = Array.isArray(parsed.checkedIds)
@@ -370,12 +455,13 @@ export function loadPackingState(
 export function savePackingState(
   tripId: string,
   state: PackingChecklistState,
-  customStorage?: Pick<Storage, 'getItem' | 'setItem'>
+  customStorage?: Pick<Storage, 'getItem' | 'setItem'>,
+  accountHint?: string | null
 ): void {
   const storage = getSafeStorage(customStorage);
   if (!storage) return;
   try {
-    storage.setItem(`${PACKING_STORAGE_PREFIX}${tripId}`, JSON.stringify(state));
+    storage.setItem(packingStorageKey(tripId, accountHint), JSON.stringify(state));
   } catch {
     // Ignore storage quota errors in restricted browsing modes
   }

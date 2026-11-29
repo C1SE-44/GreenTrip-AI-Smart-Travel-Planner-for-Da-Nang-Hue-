@@ -52,7 +52,7 @@ import type { RecommendationScoreBreakdown } from '@/services/recommendations';
 import CentralVietnamAdvisoryBanner from './CentralVietnamAdvisoryBanner';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
-import { streamCopilotChat, type CopilotSuggestedPoi } from '@/services/copilotService';
+import { createCopilotRequestScope, streamCopilotChat, type CopilotSuggestedPoi } from '@/services/copilotService';
 import {
   createEmptyItinerary,
   getTripItinerary,
@@ -264,6 +264,17 @@ export default function TripOverviewView({
       'Chia lịch trình Đà Nẵng & Huế theo cụm gần nhau',
     ];
   });
+  const requestScope = useRef(createCopilotRequestScope());
+  const currentTripId = useRef(trip.id);
+  currentTripId.current = trip.id;
+  useEffect(() => {
+    const scope = requestScope.current;
+    setIsAiThinking(false);
+    setStreamingText('');
+    setStreamingStatus(null);
+    return () => scope.cancel();
+  }, [trip.id]);
+
   const [chatMessages, setChatMessages] = useState<CopilotChatMessageItem[]>(() => {
     try {
       const raw = localStorage.getItem(`greentrip_trip_copilot_${trip.id}`);
@@ -1083,6 +1094,9 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     const promptToSend = typedPrompt || (activeAttachment ? getDefaultAttachmentPrompt(activeAttachment) : '');
     if ((!promptToSend && !activeAttachment) || isAiThinking) return;
 
+    const activeRequest = requestScope.current.start();
+    const requestTripId = trip.id;
+    const isCurrent = () => activeRequest.isCurrent() && currentTripId.current === requestTripId;
     const userMsgId = `user-${Date.now()}`;
     const newUserMsg: CopilotChatMessageItem = {
       id: userMsgId,
@@ -1153,11 +1167,13 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           },
         },
         {
-          onStatus: (statusMsg) => setStreamingStatus(statusMsg),
-          onDelta: (chunk) => setStreamingText((prev) => prev + chunk),
+          signal: activeRequest.signal,
+          onStatus: (statusMsg) => { if (isCurrent()) setStreamingStatus(statusMsg); },
+          onDelta: (chunk) => { if (isCurrent()) setStreamingText((prev) => prev + chunk); },
         }
       );
 
+      if (!isCurrent()) return;
       // 1. Đồng bộ Multi-turn Session Memory & Active Constraints (MVP #3)
       if (res.detected_constraints) {
         setActiveConstraints(res.detected_constraints);
@@ -1372,122 +1388,22 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         setQuickPrompts(res.next_suggested_prompts);
       }
     } catch (err) {
-      console.warn('Copilot backend call error, falling back locally:', err);
-      // Fallback cục bộ thông minh nếu backend đang offline để giao diện luôn phản hồi mượt mà
-      const lower = promptToSend.toLowerCase();
-      const hasSocialLink = /(?:tiktok\.com|vt\.tiktok\.com|facebook\.com|fb\.watch|instagram\.com|youtu\.be|youtube\.com)/i.test(
-        promptToSend
-      );
-      let fallbackText = hasSocialLink
-        ? sanitizeCopilotReplyText('Please wait...', promptToSend)
-        : `Mình đã ghi nhận yêu cầu của bạn cho chuyến đi ${trip.destination}. Bạn hãy nhập tên địa điểm hoặc nhu cầu cụ thể để mình tra cứu chính xác nhé!`;
-      let fallbackPois: CopilotSuggestedPoi[] = [];
-      let avoidNotice: string | null = null;
-      let greenImpact: string | null = null;
-      let budgetImpact: string | null = null;
-
-      if (lower.includes('chay') || lower.includes('vegan') || lower.includes('thanh đạm')) {
-        fallbackText = `Mình đã chọn lọc các quán chay thanh tịnh, đạt chuẩn xanh tại ${trip.destination} cho hành trình của bạn:`;
-        greenImpact = 'Bữa ăn chay giúp giảm ~60% lượng phát thải carbon so với bữa thông thường.';
-        budgetImpact = 'Tiết kiệm ~35.000 ₫/người so với nhà hàng thông thường.';
-        fallbackPois = [
-          {
-            id: 'dn-veg-01',
-            name: 'An Nhiên Garden Vegetarian',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/49256b15-a119-401a-8767-bdd1a5f8bdaa.webp',
-            green_score: 94,
-            rating: 4.9,
-            address: 'Tỉnh lộ 10, Phú Thượng, Phú Vang, Thừa Thiên Huế',
-            swap_reason: 'Quán chay sinh thái thanh tịnh trong vườn xanh, nguyên liệu hữu cơ bản địa.',
-            price_range_display: '50.000 – 120.000 ₫',
-          },
-          {
-            id: 'dn-veg-02',
-            name: 'Roots Plant-based Cafe',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/cce05cd8-9e38-460a-b60c-485fb94261e2.webp',
-            green_score: 92,
-            rating: 4.8,
-            address: 'An Thượng 30, Bắc Mỹ Phú, Ngũ Hành Sơn, Đà Nẵng',
-            swap_reason: 'Món chay phong cách hiện đại, 100% thực vật tươi sạch thân thiện môi trường.',
-            price_range_display: '60.000 – 150.000 ₫',
-          },
-        ];
-      } else if (lower.includes('mưa') || lower.includes('rain')) {
-        fallbackText = `Trời mưa tại ${trip.destination}, mình gợi ý bạn chuyển sang các điểm tham quan trong nhà có mái che an toàn:`;
-        avoidNotice = 'Lưu ý an toàn: Tạm hoãn tham quan Bán đảo Sơn Trà và Đèo Hải Vân khi trời mưa to do đường trơn trượt.';
-        fallbackPois = [
-          {
-            id: 'dn-indoor-01',
-            name: 'Bảo tàng Điêu khắc Chăm',
-            category: 'Di tích',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/eac0aae8-f54f-4661-8a1e-2134f0e5f45d.webp',
-            green_score: 95,
-            rating: 4.7,
-            address: 'Số 2, đường 2 Tháng 9, Hải Châu, Đà Nẵng',
-            swap_reason: 'Không gian triển lãm trong nhà thoáng mát, lưu giữ bảo vật vô giá.',
-            price_range_display: '60.000 ₫/vé',
-          },
-          {
-            id: 'dn-indoor-02',
-            name: 'Cà phê Không Gian Xưa',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/d58fe815-4aa1-45b2-831a-11b97e130918.webp',
-            green_score: 90,
-            rating: 4.6,
-            address: '402 Điện Biên Phủ, Thanh Khê, Đà Nẵng',
-            swap_reason: 'Kiến trúc nhà rường cổ kính có mái che rộng, thưởng thức trà ấm ngắm mưa.',
-            price_range_display: '45.000 – 90.000 ₫',
-          },
-        ];
-      } else if (lower.includes('cà phê') || lower.includes('cafe')) {
-        fallbackText = `Dưới đây là các quán cà phê mang đậm phong cách bản địa và không gian xanh thư thái:`;
-        fallbackPois = [
-          {
-            id: 'dn-cafe-01',
-            name: 'Đi Lạc Coffee – Specialty Coffee Roastery',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/b0abc908-fe78-4ea0-8c07-48b98b59957f.webp',
-            green_score: 92,
-            rating: 4.9,
-            address: 'Hải Châu, Đà Nẵng',
-            swap_reason: 'Cà phê rang mộc thủ công, không gian ấm cúng thân thiện với môi trường.',
-            price_range_display: '35.000 – 65.000 ₫',
-          },
-          {
-            id: 'dn-cafe-02',
-            name: 'De.Linh Coffee & Espresso',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/646feb12-7f06-4599-8f28-6aae293a29de.webp',
-            green_score: 91,
-            rating: 5.0,
-            address: '09 Lê Hồng Phong, Huế',
-            swap_reason: 'Quán cà phê muối trứ danh cố đô ven sông lãng mạn.',
-            price_range_display: '25.000 – 45.000 ₫',
-          },
-        ];
-      } else if (lower.includes('xe') || lower.includes('di chuyển') || lower.includes('đi lại')) {
-        fallbackText = `Để di chuyển xanh và tiết kiệm tại ${trip.destination}, bạn nên kết hợp taxi điện (Xanh SM) hoặc xe buýt trợ giá Danabus, cùng việc tản bộ dọc đường Bạch Đằng hoặc sông Hương.`;
-        greenImpact = 'Di chuyển bằng xe điện và đi bộ giúp giảm hơn 4.2 kg CO₂ phát thải.';
-      }
-
-      const fallbackMessage: CopilotChatMessageItem = {
-        id: `ai-${Date.now()}`,
+      if (!isCurrent()) return;
+      const failedMessage: CopilotChatMessageItem = {
+        id: `ai-error-${Date.now()}`,
         sender: 'ai',
-        text: fallbackText,
+        text: err instanceof Error ? err.message : 'Không thể xử lý yêu cầu AI. Lịch trình hiện tại được giữ nguyên.',
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        suggestedPois: fallbackPois,
-        avoidNotice,
-        greenImpact,
-        budgetImpact,
+        suggestedPois: [],
       };
-      persistTripChatTranscript(trip.id, [...chatMessages, newUserMsg, fallbackMessage]);
-      setChatMessages((prev) => [...prev, fallbackMessage]);
+      setChatMessages((prev) => [...prev, failedMessage]);
     } finally {
-      setStreamingText('');
-      setStreamingStatus(null);
-      setIsAiThinking(false);
+      if (isCurrent()) {
+        activeRequest.finish();
+        setStreamingText('');
+        setStreamingStatus(null);
+        setIsAiThinking(false);
+      }
     }
   };
 

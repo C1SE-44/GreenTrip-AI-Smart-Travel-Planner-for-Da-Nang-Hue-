@@ -106,6 +106,8 @@ def test_bug04_save_and_retrieve_custom_segment_modes(
         itinerary_id=itin_id,
         day_number=1,
         custom_modes={0: "electric_bus", 1: "taxi_car"},
+        user_id="demo-user",
+        expected_state=repository.get_transport_day_state(itin_id, 1, "demo-user"),
     )
     assert success is True
 

@@ -1,3 +1,4 @@
+import math
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel
@@ -159,19 +160,53 @@ def update_segment_transport(
 ) -> DayRouteResponse:
     try:
         _assert_itinerary_write_access(itinerary_id, current_user_id)
-        # Persist segment transport mode in database
-        repository.save_itinerary_day_custom_segment_modes(
-            itinerary_id=itinerary_id,
-            day_number=day_number,
-            custom_modes={payload.segment_index: payload.selected_mode},
-        )
-
-        return get_itinerary_day_route(
-            itinerary_id=itinerary_id,
-            day_number=day_number,
-            profile=payload.priority_profile,
-            custom_modes={payload.segment_index: payload.selected_mode},
-        )
+        if not repository.get_itinerary_day(itinerary_id, day_number):
+            raise DayNotFoundError(f"Day {day_number} not found")
+        before = repository.get_transport_day_state(itinerary_id, day_number, current_user_id)
+        if payload.segment_index >= len(before["stops"]) - 1:
+            raise HTTPException(status_code=422, detail="segment_index không thuộc chặng nào của ngày này.")
+        try:
+            result = get_itinerary_day_route(
+                itinerary_id=itinerary_id,
+                day_number=day_number,
+                profile=payload.priority_profile,
+                custom_modes={payload.segment_index: payload.selected_mode},
+            )
+            # Validate the entire response before committing, including provider geometry.
+            result = DayRouteResponse.model_validate(result)
+            metrics = [result.distance_meters, result.duration_seconds, result.total_trip_duration_seconds,
+                       result.day_total_cost_vnd, result.day_total_carbon_kg]
+            for segment in result.segments:
+                metrics.extend([segment.distance_meters, segment.duration_seconds,
+                                segment.transit_duration_seconds, segment.transfer_duration_seconds])
+            if (len(result.route.coordinates) < 2
+                or any(len(point) != 2 or not all(math.isfinite(v) for v in point)
+                       or not (-180 <= point[0] <= 180 and -90 <= point[1] <= 90)
+                       for point in result.route.coordinates)
+                or any(not math.isfinite(v) or v < 0 for v in metrics)):
+                raise ValueError("Invalid route geometry or metrics")
+        except (InvalidPoiCoordinatesError, ItineraryNotFoundError, DayNotFoundError):
+            raise
+        except TimeoutError as exc:
+            raise HTTPException(status_code=504, detail="Tính tuyến đường quá lâu; phương tiện chưa được thay đổi.") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail="Không tính được tuyến đường hợp lệ; phương tiện chưa được thay đổi.") from exc
+        if (result.itinerary_id != itinerary_id or result.day_number != day_number
+            or result.total_stops != len(before["stops"])
+            or [stop.poi_id for stop in result.stops] != [str(stop[1]) for stop in before["stops"]]
+            or len(result.segments) != len(before["stops"]) - 1
+            or [segment.segment_index for segment in result.segments] != list(range(len(result.segments)))):
+            raise HTTPException(status_code=409, detail="Các chặng đã thay đổi khi tính tuyến đường. Vui lòng tải lại.")
+        selected = result.segments[payload.segment_index]
+        if (selected.selected_mode != payload.selected_mode
+            or not any(option.mode == payload.selected_mode and option.is_feasible for option in selected.options)):
+            raise HTTPException(status_code=422, detail="Phương tiện không khả dụng cho chặng này.")
+        if not repository.save_itinerary_day_custom_segment_modes(
+            itinerary_id, day_number, {payload.segment_index: payload.selected_mode},
+            user_id=current_user_id, expected_state=before,
+        ):
+            raise RuntimeError("Transport selection was not saved")
+        return result
     except HTTPException:
         raise
     except (ItineraryNotFoundError, DayNotFoundError) as exc:
@@ -179,10 +214,16 @@ def update_segment_transport(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         ) from exc
+    except InvalidPoiCoordinatesError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except repository.TransportOwnershipError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except repository.TransportStateConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error updating segment transport: {exc}",
+            detail="Không lưu được phương tiện; vui lòng tải lại trước khi thử lại.",
         ) from exc
 
 

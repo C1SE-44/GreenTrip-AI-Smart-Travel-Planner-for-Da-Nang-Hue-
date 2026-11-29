@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+import { validateBuildApiBase } from './src/utils/deploymentConfig';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -12,30 +13,34 @@ const phosphorIconsRoot = fs.realpathSync(
 );
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  envDir,
-  plugins: [react()],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
-  server: {
-    host: '0.0.0.0',
-    port: 5173,
-    fs: {
-      allow: [frontendRoot, phosphorIconsRoot],
-    },
-    watch: {
-      usePolling: true,
-    },
-    proxy: {
-      '/api': {
-        target: process.env.VITE_BACKEND_TARGET || 'http://localhost:8000',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, envDir, 'VITE_');
+  if (command === 'build') validateBuildApiBase(env.VITE_API_URL || env.VITE_API_BASE_URL || '/api');
+  return {
+    envDir,
+    plugins: [react()],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
-  },
+    server: {
+      host: '0.0.0.0',
+      port: 5173,
+      fs: {
+        allow: [frontendRoot, phosphorIconsRoot],
+      },
+      watch: {
+        usePolling: true,
+      },
+      proxy: {
+        '/api': {
+          target: process.env.VITE_BACKEND_TARGET || 'http://localhost:8000',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api/, ''),
+        },
+      },
+    },
+  };
 });
 

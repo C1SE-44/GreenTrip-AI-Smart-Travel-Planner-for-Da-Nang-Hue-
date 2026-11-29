@@ -1,4 +1,4 @@
-import { API_BASE_URL, fetchJson } from '../lib/api';
+import { API_BASE_URL, fetchJson, IS_DEVELOPMENT } from '../lib/api';
 import { clearLocalTripCaches, getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt } from './itineraryService';
 import type { CopilotStop } from '@/components/planner/copilotTripData';
 import type { OwnedTripSummary } from '@/utils/accountTrips';
@@ -122,7 +122,9 @@ export async function validateTripParameters(
     });
   } catch (err: unknown) {
     throw new ValidationError(
-      `Không thể kết nối đến Backend (${url}). Vui lòng kiểm tra máy chủ Backend FastAPI đang chạy trên cổng 8000.`
+      IS_DEVELOPMENT
+        ? `Không thể kết nối đến Backend (${url}). Vui lòng kiểm tra máy chủ Backend FastAPI đang chạy trên cổng 8000.`
+        : 'Chưa kết nối được dịch vụ lập chuyến đi. Vui lòng thử lại sau.'
     );
   }
 
@@ -133,7 +135,9 @@ export async function validateTripParameters(
     let generalMessage = 'Thông số chuyến đi chưa hợp lệ. Vui lòng kiểm tra lại.';
 
     if (response.status === 404) {
-      generalMessage = `Không tìm thấy API xác thực tại ${url} (404 Not Found). Đang kết nối tới máy chủ chưa có tính năng này. Hãy đảm bảo bạn đang chạy Backend local tại http://localhost:8000.`;
+      generalMessage = IS_DEVELOPMENT
+        ? `Không tìm thấy API xác thực tại ${url} (404 Not Found). Đang kết nối tới máy chủ chưa có tính năng này. Hãy đảm bảo bạn đang chạy Backend local tại http://localhost:8000.`
+        : 'Dịch vụ lập chuyến đi chưa sẵn sàng. Vui lòng thử lại sau.';
     } else if (data?.detail) {
       if (Array.isArray(data.detail)) {
         data.detail.forEach((err: { loc?: (string | number)[]; msg?: string }) => {

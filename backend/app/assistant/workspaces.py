@@ -545,3 +545,14 @@ def pending_in_trip_apply(trip_id, user):
             (trip_id, str(user)),
         ).fetchone()
     return json.loads(row[0]).get("_inTripApply") if row else None
+
+
+def last_in_trip_apply(trip_id, user):
+    """Server-only receipt used to finish session cleanup after workspace commit."""
+    assert_access(trip_id, user)
+    with connection() as db:
+        row = db.execute(
+            "SELECT data FROM trip_workspaces WHERE trip_id=? AND user_id=? AND deleted=0",
+            (trip_id, str(user)),
+        ).fetchone()
+    return json.loads(row[0]).get("_lastInTripApply") if row else None

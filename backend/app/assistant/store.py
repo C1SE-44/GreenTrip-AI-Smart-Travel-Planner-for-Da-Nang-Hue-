@@ -56,3 +56,24 @@ def session(user_id, trip_id, mode, conversation_id=1):
             "INSERT INTO assistant_sessions VALUES (?,?,?,?) ON CONFLICT(user_id,scope,mode) DO UPDATE SET state=excluded.state",
             (user_id, scope, mode, json.dumps(state, ensure_ascii=False)),
         )
+
+
+@contextmanager
+def trip_sessions(user_id, trip_id):
+    """Serialize recovery with apply, updating only this account's existing trip sessions.
+
+    Lock order matches apply: session store first, then short workspace/itinerary
+    transactions. Never acquire this lock while already inside session().
+    """
+    scope = f"trip:{trip_id}"
+    with closing(sqlite3.connect(PATH, timeout=15)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        rows = db.execute("SELECT mode,state FROM assistant_sessions WHERE user_id=? AND scope=?", (user_id, scope)).fetchall()
+        states = {mode: json.loads(raw) for mode, raw in rows}
+        yield states
+        for mode, raw in rows:
+            state = states[mode]
+            state["messages"] = state.get("messages", [])[-MAX_SESSION_MESSAGES:]
+            encoded = json.dumps(state, ensure_ascii=False)
+            if encoded != raw:
+                db.execute("UPDATE assistant_sessions SET state=? WHERE user_id=? AND scope=? AND mode=?", (encoded, user_id, scope, mode))

@@ -34,9 +34,18 @@ test('A: overlapping POI pages do not create duplicate cards/IDs', async () => {
   assert.equal(result.items.length, new Set(result.items.map(p => p.id)).size);
 });
 
+function requestsFor(getToken) {
+  const service = loadCode(source('../src/services/savedPlaces.ts'), {
+    require: () => ({ fetchJson: () => { throw new Error('Unexpected request'); } }),
+    localStorage: { getItem: getToken }, sessionStorage: { getItem: () => null }, AbortController,
+  });
+  return { current: service.createSavedRequestScope() };
+}
+
 test('A/D: late collection refresh from A cannot replace B collections', async () => {
   const pending = deferred(); let token = 'A', collections = ['B'];
-  const run = callback('../src/context/SavedPlacesContext.tsx', text => text.startsWith('async ()') && text.includes('getSavedCollections()') && !text.includes('Promise.all'), {
+  const run = callback('../src/context/SavedPlacesContext.tsx', text => text.startsWith('async ()') && text.includes('getSavedCollections(undefined,') && !text.includes('Promise.all'), {
+    requests: requestsFor(() => token),
     getAccessToken: () => token, getSavedCollections: () => pending.promise,
     collectionRequestIdRef: { current: 0 }, setCollections: value => { collections = value; },
     errorStatus: error => error.status, expireSession: () => { throw new Error('B must not expire'); },
@@ -137,7 +146,8 @@ test('B: modal catches create error and reuses stable trip ID on retry', async (
 
 test('A: failed bookmark mutation does not emit a success message', async () => {
   const feedback = []; let refreshed = 0, pending = new Set();
-  const run = callback('../src/context/SavedPlacesContext.tsx', text => text.includes('await removeSavedPlace(poiId)'), {
+  const run = callback('../src/context/SavedPlacesContext.tsx', text => text.includes('await removeSavedPlace(poiId,'), {
+    requests: requestsFor(() => 'A'), mutations: { current: new Map() },
     getAccessToken: () => 'A', pendingIds: pending, savedIds: new Set(), goToLogin: () => {},
     setPendingIds: fn => { pending = fn(pending); }, setError: () => {}, savePlace: async () => { throw { status: 503 }; },
     refresh: async () => { refreshed++; }, showFeedback: (_message, isError) => feedback.push(isError),

@@ -32,6 +32,8 @@ from app.auth.schemas import (
 from app.auth.service import (
     AccountNotActive,
     AuthServiceUnavailable,
+    GoogleVerificationUnavailable,
+    GoogleVerificationTimeout,
     authenticate_user,
     create_access_token,
     create_otp_session_token,
@@ -639,7 +641,14 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
     dependencies=[Depends(rate_limit("auth_google", max_requests=10, window_seconds=60))],
 )
 def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
-    google_user = verify_google_token(request.credential)
+    try:
+        google_user = verify_google_token(request.credential)
+    except GoogleVerificationTimeout as exc:
+        raise HTTPException(status_code=503, detail="Google xác minh quá lâu. Vui lòng thử đăng nhập lại sau.") from exc
+    except GoogleVerificationUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Chưa kết nối được dịch vụ xác minh Google. Vui lòng thử lại sau.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Không thể xử lý đăng nhập Google lúc này.") from exc
     if not google_user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

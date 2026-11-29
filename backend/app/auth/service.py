@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
+import json
 import secrets
+from typing import Any
 
 import jwt
 
@@ -10,6 +12,14 @@ from app.db.postgres import get_connection
 
 class AuthServiceUnavailable(Exception):
     """Raised when the database or JWT configuration is unavailable."""
+
+
+class GoogleVerificationUnavailable(AuthServiceUnavailable):
+    """Google's verification transport or its configuration is unavailable."""
+
+
+class GoogleVerificationTimeout(GoogleVerificationUnavailable):
+    """The bounded Google certificate request timed out."""
 
 
 class AccountNotActive(Exception):
@@ -135,17 +145,27 @@ def verify_google_token(id_token_str: str) -> dict | None:
     """Verify a Google ID token and return user profile information if valid."""
     from google.auth.transport import requests as google_requests
     from google.oauth2 import id_token as google_id_token
+    from google.auth import exceptions as google_errors
+    import requests
 
     settings = get_settings()
     if not settings.GOOGLE_CLIENT_ID:
-        return None
+        raise GoogleVerificationUnavailable
     try:
-        request = google_requests.Request()
-        idinfo = google_id_token.verify_oauth2_token(
-            id_token_str,
-            request,
-            audience=settings.GOOGLE_CLIENT_ID,
-        )
+        with requests.Session() as session:
+            request = google_requests.Request(session=session)
+
+            def bounded_request(url: str, method: str = "GET", body: Any = None,
+                                headers: Any = None, **kwargs: Any) -> Any:
+                # google-auth otherwise uses its much longer default certificate timeout.
+                kwargs["timeout"] = (3, 5)  # connect, read (seconds)
+                return request(url, method=method, body=body, headers=headers, **kwargs)
+
+            idinfo = google_id_token.verify_oauth2_token(
+                id_token_str,
+                bounded_request,
+                audience=settings.GOOGLE_CLIENT_ID,
+            )
         if idinfo.get("iss") not in ["accounts.google.com", "https://accounts.google.com"]:
             return None
         email = idinfo.get("email")
@@ -157,7 +177,16 @@ def verify_google_token(id_token_str: str) -> dict | None:
             "google_id": idinfo.get("sub"),
             "picture": idinfo.get("picture"),
         }
-    except Exception:
+    except (google_errors.TransportError, requests.exceptions.RequestException, TimeoutError) as exc:
+        cause: BaseException | None = exc
+        while cause is not None:
+            if isinstance(cause, (requests.exceptions.Timeout, TimeoutError)):
+                raise GoogleVerificationTimeout from exc
+            cause = cause.__cause__
+        raise GoogleVerificationUnavailable from exc
+    except json.JSONDecodeError as exc:
+        raise GoogleVerificationUnavailable from exc
+    except (ValueError, jwt.PyJWTError, google_errors.GoogleAuthError):
         return None
 
 

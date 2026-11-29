@@ -12,6 +12,7 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { Poi } from '@/data/pois';
 import SaveToCollectionModal from '@/components/saved/SaveToCollectionModal';
+import { beginGuestSaveIntent, cancelGuestSaveIntent, claimGuestSaveIntent, finishGuestSaveIntent, readGuestSaveIntent, savedIntentAccount } from '@/services/guestSaveIntent';
 import {
   createSavedRequestScope,
   getSavedAccessToken,
@@ -69,19 +70,25 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     locationRef.current = location;
+    if (!getAccessToken() && !['/login', '/register'].includes(location.pathname)) cancelGuestSaveIntent();
   }, [location]);
-
-  const goToLogin = useCallback(() => {
-    const current = locationRef.current;
-    const returnTo = `${current.pathname}${current.search}${current.hash}`;
-    navigate('/login', { state: { returnTo }, replace: current.pathname === '/saved' });
-  }, [navigate]);
 
   const showFeedback = useCallback((message: string, isError = false) => {
     if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
     setFeedback({ message, isError });
     feedbackTimeoutRef.current = setTimeout(() => setFeedback(null), isError ? 5000 : 2600);
   }, []);
+
+  const goToLogin = useCallback((poiId?: string) => {
+    const current = locationRef.current;
+    const returnTo = ['/login', '/register'].includes(current.pathname)
+      ? readGuestSaveIntent()?.returnTo || '/explore' : `${current.pathname}${current.search}${current.hash}`;
+    if (poiId && !beginGuestSaveIntent(poiId, returnTo)) {
+      showFeedback('Trình duyệt chưa giữ được yêu cầu lưu. Hãy đăng nhập rồi thử lưu lại.', true);
+      return;
+    }
+    navigate('/login', { state: { returnTo }, replace: current.pathname === '/saved' });
+  }, [navigate, showFeedback]);
 
   const expireSession = useCallback(() => {
     localStorage.removeItem('access_token');
@@ -148,11 +155,53 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
     } finally { request.finish(); }
   }, [expireSession]);
 
+  const resumeGuestSave = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token || !readGuestSaveIntent()) return;
+    const request = requests.current.start('guest-save-intent');
+    let poiId: string | undefined;
+    try {
+      // Let StrictMode's discarded setup cancel before claiming a durable mutation.
+      await Promise.resolve();
+      if (!request.isCurrent() || getAccessToken() !== token) return;
+      const claimed = claimGuestSaveIntent(token);
+      if (!claimed) return;
+      const { intent, send } = claimed;
+      poiId = intent.poiId;
+      if (mutations.current.get(poiId)?.isCurrent()) return;
+      mutations.current.set(poiId, request);
+      setPendingIds((previous) => new Set(previous).add(intent.poiId));
+      if (send) {
+        const result = await savePlace(intent.poiId, request.signal);
+        if (result.saved !== true || String(result.poi_id) !== intent.poiId) throw new Error('Save was not confirmed.');
+      } else {
+        const result = await getSavedPlaces(request.signal);
+        if (!result.items.some((place) => String(place.id) === intent.poiId)) throw new Error('Save needs explicit retry.');
+      }
+      if (!request.isCurrent() || getAccessToken() !== token) return;
+      finishGuestSaveIntent(intent.id);
+      await refresh();
+      if (request.isCurrent()) showFeedback('Đã lưu địa điểm vào danh sách yêu thích.');
+    } catch {
+      if (request.isCurrent() && getAccessToken() === token) {
+        showFeedback('Chưa xác nhận lưu địa điểm. Hãy kiểm tra danh sách và bấm lưu để thử lại.', true);
+      }
+    } finally {
+      if (poiId && request.isCurrent()) {
+        const finishedPoiId = poiId;
+        setPendingIds((previous) => { const next = new Set(previous); next.delete(finishedPoiId); return next; });
+      }
+      if (poiId && mutations.current.get(poiId) === request) mutations.current.delete(poiId);
+      request.finish();
+    }
+  }, [refresh, showFeedback]);
+
   useEffect(() => {
     const scope = requests.current, pending = mutations.current;
     let accountToken = getAccessToken();
     scope.reset(); pending.clear(); setPendingIds(new Set()); setFeedback(null);
     void refresh();
+    void resumeGuestSave();
     const onAuthChange = () => {
       accountToken = getAccessToken();
       scope.reset();
@@ -167,6 +216,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
       setPendingIds(new Set());
       setError(null);
       void refresh();
+      void resumeGuestSave();
     };
     const onStorage = () => { if (getAccessToken() !== accountToken) onAuthChange(); };
     window.addEventListener('auth-change', onAuthChange);
@@ -179,7 +229,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
       window.removeEventListener('storage', onStorage);
       if (feedbackTimeoutRef.current) clearTimeout(feedbackTimeoutRef.current);
     };
-  }, [refresh]);
+  }, [refresh, resumeGuestSave]);
 
   const savedIds = useMemo(() => new Set(places.map((place) => String(place.id))), [places]);
 
@@ -187,7 +237,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
     void poi;
     const accountToken = getAccessToken();
     if (!accountToken) {
-      goToLogin();
+      goToLogin(poiId);
       return;
     }
     if (mutations.current.get(poiId)?.isCurrent()) return;
@@ -199,12 +249,18 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
     setError(null);
 
     try {
+      let savedResult: Awaited<ReturnType<typeof savePlace>> | undefined;
       if (wasSaved) {
         await removeSavedPlace(poiId, request.signal);
       } else {
-        await savePlace(poiId, request.signal);
+        savedResult = await savePlace(poiId, request.signal);
       }
       if (!request.isCurrent() || getAccessToken() !== accountToken) return;
+      const intent = readGuestSaveIntent();
+      if (!wasSaved && intent?.poiId === poiId && intent.ownerId === savedIntentAccount(accountToken)) {
+        if (savedResult?.saved !== true || String(savedResult.poi_id) !== poiId) throw new Error('Save was not confirmed.');
+        finishGuestSaveIntent(intent.id);
+      }
       await refresh();
       if (!request.isCurrent()) return;
       if (wasSaved) {
@@ -232,7 +288,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
 
   const openCollectionPicker = useCallback((poi: Poi) => {
     if (!getAccessToken()) {
-      goToLogin();
+      goToLogin(poi.id);
       return;
     }
     focusReturnRef.current = document.activeElement instanceof HTMLElement

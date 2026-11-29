@@ -188,35 +188,10 @@ def save_place(user_id: UUID, poi_id: UUID) -> bool:
     """Save a POI by attaching it to the account's default collection."""
     with get_connection() as connection:
         with connection.cursor() as cursor:
+            # Keep name/default creation on the same account lock as create/rename.
+            from app.saved_places.collections_repository import _ensure_default_collection
+            default_collection_id = _ensure_default_collection(connection, cursor, user_id)
             lock_active_poi(cursor, poi_id)
-
-            cursor.execute(
-                """
-                INSERT INTO public.saved_place_collections (user_id, name, is_default)
-                VALUES (%s, 'Địa điểm của tôi', TRUE)
-                ON CONFLICT (user_id) WHERE is_default
-                DO NOTHING
-                RETURNING collection_id
-                """,
-                (user_id,),
-            )
-            default_collection = cursor.fetchone()
-            if default_collection:
-                default_collection_id = default_collection[0]
-            else:
-                cursor.execute(
-                    """
-                    SELECT collection_id
-                    FROM public.saved_place_collections
-                    WHERE user_id = %s AND is_default
-                    FOR UPDATE
-                    """,
-                    (user_id,),
-                )
-                default_collection = cursor.fetchone()
-                if default_collection is None:
-                    raise RuntimeError("Default saved-place collection could not be created")
-                default_collection_id = default_collection[0]
 
             cursor.execute(
                 """

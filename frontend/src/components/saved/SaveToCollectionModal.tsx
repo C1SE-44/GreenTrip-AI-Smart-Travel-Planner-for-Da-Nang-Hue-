@@ -118,8 +118,10 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
       if (!request.isCurrent()) return;
       setCollectionName(''); setCreating(false);
       setMessage(`Đã tạo “${trimmedName}” và lưu địa điểm vào đó.`);
-    } catch {
-      if (request.isCurrent()) setError('Chưa hoàn tất tạo và lưu. Hãy tải lại kiểm tra bộ sưu tập trước khi thử lại.');
+    } catch (error) {
+      if (request.isCurrent()) setError((error as { status?: number })?.status === 409
+        ? 'Tên bộ sưu tập đã tồn tại. Hãy chọn tên khác.'
+        : 'Chưa hoàn tất tạo và lưu. Hãy tải lại kiểm tra bộ sưu tập trước khi thử lại.');
     } finally {
       if (request.isCurrent()) setCreatingCollection(false);
       request.finish();

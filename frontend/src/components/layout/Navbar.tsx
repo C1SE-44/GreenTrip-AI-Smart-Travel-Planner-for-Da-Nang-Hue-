@@ -5,6 +5,7 @@ import Logo from '@/components/ui/Logo';
 import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
 import { clearAuthSession } from '@/services/auth';
+import { cancelGuestSaveIntent, readGuestSaveIntent } from '@/services/guestSaveIntent';
 
 const navItems = [
   { to: '/explore', label: 'Khám Phá', icon: Compass },
@@ -23,7 +24,7 @@ export default function Navbar() {
     const candidate = (location.state as { returnTo?: unknown } | null)?.returnTo;
     return typeof candidate === 'string' && candidate.startsWith('/') && !candidate.startsWith('//')
       ? candidate
-      : '/explore';
+      : readGuestSaveIntent()?.returnTo || '/explore';
   };
 
   const [authModal, setAuthModal] = useState<{
@@ -91,6 +92,7 @@ export default function Navbar() {
   };
 
   const handleCloseModal = () => {
+    cancelGuestSaveIntent();
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
     if (location.pathname === '/login' || location.pathname === '/register') {
       navigate('/', { replace: true });

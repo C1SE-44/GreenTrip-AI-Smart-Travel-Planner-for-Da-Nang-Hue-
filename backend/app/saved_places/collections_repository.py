@@ -16,6 +16,30 @@ class InvalidCollectionNameError(Exception):
     """Raised when a collection name is empty or too long."""
 
 
+class DuplicateCollectionNameError(Exception):
+    """Names are unique per account after trimming and case folding."""
+
+
+def _lock_collection_names(connection, cursor, user_id: UUID) -> None:
+    if isinstance(connection, SQLiteConnectionWrapper):
+        if not connection._conn.in_transaction:
+            cursor.execute("BEGIN IMMEDIATE")
+    else:
+        # All API name writers (including automatic default creation) lock this row first.
+        # A waiter must see the preceding writer's names, even if the server default is repeatable-read.
+        cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        cursor.execute("SELECT user_id FROM public.users WHERE user_id = %s FOR UPDATE", (user_id,))
+        if cursor.fetchone() is None:
+            raise CollectionNotFoundError
+
+
+def _assert_unique_name(cursor, user_id: UUID, name: str, exclude_id: UUID | None = None) -> None:
+    cursor.execute("SELECT collection_id, name FROM public.saved_place_collections WHERE user_id = %s", (user_id,))
+    if any(str(cid) != str(exclude_id) and str(existing).strip().casefold() == name.casefold()
+           for cid, existing in cursor.fetchall()):
+        raise DuplicateCollectionNameError
+
+
 def _normalized_name(name: str) -> str:
     normalized = name.strip()
     if not normalized or len(normalized) > 80:
@@ -27,7 +51,13 @@ def _as_uuid(value: object) -> UUID:
     return value if isinstance(value, UUID) else UUID(str(value))
 
 
-def _ensure_default_collection(cursor, user_id: UUID) -> UUID:
+def _ensure_default_collection(connection, cursor, user_id: UUID) -> UUID:
+    _lock_collection_names(connection, cursor, user_id)
+    cursor.execute("SELECT collection_id FROM public.saved_place_collections WHERE user_id = %s AND is_default FOR UPDATE", (user_id,))
+    existing = cursor.fetchone()
+    if existing:
+        return _as_uuid(existing[0])
+    _assert_unique_name(cursor, user_id, "Địa điểm của tôi")
     cursor.execute(
         """
         INSERT INTO public.saved_place_collections (user_id, name, is_default)
@@ -67,7 +97,7 @@ def _lock_owned_collection(cursor, user_id: UUID, collection_id: UUID):
 def list_collections(user_id: UUID, poi_id: UUID | None = None) -> list[dict]:
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            _ensure_default_collection(cursor, user_id)
+            _ensure_default_collection(connection, cursor, user_id)
             if isinstance(connection, SQLiteConnectionWrapper):
                 cursor.execute(
                     """
@@ -163,7 +193,8 @@ def create_collection(user_id: UUID, name: str) -> UUID:
     normalized = _normalized_name(name)
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            _ensure_default_collection(cursor, user_id)
+            _ensure_default_collection(connection, cursor, user_id)
+            _assert_unique_name(cursor, user_id, normalized)
             cursor.execute(
                 """
                 INSERT INTO public.saved_place_collections (user_id, name)
@@ -181,7 +212,9 @@ def rename_collection(user_id: UUID, collection_id: UUID, name: str) -> bool:
     normalized = _normalized_name(name)
     with get_connection() as connection:
         with connection.cursor() as cursor:
+            _lock_collection_names(connection, cursor, user_id)
             _lock_owned_collection(cursor, user_id, collection_id)
+            _assert_unique_name(cursor, user_id, normalized, collection_id)
             cursor.execute(
                 """
                 UPDATE public.saved_place_collections
@@ -199,7 +232,7 @@ def rename_collection(user_id: UUID, collection_id: UUID, name: str) -> bool:
 def delete_collection(user_id: UUID, collection_id: UUID) -> None:
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            default_collection_id = _ensure_default_collection(cursor, user_id)
+            default_collection_id = _ensure_default_collection(connection, cursor, user_id)
             _owned_id, is_default = _lock_owned_collection(cursor, user_id, collection_id)
             if is_default or collection_id == default_collection_id:
                 raise DefaultCollectionError

@@ -98,6 +98,8 @@
 | `POST` | `/saved-places/collections/{collection_id}/places/{poi_id}` | — | `{ collection_id, poi_id, saved, changed }` |
 | `DELETE` | `/saved-places/collections/{collection_id}/places/{poi_id}` | — | `{ collection_id, poi_id, saved, changed }` |
 
+Collection names are unique per account after trim + Unicode casefold. Duplicate create/rename returns `409` with a string `detail`; invalid/blank/over-80 names remain `422`. Existing legacy duplicates are retained. API name writers serialize on the account row (SQLite: immediate transaction); direct database writers must follow the same locking rule. If a legacy non-default collection occupies the default name while no default exists, automatic default creation returns `409` until that old collection is explicitly renamed.
+
 ---
 
 ## 7. Trip Planner & AI Copilot (`/trips`)

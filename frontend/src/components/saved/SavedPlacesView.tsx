@@ -344,8 +344,9 @@ export default function SavedPlacesView({
       await refresh();
       if (!request.isCurrent()) return;
       setDialogSaving(false); setDialog(null);
-    } catch {
-      if (request.isCurrent()) setDialogError('Không thể lưu bộ sưu tập. Vui lòng thử lại.');
+    } catch (error) {
+      if (request.isCurrent()) setDialogError((error as { status?: number })?.status === 409
+        ? 'Tên bộ sưu tập đã tồn tại. Hãy chọn tên khác.' : 'Không thể lưu bộ sưu tập. Vui lòng thử lại.');
     } finally {
       if (request.isCurrent()) setDialogSaving(false);
       request.finish();

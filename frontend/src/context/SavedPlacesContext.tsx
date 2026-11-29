@@ -52,6 +52,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
   const location = useLocation();
   const locationRef = useRef(location);
   const requestIdRef = useRef(0);
+  const collectionRequestIdRef = useRef(0);
   const feedbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
@@ -122,14 +123,18 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
   }, [expireSession]);
 
   const refreshCollections = useCallback(async () => {
-    if (!getAccessToken()) {
+    const accountToken = getAccessToken();
+    const requestId = ++collectionRequestIdRef.current;
+    if (!accountToken) {
       setCollections([]);
       return;
     }
     try {
       const response = await getSavedCollections();
+      if (getAccessToken() !== accountToken || requestId !== collectionRequestIdRef.current) return;
       setCollections(response.items ?? []);
     } catch (loadError) {
+      if (getAccessToken() !== accountToken || requestId !== collectionRequestIdRef.current) return;
       if (errorStatus(loadError) === 401) expireSession();
     }
   }, [expireSession]);
@@ -138,6 +143,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
     void refresh();
     const onAuthChange = () => {
       requestIdRef.current += 1;
+      collectionRequestIdRef.current += 1;
       setPlaces([]);
       setCollections([]);
       setCollectionPoi(null);

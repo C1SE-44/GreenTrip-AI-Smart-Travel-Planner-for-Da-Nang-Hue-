@@ -4,12 +4,12 @@ import {
   orderSegmentNearestAnd2Opt,
   stopFromPoi,
   timeFromMinutes,
-  updateDateRangeWithDays,
   type ItineraryDay,
   type ItineraryStop,
   type TripItinerary,
 } from '@/services/itineraryService';
 import { getPoiVisitDurationMinutes } from '@/components/planner/tripItineraryUtils';
+import { dateAt } from '@/utils/tripDates';
 
 export type CollectionTripPacing = 'Relaxed' | 'Balanced' | 'Fast';
 
@@ -415,17 +415,13 @@ export function buildItineraryFromSavedCollection(
     optionalMealGapSuggestions.push(...daySuggestions);
   }
 
-  const startDateRange = input.startDate
-    ? updateDateRangeWithDays(input.startDate, daysCount)
-    : '';
-
   const itinerary: TripItinerary = {
     trip_id: tripId,
     title: `Lịch trình từ ${input.collectionName}`,
     destination: destinationSummary,
-    start_date: startDateRange || null,
+    start_date: input.startDate || null,
     days_count: daysCount,
-    days,
+    days: days.map((day) => ({ ...day, date: input.startDate ? dateAt(input.startDate, day.day_number - 1) : null })),
   };
 
   return {
@@ -435,6 +431,22 @@ export function buildItineraryFromSavedCollection(
     overflowPois,
     optionalMealGapSuggestions,
     destinationSummary,
+  };
+}
+
+export function rebaseSavedCollectionPlan(plan: TripItinerary, tripId: string): TripItinerary {
+  return {
+    ...plan,
+    trip_id: tripId,
+    days: plan.days.map((day) => ({
+      ...day,
+      day_id: `${tripId}-day-${day.day_number}`,
+      stops: day.stops.map((stop, index) => ({
+        ...stop,
+        stop_id: `${tripId}-d${day.day_number}-stop-${index}`,
+        sequence: index,
+      })),
+    })),
   };
 }
 

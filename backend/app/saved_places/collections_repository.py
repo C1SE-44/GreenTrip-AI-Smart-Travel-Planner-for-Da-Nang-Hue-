@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from app.db.postgres import SQLiteConnectionWrapper, get_connection
-from app.saved_places.repository import POINotFoundError
+from app.saved_places.repository import lock_active_poi
 
 
 class CollectionNotFoundError(Exception):
@@ -62,15 +62,6 @@ def _lock_owned_collection(cursor, user_id: UUID, collection_id: UUID):
     if row is None:
         raise CollectionNotFoundError
     return row
-
-
-def _lock_poi(cursor, poi_id: UUID) -> None:
-    cursor.execute(
-        "SELECT poi_id FROM public.pois WHERE poi_id = %s FOR UPDATE",
-        (poi_id,),
-    )
-    if cursor.fetchone() is None:
-        raise POINotFoundError
 
 
 def list_collections(user_id: UUID, poi_id: UUID | None = None) -> list[dict]:
@@ -263,7 +254,7 @@ def add_place_to_collection(user_id: UUID, collection_id: UUID, poi_id: UUID) ->
     with get_connection() as connection:
         with connection.cursor() as cursor:
             _lock_owned_collection(cursor, user_id, collection_id)
-            _lock_poi(cursor, poi_id)
+            lock_active_poi(cursor, poi_id)
             cursor.execute(
                 """
                 INSERT INTO public.saved_place_collection_items (user_id, collection_id, poi_id)

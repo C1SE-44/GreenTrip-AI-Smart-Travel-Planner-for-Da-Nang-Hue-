@@ -133,3 +133,7 @@ def rate_limit(bucket: str, max_requests: int, window_seconds: int = 60) -> Call
             )
 
     return _enforce_rate_limit
+
+
+# Shared budget prevents bypassing the computation limit by switching route endpoints.
+route_computation_limit = rate_limit("route_compute", max_requests=30, window_seconds=60)

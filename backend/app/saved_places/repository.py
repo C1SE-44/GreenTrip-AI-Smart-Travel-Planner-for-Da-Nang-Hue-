@@ -12,6 +12,13 @@ class POINotFoundError(Exception):
     """Raised when a requested POI does not exist."""
 
 
+def lock_active_poi(cursor, poi_id: UUID) -> None:
+    cursor.execute("SELECT poi_id FROM public.pois WHERE poi_id = %s "
+                   "AND is_active IS TRUE FOR UPDATE", (poi_id,))
+    if cursor.fetchone() is None:
+        raise POINotFoundError
+
+
 def _parse_sqlite_json(raw: Any, expected_type: type) -> Any:
     if raw is None or isinstance(raw, expected_type):
         return raw
@@ -90,6 +97,7 @@ def list_saved_places(
                     LEFT JOIN public.poi_categories c ON c.category_id = p.category_id
                     LEFT JOIN public.cities ci ON ci.city_id = p.city_id
                     LEFT JOIN saved_counts ON saved_counts.poi_id = p.poi_id
+                    WHERE p.is_active IS TRUE
                     ORDER BY saved.saved_at DESC, p.name ASC
                     """,
                     (user_id, collection_id, collection_id),
@@ -162,6 +170,7 @@ def list_saved_places(
                 JOIN public.poi_categories c ON c.category_id = p.category_id
                 JOIN public.cities ci ON ci.city_id = p.city_id
                 LEFT JOIN saved_counts ON saved_counts.poi_id = p.poi_id
+                WHERE p.is_active IS TRUE
                 ORDER BY saved.saved_at DESC, p.name ASC
                 """,
                 (user_id, collection_id, collection_id),
@@ -179,12 +188,7 @@ def save_place(user_id: UUID, poi_id: UUID) -> bool:
     """Save a POI by attaching it to the account's default collection."""
     with get_connection() as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT poi_id FROM public.pois WHERE poi_id = %s FOR UPDATE",
-                (poi_id,),
-            )
-            if cursor.fetchone() is None:
-                raise POINotFoundError
+            lock_active_poi(cursor, poi_id)
 
             cursor.execute(
                 """

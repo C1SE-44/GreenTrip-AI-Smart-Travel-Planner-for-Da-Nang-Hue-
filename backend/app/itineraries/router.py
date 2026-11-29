@@ -1,7 +1,8 @@
 import math
 from typing import Literal
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.dependencies import get_current_user_id, get_optional_user_id
 from app.itineraries import repository
@@ -19,6 +20,7 @@ from app.itineraries.service import (
     get_itinerary_day_route,
 )
 from app.trips.itinerary_repository import is_sample_trip_id
+from app.rate_limit import route_computation_limit
 
 router = APIRouter(tags=["Itineraries"])
 
@@ -57,8 +59,26 @@ def _assert_itinerary_write_access(itinerary_id: str, user_id: str) -> None:
         )
 
 
+async def _limit_day_route(request: Request, itinerary_id: str,
+                           user_id: str | None = Depends(get_optional_user_id)) -> None:
+    await run_in_threadpool(_assert_itinerary_read_access, itinerary_id, user_id)
+    await route_computation_limit(request)
+
+
+async def _limit_segment_route(request: Request, itinerary_id: str,
+                               user_id: str = Depends(get_current_user_id)) -> None:
+    await run_in_threadpool(_assert_itinerary_write_access, itinerary_id, user_id)
+    await route_computation_limit(request)
+
+
+async def _limit_dynamic_route(request: Request,
+                               user_id: str | None = Depends(get_optional_user_id)) -> None:
+    await route_computation_limit(request)
+
+
 @router.get(
     "/{itinerary_id}/days/{day_number}/route",
+    dependencies=[Depends(_limit_day_route)],
     response_model=DayRouteResponse,
     status_code=status.HTTP_200_OK,
     summary="Lấy hình học tuyến đường, các điểm dừng và đề xuất phương tiện cho từng chặng",
@@ -148,6 +168,7 @@ def get_day_route(
 
 @router.post(
     "/{itinerary_id}/days/{day_number}/segment-transport",
+    dependencies=[Depends(_limit_segment_route)],
     response_model=DayRouteResponse,
     status_code=status.HTTP_200_OK,
     summary="Đổi phương tiện di chuyển cho một chặng cụ thể và tính toán lại tổng ngày",
@@ -230,6 +251,7 @@ def update_segment_transport(
 
 @router.post(
     "/compute",
+    dependencies=[Depends(_limit_dynamic_route)],
     response_model=DayRouteResponse,
     status_code=status.HTTP_200_OK,
     summary="Tính toán hình học tuyến đường và phân tích phương tiện theo danh sách điểm dừng bất kỳ",

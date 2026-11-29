@@ -442,6 +442,21 @@ export default function BuildTripFromCollectionModal({
                 </div>
               </div>
 
+              {/* Cảnh báo địa điểm thiếu tọa độ (T035) */}
+              {builtPreview.missingCoordinatePois.length > 0 && (
+                <div
+                  role="status"
+                  className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950"
+                >
+                  <p className="font-bold">Lưu ý về tọa độ bản đồ</p>
+                  <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                    {builtPreview.warnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {/* Cảnh báo miền Trung tích hợp trực tiếp */}
               <CentralVietnamAdvisoryBanner
                 advisories={advisories}

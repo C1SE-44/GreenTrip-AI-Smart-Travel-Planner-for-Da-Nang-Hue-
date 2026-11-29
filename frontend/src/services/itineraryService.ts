@@ -1927,7 +1927,8 @@ export function mergeAssistantStopsIntoIdeas(
 
 export function orderSegmentNearestAnd2Opt(
   places: ItineraryStop[],
-  poiById?: Map<string, Poi>
+  poiById?: Map<string, Poi>,
+  preserveStartAnchor = false
 ): ItineraryStop[] {
   if (places.length < 3) return [...places];
   const coords = places.map((stop) => resolveStopCoordinates(stop, poiById));
@@ -1983,15 +1984,17 @@ export function orderSegmentNearestAnd2Opt(
     return ordered;
   };
 
-  // Try each start so the route does not depend on the order ideas arrived in.
+  // Try each start when unanchored; preserve index 0 when optimizing an existing anchored day.
   let bestRoute = orderFromStart(0);
-  let bestDistance = routeDistance(bestRoute);
-  for (let startIndex = 1; startIndex < route.length; startIndex += 1) {
-    const candidateRoute = orderFromStart(startIndex);
-    const candidateDistance = routeDistance(candidateRoute);
-    if (candidateDistance < bestDistance - 1e-6) {
-      bestRoute = candidateRoute;
-      bestDistance = candidateDistance;
+  if (!preserveStartAnchor) {
+    let bestDistance = routeDistance(bestRoute);
+    for (let startIndex = 1; startIndex < route.length; startIndex += 1) {
+      const candidateRoute = orderFromStart(startIndex);
+      const candidateDistance = routeDistance(candidateRoute);
+      if (candidateDistance < bestDistance - 1e-6) {
+        bestRoute = candidateRoute;
+        bestDistance = candidateDistance;
+      }
     }
   }
 
@@ -2023,7 +2026,7 @@ export function optimizeDayRouteOrder(
     return { day, beforeKm, afterKm: beforeKm, savedKm: 0, reordered: false };
   }
 
-  const optimizedPlaces = orderSegmentNearestAnd2Opt(places, poiById);
+  const optimizedPlaces = orderSegmentNearestAnd2Opt(places, poiById, true);
   const afterKm = calculateStopsPathKm(optimizedPlaces, poiById, true);
   const savedKm = Math.max(0, Math.round((beforeKm - afterKm) * 100) / 100);
 

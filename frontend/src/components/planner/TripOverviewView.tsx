@@ -44,6 +44,13 @@ import {
 import { getPois, getAllPois } from '@/services/poi';
 import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copilotPoiGuard';
 import { applyCopilotProposalSafely } from '@/utils/copilotApplyGuard';
+import {
+  evaluateTripFeasibility,
+  requiresFeasibilityConfirmation,
+  unavailableFeasibilityResult,
+  type FeasibilityResult,
+} from '@/utils/tripFeasibility';
+import FeasibilityWarningDialog, { FeasibilitySummary } from './FeasibilityWarningDialog';
 import { fetchJson } from '@/lib/api';
 import PoiMap from '@/components/poi/PoiMap';
 import PoiCard from '@/components/poi/PoiCard';
@@ -416,8 +423,74 @@ export default function TripOverviewView({
   };
 
   const [isApplyingProposal, setIsApplyingProposal] = useState(false);
+  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<{
+    kind: 'assistant' | 'manual';
+    result: FeasibilityResult;
+  } | null>(null);
   const proposalApplyInFlightRef = useRef(false);
   const activeProposalContextRef = useRef({ tripId: trip.id, mounted: true });
+
+  const evaluateCurrentFeasibility = useCallback((): FeasibilityResult => {
+    try {
+      const selectedPoiIds = new Set(tripIdeas);
+      const selectedPois = allPois.filter((poi) => selectedPoiIds.has(poi.id));
+      const confirmedStops = itineraryPlan.days.flatMap((day) =>
+        day.stops
+          .filter((stop) => stop.stop_type !== 'rest')
+          .map((stop) => ({
+            poi_id: stop.poi_id,
+            stop_id: stop.stop_id,
+            title: stop.title,
+            day_number: day.day_number,
+            duration_minutes: stop.duration_minutes,
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            city: stop.city,
+          })),
+      );
+      return evaluateTripFeasibility(trip, selectedPois, confirmedStops);
+    } catch {
+      return unavailableFeasibilityResult();
+    }
+  }, [trip, tripIdeas, allPois, itineraryPlan]);
+
+  const itineraryFeasibilityResult = useMemo(
+    () => evaluateCurrentFeasibility(),
+    [evaluateCurrentFeasibility],
+  );
+
+  const continueScheduleEntry = useCallback(
+    (_kind: 'assistant' | 'manual', result?: FeasibilityResult) => {
+      if (result && result.status === 'INSUFFICIENT_DATA' && result.warnings.some((w) => w.code === 'FEASIBILITY_CHECK_UNAVAILABLE')) {
+        setToastMessage('Chưa thể hoàn tất đánh giá khả thi; bạn vẫn có thể xem lịch trình.');
+      }
+      if (onOpenItineraryDetails) {
+        onOpenItineraryDetails();
+      } else {
+        setShowItineraryDrawer(true);
+      }
+    },
+    [onOpenItineraryDetails],
+  );
+
+  const requestScheduleEntry = useCallback(
+    (kind: 'assistant' | 'manual') => {
+      const result = evaluateCurrentFeasibility();
+      if (requiresFeasibilityConfirmation(result)) {
+        setPendingFeasibilityAction({ kind, result });
+        return;
+      }
+      continueScheduleEntry(kind, result);
+    },
+    [evaluateCurrentFeasibility, continueScheduleEntry],
+  );
+
+  const confirmPendingFeasibilityAction = useCallback(() => {
+    if (!pendingFeasibilityAction) return;
+    const action = pendingFeasibilityAction;
+    setPendingFeasibilityAction(null);
+    continueScheduleEntry(action.kind, action.result);
+  }, [pendingFeasibilityAction, continueScheduleEntry]);
 
   useEffect(() => {
     activeProposalContextRef.current = { tripId: trip.id, mounted: true };
@@ -1459,8 +1532,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         activeTab="ideas"
         onNavigateToTab={(tab) => {
           if (tab === 'itinerary') {
-            if (onOpenItineraryDetails) onOpenItineraryDetails();
-            else setShowItineraryDrawer(true);
+            requestScheduleEntry('manual');
           } else {
             onNavigateToTab?.(tab);
           }
@@ -1501,13 +1573,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (onOpenItineraryDetails) {
-                  onOpenItineraryDetails();
-                } else {
-                  setShowItineraryDrawer(true);
-                }
-              }}
+              onClick={() => requestScheduleEntry('manual')}
               className="sr-only"
             >
               Xem lịch theo ngày
@@ -2385,21 +2451,33 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                       <div className="text-xs text-gray-500">{trip.destination} • {trip.daysCount} ngày</div>
                     </div>
                   </div>
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
                       setActiveRightDrawer(null);
-                      setShowItineraryDrawer(true);
-                      if (onOpenItineraryDetails) onOpenItineraryDetails();
-                    }} 
+                      requestScheduleEntry('assistant');
+                    }}
                     className="text-xs font-bold text-black underline cursor-pointer"
                   >
                     Xem chi tiết ngày
                   </button>
                 </div>
+                {(itineraryFeasibilityResult.status === 'TIGHT' || itineraryFeasibilityResult.status === 'LIKELY_INFEASIBLE') && (
+                  <FeasibilitySummary result={itineraryFeasibilityResult} />
+                )}
               </div>
             )}
           </div>
         </div>
+      )}
+
+      {pendingFeasibilityAction && (
+        <FeasibilityWarningDialog
+          result={pendingFeasibilityAction.result}
+          confirmLabel="Vẫn mở lịch trình"
+          onConfirm={confirmPendingFeasibilityAction}
+          onCancel={() => setPendingFeasibilityAction(null)}
+        />
       )}
 
       {/* ─── MODAL "THÊM VÀO CHUYẾN ĐI" (ADD TO TRIP MODAL CHUẨN MINDTRIP COMPACT) ─── */}

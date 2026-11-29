@@ -29,6 +29,7 @@ test('evaluateLocalAuthentic distinguishes West Han River eateries, craft villag
 
     const westHanEatery = poisMod.evaluateLocalAuthentic({
       id: 'nhien-tra-quan',
+      isLocalBusiness: true,
       category: 'quan-an',
       city: 'Đà Nẵng',
       lng: 108.216789,
@@ -56,6 +57,7 @@ test('evaluateLocalAuthentic distinguishes West Han River eateries, craft villag
 
     const hueCraftVillage = poisMod.evaluateLocalAuthentic({
       id: 'lang-tranh-lang-sinh',
+      isLocalBusiness: true,
       category: 'di-tich',
       city: 'Huế',
       lng: 107.61,
@@ -119,6 +121,7 @@ test('suggestNearbyAlternativesForStop prioritizes local authentic west-Han/low-
       },
       {
         id: 'west-han-authentic',
+        isLocalBusiness: true,
         name: 'Quán Bản Địa Tây Sông Hàn',
         category: 'quan-an',
         city: 'Đà Nẵng',

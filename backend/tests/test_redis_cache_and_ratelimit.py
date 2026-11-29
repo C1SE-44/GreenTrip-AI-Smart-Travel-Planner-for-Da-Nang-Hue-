@@ -63,8 +63,14 @@ class _FakeRedisClient:
         self.ttls[key] = ttl
         return True
 
+    def setnx(self, key: str, value: object) -> bool:
+        if key in self.kv:
+            return False
+        self.kv[key] = str(value)
+        return True
+
     def incr(self, key: str) -> int:
-        next_val = int(self.kv.get(key, "1")) + 1 if key in self.kv else 2
+        next_val = int(self.kv.get(key, "0")) + 1
         self.kv[key] = str(next_val)
         return next_val
 
@@ -176,7 +182,7 @@ def test_get_pois_cache_aside_miss_hit_and_invalidation() -> None:
         assert calls == 2
 
 
-def test_get_explanation_facts_uses_cache_aside() -> None:
+def test_get_explanation_facts_rechecks_authoritative_status() -> None:
     facts_payload = POIExplanationFactsResponse(
         poi=ExplanationPOI(id="poi-kg-1", name="Chùa Thiên Mụ", is_local_business=False, source="neo4j"),
         facts=[ExplanationFact(relationship="LOCATED_IN", target_type="City", target_key="hue", target_name="Huế")],
@@ -191,13 +197,13 @@ def test_get_explanation_facts_uses_cache_aside() -> None:
     with patch("app.pois.router.get_poi_explanation_facts", side_effect=fake_explain):
         r1 = client.get("/pois/poi-kg-1/explanation-facts")
         assert r1.status_code == 200
-        assert r1.headers.get("x-cache") == "MISS"
+        assert r1.headers.get("x-cache") == "BYPASS"
         assert calls == 1
 
         r2 = client.get("/pois/poi-kg-1/explanation-facts")
         assert r2.status_code == 200
-        assert r2.headers.get("x-cache") == "HIT"
-        assert calls == 1
+        assert r2.headers.get("x-cache") == "BYPASS"
+        assert calls == 2
 
 
 def test_admin_patch_poi_invalidates_public_poi_cache(monkeypatch: pytest.MonkeyPatch) -> None:

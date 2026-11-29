@@ -703,35 +703,10 @@ const guestTrips = loadGuestTrips(localStorage);
       else if (filterValues.ecoPriority === 'eco') matchEco = poi.ecoScore !== null && poi.ecoScore >= 75;
       else if (filterValues.ecoPriority === 'pure') matchEco = poi.ecoScore !== null && poi.ecoScore >= 90;
 
-      // Budget
-      let matchBudget = true;
-      const cost = poi.estimatedCost ?? 0;
-      if (filterValues.freeTicketOnly || filterValues.budget === 'free') {
-        matchBudget = poi.budget_tier === 'free' || cost === 0;
-      } else if (filterValues.budget === '$') {
-        if (categoryFilter === 'luu-tru' || poi.category === 'luu-tru') {
-          matchBudget = poi.budget_tier === '$' || (cost > 0 && cost <= 800000);
-        } else {
-          matchBudget = poi.budget_tier === '$' || cost <= 50000;
-        }
-      } else if (filterValues.budget === '$$') {
-        if (categoryFilter === 'luu-tru' || poi.category === 'luu-tru') {
-          matchBudget = poi.budget_tier === '$$' || (cost > 800000 && cost <= 2000000);
-        } else if (categoryFilter === 'quan-an') {
-          matchBudget = poi.budget_tier === '$$' || (cost > 50000 && cost <= 150000);
-        } else {
-          matchBudget = poi.budget_tier === '$$' || (cost > 50000 && cost <= 200000);
-        }
-      } else if (filterValues.budget === '$$$') {
-        if (categoryFilter === 'luu-tru' || poi.category === 'luu-tru') {
-          matchBudget = poi.budget_tier === '$$$' || cost > 2000000;
-        } else if (categoryFilter === 'quan-an') {
-          matchBudget = poi.budget_tier === '$$$' || cost > 150000;
-        } else {
-          matchBudget = poi.budget_tier === '$$$' || cost > 200000;
-        }
-      } else if (filterValues.budget === '$$$$') {
-        matchBudget = poi.budget_tier === '$$$$' || cost > 500000;
+      // /pois budget_tier is an exact category; PB08 max_budget is a separate hard limit.
+      let matchBudget = filterValues.budget === 'all' || poi.budget_tier === filterValues.budget;
+      if (filterValues.freeTicketOnly) {
+        matchBudget = matchBudget && (poi.budget_tier === 'free' || poi.estimatedCost === 0);
       }
 
       // Rating filter (chỉ khi không phải tab all)
@@ -746,7 +721,8 @@ const guestTrips = loadGuestTrips(localStorage);
       if (filterValues.greenTransitOnly && !isPoiGreenTransit(poi)) {
         return false;
       }
-      if (filterValues.localAuthenticOnly && !evaluateLocalAuthentic(poi).isLocalAuthentic) {
+      // Backend already applied the full local rule, including KG evidence unavailable in this view.
+      if (filterValues.localAuthenticOnly && poi.isLocalBusiness !== true) {
         return false;
       }
       if (filterValues.rainyDayFriendly && poi.ai_metadata?.rainy_day_friendly !== true) {
@@ -754,12 +730,6 @@ const guestTrips = loadGuestTrips(localStorage);
       }
       if (filterValues.openNowOnly && poi.opening_hours?.open_now === false) {
         return false;
-      }
-
-      // Free Ticket Only
-      if (filterValues.freeTicketOnly) {
-        const isFree = poi.budget_tier === 'free' || (poi.estimatedCost ?? 0) === 0;
-        if (!isFree) return false;
       }
 
       // Cuisines filter
@@ -2174,7 +2144,7 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
         {/* Cards Scrollable Area: chip→thẻ đầu x0.24 (pt-[48px]), lề trái pl-[36px], cách map pr-[70px] */}
         <div className="px-4 pt-5 lg:pl-[36px] lg:pr-[70px] lg:pt-[48px]">
           {/* Active Filter Chips Bar (nếu có lọc kích hoạt) */}
-          {(filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
+          {(filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.greenTransitOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
             <div className="flex items-center gap-2 flex-wrap mb-5 animate-fadeIn">
               {filterValues.minRating !== null && (
                 <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-white border border-neutral-200/90 text-neutral-800 text-[12px] font-medium shadow-2xs hover:border-neutral-300 transition-all">
@@ -2215,6 +2185,14 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                     title="Gỡ lọc địa điểm xanh"
                   >
                     <i className="ph ph-x text-[10px] font-bold"></i>
+                  </button>
+                </span>
+              )}
+              {filterValues.greenTransitOnly && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 pl-3 text-[12px] font-medium text-emerald-900">
+                  <span>Giao thông xanh</span>
+                  <button type="button" aria-label="Gỡ lọc giao thông xanh" onClick={() => setFilterValues(p => ({ ...p, greenTransitOnly: false }))} className="min-h-10 min-w-10 rounded-full cursor-pointer">
+                    <i className="ph ph-x" aria-hidden="true"></i>
                   </button>
                 </span>
               )}

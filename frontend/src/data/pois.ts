@@ -626,7 +626,7 @@ export function normalizePoi(item: NormalizablePoiInput | null | undefined, allo
   }
 
   const rawGreen = item.green_score !== null && item.green_score !== undefined && Number.isFinite(Number(item.green_score)) ? Number(item.green_score) : 0.5;
-  const ecoScore = Math.round(rawGreen <= 1 ? rawGreen * 100 : rawGreen);
+  const ecoScore = rawGreen <= 1 ? rawGreen * 100 : rawGreen;
   const openingHoursHasSource = Boolean(
     item.open_hours?.trim()
     || Object.values(item.opening_hours ?? {}).some((value) =>
@@ -684,7 +684,7 @@ export function normalizePoi(item: NormalizablePoiInput | null | undefined, allo
         : null,
     sub_category: item.sub_category ?? null,
     cuisine: item.cuisine ?? null,
-    budget_tier: item.budget_tier ?? '$$',
+    budget_tier: item.budget_tier ?? null,
     vibes: Array.isArray(item.vibes) ? item.vibes : [],
     best_time: Array.isArray(item.best_time) ? item.best_time : [],
     eco_features: Array.isArray(item.eco_features) ? item.eco_features : [],
@@ -956,11 +956,10 @@ export function evaluateLocalAuthentic(poi: Pick<
       ? poi.popularityScore
       : 3.0;
   const isCrowded = pop >= CROWDED_POI_MIN_POPULARITY;
-  const hasLocalFlag = poi.isLocalBusiness !== false;
+  const hasLocalFlag = poi.isLocalBusiness === true;
   const hasEcoOrCraft =
     (poi.ecoScore ?? 0) >= 70 ||
-    poi.isGreen === true ||
-    isCraftVillage ||
+    btype === 'craft_workshop' ||
     btype === 'eco_lodge' ||
     btype === 'homestay';
 
@@ -969,7 +968,7 @@ export function evaluateLocalAuthentic(poi: Pick<
     if (isDaNang && poi.category === 'quan-an') {
       isLocalAuthentic = isWestOfHanRiver && pop <= LOCAL_AUTHENTIC_MAX_POPULARITY;
     } else {
-      isLocalAuthentic = isCraftVillage || pop <= LOCAL_AUTHENTIC_MAX_POPULARITY;
+      isLocalAuthentic = btype === 'craft_workshop' || pop <= LOCAL_AUTHENTIC_MAX_POPULARITY;
     }
   }
 

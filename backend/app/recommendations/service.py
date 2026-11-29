@@ -15,6 +15,9 @@ from app.recommendations.poi_feature_extractor import POIFeatureExtractor
 from app.recommendations.recommender_engine import ContentBasedRecommender
 from app.recommendations.repository import list_recommendation_pois
 from app.recommendations.schemas import RecommendationRequest, RecommendationResponse
+from app.pois.model import POI
+from app.pois.weights import is_poi_local_authentic, matches_slider_filters
+from app.pois.explanation_repository import fetch_local_authentic_poi_ids
 
 
 logger = logging.getLogger(__name__)
@@ -662,6 +665,7 @@ def _recommend_by_ideas_and_taxonomy(
             is_local = poi.get("is_local_business") is True
             raw_pop = float(poi.get("popularity_score") or 3.0)
             low_crowd = max(0.0, min(1.0, 1.0 - (raw_pop / 5.0)))
+            pop = 1.0 - low_crowd
 
             if b_req == "budget":
                 budget_affinity = 1.0 if (cost <= 80000 or b_tier in ("$", "free")) else (0.2 if cost > 150000 else 0.6)
@@ -731,6 +735,32 @@ def _recommend_by_ideas_and_taxonomy(
     return _page_recommendation_data(data, request)
 
 
+def _filter_slider_candidates(pois: list[dict[str, Any]], request: RecommendationRequest) -> list[dict[str, Any]]:
+    """Apply PB08 hard limits to raw DB values before PB09 soft price estimates/ranking."""
+    weights = request.slider_weights
+    if weights is None:
+        return pois
+    local_ids = fetch_local_authentic_poi_ids() if weights.local_authentic_only else set()
+    other_weights = weights.model_copy(update={"local_authentic_only": False})
+    result = []
+    for row in pois:
+        poi = POI(
+            id=str(row.get("poi_id", "")), name=str(row.get("name") or ""),
+            category=row.get("category_name") or row.get("category"), description=row.get("description"),
+            latitude=row.get("lat"), longitude=row.get("lng"), address=row.get("address"),
+            city=row.get("city_name") or row.get("city"), estimated_cost=row.get("estimated_cost"),
+            budget_tier=row.get("budget_tier"), green_score=row.get("green_score"),
+            eco_features=row.get("eco_features"), ai_metadata=row.get("ai_metadata"),
+            is_local_business=row.get("is_local_business"), local_business_type=row.get("local_business_type"),
+            popularity_score=row.get("popularity_score"),
+        )
+        if weights.local_authentic_only and not is_poi_local_authentic(poi, local_ids):
+            continue
+        if matches_slider_filters(poi, other_weights):
+            result.append(row)
+    return result
+
+
 def get_poi_recommendations(
     request: RecommendationRequest,
     connection: Connection | None,
@@ -744,4 +774,4 @@ def get_poi_recommendations(
     poi_list = list_recommendation_pois(connection, destination=destination)
     logger.info("Retrieved %d active POIs for PB09.", len(poi_list))
 
-    return _recommend_by_ideas_and_taxonomy(_with_effective_costs(poi_list), request)
+    return _recommend_by_ideas_and_taxonomy(_with_effective_costs(_filter_slider_candidates(poi_list, request)), request)

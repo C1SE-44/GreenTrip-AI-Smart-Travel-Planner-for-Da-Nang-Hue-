@@ -176,7 +176,7 @@ export function isPoiGreenTransit(
   if (Array.isArray(poi.eco_features)) {
     for (const feature of poi.eco_features) {
       const lower = String(feature).toLowerCase();
-      if (GREEN_TRANSIT_KEYWORDS.some((kw) => lower.includes(kw))) {
+      if (GREEN_TRANSIT_KEYWORDS.some((kw) => kw === 'ev' ? /\bev\b/.test(lower) : lower.includes(kw))) {
         return true;
       }
     }

@@ -8,7 +8,6 @@ from psycopg import connect
 
 from app.cache import poi_cache
 from app.config import get_settings
-from app.db.neo4j import get_driver
 from app.db.neo4j import get_driver, is_neo4j_in_cooldown, mark_neo4j_unavailable
 from app.db.postgres import get_connection
 
@@ -88,6 +87,8 @@ def _fetch_from_relational_db(poi_id: str) -> _RelationalLookup:
     db_poi_id, name, is_active, is_local, btype, category_key, cat_name, city_name, city_code = row
     if is_active is False:
         return _RelationalLookup("not_found")
+    if is_active is not True:
+        return _RelationalLookup("unavailable")
 
     return _RelationalLookup(
         "found",
@@ -209,10 +210,10 @@ def _build_facts_payload(
 
 def fetch_local_authentic_poi_ids() -> set[str]:
     """Lấy danh sách POI bản địa từ Neo4j Knowledge Graph (tự fallback set rỗng khi offline)."""
-    cache_key = "pois:neo4j:local_authentic_ids"
+    cache_key = poi_cache.build_pois_cache_key("local_authentic_ids", {})
     cached = poi_cache.get_json(cache_key)
-    if isinstance(cached, list):
-        return {str(item) for item in cached if item is not None}
+    if isinstance(cached, dict) and isinstance(cached.get("ids"), list):
+        return {str(item) for item in cached["ids"] if item is not None}
 
     if is_neo4j_in_cooldown():
         return set()
@@ -229,7 +230,7 @@ def fetch_local_authentic_poi_ids() -> set[str]:
         ) as session:
             records = session.run(LOCAL_AUTHENTIC_QUERY)
             poi_ids = {str(rec["id"]) for rec in records if rec.get("id") is not None}
-        poi_cache.set_json(cache_key, sorted(poi_ids), ttl_seconds=300)
+        poi_cache.set_json(cache_key, {"ids": sorted(poi_ids)}, ttl_seconds=300)
         return poi_ids
     except Exception as exc:
         mark_neo4j_unavailable()
@@ -239,6 +240,12 @@ def fetch_local_authentic_poi_ids() -> set[str]:
 
 def fetch_poi_explanation_facts(poi_id: str) -> dict[str, Any] | None:
     clean_id = str(poi_id).strip()
+    relational = _fetch_from_relational_db(clean_id)
+    if relational.status == "not_found":
+        return None
+    if relational.status != "found":
+        # Graph/CSV snapshots cannot verify current status when PostgreSQL is unavailable.
+        raise ExplanationRepositoryUnavailable
     try:
         driver = None if is_neo4j_in_cooldown() else get_driver()
         if driver is not None and EXPLANATION_QUERY:
@@ -250,7 +257,7 @@ def fetch_poi_explanation_facts(poi_id: str) -> dict[str, Any] | None:
                 record = session.run(EXPLANATION_QUERY, poi_id=clean_id).single()
             if record is not None:
                 return {
-                    "poi": dict(record["poi"]),
+                    "poi": {**dict(record["poi"]), **relational.payload["poi"]},
                     "facts": [dict(fact) for fact in record["facts"]],
                     "fact_source": "NEO4J",
                 }
@@ -260,15 +267,4 @@ def fetch_poi_explanation_facts(poi_id: str) -> dict[str, Any] | None:
              "Neo4j explanation lookup failed; "
               "trying available read-only fallbacks."
         )
-    relational = _fetch_from_relational_db(clean_id)
-    # A missing graph row is not proof of absence; only PostgreSQL can confirm 404.
-    if relational.status == "not_found":
-        return None
-    if relational.status == "found":
-        return relational.payload
-
-    csv_payload = _fetch_from_csv_fallback(clean_id)
-    if csv_payload is not None:
-        return csv_payload
-
-    raise ExplanationRepositoryUnavailable
+    return relational.payload

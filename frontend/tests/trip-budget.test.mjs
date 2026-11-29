@@ -172,9 +172,18 @@ test('trip workspace saves and reloads the original amount, scope, normalized to
     throw new Error(`Unexpected workspace request: ${path}`);
   };
   const storage = { getItem: () => 'test-token' };
+  // Use the production normalizer instead of impersonating every dependency as the API module.
+  const transport = loadTypeScript(new URL('../src/services/transport.ts', import.meta.url),
+    (name) => { assert.equal(name, '@/lib/api'); return { fetchJson }; });
+  const accountTrips = loadTypeScript(new URL('../src/utils/accountTrips.ts', import.meta.url),
+    (name) => { throw new Error(`Unexpected account dependency: ${name}`); });
   const service = loadTypeScript(
     new URL('../src/services/tripWorkspace.ts', import.meta.url),
-    () => ({ fetchJson }),
+    (name) => {
+      const modules = { '@/lib/api': { fetchJson }, '@/services/transport': transport, '@/utils/accountTrips': accountTrips };
+      assert.ok(Object.hasOwn(modules, name), `Unexpected workspace dependency: ${name}`);
+      return modules[name];
+    },
     { localStorage: storage, sessionStorage: storage },
   );
 

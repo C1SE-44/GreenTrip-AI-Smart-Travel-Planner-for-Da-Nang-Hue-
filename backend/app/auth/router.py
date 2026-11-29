@@ -2,6 +2,9 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from psycopg import Connection, Cursor
 from psycopg.errors import UniqueViolation
 
@@ -48,9 +51,28 @@ from app.auth.service import (
 from app.db.postgres import SQLiteConnectionWrapper, SQLiteCursorWrapper, get_connection
 
 
+class _SignupValidationRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+        if self.name != "signup":
+            return handler
+
+        async def handle(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError as error:
+                # Validation input/context can contain raw credentials or the entire body.
+                details = [{key: item[key] for key in ("type", "loc", "msg") if key in item}
+                           for item in error.errors()]
+                return JSONResponse(status_code=422, content={"detail": details})
+
+        return handle
+
+
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"],
+    route_class=_SignupValidationRoute,
 )
 
 

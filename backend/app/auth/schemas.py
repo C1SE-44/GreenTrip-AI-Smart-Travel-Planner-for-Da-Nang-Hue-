@@ -16,6 +16,13 @@ class SignupRequest(BaseModel):
     phone: str | None = Field(default=None, max_length=20)
     password: str = Field(..., min_length=8, max_length=128)
 
+    @field_validator("password")
+    @classmethod
+    def validate_password_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Password cannot be empty.")
+        return value
+
     @field_validator("full_name")
     @classmethod
     def validate_full_name(cls, v: str) -> str:

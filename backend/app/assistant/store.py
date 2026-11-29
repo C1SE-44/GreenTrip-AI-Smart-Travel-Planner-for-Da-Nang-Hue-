@@ -3,7 +3,7 @@
 import json
 import os
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 _DEFAULT_PATH = Path(__file__).resolve().parents[2] / "data" / "assistant_sessions.db"
@@ -19,10 +19,13 @@ PATH = Path(
 def initialize_store() -> None:
     """Explicitly create the assistant session schema for a prepared local/test store."""
     PATH.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(PATH, timeout=15) as db:
+    with closing(sqlite3.connect(PATH, timeout=15)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             "CREATE TABLE IF NOT EXISTS assistant_sessions (user_id TEXT NOT NULL, scope TEXT NOT NULL, mode TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(user_id,scope,mode))"
         )
+        db.execute("SELECT user_id,scope,mode,state FROM assistant_sessions LIMIT 0")
+        db.execute("UPDATE assistant_sessions SET state=state WHERE 0")
 
 
 @contextmanager
@@ -31,7 +34,7 @@ def session(user_id, trip_id, mode, conversation_id=1):
         raise ValueError("A trip supports at most three conversations")
     # Keep existing histories in slot 1 without migrating or discarding their state.
     mode = mode if conversation_id == 1 else f"{mode}:{conversation_id}"
-    with sqlite3.connect(PATH, timeout=15) as db:
+    with closing(sqlite3.connect(PATH, timeout=15)) as db, db:
         # Serialize simultaneous requests to the same session and preserve ordered references.
         db.execute("BEGIN IMMEDIATE")
         scope = f"trip:{trip_id}" if trip_id else "@discover"

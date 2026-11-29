@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     SQLITE_FALLBACK_ENABLED: bool = False
     SQLITE_DATABASE_PATH: str = ""
     TEST_DATABASE_PATH: str = ""
+    APP_DATA_DIR: str = ""
+    ASSISTANT_STORE_PATH: str = ""
     SUPABASE_URL: str = ""
     SUPABASE_PUBLISHABLE_KEY: str = ""
     SUPABASE_SECRET_KEY: str = ""

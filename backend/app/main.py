@@ -10,6 +10,7 @@ from app.admin.router import router as admin_router
 from app.accommodations.router import router as accommodations_router
 from app.auth.router import router as auth_router
 from app.assistant.router import router as assistant_router
+from app.assistant.bootstrap import initialize_private_stores
 from app.assistant.workspaces import router as workspaces_router
 from app.community_green.router import router as community_green_router
 from app.pois.router import router as pois_router
@@ -24,6 +25,7 @@ from app.transport.router import router as transport_router
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
+        initialize_private_stores(get_settings())
         yield
     finally:
         neo4j.close_driver()

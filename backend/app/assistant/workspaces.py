@@ -2,7 +2,7 @@
 import json
 import math
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -200,7 +200,7 @@ def _validate_actual_progress(progress):
 @contextmanager
 def connection():
     path = store.PATH.with_name(store.PATH.stem + "_trips.db")
-    with sqlite3.connect(path, timeout=15) as db:
+    with closing(sqlite3.connect(path, timeout=15)) as db, db:
         yield db
 
 
@@ -208,10 +208,13 @@ def initialize_store() -> None:
     """Explicitly create the private trip workspace schema for a prepared local/test store."""
     path = store.PATH.with_name(store.PATH.stem + "_trips.db")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path, timeout=15) as db:
+    with closing(sqlite3.connect(path, timeout=15)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             "CREATE TABLE IF NOT EXISTS trip_workspaces(trip_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,data TEXT NOT NULL,revision INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0)"
         )
+        db.execute("SELECT trip_id,user_id,data,revision,deleted FROM trip_workspaces LIMIT 0")
+        db.execute("UPDATE trip_workspaces SET revision=revision WHERE 0")
 
 
 def legacy_owner(trip_id):

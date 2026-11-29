@@ -3,12 +3,13 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import json
 import logging
-from typing import Any
+from typing import Any, get_args
 import uuid
 
 from fastapi import HTTPException
 
 from app.db.postgres import SQLiteConnectionWrapper, get_connection
+from app.itineraries.transport_service import TransportModeId
 from app.trips.poi_validation import check_poi_reference, city_groups, lookup_pois, normalize_uuid
 from app.trips.schedule_validation import validate_schedule_changes, validate_start_date_change
 from app.trips.schemas import (
@@ -383,6 +384,58 @@ def save_validated_itinerary(
     )
 
 
+def _transport_modes_before_replace(connection, cursor, trip_id):
+    # Older PostgreSQL schemas may not have migration 019 yet.
+    if isinstance(connection, SQLiteConnectionWrapper):
+        cursor.execute("PRAGMA table_info(itinerary_days)")
+        available = any(row[1] == "custom_segment_modes" for row in cursor.fetchall())
+    else:
+        cursor.execute("SELECT 1 FROM information_schema.columns WHERE table_schema='public' "
+                       "AND table_name='itinerary_days' AND column_name='custom_segment_modes'")
+        available = cursor.fetchone() is not None
+    if not available:
+        return None
+    cursor.execute("SELECT day_id,day_number,custom_segment_modes FROM public.itinerary_days WHERE trip_id=%s", (trip_id,))
+    days = cursor.fetchall()
+    result = {}
+    for day_id, number, raw in days:
+        try:
+            modes = json.loads(raw) if isinstance(raw, str) else raw
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(modes, dict) or not modes:
+            continue
+        cursor.execute("SELECT stop_id,poi_id,latitude,longitude,stop_type,title,address,city,sequence "
+                       "FROM public.itinerary_stops WHERE day_id=%s ORDER BY sequence,stop_id", (day_id,))
+        stops = cursor.fetchall()
+        ids = [row[0] for row in stops]
+        sequences = [row[8] for row in stops]
+        if (any(not sid or not str(sid).strip() for sid in ids) or len(ids) != len(set(ids))
+                or len(sequences) != len(set(sequences)) or any(s is None for s in sequences)):
+            continue  # Ambiguous legacy ordering cannot safely identify a directed leg.
+        legs = {}
+        for index, (start, end) in enumerate(zip(stops, stops[1:])):
+            mode = modes.get(str(index))
+            if mode in get_args(TransportModeId):
+                legs[(_transport_endpoint(start), _transport_endpoint(end))] = mode
+        result[(str(day_id), number)] = legs
+    return result
+
+
+def _transport_endpoint(row):
+    # A reused stop ID with a changed POI/location (including lodging) is a new endpoint.
+    return tuple(row[:5]) + (() if row[1] else tuple(row[5:8]))
+
+
+def _remap_transport_modes(day, previous):
+    legs = previous.get((day.day_id, day.day_number), {})
+    stops = sorted(day.stops, key=lambda stop: stop.sequence)
+    endpoints = [_transport_endpoint((s.stop_id, s.poi_id, s.latitude, s.longitude,
+                                      s.stop_type, s.title, s.address, s.city)) for s in stops]
+    return {str(index): legs[(start, end)] for index, (start, end) in enumerate(zip(endpoints, endpoints[1:]))
+            if (start, end) in legs}
+
+
 def save_itinerary(
     payload: TripItinerarySyncRequest,
     user_id: str | None,
@@ -446,6 +499,8 @@ def save_itinerary(
 
                     if not is_sample:
                         _validate_new_poi_references(cursor, payload, has_existing=existing is not None)
+
+                    previous_modes = _transport_modes_before_replace(connection, cursor, payload.trip_id)
 
                     effective_metadata = (
                         {**(existing_metadata or {}), **payload.metadata}
@@ -537,6 +592,9 @@ def save_itinerary(
                             "INSERT INTO public.itinerary_days (day_id, trip_id, day_number, date, title, note, itinerary_id, itinerary_day_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                             (day.day_id, payload.trip_id, day.day_number, day.date, day.title, day.note, payload.trip_id, day.day_id),
                         )
+                        if previous_modes is not None:
+                            cursor.execute("UPDATE public.itinerary_days SET custom_segment_modes=%s WHERE day_id=%s AND trip_id=%s",
+                                           (json.dumps(_remap_transport_modes(day, previous_modes)), day.day_id, payload.trip_id))
                         for stop in day.stops:
                             stop_poi_uuid = _resolve_existing_uuid(cursor, "pois", "poi_id", stop.poi_id)
                             cursor.execute(

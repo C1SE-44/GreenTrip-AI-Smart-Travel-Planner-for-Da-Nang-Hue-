@@ -8,8 +8,13 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from fastapi.testclient import TestClient
 
+from app.auth.service import create_access_token
 from app.config import Settings
 from app.main import app
+
+
+def _auth_headers(user_id: str = "itinerary-test-user") -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user_id)}"}
 
 
 def test_itinerary_days_and_stops_persist_and_can_be_reordered(tmp_path, monkeypatch) -> None:
@@ -73,16 +78,17 @@ def test_itinerary_days_and_stops_persist_and_can_be_reordered(tmp_path, monkeyp
     }
 
     with TestClient(app) as client:
-        saved = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload)
+        headers = _auth_headers("pb11-roundtrip-user")
+        saved = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload, headers=headers)
         assert saved.status_code == 200
         assert saved.json()["days"][0]["stops"][0]["comment"] == "Đi buổi sáng"
 
         payload["days"][0]["stops"][0]["comment"] = "Đổi sang buổi chiều"
         payload["days"][0]["stops"][0]["sequence"] = 1
         payload["days"][0]["stops"][1]["sequence"] = 0
-        updated = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload)
+        updated = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload, headers=headers)
         assert updated.status_code == 200
-        loaded = client.get(f"/trips/{payload['trip_id']}/itinerary")
+        loaded = client.get(f"/trips/{payload['trip_id']}/itinerary", headers=headers)
         assert loaded.status_code == 200
         assert loaded.json()["days"][0]["stops"][0]["title"] == "Cầu Rồng"
         assert loaded.json()["days"][0]["note"] == "Đi chậm, dành thời gian nghỉ trưa."
@@ -127,8 +133,9 @@ def test_itinerary_rest_period_persists_as_a_timed_non_poi_stop(tmp_path, monkey
     }
 
     with TestClient(app) as client:
-        saved = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload)
-        loaded = client.get(f"/trips/{payload['trip_id']}/itinerary")
+        auth_headers = {"Authorization": f"Bearer {create_access_token('itinerary-user-2')}"}
+        saved = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload, headers=auth_headers)
+        loaded = client.get(f"/trips/{payload['trip_id']}/itinerary", headers=auth_headers)
 
     assert saved.status_code == 200
     assert loaded.status_code == 200
@@ -145,6 +152,7 @@ def test_itinerary_route_rejects_mismatched_trip_id() -> None:
     with TestClient(app) as client:
         response = client.put(
             "/trips/path-trip/itinerary",
+            headers=_auth_headers(),
             json={
                 "trip_id": "body-trip",
                 "title": "Chuyến đi",
@@ -160,6 +168,7 @@ def test_itinerary_rejects_invalid_dates_and_duplicate_stop_order() -> None:
     with TestClient(app) as client:
         invalid_date = client.put(
             "/trips/date-trip/itinerary",
+            headers=_auth_headers(),
             json={
                 "trip_id": "date-trip",
                 "title": "Chuyến đi",
@@ -171,6 +180,7 @@ def test_itinerary_rejects_invalid_dates_and_duplicate_stop_order() -> None:
         )
         duplicate_sequence = client.put(
             "/trips/sequence-trip/itinerary",
+            headers=_auth_headers(),
             json={
                 "trip_id": "sequence-trip",
                 "title": "Chuyến đi",
@@ -196,6 +206,7 @@ def test_itinerary_rejects_unknown_stop_type() -> None:
     with TestClient(app) as client:
         response = client.put(
             "/trips/type-trip/itinerary",
+            headers=_auth_headers(),
             json={
                 "trip_id": "type-trip",
                 "title": "Chuyến đi",
@@ -217,6 +228,7 @@ def test_itinerary_requires_zero_padded_stop_times() -> None:
     with TestClient(app) as client:
         response = client.put(
             "/trips/time-trip/itinerary",
+            headers=_auth_headers(),
             json={
                 "trip_id": "time-trip",
                 "title": "Chuyến đi",
@@ -238,6 +250,7 @@ def test_itinerary_rejects_overlapping_activity_times() -> None:
     with TestClient(app) as client:
         response = client.put(
             "/trips/overlap-trip/itinerary",
+            headers=_auth_headers(),
             json={
                 "trip_id": "overlap-trip",
                 "title": "Chuyến đi trùng giờ",
@@ -330,7 +343,41 @@ def test_guest_can_read_and_update_seeded_sample_trip_while_private_trip_stays_4
                 ],
             },
         )
-        assert guest_put.status_code == 200
+        assert guest_put.status_code == 401
+
+        from app.auth.service import create_access_token
+
+        auth_sample_put = client.put(
+            "/trips/sample-demo-3d/itinerary",
+            headers={"Authorization": f"Bearer {create_access_token('demo-user')}"},
+            json={
+                "trip_id": "sample-demo-3d",
+                "title": "Demo 3N Updated",
+                "destination": "Đà Nẵng & Huế",
+                "days_count": 1,
+                "days": [
+                    {
+                        "day_id": "sample-demo-3d-d1",
+                        "day_number": 1,
+                        "date": None,
+                        "title": "Ngày 1",
+                        "stops": [
+                            {
+                                "stop_id": "sample-demo-3d-d1-s1",
+                                "poi_id": "poi_cau_rong",
+                                "title": "Cầu Rồng",
+                                "sequence": 0,
+                                "start_time": "09:00",
+                                "end_time": "10:00",
+                                "stop_type": "poi",
+                                "source": "assistant",
+                            }
+                        ],
+                    }
+                ],
+            },
+        )
+        assert auth_sample_put.status_code == 403
 
         private_get = client.get("/trips/private-user-trip/itinerary")
         assert private_get.status_code == 404

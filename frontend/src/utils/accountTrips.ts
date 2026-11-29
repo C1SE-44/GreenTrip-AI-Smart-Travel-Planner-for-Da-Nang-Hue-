@@ -9,6 +9,86 @@ export interface OwnedTripSummary {
   destination: string;
   days_count: number;
   start_date?: string | null;
+  total_stops?: number;
+  updated_at?: string | null;
+  metadata?: Record<string, unknown> | null;
+}
+
+export function extractTripMetadata(trip: Partial<UserTrip>): Record<string, unknown> {
+  const metadata: Record<string, unknown> = {};
+  if (typeof trip.peopleCount === 'number' && Number.isFinite(trip.peopleCount)) {
+    metadata.peopleCount = trip.peopleCount;
+  }
+  if (typeof trip.totalBudget === 'number' && Number.isFinite(trip.totalBudget)) {
+    metadata.totalBudget = trip.totalBudget;
+  }
+  if (trip.budgetScope === 'PER_PERSON' || trip.budgetScope === 'TOTAL_GROUP') {
+    metadata.budgetScope = trip.budgetScope;
+  }
+  if (Array.isArray(trip.ideas)) {
+    metadata.ideas = trip.ideas;
+  }
+  if (trip.pacingLevel === 'Relaxed' || trip.pacingLevel === 'Balanced' || trip.pacingLevel === 'Fast') {
+    metadata.pacingLevel = trip.pacingLevel;
+  }
+  if (Array.isArray(trip.preferences)) {
+    metadata.preferences = trip.preferences;
+  }
+  if (trip.transportPlan && typeof trip.transportPlan === 'object') {
+    metadata.transportPlan = trip.transportPlan;
+  }
+  if (typeof trip.coverImage === 'string' && trip.coverImage.trim()) {
+    metadata.coverImage = trip.coverImage;
+  }
+  if (typeof trip.notes === 'string') {
+    metadata.notes = trip.notes;
+  }
+  return metadata;
+}
+
+export function applyRemoteTripMetadata(
+  remoteMetadata: Record<string, unknown> | null | undefined,
+  previous?: Partial<UserTrip>
+): Partial<UserTrip> {
+  if (!remoteMetadata || typeof remoteMetadata !== 'object') {
+    return {};
+  }
+  const hydrated: Partial<UserTrip> = {};
+  if (typeof remoteMetadata.peopleCount === 'number' && Number.isFinite(remoteMetadata.peopleCount)) {
+    hydrated.peopleCount = remoteMetadata.peopleCount;
+  }
+  if (typeof remoteMetadata.totalBudget === 'number' && Number.isFinite(remoteMetadata.totalBudget)) {
+    hydrated.totalBudget = remoteMetadata.totalBudget;
+  }
+  if (remoteMetadata.budgetScope === 'PER_PERSON' || remoteMetadata.budgetScope === 'TOTAL_GROUP') {
+    hydrated.budgetScope = remoteMetadata.budgetScope;
+  }
+  if (Array.isArray(remoteMetadata.ideas)) {
+    hydrated.ideas = remoteMetadata.ideas.filter((id): id is string => typeof id === 'string');
+  }
+  if (
+    remoteMetadata.pacingLevel === 'Relaxed' ||
+    remoteMetadata.pacingLevel === 'Balanced' ||
+    remoteMetadata.pacingLevel === 'Fast'
+  ) {
+    hydrated.pacingLevel = remoteMetadata.pacingLevel;
+  }
+  if (Array.isArray(remoteMetadata.preferences)) {
+    hydrated.preferences = remoteMetadata.preferences.filter((pref): pref is string => typeof pref === 'string');
+  }
+  if (remoteMetadata.transportPlan && typeof remoteMetadata.transportPlan === 'object') {
+    hydrated.transportPlan = remoteMetadata.transportPlan as UserTrip['transportPlan'];
+  }
+  if (typeof remoteMetadata.coverImage === 'string' && remoteMetadata.coverImage.trim()) {
+    hydrated.coverImage = remoteMetadata.coverImage;
+  }
+  if (typeof remoteMetadata.notes === 'string') {
+    hydrated.notes = remoteMetadata.notes;
+  }
+  return {
+    ...previous,
+    ...hydrated,
+  };
 }
 
 function readTrips(storage: Storage, key: string): UserTrip[] | null {
@@ -167,14 +247,19 @@ export async function loadAccountTrips(
       cached.find((t) => t.id === remote.trip_id) ||
       guestDrafts.find((t) => t.id === remote.trip_id) ||
       legacy.find((t) => t.id === remote.trip_id);
+    const remoteMeta = applyRemoteTripMetadata(remote.metadata, previous);
     const trip: UserTrip = {
       ...previous,
+      ...remoteMeta,
       id: remote.trip_id,
       title: remote.title,
       destination: remote.destination,
       daysCount: remote.days_count,
       startDate: remote.start_date || previous?.startDate || '',
-      peopleCount: previous?.peopleCount || 2,
+      peopleCount:
+        typeof remoteMeta.peopleCount === 'number'
+          ? remoteMeta.peopleCount
+          : previous?.peopleCount || 2,
       createdAt: previous?.createdAt || '',
     };
     result.push(migrate ? await migrate(trip) : trip);

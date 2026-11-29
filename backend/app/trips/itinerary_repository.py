@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
+import json
 import logging
 from typing import Any
 import uuid
@@ -8,6 +9,7 @@ import uuid
 from fastapi import HTTPException
 
 from app.db.postgres import SQLiteConnectionWrapper, get_connection
+from app.trips.schedule_validation import validate_schedule_changes, validate_start_date_change
 from app.trips.schemas import (
     ItineraryDay,
     ItineraryStop,
@@ -205,52 +207,180 @@ def _ensure_local_tables(connection: Any, cursor: Any) -> None:
     cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_itinerary_stops_day_seq ON itinerary_stops(day_id, sequence)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_itinerary_stops_poi_id ON itinerary_stops(poi_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_itinerary_stops_poi_uuid ON itinerary_stops(poi_uuid)")
+    cursor.execute("PRAGMA table_info(itineraries)")
+    existing_cols = {row[1] for row in cursor.fetchall()}
+    if "metadata_json" not in existing_cols:
+        cursor.execute("ALTER TABLE itineraries ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'")
 
 
-def save_itinerary(payload: TripItinerarySyncRequest, user_id: str | None) -> TripItineraryResponse:
-    is_sample = payload.trip_id.startswith("sample-")
+def is_sample_trip_id(trip_id: str) -> bool:
+    return str(trip_id or "").strip().startswith("sample-")
+
+
+def _has_metadata_column(connection, cursor) -> bool:
+    try:
+        if isinstance(connection, SQLiteConnectionWrapper):
+            cursor.execute("PRAGMA table_info(itineraries)")
+            return any(row[1] == "metadata_json" for row in cursor.fetchall())
+        cursor.execute(
+            """
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'itineraries'
+              AND column_name = 'metadata_json'
+            """
+        )
+        return cursor.fetchone() is not None
+    except Exception:
+        return False
+
+
+def _parse_metadata_json(raw: Any) -> dict[str, Any] | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, dict):
+        return raw if raw else None
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            return None
+        return parsed if isinstance(parsed, dict) and parsed else None
+    return None
+
+
+def _serialize_metadata_json(metadata: dict[str, Any] | None) -> str:
+    if not metadata:
+        return "{}"
+    return json.dumps(metadata, ensure_ascii=False, separators=(",", ":"))
+
+
+def save_validated_itinerary(
+    payload: TripItinerarySyncRequest,
+    user_id: str | None,
+) -> TripItineraryResponse:
+    if is_sample_trip_id(payload.trip_id):
+        raise HTTPException(
+            status_code=403,
+            detail="Chuyến đi mẫu chỉ hỗ trợ xem; hãy nhân bản để lưu thành chuyến đi của bạn.",
+        )
+    if not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Bạn cần đăng nhập để lưu hoặc chỉnh sửa lịch trình.",
+        )
+    previous = get_itinerary(payload.trip_id, user_id, allow_missing=True)
+    validate_schedule_changes(payload, previous)
+    return save_itinerary(payload, user_id=user_id, allow_sample_write=False)
+
+
+def save_itinerary(
+    payload: TripItinerarySyncRequest,
+    user_id: str | None,
+    *,
+    allow_sample_write: bool = True,
+) -> TripItineraryResponse:
+    is_sample = is_sample_trip_id(payload.trip_id)
+    if is_sample and not allow_sample_write:
+        raise HTTPException(
+            status_code=403,
+            detail="Chuyến đi mẫu chỉ hỗ trợ xem; hãy nhân bản để lưu thành chuyến đi của bạn.",
+        )
+    if not is_sample and not user_id:
+        raise HTTPException(
+            status_code=401,
+            detail="Bạn cần đăng nhập để lưu hoặc chỉnh sửa lịch trình.",
+        )
     effective_user_id = None if is_sample else user_id
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
-                cursor.execute("SELECT user_id FROM public.itineraries WHERE trip_id = %s", (payload.trip_id,))
+                has_metadata = _has_metadata_column(connection, cursor)
+                if has_metadata:
+                    cursor.execute(
+                        "SELECT user_id, metadata_json FROM public.itineraries WHERE trip_id = %s",
+                        (payload.trip_id,),
+                    )
+                else:
+                    cursor.execute("SELECT user_id FROM public.itineraries WHERE trip_id = %s", (payload.trip_id,))
                 existing = cursor.fetchone()
                 owner_id = existing[0] if existing else None
-                if not is_sample and owner_id and owner_id != user_id:
+                existing_metadata = _parse_metadata_json(existing[1]) if (existing and has_metadata) else None
+                if not is_sample and existing is not None and (not owner_id or str(owner_id) != str(user_id)):
                     raise HTTPException(status_code=404, detail="Không tìm thấy lịch trình.")
 
+                effective_metadata = payload.metadata if payload.metadata is not None else existing_metadata
                 owner_user_uuid = _resolve_existing_uuid(cursor, "users", "user_id", effective_user_id)
-                cursor.execute(
-                    """
-                    INSERT INTO public.itineraries (
-                        trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days
+                if has_metadata:
+                    metadata_serialized = _serialize_metadata_json(effective_metadata)
+                    is_sqlite = isinstance(connection, SQLiteConnectionWrapper)
+                    metadata_param = metadata_serialized
+                    metadata_sql_expr = "%s" if is_sqlite else "CAST(%s AS JSONB)"
+                    cursor.execute(
+                        f"""
+                        INSERT INTO public.itineraries (
+                            trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days, metadata_json
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, %s, %s, {metadata_sql_expr})
+                        ON CONFLICT (trip_id) DO UPDATE SET
+                            -- ponytail: keep original ownership so anonymous trips cannot be claimed by another user
+                            user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE itineraries.user_id END,
+                            owner_user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE COALESCE(itineraries.owner_user_id, EXCLUDED.owner_user_id) END,
+                            title = EXCLUDED.title,
+                            destination = EXCLUDED.destination,
+                            start_date = EXCLUDED.start_date,
+                            days_count = EXCLUDED.days_count,
+                            itinerary_id = EXCLUDED.trip_id,
+                            total_days = EXCLUDED.days_count,
+                            metadata_json = EXCLUDED.metadata_json,
+                            updated_at = CURRENT_TIMESTAMP
+                        """,
+                        (
+                            payload.trip_id,
+                            effective_user_id,
+                            owner_user_uuid,
+                            payload.title,
+                            payload.destination,
+                            payload.start_date,
+                            payload.days_count,
+                            payload.trip_id,
+                            payload.days_count,
+                            metadata_param,
+                        ),
                     )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, %s, %s)
-                    ON CONFLICT (trip_id) DO UPDATE SET
-                        -- ponytail: keep original ownership so anonymous trips cannot be claimed by another user
-                        user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE itineraries.user_id END,
-                        owner_user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE COALESCE(itineraries.owner_user_id, EXCLUDED.owner_user_id) END,
-                        title = EXCLUDED.title,
-                        destination = EXCLUDED.destination,
-                        start_date = EXCLUDED.start_date,
-                        days_count = EXCLUDED.days_count,
-                        itinerary_id = EXCLUDED.trip_id,
-                        total_days = EXCLUDED.days_count,
-                        updated_at = CURRENT_TIMESTAMP
-                    """,
-                    (
-                        payload.trip_id,
-                        effective_user_id,
-                        owner_user_uuid,
-                        payload.title,
-                        payload.destination,
-                        payload.start_date,
-                        payload.days_count,
-                        payload.trip_id,
-                        payload.days_count,
-                    ),
-                )
+                else:
+                    cursor.execute(
+                        """
+                        INSERT INTO public.itineraries (
+                            trip_id, user_id, owner_user_id, title, destination, start_date, days_count, updated_at, itinerary_id, total_days
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP, %s, %s)
+                        ON CONFLICT (trip_id) DO UPDATE SET
+                            -- ponytail: keep original ownership so anonymous trips cannot be claimed by another user
+                            user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE itineraries.user_id END,
+                            owner_user_id = CASE WHEN SUBSTR(itineraries.trip_id, 1, 7) = 'sample-' THEN NULL ELSE COALESCE(itineraries.owner_user_id, EXCLUDED.owner_user_id) END,
+                            title = EXCLUDED.title,
+                            destination = EXCLUDED.destination,
+                            start_date = EXCLUDED.start_date,
+                            days_count = EXCLUDED.days_count,
+                            itinerary_id = EXCLUDED.trip_id,
+                            total_days = EXCLUDED.days_count,
+                            updated_at = CURRENT_TIMESTAMP
+                        """,
+                        (
+                            payload.trip_id,
+                            effective_user_id,
+                            owner_user_uuid,
+                            payload.title,
+                            payload.destination,
+                            payload.start_date,
+                            payload.days_count,
+                            payload.trip_id,
+                            payload.days_count,
+                        ),
+                    )
                 cursor.execute(
                     "DELETE FROM public.itinerary_stops WHERE day_id IN (SELECT day_id FROM public.itinerary_days WHERE trip_id = %s)",
                     (payload.trip_id,),
@@ -281,7 +411,9 @@ def save_itinerary(payload: TripItinerarySyncRequest, user_id: str | None) -> Tr
                 connection.commit()
                 cursor.execute("SELECT updated_at FROM public.itineraries WHERE trip_id = %s", (payload.trip_id,))
                 row = cursor.fetchone()
-                return TripItineraryResponse(**payload.model_dump(), updated_at=row[0] if row else datetime.utcnow())
+                dumped = payload.model_dump()
+                dumped["metadata"] = effective_metadata
+                return TripItineraryResponse(**dumped, updated_at=row[0] if row else datetime.utcnow())
     except HTTPException:
         raise
     except Exception as error:
@@ -289,18 +421,34 @@ def save_itinerary(payload: TripItinerarySyncRequest, user_id: str | None) -> Tr
         raise HTTPException(status_code=503, detail="Chưa thể lưu lịch trình vào cơ sở dữ liệu.") from error
 
 
-def get_itinerary(trip_id: str, user_id: str | None) -> TripItineraryResponse | None:
+def get_itinerary(
+    trip_id: str,
+    user_id: str | None,
+    *,
+    allow_missing: bool = False,
+) -> TripItineraryResponse | None:
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
-                cursor.execute(
-                    "SELECT trip_id, user_id, title, destination, start_date, days_count, updated_at FROM public.itineraries WHERE trip_id = %s",
-                    (trip_id,),
-                )
+                has_metadata = _has_metadata_column(connection, cursor)
+                if has_metadata:
+                    cursor.execute(
+                        "SELECT trip_id, user_id, title, destination, start_date, days_count, updated_at, metadata_json FROM public.itineraries WHERE trip_id = %s",
+                        (trip_id,),
+                    )
+                else:
+                    cursor.execute(
+                        "SELECT trip_id, user_id, title, destination, start_date, days_count, updated_at FROM public.itineraries WHERE trip_id = %s",
+                        (trip_id,),
+                    )
                 trip = cursor.fetchone()
-                is_sample = trip_id.startswith("sample-")
-                if not trip or (not is_sample and trip[1] and trip[1] != user_id):
+                is_sample = is_sample_trip_id(trip_id)
+                if not trip:
+                    return None
+                if not is_sample and (not user_id or not trip[1] or str(trip[1]) != str(user_id)):
+                    if allow_missing:
+                        raise HTTPException(status_code=404, detail="Không tìm thấy lịch trình.")
                     return None
                 cursor.execute(
                     "SELECT day_id, day_number, date, title, note FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
@@ -340,12 +488,69 @@ def get_itinerary(trip_id: str, user_id: str | None) -> TripItineraryResponse | 
                     day_date = day_row[2].isoformat() if hasattr(day_row[2], "isoformat") else day_row[2]
                     days.append(ItineraryDay(day_id=day_row[0], day_number=day_row[1], date=day_date, title=day_row[3], note=day_row[4] or "", stops=stops))
                 return TripItineraryResponse(
-                    trip_id=trip[0], title=trip[2], destination=trip[3],
+                    trip_id=trip[0],
+                    title=trip[2],
+                    destination=trip[3],
                     start_date=trip[4].isoformat() if hasattr(trip[4], "isoformat") else trip[4],
-                    days_count=trip[5], days=days, updated_at=trip[6],
+                    days_count=trip[5],
+                    days=days,
+                    metadata=_parse_metadata_json(trip[7]) if has_metadata else None,
+                    updated_at=trip[6],
                 )
+    except HTTPException:
+        raise
     except Exception as error:
         raise HTTPException(status_code=503, detail="Chưa thể tải lịch trình từ cơ sở dữ liệu.") from error
+
+
+def _fetch_days_and_stops(cursor, trip_id: str) -> list[ItineraryDay]:
+    cursor.execute(
+        "SELECT day_id, day_number, date, title, note FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
+        (trip_id,),
+    )
+    day_rows = cursor.fetchall()
+    days: list[ItineraryDay] = []
+    for day_row in day_rows:
+        cursor.execute(
+            """
+            SELECT stop_id, poi_id, title, city, address, category, stop_type, source, sequence,
+                   duration_minutes, start_time, end_time, comment, latitude, longitude
+            FROM public.itinerary_stops WHERE day_id = %s ORDER BY COALESCE(sequence, 0), stop_id
+            """,
+            (day_row[0],),
+        )
+        stops = [
+            ItineraryStop(
+                stop_id=row[0],
+                poi_id=row[1],
+                title=row[2] or row[1] or "Điểm dừng",
+                city=row[3],
+                address=row[4],
+                category=row[5],
+                stop_type=row[6] or "poi",
+                source=row[7] or "idea",
+                sequence=idx,
+                duration_minutes=row[9],
+                start_time=row[10],
+                end_time=row[11],
+                comment=row[12],
+                latitude=row[13],
+                longitude=row[14],
+            )
+            for idx, row in enumerate(cursor.fetchall())
+        ]
+        day_date = day_row[2].isoformat() if hasattr(day_row[2], "isoformat") else day_row[2]
+        days.append(
+            ItineraryDay(
+                day_id=day_row[0],
+                day_number=day_row[1],
+                date=day_date,
+                title=day_row[3] or "",
+                note=day_row[4] or "" if len(day_row) > 4 else "",
+                stops=stops,
+            )
+        )
+    return days
 
 
 def list_user_itineraries(user_id: str) -> list[MyTripSummaryResponse]:
@@ -354,8 +559,10 @@ def list_user_itineraries(user_id: str) -> list[MyTripSummaryResponse]:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
+                has_metadata = _has_metadata_column(connection, cursor)
+                meta_col = ", i.metadata_json" if has_metadata else ""
                 cursor.execute(
-                    """
+                    f"""
                     SELECT
                         i.trip_id,
                         i.title,
@@ -369,6 +576,7 @@ def list_user_itineraries(user_id: str) -> list[MyTripSummaryResponse]:
                             JOIN public.itinerary_days d ON s.day_id = d.day_id
                             WHERE d.trip_id = i.trip_id
                         ) as total_stops
+                        {meta_col}
                     FROM public.itineraries i
                     WHERE i.user_id = %s
                     ORDER BY i.updated_at DESC
@@ -389,6 +597,7 @@ def list_user_itineraries(user_id: str) -> list[MyTripSummaryResponse]:
                             days_count=row[4] or 1,
                             total_stops=row[6] or 0,
                             updated_at=updated_at_val,
+                            metadata=_parse_metadata_json(row[7]) if has_metadata else None,
                         )
                     )
                 return results
@@ -402,63 +611,20 @@ def get_itinerary_with_ownership(trip_id: str, user_id: str) -> TripItineraryRes
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
+                has_metadata = _has_metadata_column(connection, cursor)
+                meta_col = ", metadata_json" if has_metadata else ""
                 cursor.execute(
-                    "SELECT trip_id, user_id, title, destination, start_date, days_count, updated_at FROM public.itineraries WHERE trip_id = %s",
+                    f"SELECT trip_id, user_id, title, destination, start_date, days_count, updated_at{meta_col} FROM public.itineraries WHERE trip_id = %s",
                     (trip_id,),
                 )
                 trip = cursor.fetchone()
                 if not trip:
                     raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi.")
                 owner_id = trip[1]
-                if owner_id and owner_id != user_id:
+                if not owner_id or str(owner_id) != str(user_id):
                     raise HTTPException(status_code=403, detail="Bạn không có quyền truy cập chuyến đi này.")
 
-                cursor.execute(
-                    "SELECT day_id, day_number, date, title, note FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
-                    (trip_id,),
-                )
-                day_rows = cursor.fetchall()
-                days: list[ItineraryDay] = []
-                for day_row in day_rows:
-                    cursor.execute(
-                        """
-                        SELECT stop_id, poi_id, title, city, address, category, stop_type, source, sequence,
-                               duration_minutes, start_time, end_time, comment, latitude, longitude
-                        FROM public.itinerary_stops WHERE day_id = %s ORDER BY COALESCE(sequence, 0), stop_id
-                        """,
-                        (day_row[0],),
-                    )
-                    stops = [
-                        ItineraryStop(
-                            stop_id=row[0],
-                            poi_id=row[1],
-                            title=row[2] or row[1] or "Điểm dừng",
-                            city=row[3],
-                            address=row[4],
-                            category=row[5],
-                            stop_type=row[6] or "poi",
-                            source=row[7] or "idea",
-                            sequence=idx,
-                            duration_minutes=row[9],
-                            start_time=row[10],
-                            end_time=row[11],
-                            comment=row[12],
-                            latitude=row[13],
-                            longitude=row[14],
-                        )
-                        for idx, row in enumerate(cursor.fetchall())
-                    ]
-                    day_date = day_row[2].isoformat() if hasattr(day_row[2], "isoformat") else day_row[2]
-                    days.append(
-                        ItineraryDay(
-                            day_id=day_row[0],
-                            day_number=day_row[1],
-                            date=day_date,
-                            title=day_row[3] or "",
-                            note=day_row[4] or "" if len(day_row) > 4 else "",
-                            stops=stops,
-                        )
-                    )
+                days = _fetch_days_and_stops(cursor, trip_id)
                 return TripItineraryResponse(
                     trip_id=trip[0],
                     title=trip[2] or "",
@@ -466,6 +632,7 @@ def get_itinerary_with_ownership(trip_id: str, user_id: str) -> TripItineraryRes
                     start_date=trip[4].isoformat() if hasattr(trip[4], "isoformat") else trip[4],
                     days_count=len(days) if days else trip[5],
                     days=days,
+                    metadata=_parse_metadata_json(trip[7]) if has_metadata else None,
                     updated_at=trip[6],
                 )
     except HTTPException:
@@ -480,34 +647,59 @@ def update_itinerary_metadata(
     title: str | None = None,
     start_date: str | None = None,
     destination: str | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> TripItineraryResponse:
-    """Update high-level metadata (title, start_date, destination) for a user's trip."""
+    """Update high-level metadata (title, start_date, destination, metadata_json) for a user's trip."""
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
                 _ensure_local_tables(connection, cursor)
+                has_metadata = _has_metadata_column(connection, cursor)
+                meta_col = ", metadata_json" if has_metadata else ""
                 cursor.execute(
-                    "SELECT trip_id, user_id FROM public.itineraries WHERE trip_id = %s",
+                    f"SELECT trip_id, user_id, start_date{meta_col} FROM public.itineraries WHERE trip_id = %s",
                     (trip_id,),
                 )
                 trip = cursor.fetchone()
                 if not trip:
                     raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần cập nhật.")
                 owner_id = trip[1]
-                if owner_id and owner_id != user_id:
+                if not owner_id or str(owner_id) != str(user_id):
                     raise HTTPException(status_code=403, detail="Bạn không có quyền chỉnh sửa chuyến đi này.")
 
                 updates = []
-                params = []
+                params: list[Any] = []
                 if title is not None:
                     updates.append("title = %s")
                     params.append(title)
+                normalized_start: str | None = None
                 if start_date is not None:
+                    prev_start = trip[2].isoformat() if hasattr(trip[2], "isoformat") else trip[2]
+                    normalized_start = validate_start_date_change(start_date, prev_start)
                     updates.append("start_date = %s")
-                    params.append(start_date)
+                    params.append(normalized_start)
                 if destination is not None:
                     updates.append("destination = %s")
                     params.append(destination)
+                if metadata is not None and has_metadata:
+                    existing_meta = _parse_metadata_json(trip[3]) if len(trip) > 3 else None
+                    merged_meta = {**(existing_meta or {}), **metadata}
+                    is_sqlite = isinstance(connection, SQLiteConnectionWrapper)
+                    updates.append("metadata_json = %s" if is_sqlite else "metadata_json = CAST(%s AS JSONB)")
+                    params.append(_serialize_metadata_json(merged_meta))
+
+                if normalized_start is not None:
+                    base_date = date.fromisoformat(normalized_start)
+                    cursor.execute(
+                        "SELECT day_id, day_number FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
+                        (trip_id,),
+                    )
+                    for day_id, day_number in cursor.fetchall():
+                        day_date = (base_date + timedelta(days=int(day_number) - 1)).isoformat()
+                        cursor.execute(
+                            "UPDATE public.itinerary_days SET date = %s WHERE day_id = %s",
+                            (day_date, day_id),
+                        )
 
                 if updates:
                     updates.append("updated_at = CURRENT_TIMESTAMP")
@@ -537,7 +729,7 @@ def delete_user_itinerary(trip_id: str, user_id: str) -> bool:
                 if not trip:
                     raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần xóa.")
                 owner_id = trip[1]
-                if owner_id and owner_id != user_id:
+                if not owner_id or str(owner_id) != str(user_id):
                     raise HTTPException(status_code=403, detail="Bạn không có quyền xóa chuyến đi này.")
 
                 cursor.execute(

@@ -47,7 +47,11 @@ def community_client(env, local_repository, monkeypatch, tmp_path):
     import sqlite3
     from contextlib import contextmanager
 
+    from app.config import get_settings
     from app.community_green import repository as review_repository
+
+    monkeypatch.setenv("ENABLE_EXPERIMENTAL_IN_TRIP_COMMUNITY", "true")
+    get_settings.cache_clear()
     from app.community_green import service
 
     monkeypatch.setattr(workspaces, "get_connection", local_repository.get_connection)

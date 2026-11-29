@@ -47,6 +47,13 @@ def get_current_user_id(authorization: str | None = Header(default=None)) -> str
     return user_id
 
 
+def get_optional_user_id(authorization: str | None = Header(default=None)) -> str | None:
+    """Return verified account ID when Bearer Authorization is sent, or None for anonymous callers."""
+    if not authorization:
+        return None
+    return get_current_user_id(authorization)
+
+
 def get_current_user(user_id: str = Depends(get_current_user_id)) -> AuthenticatedUser:
     """Load the authenticated user's authoritative role and active status directly from DB."""
     try:

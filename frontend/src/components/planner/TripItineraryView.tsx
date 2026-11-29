@@ -68,6 +68,7 @@ import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { TripExportToolbar } from '@/components/planner/EcoPackingChecklistModal';
 import CentralVietnamAdvisoryBanner from '@/components/planner/CentralVietnamAdvisoryBanner';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
+import { extractTripMetadata } from '@/utils/accountTrips';
 import {
   createEmptyItinerary,
   buildItineraryFromOutline,
@@ -617,6 +618,8 @@ export default function TripItineraryView({
   const [tripMetadataError, setTripMetadataError] = useState('');
   const [pendingTripMetadata, setPendingTripMetadata] = useState<UserTrip | null>(null);
   const recommendationTrip = pendingTripMetadata ?? trip;
+  const latestTripRef = useRef(recommendationTrip);
+  latestTripRef.current = recommendationTrip;
   const recommendationRequest = useMemo<RecommendationRequest>(() => {
     const preferenceText = recommendationTrip.preferenceText?.trim();
     const interests = Array.from(new Set([
@@ -818,7 +821,11 @@ export default function TripItineraryView({
   const saveSnapshot = useCallback(async (snapshot: TripItinerary, version: number): Promise<ItinerarySaveResult | null> => {
     setIsSaving(true);
     try {
-      const result = await saveTripItineraryWithStatus(snapshot);
+      const payload: TripItinerary = {
+        ...snapshot,
+        metadata: snapshot.metadata ?? extractTripMetadata(latestTripRef.current),
+      };
+      const result = await saveTripItineraryWithStatus(payload);
       if (result.syncStatus === 'synced') syncedVersion.current = Math.max(syncedVersion.current, version);
       if (version === saveVersion.current) {
         savedPlan.current = result.itinerary;
@@ -852,18 +859,25 @@ export default function TripItineraryView({
       if (version === saveVersion.current) {
         console.warn('Lỗi lưu lịch trình:', cause);
         const apiError = cause as { status?: number; detail?: string; message?: string };
-        const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(apiError.detail || '');
+        const detailText = apiError.detail || apiError.message || '';
+        const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
+        const isScheduleValidation =
+          apiError.status === 422 || /quá khứ|khung giờ bị trùng|ngày bắt đầu/i.test(detailText);
         hasUnsyncedDraft.current = true;
         setSaveSyncStatus('local');
         setHasUnsavedChanges(true);
-        setErrorMessage(isOverlap
-          ? apiError.detail || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
-          : apiError.status === 401
-            ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
-            : apiError.status === 403
-              ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
-              : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`);
-        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : 'retry');
+        setErrorMessage(
+          isOverlap
+            ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
+            : isScheduleValidation
+              ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
+              : apiError.status === 401
+                ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
+                : apiError.status === 403
+                  ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
+                  : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
+        );
+        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isScheduleValidation ? null : 'retry');
       }
       return null;
     } finally {

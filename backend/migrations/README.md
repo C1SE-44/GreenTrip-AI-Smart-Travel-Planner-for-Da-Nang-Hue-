@@ -28,6 +28,7 @@ Chạy lần lượt theo đúng số thứ tự tăng dần:
 | 018 | `018_db_3nf_fk_indexes_and_audit.sql` | Bật `pg_trgm`, đánh GIN/Composite Index, ràng buộc `CHECK`, khóa ngoại `owner_user_id`/`poi_uuid`, tạo bảng `admin_audit_logs` |
 | 019 | `019_add_segment_transport_mode.sql` | Bổ sung phương tiện cho từng chặng và cấu hình phương tiện tùy chỉnh theo ngày |
 | 020 | `020_fix_my_trips_itinerary_upsert.sql` | Bổ sung unique index cho `itineraries.trip_id` để API `/my-trips` upsert được trên schema cũ; cho phép điểm nghỉ/địa điểm tự thêm có `poi_id = NULL` |
+| 021 | `021_widen_itinerary_ids_and_metadata.sql` | Mở rộng các cột ID legacy `VARCHAR(64)` (`itinerary_id`, `user_id`, `itinerary_day_id`, `itinerary_stop_id`, `poi_id`) sang `TEXT` và bổ sung `itineraries.metadata_json` làm SSOT cho metadata chuyến đi |
 
 ## Thư mục `manual/` (Chạy thủ công khi cần, không thuộc chuỗi migrate tự động)
 

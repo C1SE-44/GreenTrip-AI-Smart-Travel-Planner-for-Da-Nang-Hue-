@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-2.5-flash"
     REDIS_URL: str = ""
     POI_CACHE_TTL_SECONDS: int = Field(default=300, ge=10, le=3600)
+    ENABLE_EXPERIMENTAL_IN_TRIP_COMMUNITY: bool = False
+
+    @property
+    def experimental_in_trip_community_enabled(self) -> bool:
+        return bool(self.ENABLE_EXPERIMENTAL_IN_TRIP_COMMUNITY or self.APP_ENV == "test")
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
@@ -94,3 +99,13 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def require_experimental_in_trip_community() -> None:
+    from fastapi import HTTPException, status
+
+    if not get_settings().experimental_in_trip_community_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tính năng thử nghiệm này hiện chưa được bật.",
+        )

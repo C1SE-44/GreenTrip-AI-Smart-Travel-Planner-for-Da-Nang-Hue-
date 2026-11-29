@@ -32,7 +32,7 @@ import BuildTripFromCollectionModal from '@/components/saved/BuildTripFromCollec
 import AddToTripModal from '@/components/planner/AddToTripModal';
 import {
   buildItineraryFromOutline,
-  isClientDraftTripId,
+  clearLocalTripCaches,
   saveTripItineraryWithStatus,
   type TripItinerary,
 } from '@/services/itineraryService';
@@ -46,7 +46,9 @@ import Logo from '@/components/ui/Logo';
 import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, type UserProfile } from '@/services/auth';
 import { deleteMyTrip, getMyTrips, updateMyTrip } from '@/services/tripService';
+import { deleteTripWorkspace } from '@/services/tripWorkspace';
 import {
+  extractTripMetadata,
   loadAccountTrips,
   loadCachedAccountTrips,
   loadGuestTrips,
@@ -1070,12 +1072,22 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         ? activeOverviewTrip
         : userTrips.find((item) => item.id === updatedTrip.id);
 
-    if (currentUser && !isClientDraftTripId(updatedTrip.id) && !options?.itineraryAlreadySaved) {
-      const payload: { title?: string; destination?: string; start_date?: string } = {};
+    if (currentUser && !updatedTrip.id.startsWith('sample-') && !options?.itineraryAlreadySaved) {
+      const payload: {
+        title?: string;
+        destination?: string;
+        start_date?: string;
+        metadata?: Record<string, unknown>;
+      } = {};
       if (previousTrip?.title !== updatedTrip.title) payload.title = updatedTrip.title;
       if (previousTrip?.destination !== updatedTrip.destination) payload.destination = updatedTrip.destination;
       if (previousTrip?.startDate !== updatedTrip.startDate && /^\d{4}-\d{2}-\d{2}$/.test(updatedTrip.startDate || '')) {
         payload.start_date = updatedTrip.startDate;
+      }
+      const nextMetadata = extractTripMetadata(updatedTrip);
+      const prevMetadata = previousTrip ? extractTripMetadata(previousTrip) : {};
+      if (JSON.stringify(nextMetadata) !== JSON.stringify(prevMetadata) || Object.keys(payload).length > 0) {
+        payload.metadata = nextMetadata;
       }
       if (Object.keys(payload).length > 0) {
         await updateMyTrip(updatedTrip.id, payload);
@@ -1901,8 +1913,10 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
+                                clearLocalTripCaches(trip.id, currentUser?.user_id);
                                 if (currentUser && !trip.id.startsWith('sample-')) {
                                   deleteMyTrip(trip.id).catch(() => undefined);
+                                  deleteTripWorkspace(trip.id).catch(() => undefined);
                                 }
                               }}
                               className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1 cursor-pointer"

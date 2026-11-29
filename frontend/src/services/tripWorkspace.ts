@@ -1,6 +1,6 @@
 import { fetchJson } from '@/lib/api';
 import type { UserTrip } from '@/pages/ExplorePage';
-import type { OwnedTripSummary } from '@/utils/accountTrips';
+import { applyRemoteTripMetadata, type OwnedTripSummary } from '@/utils/accountTrips';
 
 const tokenNow = () => localStorage.getItem('access_token') || sessionStorage.getItem('access_token') || '';
 const writes = new Map<string, Promise<UserTrip>>();
@@ -24,15 +24,19 @@ export async function listTripWorkspaces() {
   const known = new Set([...workspaces.items.map(t => t.id), ...workspaces.deleted_ids]);
   const legacyTrips: UserTrip[] = legacy
     .filter((trip) => !known.has(trip.trip_id))
-    .map((trip) => ({
-      id: trip.trip_id,
-      title: trip.title,
-      destination: trip.destination,
-      startDate: trip.start_date || undefined,
-      daysCount: trip.days_count,
-      peopleCount: 2,
-      createdAt: '',
-    }));
+    .map((trip) => {
+      const meta = applyRemoteTripMetadata(trip.metadata);
+      return {
+        ...meta,
+        id: trip.trip_id,
+        title: trip.title,
+        destination: trip.destination,
+        startDate: trip.start_date || undefined,
+        daysCount: trip.days_count,
+        peopleCount: typeof meta.peopleCount === 'number' ? meta.peopleCount : 2,
+        createdAt: '',
+      };
+    });
   return [...workspaces.items, ...legacyTrips];
 }
 

@@ -323,6 +323,30 @@ def get_poi_by_id(poi_id: str) -> dict[str, Any] | None:
     return None
 
 
+def get_itinerary_owner(itinerary_id: str) -> tuple[bool, str | None]:
+    """Return (exists, owner_user_id) for an itinerary without auto-provisioning missing rows."""
+    ensure_itinerary_tables()
+    try:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT user_id
+                FROM itineraries
+                WHERE itinerary_id = %s OR trip_id = %s
+                LIMIT 1
+                """,
+                (str(itinerary_id), str(itinerary_id)),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return False, None
+            return True, (str(row[0]) if row[0] else None)
+    except Exception as exc:
+        logger.error("Error fetching itinerary owner for %s: %s", itinerary_id, exc)
+        return False, None
+
+
 def get_itinerary(itinerary_id: str) -> dict[str, Any] | None:
     """Retrieve itinerary record by itinerary_id."""
     ensure_itinerary_tables()
@@ -331,7 +355,7 @@ def get_itinerary(itinerary_id: str) -> dict[str, Any] | None:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT COALESCE(itinerary_id, trip_id), title, destination, COALESCE(total_days, days_count, 1), status
+                SELECT COALESCE(itinerary_id, trip_id), title, destination, COALESCE(total_days, days_count, 1), status, user_id
                 FROM itineraries
                 WHERE itinerary_id = %s OR trip_id = %s
                 LIMIT 1
@@ -346,13 +370,10 @@ def get_itinerary(itinerary_id: str) -> dict[str, Any] | None:
                     "destination": row[2],
                     "total_days": int(row[3] or 1),
                     "status": row[4],
+                    "user_id": str(row[5]) if row[5] else None,
                 }
     except Exception as exc:
         logger.error("Error fetching itinerary %s: %s", itinerary_id, exc)
-
-    # Nếu là chuyến đi người dùng tạo động (trip_...) hoặc chưa có trong CSDL, tự động khởi tạo lịch trình mẫu
-    if str(itinerary_id).startswith("trip_") or str(itinerary_id).startswith("trip-"):
-        return ensure_user_trip_itinerary(str(itinerary_id), max_days=4)
 
     return None
 
@@ -408,11 +429,6 @@ def get_itinerary_day(itinerary_id: str, day_number: int, _is_retry: bool = Fals
                     }
     except Exception as exc:
         logger.error("Error fetching day %s for itinerary %s: %s", day_number, itinerary_id, exc)
-
-    # Nếu là trip_... tự động khởi tạo nếu chưa có (chặn đệ quy vô hạn bằng _is_retry)
-    if not _is_retry and (str(itinerary_id).startswith("trip_") or str(itinerary_id).startswith("trip-")):
-        ensure_user_trip_itinerary(str(itinerary_id), max_days=max(day_number, 4))
-        return get_itinerary_day(itinerary_id, day_number, _is_retry=True)
 
     return None
 

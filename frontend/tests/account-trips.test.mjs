@@ -12,7 +12,7 @@ vm.runInNewContext(
   }).outputText,
   { exports }
 );
-const { GUEST_TRIPS_STORAGE_KEY, loadAccountTrips, loadCachedAccountTrips, loadGuestTrips, saveGuestTrips, tripStorageKey } = exports;
+const { GUEST_TRIPS_STORAGE_KEY, applyRemoteTripMetadata, extractTripMetadata, loadAccountTrips, loadCachedAccountTrips, loadGuestTrips, saveGuestTrips, tripStorageKey } = exports;
 
 const storage = () => {
   const entries = new Map();
@@ -182,4 +182,96 @@ test('Guest trip storage handles malformed data and unavailable storage safely',
   };
   assert.equal(saveGuestTrips(blockedStorage, [{ id: 'trip_123' }]), false);
   assert.equal(JSON.stringify(loadCachedAccountTrips(blockedStorage, 'alice')), '[]');
+});
+
+test('Server remote.metadata acts as SSOT over stale local cache while legacy rows keep local fallback', async () => {
+  const db = storage();
+  db.setItem(tripStorageKey('alice'), JSON.stringify([
+    {
+      id: 'trip-ssot-1',
+      title: 'Old cached title',
+      destination: 'Đà Nẵng',
+      daysCount: 2,
+      peopleCount: 1,
+      totalBudget: 1000000,
+      ideas: ['old-poi'],
+      pacingLevel: 'Fast',
+      notes: 'stale local note',
+      createdAt: '2026-10-01',
+    },
+    {
+      id: 'trip-legacy-1',
+      title: 'Legacy trip',
+      destination: 'Huế',
+      daysCount: 2,
+      peopleCount: 4,
+      totalBudget: 8000000,
+      notes: 'retained local note',
+      createdAt: '2026-10-01',
+    },
+  ]));
+
+  const trips = await loadAccountTrips(db, 'alice', async () => [
+    {
+      trip_id: 'trip-ssot-1',
+      title: 'Server SSOT title',
+      destination: 'Đà Nẵng & Huế',
+      days_count: 3,
+      start_date: '2026-12-10',
+      metadata: {
+        peopleCount: 5,
+        totalBudget: 15000000,
+        ideas: ['poi-server-1', 'poi-server-2'],
+        pacingLevel: 'Relaxed',
+        notes: 'server authoritative note',
+      },
+    },
+    {
+      trip_id: 'trip-legacy-1',
+      title: 'Legacy trip',
+      destination: 'Huế',
+      days_count: 2,
+      start_date: '2026-12-15',
+      metadata: null,
+    },
+  ]);
+
+  const ssotTrip = trips.find((t) => t.id === 'trip-ssot-1');
+  assert.ok(ssotTrip);
+  assert.equal(ssotTrip.peopleCount, 5);
+  assert.equal(ssotTrip.totalBudget, 15000000);
+  assert.equal(JSON.stringify(ssotTrip.ideas), JSON.stringify(['poi-server-1', 'poi-server-2']));
+  assert.equal(ssotTrip.pacingLevel, 'Relaxed');
+  assert.equal(ssotTrip.notes, 'server authoritative note');
+
+  const legacyTrip = trips.find((t) => t.id === 'trip-legacy-1');
+  assert.ok(legacyTrip);
+  assert.equal(legacyTrip.peopleCount, 4);
+  assert.equal(legacyTrip.totalBudget, 8000000);
+  assert.equal(legacyTrip.notes, 'retained local note');
+
+  const extracted = extractTripMetadata({
+    id: 'trip-x',
+    title: 'Excluded field',
+    destination: 'Đà Nẵng',
+    peopleCount: 3,
+    totalBudget: 6000000,
+    budgetScope: 'TOTAL_GROUP',
+    ideas: ['poi-1'],
+    pacingLevel: 'Balanced',
+    preferences: ['eco'],
+    coverImage: '/cover.jpg',
+    notes: 'clean',
+  });
+  assert.equal(JSON.stringify(extracted), JSON.stringify({
+    peopleCount: 3,
+    totalBudget: 6000000,
+    budgetScope: 'TOTAL_GROUP',
+    ideas: ['poi-1'],
+    pacingLevel: 'Balanced',
+    preferences: ['eco'],
+    coverImage: '/cover.jpg',
+    notes: 'clean',
+  }));
+  assert.equal(applyRemoteTripMetadata({ peopleCount: 6 }, { peopleCount: 2 }).peopleCount, 6);
 });

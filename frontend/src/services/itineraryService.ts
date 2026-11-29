@@ -571,6 +571,7 @@ export interface TripItinerary {
   start_date: string | null;
   days_count: number;
   days: ItineraryDay[];
+  metadata?: Record<string, unknown> | null;
   updated_at?: string | null;
 }
 
@@ -876,6 +877,21 @@ function removeLocalValue(key: string): void {
   }
 }
 
+export function clearLocalTripCaches(tripId: string, userId?: string | null): void {
+  const cleanId = tripId.trim();
+  if (!cleanId) return;
+  const context = storageContext(cleanId);
+  removeLocalValue(context.itineraryKey);
+  removeLocalValue(context.pendingKey);
+  removeLocalValue(`greentrip_itinerary_${cleanId}`);
+  removeLocalValue(`greentrip_itinerary_pending_${cleanId}`);
+  if (userId) {
+    const scope = `account-${encodeURIComponent(userId)}`;
+    removeLocalValue(`greentrip_itinerary_${scope}_${cleanId}`);
+    removeLocalValue(`greentrip_itinerary_pending_${scope}_${cleanId}`);
+  }
+}
+
 function adoptLegacyPendingItinerary(tripId: string, context: ItineraryStorageContext): string | null {
   if (!context.token) return null;
   const subject = accountSubject(context.token);
@@ -1128,6 +1144,9 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
             ? 'Máy chủ gặp lỗi (500). Bản nháp đã được giữ trên thiết bị; bạn có thể thử đồng bộ lại.'
             : `Máy chủ tạm thời gặp lỗi (${status}). Bản nháp đã được giữ trên thiết bị; bạn có thể thử đồng bộ lại.`;
           return { itinerary: localResult.itinerary, syncStatus: 'local', syncMessage: message };
+        }
+        if (readLocalValue(context.pendingKey) === JSON.stringify(itinerary)) {
+          removeLocalValue(context.pendingKey);
         }
         throw err;
       }

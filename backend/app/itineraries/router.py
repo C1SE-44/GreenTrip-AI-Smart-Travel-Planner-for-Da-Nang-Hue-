@@ -1,7 +1,9 @@
 from typing import Literal
-from fastapi import APIRouter, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel
 
+from app.auth.dependencies import get_current_user_id, get_optional_user_id
+from app.itineraries import repository
 from app.itineraries.schemas import (
     ComputeRouteRequest,
     DayRouteResponse,
@@ -15,8 +17,43 @@ from app.itineraries.service import (
     build_day_segments,
     get_itinerary_day_route,
 )
+from app.trips.itinerary_repository import is_sample_trip_id
 
 router = APIRouter(tags=["Itineraries"])
+
+
+def _assert_itinerary_read_access(itinerary_id: str, user_id: str | None) -> None:
+    if is_sample_trip_id(itinerary_id):
+        return
+    exists, owner_id = repository.get_itinerary_owner(itinerary_id)
+    if not exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Itinerary '{itinerary_id}' not found.")
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Bạn cần đăng nhập để xem lịch trình này.",
+        )
+    if not owner_id or str(owner_id) != str(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền truy cập lịch trình này.",
+        )
+
+
+def _assert_itinerary_write_access(itinerary_id: str, user_id: str) -> None:
+    if is_sample_trip_id(itinerary_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chuyến đi mẫu chỉ hỗ trợ xem; vui lòng lưu thành chuyến đi của bạn để đổi phương tiện.",
+        )
+    exists, owner_id = repository.get_itinerary_owner(itinerary_id)
+    if not exists:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Itinerary '{itinerary_id}' not found.")
+    if not owner_id or str(owner_id) != str(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền chỉnh sửa lịch trình này.",
+        )
 
 
 @router.get(
@@ -65,6 +102,7 @@ def get_day_route(
     profile: Literal["balanced", "eco_priority", "budget_constrained", "fastest"] = Query(
         default="balanced", description="Hồ sơ trọng số ưu tiên: balanced, eco_priority, budget_constrained, fastest"
     ),
+    user_id: str | None = Depends(get_optional_user_id),
 ) -> DayRouteResponse:
     if day_number < 1:
         raise HTTPException(
@@ -77,11 +115,14 @@ def get_day_route(
         profile_str = "balanced"
 
     try:
+        _assert_itinerary_read_access(itinerary_id, user_id)
         return get_itinerary_day_route(
             itinerary_id=itinerary_id,
             day_number=day_number,
             profile=profile_str,
         )
+    except HTTPException:
+        raise
     except ItineraryNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -114,9 +155,10 @@ def update_segment_transport(
     itinerary_id: str = Path(..., description="Mã định danh lịch trình"),
     day_number: int = Path(..., ge=1, description="Ngày thứ N"),
     payload: UpdateSegmentTransportRequest = ...,
+    current_user_id: str = Depends(get_current_user_id),
 ) -> DayRouteResponse:
     try:
-        from app.itineraries import repository
+        _assert_itinerary_write_access(itinerary_id, current_user_id)
         # Persist segment transport mode in database
         repository.save_itinerary_day_custom_segment_modes(
             itinerary_id=itinerary_id,
@@ -130,6 +172,8 @@ def update_segment_transport(
             profile=payload.priority_profile,
             custom_modes={payload.segment_index: payload.selected_mode},
         )
+    except HTTPException:
+        raise
     except (ItineraryNotFoundError, DayNotFoundError) as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -149,21 +193,29 @@ def update_segment_transport(
     status_code=status.HTTP_200_OK,
     summary="Tính toán hình học tuyến đường và phân tích phương tiện theo danh sách điểm dừng bất kỳ",
 )
-def compute_route(payload: ComputeRouteRequest) -> DayRouteResponse:
+def compute_route(
+    payload: ComputeRouteRequest,
+    user_id: str | None = Depends(get_optional_user_id),
+) -> DayRouteResponse:
     import json
-    from app.itineraries import repository, routing_service
+    from app.itineraries import routing_service
 
     merged_custom_modes: dict[int, str] = {}
     if payload.itinerary_id and payload.day_number:
-        day = repository.get_itinerary_day(payload.itinerary_id, payload.day_number)
-        db_custom_raw = day.get("custom_segment_modes") if day else None
-        if db_custom_raw:
-            try:
-                parsed = json.loads(db_custom_raw)
-                if isinstance(parsed, dict):
-                    merged_custom_modes = {int(k): str(v) for k, v in parsed.items() if str(k).isdigit()}
-            except Exception:
-                merged_custom_modes = {}
+        can_read_saved_modes = is_sample_trip_id(payload.itinerary_id)
+        if not can_read_saved_modes and user_id:
+            exists, owner_id = repository.get_itinerary_owner(payload.itinerary_id)
+            can_read_saved_modes = bool(exists and owner_id and str(owner_id) == str(user_id))
+        if can_read_saved_modes:
+            day = repository.get_itinerary_day(payload.itinerary_id, payload.day_number)
+            db_custom_raw = day.get("custom_segment_modes") if day else None
+            if db_custom_raw:
+                try:
+                    parsed = json.loads(db_custom_raw)
+                    if isinstance(parsed, dict):
+                        merged_custom_modes = {int(k): str(v) for k, v in parsed.items() if str(k).isdigit()}
+                except Exception:
+                    merged_custom_modes = {}
 
     route_res = routing_service.compute_route_geometry(
         payload.stops, return_legs=True

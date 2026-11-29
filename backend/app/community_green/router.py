@@ -1,11 +1,16 @@
 from fastapi import APIRouter, Depends, Path
 
 from app.auth.dependencies import get_current_user_id
+from app.config import require_experimental_in_trip_community
 from app.community_green.schemas import EnvironmentalReviewWrite
 from app.community_green import service
 
 
-router = APIRouter(prefix="/pois", tags=["Community Green Rating"])
+router = APIRouter(
+    prefix="/pois",
+    tags=["Community Green Rating"],
+    dependencies=[Depends(require_experimental_in_trip_community)],
+)
 
 
 @router.get("/{poi_id}/community-green-rating")

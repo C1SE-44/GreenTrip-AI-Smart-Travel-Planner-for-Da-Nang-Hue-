@@ -81,27 +81,46 @@ def test_logged_in_user_cannot_hijack_existing_anonymous_trip(tmp_path, monkeypa
         "days": [{"day_id": "guest-day-1", "day_number": 1, "date": None, "title": "Ngày 1", "stops": []}],
     }
     try:
+        owner_token = create_access_token("owner-user-1")
+        attacker_token = create_access_token("attacker-user-99")
         with TestClient(app) as client:
-            created = client.put("/trips/guest-trip-1/itinerary", json=payload)
+            guest_write = client.put("/trips/guest-trip-1/itinerary", json=payload)
+            assert guest_write.status_code == 401
+
+            created = client.put(
+                "/trips/guest-trip-1/itinerary",
+                json=payload,
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
             assert created.status_code == 200
 
-            attacker_token = create_access_token("attacker-user-99")
-            payload["title"] = "Lịch trình khách (đã cập nhật)"
-            updated = client.put(
+            payload["title"] = "Lịch trình bị chiếm quyền"
+            attacker_put = client.put(
                 "/trips/guest-trip-1/itinerary",
                 json=payload,
                 headers={"Authorization": f"Bearer {attacker_token}"},
             )
-            assert updated.status_code == 200
+            assert attacker_put.status_code == 404
 
-            # Still readable anonymously because user_id was NOT hijacked to attacker-user-99
+            attacker_read = client.get(
+                "/trips/guest-trip-1/itinerary",
+                headers={"Authorization": f"Bearer {attacker_token}"},
+            )
+            assert attacker_read.status_code == 404
+
             guest_read = client.get("/trips/guest-trip-1/itinerary")
-            assert guest_read.status_code == 200
-            assert guest_read.json()["title"] == "Lịch trình khách (đã cập nhật)"
+            assert guest_read.status_code == 404
+
+            owner_read = client.get(
+                "/trips/guest-trip-1/itinerary",
+                headers={"Authorization": f"Bearer {owner_token}"},
+            )
+            assert owner_read.status_code == 200
+            assert owner_read.json()["title"] == "Lịch trình khách"
 
         conn = sqlite3.connect(str(sqlite_file))
         stored_user_id = conn.execute("SELECT user_id FROM itineraries WHERE trip_id = 'guest-trip-1'").fetchone()[0]
         conn.close()
-        assert stored_user_id is None
+        assert stored_user_id == "owner-user-1"
     finally:
         get_settings.cache_clear()

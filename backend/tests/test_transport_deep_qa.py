@@ -247,10 +247,48 @@ def test_segment_transport_invalid_segment_index():
     # Segment index 99 does not exist (day 1 only has 2 segments)
     payload = {"segment_index": 99, "selected_mode": "taxi_car", "priority_profile": "balanced"}
     resp = client.post("/itineraries/sample-danang-hue-3d/days/1/segment-transport", json=payload)
-    # The API should gracefully complete without crashing, leaving existing segments untouched
-    assert resp.status_code == 200
-    data = resp.json()
-    assert len(data["segments"]) == 2
+    assert resp.status_code == 401
+
+    from app.auth.service import create_access_token
+    from app.db.postgres import get_connection
+
+    owner_token = create_access_token("deep-qa-owner")
+    resp_sample = client.post(
+        "/itineraries/sample-danang-hue-3d/days/1/segment-transport",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json=payload,
+    )
+    assert resp_sample.status_code == 403
+
+    owned_id = "trip-deep-qa-owned-1"
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO itineraries (trip_id, itinerary_id, user_id, title, destination, days_count, total_days) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (owned_id, owned_id, "deep-qa-owner", "Owned QA Trip", "Đà Nẵng", 1, 1),
+        )
+        cur.execute(
+            "INSERT INTO itinerary_days (day_id, itinerary_day_id, trip_id, itinerary_id, day_number, title) VALUES (%s, %s, %s, %s, %s, %s)",
+            (f"{owned_id}-d1", f"{owned_id}-d1", owned_id, owned_id, 1, "Ngày 1"),
+        )
+        cur.execute(
+            "INSERT INTO itinerary_stops (stop_id, itinerary_stop_id, day_id, itinerary_day_id, poi_id, title, sequence, sequence_no, latitude, longitude) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (f"{owned_id}-s1", f"{owned_id}-s1", f"{owned_id}-d1", f"{owned_id}-d1", "poi_cau_rong", "Cầu Rồng", 0, 0, 16.061, 108.227),
+        )
+        cur.execute(
+            "INSERT INTO itinerary_stops (stop_id, itinerary_stop_id, day_id, itinerary_day_id, poi_id, title, sequence, sequence_no, latitude, longitude) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (f"{owned_id}-s2", f"{owned_id}-s2", f"{owned_id}-d1", f"{owned_id}-d1", "poi_ngu_hanh_son", "Ngũ Hành Sơn", 1, 1, 16.003, 108.263),
+        )
+        conn.commit()
+
+    resp_owned = client.post(
+        f"/itineraries/{owned_id}/days/1/segment-transport",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json=payload,
+    )
+    # G4.2 rejects an index outside the owned day's existing segments.
+    assert resp_owned.status_code == 422
+    assert "segment_index" in resp_owned.json()["detail"]
 
 
 # ------------------------------------------------------------------------------

@@ -52,6 +52,7 @@ function evaluateStopLocalAuthentic(
 }
 import type { UserTrip } from '@/pages/ExplorePage';
 import { dateAt, tripStartDate, vietnamNow } from '@/utils/tripDates';
+import { extractTripMetadata, guestClaimOwnerKey } from '@/utils/accountTrips';
 
 export interface RouteStop {
   order: number;
@@ -571,7 +572,9 @@ export interface TripItinerary {
   start_date: string | null;
   days_count: number;
   days: ItineraryDay[];
+  metadata?: Record<string, unknown> | null;
   updated_at?: string | null;
+  expected_updated_at?: string | null;
 }
 
 export function createEmptyItinerary(trip: UserTrip): TripItinerary {
@@ -790,14 +793,46 @@ export interface ItinerarySaveResult {
   syncMessage?: string;
 }
 
+export interface ConflictItineraryDraft {
+  itinerary: TripItinerary;
+  conflicted_at: string;
+  expected_updated_at: string | null;
+}
+
 const itineraryWrites = new Map<string, Promise<ItinerarySaveResult>>();
 const itineraryReads = new Map<string, Promise<TripItinerary>>();
+const syncedUpdatedAtByKey = new Map<string, string>();
+
+export function recordSyncedTripUpdatedAt(tripId: string, updatedAt?: string | null): void {
+  const context = storageContext(tripId);
+  if (context.token && updatedAt) {
+    syncedUpdatedAtByKey.set(context.operationKey, updatedAt);
+    if (context.syncedAtKey) {
+      writeLocalValue(context.syncedAtKey, updatedAt);
+    }
+  }
+}
+
+export function getSyncedTripUpdatedAt(tripId: string): string | undefined {
+  const context = storageContext(tripId);
+  if (!context.token) return undefined;
+  const cached = syncedUpdatedAtByKey.get(context.operationKey);
+  if (cached) return cached;
+  const stored = context.syncedAtKey ? readLocalValue(context.syncedAtKey) : null;
+  if (stored) {
+    syncedUpdatedAtByKey.set(context.operationKey, stored);
+    return stored;
+  }
+  return undefined;
+}
 
 interface ItineraryStorageContext {
   token: string | null;
   scope: string;
   itineraryKey: string;
   pendingKey: string;
+  syncedAtKey: string;
+  conflictDraftKey: string;
   operationKey: string;
 }
 
@@ -847,7 +882,19 @@ function storageContext(tripId: string, token = readAccessToken()): ItinerarySto
   const pendingKey = token
     ? `greentrip_itinerary_pending_${suffix}`
     : `greentrip_itinerary_pending_${tripId}`;
-  return { token, scope, itineraryKey, pendingKey, operationKey: `${scope}:${tripId}` };
+  const syncedAtKey = token ? `greentrip_itinerary_synced_at_${suffix}` : '';
+  const conflictDraftKey = token
+    ? `greentrip_itinerary_conflict_${suffix}`
+    : `greentrip_itinerary_conflict_${tripId}`;
+  return {
+    token,
+    scope,
+    itineraryKey,
+    pendingKey,
+    syncedAtKey,
+    conflictDraftKey,
+    operationKey: `${scope}:${tripId}`,
+  };
 }
 
 function readLocalValue(key: string): string | null {
@@ -876,19 +923,43 @@ function removeLocalValue(key: string): void {
   }
 }
 
+export function clearLocalTripCaches(tripId: string, userId?: string | null): void {
+  const cleanId = tripId.trim();
+  if (!cleanId) return;
+  const context = storageContext(cleanId);
+  if (userId || context.token) {
+    const scope = userId ? `account-${encodeURIComponent(userId)}` : context.scope;
+    writeLocalValue(`greentrip_itinerary_deleted_${scope}_${cleanId}`, '1');
+  }
+  const ownerScope = userId ? `account-${encodeURIComponent(userId)}` : context.scope;
+  syncedUpdatedAtByKey.delete(`${ownerScope}:${cleanId}`);
+  if (ownerScope === context.scope) {
+    removeLocalValue(context.itineraryKey);
+    removeLocalValue(context.pendingKey);
+    if (context.syncedAtKey) removeLocalValue(context.syncedAtKey);
+    removeLocalValue(context.conflictDraftKey);
+  }
+  const legacyOwner = readLocalValue(`greentrip_guest_claim_owner_${cleanId}`);
+  if (legacyOwner === (userId || accountSubject(context.token || '')) || (!userId && !context.token && !legacyOwner)) {
+    removeLocalValue(`greentrip_itinerary_${cleanId}`);
+    removeLocalValue(`greentrip_itinerary_pending_${cleanId}`);
+    removeLocalValue(`greentrip_itinerary_conflict_${cleanId}`);
+  }
+  if (userId) {
+    const scope = `account-${encodeURIComponent(userId)}`;
+    removeLocalValue(`greentrip_itinerary_${scope}_${cleanId}`);
+    removeLocalValue(`greentrip_itinerary_pending_${scope}_${cleanId}`);
+    removeLocalValue(`greentrip_itinerary_synced_at_${scope}_${cleanId}`);
+    removeLocalValue(`greentrip_itinerary_conflict_${scope}_${cleanId}`);
+  }
+}
+
 function adoptLegacyPendingItinerary(tripId: string, context: ItineraryStorageContext): string | null {
   if (!context.token) return null;
   const subject = accountSubject(context.token);
-  const belongsToCurrentAccount = isClientDraftTripId(tripId) || Boolean(
-    subject && (() => {
-      try {
-        const trips = JSON.parse(readLocalValue(`greentrip_user_trips:${subject}`) || '[]') as Array<{ id?: unknown }>;
-        return Array.isArray(trips) && trips.some((trip) => trip?.id === tripId);
-      } catch {
-        return false;
-      }
-    })()
-  );
+  // A client-looking ID or an account cache entry is not evidence for a legacy draft.
+  const belongsToCurrentAccount = Boolean(subject && readLocalValue(`greentrip_guest_claim_owner_${tripId}`) === subject);
+  if (context.syncedAtKey && readLocalValue(context.syncedAtKey)) return null;
   if (!belongsToCurrentAccount) return null;
 
   const legacyKey = `greentrip_itinerary_pending_${tripId}`;
@@ -915,8 +986,115 @@ export function cachePendingItinerary(itinerary: TripItinerary): boolean {
   return cachePendingItineraryFor(itinerary, storageContext(itinerary.trip_id));
 }
 
+const guestClaims = new Map<string, Promise<'saved' | 'owned'>>();
+
+export async function claimGuestTrip(trip: UserTrip, userId: string): Promise<'saved' | 'owned'> {
+  const context = storageContext(trip.id);
+  const assertCurrent = () => {
+    if (!context.token || context.token !== readAccessToken() || accountSubject(context.token) !== userId
+        || readLocalValue(guestClaimOwnerKey(trip.id)) !== userId) {
+      throw Object.assign(new Error('Phiên nhận chuyến khách đã thay đổi.'), { name: 'AbortError' });
+    }
+  };
+  assertCurrent();
+  const inFlight = guestClaims.get(context.operationKey);
+  if (inFlight) return inFlight;
+  const operation = (async (): Promise<'saved' | 'owned'> => {
+    if (readLocalValue(`greentrip_itinerary_deleted_${context.scope}_${trip.id}`)) {
+      throw Object.assign(new Error('Chuyến đi đã được xóa.'), { status: 410 });
+    }
+    const legacyKey = `greentrip_itinerary_pending_${trip.id}`;
+    const planKey = `greentrip_itinerary_${trip.id}`;
+    const raw = readLocalValue(legacyKey) || readLocalValue(planKey);
+    const local = raw ? JSON.parse(raw) as TripItinerary : createEmptyItinerary(trip);
+    if (local.trip_id !== trip.id || !Array.isArray(local.days)) throw new Error('Bản nháp lịch trình không hợp lệ; dữ liệu gốc vẫn được giữ.');
+    let draft: TripItinerary = { ...local, metadata: { ...local.metadata, ...extractTripMetadata(trip) }, expected_updated_at: '__missing__' };
+    const previousPending = readLocalValue(context.pendingKey);
+    if (previousPending) {
+      const pending = JSON.parse(previousPending) as TripItinerary;
+      if (pending.trip_id === trip.id && pending.expected_updated_at === '__missing__') draft = pending;
+    } else {
+      cachePendingItineraryFor(draft, context);
+    }
+    const serialized = JSON.stringify(draft);
+    const matches = (expected: unknown, actual: unknown): boolean => {
+      if (Array.isArray(expected)) return Array.isArray(actual) && expected.length === actual.length
+        && expected.every((value, index) => matches(value, actual[index]));
+      if (expected && typeof expected === 'object') return Boolean(actual && typeof actual === 'object')
+        && Object.entries(expected).every(([key, value]) => value === undefined || matches(value, (actual as Record<string, unknown>)[key]));
+      return expected === actual;
+    };
+    const snapshot = Object.fromEntries(Object.entries(draft).filter(([key]) => key !== 'updated_at' && key !== 'expected_updated_at'));
+    const readOwned = () => fetchJson<TripItinerary>(`/my-trips/${encodeURIComponent(trip.id)}`, {
+      headers: { Authorization: `Bearer ${context.token}` },
+      signal: AbortSignal.timeout(12000),
+    });
+    const acknowledge = (remote: TripItinerary, created: boolean): 'saved' | 'owned' => {
+      assertCurrent();
+      if (remote?.trip_id !== trip.id || !Array.isArray(remote.days)) throw new Error('Máy chủ chưa xác nhận chuyến đi hợp lệ.');
+      const sameDraft = matches(snapshot, remote);
+      if (created && !sameDraft) throw new Error('Máy chủ chưa xác nhận đầy đủ bản nháp; dữ liệu gốc vẫn được giữ.');
+      if (readLocalValue(context.pendingKey) === serialized) removeLocalValue(context.pendingKey);
+      if (!readLocalValue(context.pendingKey)) writeLocalValue(context.itineraryKey, JSON.stringify(remote));
+      if (remote.updated_at) recordSyncedTripUpdatedAt(trip.id, remote.updated_at);
+      if (created || sameDraft) {
+        if (readLocalValue(legacyKey) === raw) removeLocalValue(legacyKey);
+        if (readLocalValue(planKey) === raw) removeLocalValue(planKey);
+      }
+      return created || sameDraft ? 'saved' : 'owned';
+    };
+    try {
+      return acknowledge(await readOwned(), false);
+    } catch (error) {
+      assertCurrent();
+      if ((error as { status?: number }).status !== 404) throw error;
+    }
+    // A verified 404 permits a create-only write; never update a remotely owned plan.
+    assertCurrent();
+    try {
+      const saved = await fetchJson<TripItinerary>('/my-trips', {
+        method: 'POST', headers: { Authorization: `Bearer ${context.token}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(12000), body: serialized,
+      });
+      return acknowledge(saved, true);
+    } catch (error) {
+      assertCurrent();
+      // The first response may have been lost, or another claim won. Read once; do not retry POST.
+      if ((error as { status?: number }).status === 409) return acknowledge(await readOwned(), false);
+      throw error;
+    }
+  })();
+  guestClaims.set(context.operationKey, operation);
+  try { return await operation; }
+  finally { if (guestClaims.get(context.operationKey) === operation) guestClaims.delete(context.operationKey); }
+}
+
 export function hasPendingItinerarySync(tripId: string): boolean {
   return readLocalValue(storageContext(tripId).pendingKey) !== null;
+}
+
+export function getConflictItineraryDraft(tripId: string): ConflictItineraryDraft | null {
+  const raw = readLocalValue(storageContext(tripId).conflictDraftKey);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ConflictItineraryDraft>;
+    if (!parsed || !parsed.itinerary || parsed.itinerary.trip_id !== tripId) return null;
+    return {
+      itinerary: parsed.itinerary,
+      conflicted_at: typeof parsed.conflicted_at === 'string' ? parsed.conflicted_at : '',
+      expected_updated_at: typeof parsed.expected_updated_at === 'string' ? parsed.expected_updated_at : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function hasConflictItineraryDraft(tripId: string): boolean {
+  return getConflictItineraryDraft(tripId) !== null;
+}
+
+export function clearConflictItineraryDraft(tripId: string): void {
+  removeLocalValue(storageContext(tripId).conflictDraftKey);
 }
 
 export function isClientDraftTripId(tripId: string): boolean {
@@ -951,6 +1129,9 @@ function saveItineraryLocally(
 
 export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
   const context = storageContext(tripId);
+  if (readLocalValue(`greentrip_itinerary_deleted_${context.scope}_${tripId}`)) {
+    throw Object.assign(new Error('Chuyến đi đã được xóa.'), { status: 410 });
+  }
   const existingRead = itineraryReads.get(context.operationKey);
   if (existingRead) return existingRead;
 
@@ -959,7 +1140,8 @@ export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
     const pendingRaw = readLocalValue(context.pendingKey) || adoptLegacyPendingItinerary(tripId, context);
     if (pendingRaw) {
       try {
-        return JSON.parse(pendingRaw) as TripItinerary;
+        const pending = JSON.parse(pendingRaw) as TripItinerary;
+        if (!context.token || !getSyncedTripUpdatedAt(tripId)) return pending;
       } catch (e) {
         console.warn('Failed to parse pending itinerary draft', e);
       }
@@ -978,10 +1160,15 @@ export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
     try {
       const remote = await fetchJson<TripItinerary>(`/my-trips/${encodeURIComponent(tripId)}`, {
         headers: { Authorization: `Bearer ${context.token}` },
+        signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout(12000) : undefined,
       });
       if (remote && remote.trip_id) {
+        // Keep the draft's original concurrency baseline; only verify it still exists.
         const pendingAfterRead = readLocalValue(context.pendingKey);
         if (pendingAfterRead) return JSON.parse(pendingAfterRead) as TripItinerary;
+        if (remote.updated_at) {
+          recordSyncedTripUpdatedAt(tripId, remote.updated_at);
+        }
         const current = readLocalValue(context.itineraryKey);
         if (current && current !== cacheBeforeRead) return JSON.parse(current) as TripItinerary;
         writeLocalValue(context.itineraryKey, JSON.stringify(remote));
@@ -993,7 +1180,7 @@ export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
         : null;
       const localRaw = status === 404 || status === 401 || status === 403
         ? null
-        : readLocalValue(context.itineraryKey);
+        : pendingRaw || readLocalValue(context.itineraryKey);
       if (localRaw) {
         try {
           return JSON.parse(localRaw) as TripItinerary;
@@ -1067,6 +1254,9 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
   const previousWrite = itineraryWrites.get(context.operationKey);
   const writePromise: Promise<ItinerarySaveResult> = (async () => {
     await previousWrite?.catch(() => undefined);
+    if (readLocalValue(`greentrip_itinerary_deleted_${context.scope}_${itinerary.trip_id}`)) {
+      throw Object.assign(new Error('Chuyến đi đã được xóa; không thể đồng bộ bản nháp cũ.'), { status: 410 });
+    }
     let previous: TripItinerary | null = null;
     try {
       const raw = readLocalValue(context.itineraryKey);
@@ -1078,7 +1268,11 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
       try {
         previous = await fetchJson<TripItinerary>(`/my-trips/${encodeURIComponent(itinerary.trip_id)}`, {
           headers: { Authorization: `Bearer ${context.token}` },
+          signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout(12000) : undefined,
         });
+        if (previous?.updated_at) {
+          recordSyncedTripUpdatedAt(itinerary.trip_id, previous.updated_at);
+        }
       } catch {
         previous = null;
       }
@@ -1099,20 +1293,32 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
       return { itinerary: localResult.itinerary, syncStatus: 'guest' };
     }
 
+    const expectedUpdatedAt =
+      itinerary.expected_updated_at ?? getSyncedTripUpdatedAt(itinerary.trip_id);
+    const requestPayload = expectedUpdatedAt
+      ? { ...itinerary, expected_updated_at: expectedUpdatedAt }
+      : itinerary;
+
     try {
       const saved = await fetchJson<TripItinerary>('/my-trips', {
         method: 'POST',
+        signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout(12000) : undefined,
         headers: {
           Authorization: `Bearer ${context.token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(itinerary),
+        body: JSON.stringify(requestPayload),
       });
+      if (saved?.updated_at) {
+        recordSyncedTripUpdatedAt(itinerary.trip_id, saved.updated_at);
+      }
       writeLocalValue(context.itineraryKey, JSON.stringify(saved));
       if (readLocalValue(context.pendingKey) === JSON.stringify(itinerary)) removeLocalValue(context.pendingKey);
-      if (context.token) {
+      removeLocalValue(context.conflictDraftKey);
+      if (context.token && readLocalValue(`greentrip_guest_claim_owner_${itinerary.trip_id}`) === accountSubject(context.token)) {
         removeLocalValue(`greentrip_itinerary_pending_${itinerary.trip_id}`);
         removeLocalValue(`greentrip_itinerary_${itinerary.trip_id}`);
+        removeLocalValue(`greentrip_itinerary_conflict_${itinerary.trip_id}`);
       }
       return { itinerary: saved, syncStatus: 'synced' };
     } catch (err) {
@@ -1128,6 +1334,20 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
             ? 'Máy chủ gặp lỗi (500). Bản nháp đã được giữ trên thiết bị; bạn có thể thử đồng bộ lại.'
             : `Máy chủ tạm thời gặp lỗi (${status}). Bản nháp đã được giữ trên thiết bị; bạn có thể thử đồng bộ lại.`;
           return { itinerary: localResult.itinerary, syncStatus: 'local', syncMessage: message };
+        }
+        if (status === 409) {
+          const backupSaved = writeLocalValue(
+            context.conflictDraftKey,
+            JSON.stringify({
+              itinerary,
+              conflicted_at: new Date().toISOString(),
+              expected_updated_at: expectedUpdatedAt ?? null,
+            }),
+          );
+          if (backupSaved && readLocalValue(context.pendingKey) === JSON.stringify(itinerary)) {
+            removeLocalValue(context.pendingKey);
+          }
+          throw err;
         }
         throw err;
       }

@@ -142,6 +142,29 @@ export interface TripTransportPlan {
   confirmedAlternatives: ConfirmedTransportAlternative[];
 }
 
+export function normalizeTransportPlan(value: unknown): TripTransportPlan | undefined {
+  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== 1
+    || !('confirmedAlternatives' in value) || !Array.isArray(value.confirmedAlternatives)) return undefined;
+  const alternatives: ConfirmedTransportAlternative[] = [];
+  for (const item of value.confirmedAlternatives) {
+    if (!item || typeof item !== 'object' || typeof item.alternativeId !== 'string'
+      || typeof item.itineraryFingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(item.itineraryFingerprint)
+      || !Array.isArray(item.selections)) continue;
+    const selections: TransportSelection[] = [];
+    for (const selection of item.selections) {
+      if (!selection || typeof selection !== 'object' || typeof selection.legId !== 'string' || !selection.legId
+        || !['CAR', 'PRIVATE_CAR', 'TRAIN'].includes(selection.mode)
+        || typeof selection.selectedAt !== 'string' || !Number.isFinite(Date.parse(selection.selectedAt))
+        || selections.some((previous) => previous.legId === selection.legId)) continue;
+      selections.push({ legId: selection.legId, mode: selection.mode, selectedAt: selection.selectedAt });
+    }
+    if (!alternatives.some((previous) => previous.alternativeId === item.alternativeId)) {
+      alternatives.push({ alternativeId: item.alternativeId, itineraryFingerprint: item.itineraryFingerprint, selections });
+    }
+  }
+  return { version: 1, confirmedAlternatives: alternatives.slice(-2) };
+}
+
 export function buildTransportPreviewRequest(
   trip: UserTrip,
   itinerary: TripItinerary,
@@ -208,11 +231,15 @@ export function currentTransportSelections(
   plan: TripTransportPlan | undefined,
   alternativeId: string,
   itineraryFingerprint: string,
+  legs?: TransportLeg[],
 ): Record<string, TransportMode> {
-  const confirmed = plan?.confirmedAlternatives.find((item) =>
+  const confirmed = normalizeTransportPlan(plan)?.confirmedAlternatives.find((item) =>
     item.alternativeId === alternativeId && item.itineraryFingerprint === itineraryFingerprint
   );
-  return Object.fromEntries((confirmed?.selections || []).map((selection) => [selection.legId, selection.mode]));
+  return Object.fromEntries((confirmed?.selections || [])
+    .filter((selection) => !legs || legs.some((leg) => leg.leg_id === selection.legId
+      && leg.options.some((option) => option.mode === selection.mode && canSelectTransportOption(option))))
+    .map((selection) => [selection.legId, selection.mode]));
 }
 
 export function buildConfirmedTransportPlan(
@@ -227,7 +254,7 @@ export function buildConfirmedTransportPlan(
     itineraryFingerprint,
     selections: Object.entries(selections).map(([legId, mode]) => ({ legId, mode, selectedAt })),
   };
-  const previous = (existing?.confirmedAlternatives || []).filter((item) => item.alternativeId !== alternativeId);
+  const previous = (normalizeTransportPlan(existing)?.confirmedAlternatives || []).filter((item) => item.alternativeId !== alternativeId);
   return { version: 1, confirmedAlternatives: [...previous.slice(-1), next] };
 }
 

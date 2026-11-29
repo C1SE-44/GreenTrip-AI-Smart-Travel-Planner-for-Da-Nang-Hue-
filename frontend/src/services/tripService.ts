@@ -1,4 +1,5 @@
-import { API_BASE_URL, fetchJson } from '../lib/api';
+import { API_BASE_URL, fetchJson, IS_DEVELOPMENT } from '../lib/api';
+import { clearLocalTripCaches, getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt } from './itineraryService';
 import type { CopilotStop } from '@/components/planner/copilotTripData';
 import type { OwnedTripSummary } from '@/utils/accountTrips';
 
@@ -121,7 +122,9 @@ export async function validateTripParameters(
     });
   } catch (err: unknown) {
     throw new ValidationError(
-      `Không thể kết nối đến Backend (${url}). Vui lòng kiểm tra máy chủ Backend FastAPI đang chạy trên cổng 8000.`
+      IS_DEVELOPMENT
+        ? `Không thể kết nối đến Backend (${url}). Vui lòng kiểm tra máy chủ Backend FastAPI đang chạy trên cổng 8000.`
+        : 'Chưa kết nối được dịch vụ lập chuyến đi. Vui lòng thử lại sau.'
     );
   }
 
@@ -132,7 +135,9 @@ export async function validateTripParameters(
     let generalMessage = 'Thông số chuyến đi chưa hợp lệ. Vui lòng kiểm tra lại.';
 
     if (response.status === 404) {
-      generalMessage = `Không tìm thấy API xác thực tại ${url} (404 Not Found). Đang kết nối tới máy chủ chưa có tính năng này. Hãy đảm bảo bạn đang chạy Backend local tại http://localhost:8000.`;
+      generalMessage = IS_DEVELOPMENT
+        ? `Không tìm thấy API xác thực tại ${url} (404 Not Found). Đang kết nối tới máy chủ chưa có tính năng này. Hãy đảm bảo bạn đang chạy Backend local tại http://localhost:8000.`
+        : 'Dịch vụ lập chuyến đi chưa sẵn sàng. Vui lòng thử lại sau.';
     } else if (data?.detail) {
       if (Array.isArray(data.detail)) {
         data.detail.forEach((err: { loc?: (string | number)[]; msg?: string }) => {
@@ -154,23 +159,50 @@ export async function validateTripParameters(
 }
 
 export async function getMyTrips(): Promise<OwnedTripSummary[]> {
-  return fetchJson<OwnedTripSummary[]>('/my-trips');
+  const trips = await fetchJson<OwnedTripSummary[]>('/my-trips');
+  for (const trip of trips) {
+    if (trip?.trip_id && trip.updated_at) {
+      recordSyncedTripUpdatedAt(trip.trip_id, trip.updated_at);
+    }
+  }
+  return trips;
 }
 
 export interface UpdateMyTripPayload {
   title?: string;
   destination?: string;
   start_date?: string;
+  metadata?: Record<string, unknown> | null;
+  expected_updated_at?: string | null;
 }
 
-export async function updateMyTrip(tripId: string, payload: UpdateMyTripPayload): Promise<void> {
-  await fetchJson(`/my-trips/${encodeURIComponent(tripId)}`, {
+export async function updateMyTrip(tripId: string, payload: UpdateMyTripPayload): Promise<OwnedTripSummary> {
+  const expectedUpdatedAt = payload.expected_updated_at ?? getSyncedTripUpdatedAt(tripId);
+  const requestPayload = expectedUpdatedAt
+    ? { ...payload, expected_updated_at: expectedUpdatedAt }
+    : payload;
+  const updated = await fetchJson<OwnedTripSummary>(`/my-trips/${encodeURIComponent(tripId)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(requestPayload),
   });
+  if (updated?.updated_at) {
+    recordSyncedTripUpdatedAt(tripId, updated.updated_at);
+  }
+  return updated;
 }
 
 export async function deleteMyTrip(tripId: string): Promise<void> {
-  await fetchJson(`/my-trips/${encodeURIComponent(tripId)}`, { method: 'DELETE' });
+  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  if (!token) throw new Error('Đăng nhập để xóa chuyến đi.');
+  const options = { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000) };
+  // A retry can find the plan already deleted while workspace cleanup is still pending.
+  for (const path of [`/my-trips/${encodeURIComponent(tripId)}`, `/trip-workspaces/${encodeURIComponent(tripId)}`]) {
+    try { await fetchJson(path, options); }
+    catch (error) { if ((error as { status?: number }).status !== 404) throw error; }
+  }
+  if (token !== (localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
+    throw new Error('Tài khoản đã thay đổi; tải lại danh sách chuyến đi.');
+  }
+  clearLocalTripCaches(tripId);
 }

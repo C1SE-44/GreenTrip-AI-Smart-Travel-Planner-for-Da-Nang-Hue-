@@ -29,11 +29,15 @@ import PoiMap, { isPoiInsideBounds, type MapViewportBounds } from '@/components/
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import SavedPlacesView from '@/components/saved/SavedPlacesView';
 import BuildTripFromCollectionModal from '@/components/saved/BuildTripFromCollectionModal';
+import { rebaseSavedCollectionPlan } from '@/utils/savedCollectionScheduler';
 import AddToTripModal from '@/components/planner/AddToTripModal';
 import {
   buildItineraryFromOutline,
-  isClientDraftTripId,
+  clearLocalTripCaches,
+  getSyncedTripUpdatedAt,
+  recordSyncedTripUpdatedAt,
   saveTripItineraryWithStatus,
+  claimGuestTrip,
   type TripItinerary,
 } from '@/services/itineraryService';
 import HomeDashboardView from '@/components/home/HomeDashboardView';
@@ -47,10 +51,10 @@ import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, type UserProfile } from '@/services/auth';
 import { deleteMyTrip, getMyTrips, updateMyTrip } from '@/services/tripService';
 import {
+  extractTripMetadata,
   loadAccountTrips,
   loadCachedAccountTrips,
   loadGuestTrips,
-  readGuestTrips,
   saveGuestTrips,
   tripStorageKey,
   writeGuestTrips,
@@ -289,14 +293,27 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     action?: 'retry' | 'login';
   } | null>(null);
   const [isRetryingTripSave, setIsRetryingTripSave] = useState(false);
+  const previousPlannerOwner = useRef<string | null>(null);
 
-  const persistTripItinerary = useCallback(async (itinerary: TripItinerary): Promise<void> => {
+  useEffect(() => {
+    const owner = currentUser?.user_id ?? null;
+    const previous = previousPlannerOwner.current;
+    previousPlannerOwner.current = owner;
+    if (!previous || previous === owner) return;
+    setCollectionPlannerConfig(null);
+    setActiveOverviewTrip(null);
+    setSelectedTripForDetails(null);
+    setTripCopilotPlan(null);
+    setTripCopilotPlanUpdate(null);
+  }, [currentUser?.user_id]);
+
+  const persistTripItinerary = useCallback(async (itinerary: TripItinerary): Promise<boolean> => {
     setTripSaveNotice({ itinerary, status: 'saving', message: 'Đang lưu chuyến đi lên tài khoản…' });
     try {
       const result = await saveTripItineraryWithStatus(itinerary);
       if (result.syncStatus === 'synced') {
         setTripSaveNotice(null);
-        return;
+        return true;
       }
 
       setTripSaveNotice({
@@ -305,20 +322,25 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         action: result.syncStatus === 'guest' ? 'login' : 'retry',
         message: result.syncMessage || 'Bản nháp còn trên thiết bị này và chưa đồng bộ lên tài khoản.',
       });
+      return false;
     } catch (error) {
       const apiError = error as { status?: number; detail?: string; message?: string };
       const isUnauthorized = apiError.status === 401;
+      const isConflict = apiError.status === 409;
       const message = isUnauthorized
         ? 'Máy chủ không chấp nhận phiên đăng nhập. Bản nháp còn trên thiết bị; hãy đăng nhập lại rồi thử lưu.'
-        : apiError.status === 403
-          ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
-          : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
+        : isConflict
+          ? apiError.detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
+          : apiError.status === 403
+            ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
+            : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
       setTripSaveNotice({
         itinerary,
         status: 'error',
         action: isUnauthorized ? 'login' : undefined,
         message,
       });
+      return false;
     }
   }, []);
 
@@ -339,12 +361,22 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
 
   const retryAccountTripsLoad = async () => {
     if (!currentUser) return;
+    const ownerId = currentUser.user_id;
+    let token: string | null;
+    try { token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token'); }
+    catch { setTripLoadError('Không đọc được bản nháp trên trình duyệt. Hãy bật lưu trữ rồi thử lại.'); return; }
+    const isCurrent = () => {
+      try { return token === (localStorage.getItem('access_token') || sessionStorage.getItem('access_token')); }
+      catch { return false; }
+    };
     setTripLoadError(null);
     try {
-      const owned = await loadAccountTrips(localStorage, currentUser.user_id, getMyTrips);
+      const owned = await loadAccountTrips(localStorage, ownerId, getMyTrips, (trip) => claimGuestTrip(trip, ownerId), isCurrent);
+      if (!isCurrent()) return;
       setUserTrips(owned);
       setTripsOwner(currentUser.user_id);
     } catch {
+      if (!isCurrent()) return;
       setTripLoadError('Không tải được chuyến đi từ máy chủ. Kiểm tra kết nối rồi thử lại.');
     }
   };
@@ -464,8 +496,8 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     }
     if (!tripsOwner || tripsOwner !== currentUser.user_id) return;
     const storageKey = tripStorageKey(tripsOwner);
-    if (!privateTrips.length && localStorage.getItem(storageKey) === null) return;
     try {
+      if (!privateTrips.length && localStorage.getItem(storageKey) === null) return;
       localStorage.setItem(storageKey, JSON.stringify(privateTrips));
     } catch (e) {
       console.error(e);
@@ -489,23 +521,12 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         if (!active || requestId !== profileRequestId) return;
         setCurrentUser(profile);
         try {
-          const guestBeforeLogin = readGuestTrips(localStorage);
-          const owned = await loadAccountTrips(localStorage, profile.user_id, getMyTrips);
+          const owned = await loadAccountTrips(
+            localStorage, profile.user_id, getMyTrips,
+            (trip) => claimGuestTrip(trip, profile.user_id),
+            () => active && requestId === profileRequestId,
+          );
           if (!active || requestId !== profileRequestId) return;
-          // Đồng bộ lịch trình tạm của Khách lên tài khoản sau khi đăng nhập
-          for (const guestTrip of guestBeforeLogin) {
-            try {
-              const rawPlan = localStorage.getItem(`greentrip_itinerary_${guestTrip.id}`);
-              if (rawPlan) {
-                const parsedPlan = JSON.parse(rawPlan);
-                if (parsedPlan && parsedPlan.trip_id) {
-                  void saveTripItineraryWithStatus(parsedPlan).catch(() => undefined);
-                }
-              }
-            } catch {
-              // Ignore malformed draft itinerary
-            }
-          }
           const normalizedOwned = owned.map((t) => {
             const rawTitle = (t.title || '').trim();
             const isBadTitle = !rawTitle || rawTitle.length <= 3 || ['ư', 'a', 'ơi', 'alo'].includes(rawTitle.toLowerCase()) || rawTitle.toLowerCase().startsWith('bắt đầu');
@@ -1070,15 +1091,31 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         ? activeOverviewTrip
         : userTrips.find((item) => item.id === updatedTrip.id);
 
-    if (currentUser && !isClientDraftTripId(updatedTrip.id) && !options?.itineraryAlreadySaved) {
-      const payload: { title?: string; destination?: string; start_date?: string } = {};
+    if (currentUser && !updatedTrip.id.startsWith('sample-') && !options?.itineraryAlreadySaved) {
+      const payload: {
+        title?: string;
+        destination?: string;
+        start_date?: string;
+        metadata?: Record<string, unknown>;
+        expected_updated_at?: string;
+      } = {};
       if (previousTrip?.title !== updatedTrip.title) payload.title = updatedTrip.title;
       if (previousTrip?.destination !== updatedTrip.destination) payload.destination = updatedTrip.destination;
       if (previousTrip?.startDate !== updatedTrip.startDate && /^\d{4}-\d{2}-\d{2}$/.test(updatedTrip.startDate || '')) {
         payload.start_date = updatedTrip.startDate;
       }
+      const nextMetadata = extractTripMetadata(updatedTrip);
+      const prevMetadata = previousTrip ? extractTripMetadata(previousTrip) : {};
+      if (JSON.stringify(nextMetadata) !== JSON.stringify(prevMetadata) || Object.keys(payload).length > 0) {
+        payload.metadata = nextMetadata;
+      }
       if (Object.keys(payload).length > 0) {
-        await updateMyTrip(updatedTrip.id, payload);
+        const expectedUpdatedAt = getSyncedTripUpdatedAt(updatedTrip.id);
+        if (expectedUpdatedAt) {
+          payload.expected_updated_at = expectedUpdatedAt;
+        }
+        const updated = await updateMyTrip(updatedTrip.id, payload);
+        recordSyncedTripUpdatedAt(updatedTrip.id, updated?.updated_at);
       }
     }
 
@@ -1510,6 +1547,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         (activeOverviewTrip || selectedTripForDetails) ? (
           activeTripSubTab === 'calendar' ? (
             <TripCalendarView
+              key={`${currentUser?.user_id || 'guest'}:${(activeOverviewTrip || selectedTripForDetails)!.id}`}
               trip={(activeOverviewTrip || selectedTripForDetails)!}
               allPois={allPois}
               onBack={() => {
@@ -1536,6 +1574,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           ) : ((activeTripSubTab === 'itinerary' || activeTripSubTab === 'ideas') && plannerTrip) ? (
             <>
               <TripItineraryView
+                key={`${currentUser?.user_id || 'guest'}:${plannerTrip.id}`}
                 trip={plannerTrip}
                 allPois={allPois}
                 initialFocus={activeTripSubTab === 'ideas' ? 'ideas' : 'itinerary'}
@@ -1898,11 +1937,14 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                           </div>
                           <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
                             <button
-                              onClick={(e) => {
+                              onClick={async (e) => {
                                 e.stopPropagation();
-                                setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
-                                if (currentUser && !trip.id.startsWith('sample-')) {
-                                  deleteMyTrip(trip.id).catch(() => undefined);
+                                try {
+                                  if (currentUser && !trip.id.startsWith('sample-')) await deleteMyTrip(trip.id);
+                                  clearLocalTripCaches(trip.id, currentUser?.user_id);
+                                  setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
+                                } catch (error) {
+                                  window.alert(error instanceof Error ? error.message : 'Chưa xóa được chuyến đi. Vui lòng thử lại.');
                                 }
                               }}
                               className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1 cursor-pointer"
@@ -1924,6 +1966,7 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
               userTrips.length > 0 ? (
                 <div className="h-[calc(100vh-140px)] flex flex-col -mx-[64px] sm:-mx-[74px] -my-4 overflow-hidden">
                   <TripItineraryView
+                    key={`${currentUser?.user_id || 'guest'}:${userTrips[0].id}`}
                     trip={userTrips[0]}
                     allPois={allPois}
                     onBack={() => setTripsSubTab('trips')}
@@ -2527,13 +2570,12 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
             navigate('/explore');
           }}
           onConfirmBuild={async (payload) => {
-            const tripId = currentUser ? `trip-col-${Date.now()}` : `trip-quick-${Date.now()}`;
+            const accountToken = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+            const tripId = payload.itinerary.trip_id;
             const syncedItinerary = {
-              ...payload.itinerary,
-              trip_id: tripId,
+              ...rebaseSavedCollectionPlan(payload.itinerary, tripId),
               title: payload.title,
             };
-            await persistTripItinerary(syncedItinerary);
             const firstPhoto = allPois.find((p) => payload.savedPoiIds.includes(p.id))?.image;
             const newTrip: UserTrip = {
               id: tripId,
@@ -2542,6 +2584,7 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
               startDate: syncedItinerary.start_date || payload.startDate,
               daysCount: payload.daysCount,
               peopleCount: payload.peopleCount,
+              pacingLevel: payload.pacing,
               createdAt: new Date().toISOString(),
               savedPlaces: payload.savedPoiIds,
               ideas: payload.savedPoiIds,
@@ -2553,7 +2596,12 @@ image: resolveTripCoverImage(firstPhoto, payload.destination),
                 'Từ Kho đã lưu',
               ],
             };
-            setUserTrips((prev) => [newTrip, ...prev]);
+            const stored = await persistTripItinerary({ ...syncedItinerary, metadata: extractTripMetadata(newTrip) });
+            if (!stored) throw new Error('Chuyến đi chưa được lưu lên tài khoản. Bản nháp vẫn được giữ; hãy thử lại.');
+            if (accountToken !== (localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
+              throw new Error('Tài khoản đã thay đổi. Vui lòng mở lại danh sách chuyến đi.');
+            }
+            setUserTrips((prev) => [newTrip, ...prev.filter((trip) => trip.id !== tripId)]);
             setActiveOverviewTrip(newTrip);
             setSelectedTripForDetails(newTrip);
             setActiveTripSubTab('itinerary');

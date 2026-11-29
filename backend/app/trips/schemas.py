@@ -31,6 +31,37 @@ ALLOWED_PREFERENCES = {
 }
 
 
+MAX_TRIP_METADATA_BYTES = 64 * 1024
+
+
+def validate_expected_updated_at(value: str | None) -> str | None:
+    """Validate optional optimistic-concurrency timestamp tokens or missing sentinel."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    if cleaned == "__missing__":
+        return "__missing__"
+    normalized = f"{cleaned[:-1]}+00:00" if cleaned.endswith("Z") else cleaned
+    try:
+        datetime.fromisoformat(normalized)
+    except ValueError as error:
+        raise ValueError("expected_updated_at phải là mốc thời gian ISO-8601 hợp lệ.") from error
+    return cleaned
+
+
+def validate_trip_metadata(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("Metadata chuyến đi phải là JSON object.")
+    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    if len(encoded) > MAX_TRIP_METADATA_BYTES:
+        raise ValueError("Metadata chuyến đi vượt quá giới hạn 64KB.")
+    return value
+
+
 def normalize_destination(val: str) -> str:
     cleaned = val.strip().lower()
     # Da Nang variants
@@ -143,7 +174,9 @@ class TripParametersRequest(BaseModel):
         except ValueError:
             raise ValueError("Định dạng ngày bắt đầu không hợp lệ. Vui lòng dùng YYYY-MM-DD.")
         
-        today = date.today()
+        from app.trips.schedule_validation import vietnam_today
+
+        today = vietnam_today()
         if parsed < today:
             raise ValueError("Ngày bắt đầu không được ở trong quá khứ.")
         return val.strip()
@@ -297,7 +330,7 @@ class ItineraryDay(BaseModel):
         return value
 
 
-class TripItinerarySyncRequest(BaseModel):
+class TripItineraryBase(BaseModel):
     trip_id: str = Field(min_length=1, max_length=100)
     title: str = Field(min_length=1, max_length=200)
     destination: str = Field(min_length=1, max_length=200)
@@ -318,8 +351,15 @@ class TripItinerarySyncRequest(BaseModel):
             raise ValueError("Ngày bắt đầu cần có định dạng YYYY-MM-DD.")
         return value
 
+    metadata: dict[str, Any] | None = None
+
+    @field_validator("metadata")
+    @classmethod
+    def check_metadata(cls, val: dict[str, Any] | None) -> dict[str, Any] | None:
+        return validate_trip_metadata(val)
+
     @model_validator(mode="after")
-    def validate_days(self) -> "TripItinerarySyncRequest":
+    def validate_days(self) -> "TripItineraryBase":
         numbers = [day.day_number for day in self.days]
         if len(numbers) != self.days_count or len(set(numbers)) != self.days_count:
             raise ValueError("Lịch trình phải có đúng một bản ghi cho mỗi ngày của chuyến đi.")
@@ -348,7 +388,16 @@ class TripItinerarySyncRequest(BaseModel):
         return self
 
 
-class TripItineraryResponse(TripItinerarySyncRequest):
+class TripItinerarySyncRequest(TripItineraryBase):
+    expected_updated_at: str | None = Field(default=None, max_length=64)
+
+    @field_validator("expected_updated_at")
+    @classmethod
+    def check_expected_updated_at(cls, value: str | None) -> str | None:
+        return validate_expected_updated_at(value)
+
+
+class TripItineraryResponse(TripItineraryBase):
     updated_at: datetime | None = None
 
 
@@ -360,12 +409,25 @@ class MyTripSummaryResponse(BaseModel):
     days_count: int = Field(ge=1, le=31)
     total_stops: int = Field(default=0, ge=0)
     updated_at: datetime | str | None = None
+    metadata: dict[str, Any] | None = None
 
 
 class UpdateTripRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     destination: str | None = Field(default=None, min_length=1, max_length=200)
     start_date: str | None = None
+    metadata: dict[str, Any] | None = None
+    expected_updated_at: str | None = Field(default=None, max_length=64)
+
+    @field_validator("metadata")
+    @classmethod
+    def check_metadata(cls, val: dict[str, Any] | None) -> dict[str, Any] | None:
+        return validate_trip_metadata(val)
+
+    @field_validator("expected_updated_at")
+    @classmethod
+    def check_expected_updated_at(cls, value: str | None) -> str | None:
+        return validate_expected_updated_at(value)
 
     @field_validator("start_date")
     @classmethod

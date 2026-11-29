@@ -318,12 +318,13 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
       }
     }
 
+    const uniqueItems = [...new Map(items.map((item) => [String(item.id), item])).values()];
     const result: PaginatedPoisResponse = {
-      items,
+      items: uniqueItems,
       pagination: {
         page: 1,
-        limit: items.length,
-        total: items.length,
+        limit: uniqueItems.length,
+        total: uniqueItems.length,
         total_pages: 1,
         has_next: false,
         has_previous: false,

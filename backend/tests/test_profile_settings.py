@@ -12,7 +12,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
-from app.auth import avatar_storage, router as auth_router
+from app.auth import avatar_storage, dependencies as auth_dependencies, router as auth_router
 from app.auth.password import hash_password, verify_password
 from app.auth.service import create_access_token
 from app.config import get_settings
@@ -23,6 +23,11 @@ from app.db.postgres import SQLiteConnectionWrapper, _ensure_sqlite_tables
 def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("JWT_SECRET_KEY", "pb18-test-secret")
     monkeypatch.setenv("JWT_ALGORITHM", "HS256")
+    monkeypatch.setattr(
+        auth_dependencies,
+        "get_connection",
+        lambda: mock_connection([("user-a", "traveler@example.com", "Green Traveler", "USER", "ACTIVE")]),
+    )
     get_settings.cache_clear()
     app = FastAPI()
     app.include_router(auth_router.router)
@@ -156,6 +161,11 @@ def test_profile_patch_works_with_sqlite_fallback(tmp_path, client, monkeypatch)
 
     monkeypatch.setattr(
         auth_router,
+        "get_connection",
+        lambda: SQLiteConnectionWrapper(sqlite3.connect(database_path)),
+    )
+    monkeypatch.setattr(
+        auth_dependencies,
         "get_connection",
         lambda: SQLiteConnectionWrapper(sqlite3.connect(database_path)),
     )

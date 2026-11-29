@@ -6,12 +6,56 @@ from fastapi import HTTPException
 from app.trips.schemas import TripItinerarySyncRequest
 
 
+VIETNAM_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
+def vietnam_now(now: datetime | None = None) -> datetime:
+    if now is None:
+        return datetime.now(VIETNAM_TZ)
+    if now.tzinfo is None:
+        return now.replace(tzinfo=VIETNAM_TZ)
+    return now.astimezone(VIETNAM_TZ)
+
+
+def vietnam_today(now: datetime | None = None) -> date:
+    return vietnam_now(now).date()
+
+
+def validate_start_date_change(
+    start_date: str | None,
+    previous_start_date: str | None = None,
+    now: datetime | None = None,
+) -> str | None:
+    if not start_date:
+        return None
+    try:
+        parsed = date.fromisoformat(str(start_date).strip())
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Ngày bắt đầu phải có định dạng YYYY-MM-DD.",
+        ) from exc
+    if previous_start_date:
+        try:
+            prev_parsed = date.fromisoformat(str(previous_start_date).strip()).isoformat()
+        except ValueError:
+            prev_parsed = None
+        if prev_parsed == parsed.isoformat():
+            return parsed.isoformat()
+    if parsed < vietnam_today(now):
+        raise HTTPException(
+            status_code=422,
+            detail="Ngày bắt đầu không được ở trong quá khứ (giờ Việt Nam).",
+        )
+    return parsed.isoformat()
+
+
 def validate_schedule_changes(
     payload: TripItinerarySyncRequest,
     previous: TripItinerarySyncRequest | None,
     now: datetime | None = None,
 ) -> None:
-    current = (now or datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))).astimezone(ZoneInfo("Asia/Ho_Chi_Minh"))
+    current = vietnam_now(now)
 
     def parse_iso_date(raw: str | None) -> str | None:
         if not raw:
@@ -42,6 +86,7 @@ def validate_schedule_changes(
     old = schedules(previous)
     prev_start = parse_iso_date(previous.start_date) if previous else None
     new_start = parse_iso_date(payload.start_date)
+    validate_start_date_change(new_start, prev_start, now=current)
     is_trip_shift_forward = bool(
         previous
         and new_start

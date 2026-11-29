@@ -838,6 +838,17 @@ def process_copilot_chat(
     request: CopilotChatRequest,
     connection: Connection,
 ) -> CopilotChatResponse:
+    """Run the Copilot pipeline, then verify every POI reference before it reaches the client (T079)."""
+    from app.trips.copilot_poi_guard import sanitize_copilot_poi_references
+
+    response = _process_copilot_chat_unchecked(request, connection)
+    return sanitize_copilot_poi_references(response, request.trip_context, connection)
+
+
+def _process_copilot_chat_unchecked(
+    request: CopilotChatRequest,
+    connection: Connection,
+) -> CopilotChatResponse:
     """
     Main entrypoint for In-Planner Copilot Chat (PB14 - MindTrip-grade Eco-Travel Consultant).
     Uses Hybrid NLU (Gemini Structured JSON + Regex Fallback), Multimodal Attachments, and Corrective Grounding.

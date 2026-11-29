@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.db.postgres import get_connection
+from app.db.postgres import SQLiteConnectionWrapper, get_connection
 from app.saved_places.repository import POINotFoundError
 
 
@@ -23,6 +23,10 @@ def _normalized_name(name: str) -> str:
     return normalized
 
 
+def _as_uuid(value: object) -> UUID:
+    return value if isinstance(value, UUID) else UUID(str(value))
+
+
 def _ensure_default_collection(cursor, user_id: UUID) -> UUID:
     cursor.execute(
         """
@@ -36,12 +40,12 @@ def _ensure_default_collection(cursor, user_id: UUID) -> UUID:
     )
     inserted = cursor.fetchone()
     if inserted:
-        return inserted[0]
+        return _as_uuid(inserted[0])
     cursor.execute(
         "SELECT collection_id FROM public.saved_place_collections WHERE user_id = %s AND is_default",
         (user_id,),
     )
-    return cursor.fetchone()[0]
+    return _as_uuid(cursor.fetchone()[0])
 
 
 def _lock_owned_collection(cursor, user_id: UUID, collection_id: UUID):
@@ -73,6 +77,55 @@ def list_collections(user_id: UUID, poi_id: UUID | None = None) -> list[dict]:
     with get_connection() as connection:
         with connection.cursor() as cursor:
             _ensure_default_collection(cursor, user_id)
+            if isinstance(connection, SQLiteConnectionWrapper):
+                cursor.execute(
+                    """
+                    SELECT
+                        c.collection_id,
+                        c.name,
+                        c.is_default,
+                        c.created_at,
+                        COUNT(i.poi_id) AS place_count,
+                        COALESCE(MAX(CASE WHEN i.poi_id = %s THEN 1 ELSE 0 END), 0) AS contains_poi
+                    FROM public.saved_place_collections AS c
+                    LEFT JOIN public.saved_place_collection_items AS i
+                      ON i.user_id = c.user_id
+                     AND i.collection_id = c.collection_id
+                    WHERE c.user_id = %s
+                    GROUP BY c.collection_id, c.name, c.is_default, c.created_at
+                    ORDER BY c.is_default DESC, c.created_at, c.name
+                    """,
+                    (poi_id, user_id),
+                )
+                rows = cursor.fetchall()
+                cursor.execute(
+                    """
+                    SELECT i.collection_id, p.image_url
+                    FROM public.saved_place_collection_items AS i
+                    JOIN public.pois AS p ON p.poi_id = i.poi_id
+                    WHERE i.user_id = %s
+                      AND p.image_url IS NOT NULL
+                    ORDER BY i.created_at
+                    """,
+                    (user_id,),
+                )
+                covers_by_collection: dict[str, list[str]] = {}
+                for cid, image_url in cursor.fetchall():
+                    covers_by_collection.setdefault(str(cid), []).append(str(image_url))
+                connection.commit()
+                return [
+                    {
+                        "collection_id": row[0],
+                        "name": row[1],
+                        "is_default": bool(row[2]),
+                        "created_at": row[3],
+                        "place_count": int(row[4] or 0),
+                        "cover_images": covers_by_collection.get(str(row[0]), []),
+                        "contains_poi": bool(row[5]),
+                    }
+                    for row in rows
+                ]
+
             cursor.execute(
                 """
                 SELECT
@@ -128,7 +181,7 @@ def create_collection(user_id: UUID, name: str) -> UUID:
                 """,
                 (user_id, normalized),
             )
-            collection_id = cursor.fetchone()[0]
+            collection_id = _as_uuid(cursor.fetchone()[0])
             connection.commit()
             return collection_id
 
@@ -182,6 +235,14 @@ def delete_collection(user_id: UUID, collection_id: UUID) -> None:
             )
             if cursor.fetchone() is None:
                 raise CollectionNotFoundError
+            if isinstance(connection, SQLiteConnectionWrapper):
+                cursor.execute(
+                    """
+                    DELETE FROM public.saved_place_collection_items
+                    WHERE user_id = %s AND collection_id = %s
+                    """,
+                    (user_id, collection_id),
+                )
             connection.commit()
 
 

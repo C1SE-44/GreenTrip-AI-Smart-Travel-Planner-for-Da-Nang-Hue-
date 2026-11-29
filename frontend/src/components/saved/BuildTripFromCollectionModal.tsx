@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, Check, Coffee, Compass, Loader2, MapPin, Sparkles, Utensils, X } from 'lucide-react';
 import { evaluateLocalAuthentic, normalizePoi, type Poi } from '@/data/pois';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
@@ -78,6 +78,8 @@ export default function BuildTripFromCollectionModal({
   const [preferLocalAuthentic, setPreferLocalAuthentic] = useState(true);
   const [acceptedGapIds, setAcceptedGapIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const initialized = useRef(false);
+  const submission = useRef({ busy: false, tripId: '' });
 
   const activeCollection: SavedPlaceCollection | undefined = useMemo(
     () => collections.find((c) => c.collection_id === selectedCollectionId),
@@ -88,7 +90,11 @@ export default function BuildTripFromCollectionModal({
     activeCollection?.name || initialCollectionName || 'Bộ sưu tập đã lưu';
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) { initialized.current = false; return; }
+    if (initialized.current) return;
+    if (!initialCollectionId && collections.length === 0 && !initialCollectionPois?.length) return;
+    initialized.current = true;
+    submission.current = { busy: false, tripId: '' };
     const defaultId = initialCollectionId || collections[0]?.collection_id || '';
     setSelectedCollectionId(defaultId);
     setDaysTouched(false);
@@ -121,6 +127,7 @@ export default function BuildTripFromCollectionModal({
     }
 
     let active = true;
+    setCollectionPois([]);
     setLoadingPlaces(true);
     setLoadError(null);
     getCollectionPlaces(selectedCollectionId)
@@ -205,14 +212,17 @@ export default function BuildTripFromCollectionModal({
   };
 
   const handleConfirm = async () => {
-    if (collectionPois.length === 0 || submitting) return;
+    if (collectionPois.length === 0 || submitting || submission.current.busy) return;
+    submission.current.busy = true;
+    submission.current.tripId ||= `trip-col-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`}`;
     setSubmitting(true);
+    setLoadError(null);
     try {
       const accepted = builtPreview.optionalMealGapSuggestions.filter((sug) =>
         acceptedGapIds.includes(sug.suggestionId)
       );
       const finalPlan = applyOptionalMealGapsToPlan(
-        { ...builtPreview.itinerary, title: effectiveTitle },
+        { ...builtPreview.itinerary, trip_id: submission.current.tripId, title: effectiveTitle },
         accepted
       );
       const savedPoiIds = Array.from(
@@ -231,7 +241,10 @@ export default function BuildTripFromCollectionModal({
         savedPoiIds,
         itinerary: finalPlan,
       });
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Chưa tạo được chuyến đi. Vui lòng thử lại.');
     } finally {
+      submission.current.busy = false;
       setSubmitting(false);
     }
   };

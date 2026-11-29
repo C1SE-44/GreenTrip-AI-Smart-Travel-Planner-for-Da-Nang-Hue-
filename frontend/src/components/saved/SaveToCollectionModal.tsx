@@ -4,6 +4,8 @@ import type { Poi } from '@/data/pois';
 import Button from '@/components/ui/Button';
 import {
   addPlaceToCollection,
+  createSavedRequestScope,
+  getSavedAccessToken,
   createSavedCollection,
   getSavedCollections,
   removePlaceFromCollection,
@@ -28,77 +30,109 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
 
+  const poiRef = useRef(poi.id);
+  poiRef.current = poi.id;
+  const requests = useRef(createSavedRequestScope(() => poiRef.current));
+  const mutation = useRef<ReturnType<typeof requests.current.start> | null>(null);
+  const scopeKey = JSON.stringify([getSavedAccessToken(), poi.id]);
+  const [uiScope, setUiScope] = useState(scopeKey);
+  const close = useCallback(() => { requests.current.reset(); onClose(); }, [onClose]);
+
   const loadCollections = useCallback(async () => {
+    const request = requests.current.start('load');
     setLoading(true);
     setError(null);
     try {
-      const response = await getSavedCollections(poi.id);
+      const response = await getSavedCollections(poi.id, request.signal);
+      if (!request.isCurrent()) return;
       setCollections(response.items ?? []);
     } catch {
-      setError('Chưa tải được bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent()) setError('Chưa tải được bộ sưu tập. Vui lòng thử lại.');
     } finally {
-      setLoading(false);
+      if (request.isCurrent()) setLoading(false);
+      request.finish();
     }
   }, [poi.id]);
 
   useEffect(() => {
+    const scope = requests.current;
+    scope.reset();
+    setUiScope(JSON.stringify([getSavedAccessToken(), poi.id]));
+    setCollections([]); setMessage(null); setPendingCollectionId(null);
+    setCreatingCollection(false); setCreating(false); setCollectionName('');
     void loadCollections();
     closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
+    const accountToken = getSavedAccessToken();
+    const onStorage = () => { if (getSavedAccessToken() !== accountToken) close(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [loadCollections, onClose]);
+    window.addEventListener('auth-change', close);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      scope.reset();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('auth-change', close);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [loadCollections, close, poi.id]);
 
   const toggleCollection = async (collection: SavedPlaceCollection) => {
+    if (mutation.current?.isCurrent()) return;
+    const request = requests.current.start('mutation');
+    mutation.current = request;
     setPendingCollectionId(collection.collection_id);
-    setError(null);
-    setMessage(null);
+    setError(null); setMessage(null);
     try {
+      let message = 'Đã lưu địa điểm vào bộ sưu tập.';
       if (collection.contains_poi) {
-        const result = await removePlaceFromCollection(collection.collection_id, poi.id);
-        setMessage(result.saved ? 'Đã bỏ địa điểm khỏi bộ sưu tập.' : 'Địa điểm đã được bỏ lưu.');
+        const result = await removePlaceFromCollection(collection.collection_id, poi.id, request.signal);
+        message = result.saved ? 'Đã bỏ địa điểm khỏi bộ sưu tập.' : 'Địa điểm đã được bỏ lưu.';
       } else {
-        await addPlaceToCollection(collection.collection_id, poi.id);
-        setMessage('Đã lưu địa điểm vào bộ sưu tập.');
+        await addPlaceToCollection(collection.collection_id, poi.id, request.signal);
       }
+      if (!request.isCurrent()) return;
       await Promise.all([loadCollections(), onChanged()]);
+      if (request.isCurrent()) setMessage(message);
     } catch {
-      setError('Không thể cập nhật bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent()) setError('Không thể cập nhật bộ sưu tập. Vui lòng thử lại.');
     } finally {
-      setPendingCollectionId(null);
+      if (request.isCurrent()) setPendingCollectionId(null);
+      request.finish();
     }
   };
 
   const createAndSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (mutation.current?.isCurrent()) return;
     const trimmedName = collectionName.trim();
-    if (!trimmedName) {
-      setError('Hãy nhập tên bộ sưu tập.');
-      return;
-    }
-    setCreatingCollection(true);
-    setError(null);
+    if (!trimmedName) { setError('Hãy nhập tên bộ sưu tập.'); return; }
+    const request = requests.current.start('mutation');
+    mutation.current = request;
+    setCreatingCollection(true); setError(null); setMessage(null);
     try {
-      const collection = await createSavedCollection(trimmedName);
-      await addPlaceToCollection(collection.collection_id, poi.id);
-      setCollectionName('');
-      setCreating(false);
-      setMessage(`Đã tạo “${trimmedName}” và lưu địa điểm vào đó.`);
+      const collection = await createSavedCollection(trimmedName, request.signal);
+      if (!request.isCurrent()) return;
+      await addPlaceToCollection(collection.collection_id, poi.id, request.signal);
+      if (!request.isCurrent()) return;
       await Promise.all([loadCollections(), onChanged()]);
+      if (!request.isCurrent()) return;
+      setCollectionName(''); setCreating(false);
+      setMessage(`Đã tạo “${trimmedName}” và lưu địa điểm vào đó.`);
     } catch {
-      setError('Không thể tạo bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent()) setError('Chưa hoàn tất tạo và lưu. Hãy tải lại kiểm tra bộ sưu tập trước khi thử lại.');
     } finally {
-      setCreatingCollection(false);
+      if (request.isCurrent()) setCreatingCollection(false);
+      request.finish();
     }
   };
+
+  const visibleCollections = uiScope === scopeKey ? collections : [];
 
   return (
     <div
       className="fixed inset-0 z-[120] flex items-center justify-center bg-black/45 p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !pendingCollectionId && !creatingCollection) onClose();
+        if (event.target === event.currentTarget && !pendingCollectionId && !creatingCollection) close();
       }}
     >
       <section
@@ -129,7 +163,7 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
             ref={closeRef}
             type="button"
             aria-label="Đóng"
-            onClick={onClose}
+            onClick={close}
             disabled={Boolean(pendingCollectionId) || creatingCollection}
             className="absolute left-4 top-4 flex h-10 w-10 items-center justify-center rounded-full text-neutral-700 transition hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800 disabled:opacity-50"
           >
@@ -143,12 +177,12 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
         </header>
 
         <div className="max-h-[min(62vh,480px)] overflow-y-auto px-4 py-3 sm:px-5">
-          {loading ? (
+          {loading || uiScope !== scopeKey ? (
             <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-neutral-700" aria-live="polite">
               <Loader2 size={18} className="animate-spin" aria-hidden="true" />
               Đang tải bộ sưu tập…
             </div>
-          ) : error && collections.length === 0 ? (
+          ) : error && visibleCollections.length === 0 ? (
             <div role="alert" className="rounded-xl bg-neutral-50 p-4 text-sm text-neutral-700">
               <p>{error}</p>
               <button type="button" onClick={() => void loadCollections()} className="mt-3 min-h-10 font-semibold text-neutral-950 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800">
@@ -157,7 +191,7 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
             </div>
           ) : (
             <div className="space-y-1">
-              {collections.map((collection) => {
+              {visibleCollections.map((collection) => {
                 const isPending = pendingCollectionId === collection.collection_id;
                 return (
                   <button
@@ -185,12 +219,12 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
             </div>
           )}
 
-          {error && collections.length > 0 && <p className="px-3 pt-2 text-sm text-red-800" role="alert">{error}</p>}
-          {message && <p className="px-3 pt-2 text-sm text-neutral-700" role="status" aria-live="polite">{message}</p>}
+          {uiScope === scopeKey && error && visibleCollections.length > 0 && <p className="px-3 pt-2 text-sm text-red-800" role="alert">{error}</p>}
+          {uiScope === scopeKey && message && <p className="px-3 pt-2 text-sm text-neutral-700" role="status" aria-live="polite">{message}</p>}
         </div>
 
         <footer className="border-t border-neutral-200 px-4 py-4 sm:px-5">
-          {creating ? (
+          {uiScope === scopeKey && creating ? (
             <form onSubmit={(event) => void createAndSave(event)} className="flex flex-col gap-3 sm:flex-row">
               <label className="sr-only" htmlFor="new-saved-collection">Tên bộ sưu tập mới</label>
               <input

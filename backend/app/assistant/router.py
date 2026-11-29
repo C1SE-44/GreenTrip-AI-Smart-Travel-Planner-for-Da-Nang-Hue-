@@ -27,12 +27,15 @@ def apply(payload: ApplyRequest, user_id: str = Depends(get_current_user_id)):
     return service.apply(user_id, payload)
 
 
-@router.post("/in-trip/preview")
+from app.config import require_experimental_in_trip_community
+
+
+@router.post("/in-trip/preview", dependencies=[Depends(require_experimental_in_trip_community)])
 def in_trip_preview(payload: InTripPreviewRequest, user_id: str = Depends(get_current_user_id)):
     return service.preview_in_trip(user_id, payload)
 
 
-@router.post("/in-trip/reconcile")
+@router.post("/in-trip/reconcile", dependencies=[Depends(require_experimental_in_trip_community)])
 def in_trip_reconcile(payload: InTripReconcileRequest, user_id: str = Depends(get_current_user_id)):
     return service.reconcile_in_trip_apply(user_id, payload.trip_id)
 

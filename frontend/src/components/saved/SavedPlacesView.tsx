@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CalendarPlus, Check, Heart, Loader2, Map as MapIcon, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import type { Poi, PoiCategory } from '@/data/pois';
 import { categoryLabels, normalizePoi, normalizePois, pois } from '@/data/pois';
@@ -21,6 +21,8 @@ import { filterSavedPlaces, type SavedPlacesCityFilter } from '@/components/save
 import { getPois } from '@/services/poi';
 import {
   addPlaceToCollection,
+  createSavedRequestScope,
+  getSavedAccessToken,
   createSavedCollection,
   deleteSavedCollection,
   getCollectionPlaces,
@@ -159,25 +161,64 @@ export default function SavedPlacesView({
   const [deleteConfirm, setDeleteConfirm] = useState<SavedPlaceCollection | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const requests = useRef(createSavedRequestScope());
+  const selectedRef = useRef(selectedCollectionId); selectedRef.current = selectedCollectionId;
+  const dialogRef = useRef(dialog); dialogRef.current = dialog;
+  const deleteRef = useRef(deleteConfirm); deleteRef.current = deleteConfirm;
+  const membership = useRef<ReturnType<typeof requests.current.start> | null>(null);
+  const naming = useRef<ReturnType<typeof requests.current.start> | null>(null);
+  const deleting = useRef<ReturnType<typeof requests.current.start> | null>(null);
+  const [collectionScope, setCollectionScope] = useState('');
+  const currentCollectionScope = JSON.stringify([getSavedAccessToken(), selectedCollectionId]);
+
+  useEffect(() => {
+    const scope = requests.current;
+    let accountToken = getSavedAccessToken();
+    const onAuthChange = () => {
+      accountToken = getSavedAccessToken();
+      scope.reset();
+      setSelectedCollectionId(null); setCollectionPlaces([]); setSelectedPoiId(null);
+      setFullDetailPoi(null); setHoveredPoiId(null); setDialog(null); setDeleteConfirm(null);
+      setShowAddPlaceDialog(false); setDirectoryPois([]); setDirectoryLoading(false);
+      setAddingPlaceId(null); setDialogSaving(false); setCollectionLoading(false);
+      setCollectionError(null); setDialogError(null); setDeleteError(null);
+    };
+    const onStorage = () => { if (getSavedAccessToken() !== accountToken) onAuthChange(); };
+    window.addEventListener('auth-change', onAuthChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      scope.reset();
+      window.removeEventListener('auth-change', onAuthChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  useEffect(() => { requests.current.cancel('dialog'); setDialogSaving(false); }, [dialog]);
+  useEffect(() => { requests.current.cancel('dialog'); setDialogSaving(false); }, [deleteConfirm]);
+  useEffect(() => { requests.current.cancel('membership'); setAddingPlaceId(null); }, [selectedCollectionId]);
+
   const selectedCollection = collections.find((collection) => collection.collection_id === selectedCollectionId) ?? null;
 
   useEffect(() => {
-    if (!selectedCollectionId) {
-      setCollectionPlaces([]);
-      return;
-    }
-    let active = true;
+    const id = selectedCollectionId;
+    setCollectionPlaces([]); setCollectionError(null);
+    if (!id) { setCollectionLoading(false); return; }
+    const scope = requests.current;
+    const request = scope.start('collection-load', () => selectedRef.current === id);
     setCollectionLoading(true);
-    setCollectionError(null);
-    getCollectionPlaces(selectedCollectionId)
-      .then((response) => { if (active) setCollectionPlaces(response.items ?? []); })
-      .catch(() => { if (active) setCollectionError('Chưa tải được địa điểm trong bộ sưu tập.'); })
-      .finally(() => { if (active) setCollectionLoading(false); });
-    return () => { active = false; };
+    getCollectionPlaces(id, request.signal)
+      .then((response) => {
+        if (!request.isCurrent()) return;
+        setCollectionPlaces(response.items ?? []);
+        setCollectionScope(JSON.stringify([getSavedAccessToken(), id]));
+      })
+      .catch(() => { if (request.isCurrent()) setCollectionError('Chưa tải được địa điểm trong bộ sưu tập.'); })
+      .finally(() => { if (request.isCurrent()) setCollectionLoading(false); request.finish(); });
+    return () => scope.cancel('collection-load');
   }, [selectedCollectionId, collectionReloadKey, collections]);
 
   const normalizedPlaces = useMemo(() => normalizeSavedPlaces(places), [places]);
-  const normalizedCollectionPlaces = useMemo(() => normalizeSavedPlaces(collectionPlaces), [collectionPlaces]);
+  const normalizedCollectionPlaces = useMemo(() => normalizeSavedPlaces(collectionScope === currentCollectionScope ? collectionPlaces : []), [collectionPlaces, collectionScope, currentCollectionScope]);
   const collectionMapPlaces = useMemo(
     () => normalizedCollectionPlaces.filter(hasValidCoordinates),
     [normalizedCollectionPlaces],
@@ -292,62 +333,77 @@ export default function SavedPlacesView({
   }, [placeCatalog, modalCity, modalCategory, modalSearch]);
 
   const saveCollectionName = async (name: string) => {
-    if (!dialog || !name) return;
-    setDialogSaving(true);
-    setDialogError(null);
+    if (!dialog || !name || naming.current?.isCurrent()) return;
+    const request = requests.current.start('dialog', () => dialogRef.current === dialog);
+    naming.current = request;
+    setDialogSaving(true); setDialogError(null);
     try {
-      if (dialog.mode === 'create') {
-        await createSavedCollection(name);
-      } else {
-        await renameSavedCollection(dialog.collection.collection_id, name);
-      }
-      setDialog(null);
+      if (dialog.mode === 'create') await createSavedCollection(name, request.signal);
+      else await renameSavedCollection(dialog.collection.collection_id, name, request.signal);
+      if (!request.isCurrent()) return;
       await refresh();
+      if (!request.isCurrent()) return;
+      setDialogSaving(false); setDialog(null);
     } catch {
-      setDialogError('Không thể lưu bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent()) setDialogError('Không thể lưu bộ sưu tập. Vui lòng thử lại.');
     } finally {
-      setDialogSaving(false);
+      if (request.isCurrent()) setDialogSaving(false);
+      request.finish();
     }
   };
 
   const confirmDeleteCollection = async () => {
-    if (!deleteConfirm) return;
-    setDeleteError(null);
-    setDialogSaving(true);
+    if (!deleteConfirm || deleting.current?.isCurrent()) return;
+    const request = requests.current.start('dialog', () => deleteRef.current === deleteConfirm);
+    deleting.current = request;
+    setDeleteError(null); setDialogSaving(true);
     try {
-      await deleteSavedCollection(deleteConfirm.collection_id);
-      setSelectedCollectionId(null);
-      setDeleteConfirm(null);
+      await deleteSavedCollection(deleteConfirm.collection_id, request.signal);
+      if (!request.isCurrent()) return;
       await refresh();
+      if (!request.isCurrent()) return;
+      setDialogSaving(false); setSelectedCollectionId(null); setDeleteConfirm(null);
     } catch {
-      setDeleteError('Không thể xóa bộ sưu tập. Các địa điểm đã lưu vẫn được giữ trong bộ sưu tập mặc định.');
+      if (request.isCurrent()) setDeleteError('Chưa thể xác nhận xóa bộ sưu tập. Hãy tải lại kiểm tra rồi thử lại.');
     } finally {
-      setDialogSaving(false);
+      if (request.isCurrent()) setDialogSaving(false);
+      request.finish();
     }
   };
 
   const removeFromCollection = async (poiId: string) => {
-    if (!selectedCollectionId) return;
+    if (!selectedCollectionId || membership.current?.isCurrent()) return;
+    const id = selectedCollectionId;
+    const request = requests.current.start('membership', () => selectedRef.current === id);
+    membership.current = request;
+    setCollectionError(null);
     try {
-      await removePlaceFromCollection(selectedCollectionId, poiId);
+      await removePlaceFromCollection(id, poiId, request.signal);
+      if (!request.isCurrent()) return;
       await refresh();
+      if (request.isCurrent()) setCollectionReloadKey((value) => value + 1);
     } catch {
-      setCollectionError('Không thể bỏ địa điểm khỏi bộ sưu tập. Vui lòng thử lại.');
-    }
+      if (request.isCurrent()) setCollectionError('Không thể bỏ địa điểm khỏi bộ sưu tập. Vui lòng thử lại.');
+    } finally { request.finish(); }
   };
 
   const addSavedPlaceToCollection = async (poiId: string) => {
-    if (!selectedCollectionId) return;
-    setAddingPlaceId(poiId);
-    setCollectionError(null);
+    if (!selectedCollectionId || membership.current?.isCurrent()) return;
+    const id = selectedCollectionId;
+    const request = requests.current.start('membership', () => selectedRef.current === id);
+    membership.current = request;
+    setAddingPlaceId(poiId); setCollectionError(null);
     try {
-      await addPlaceToCollection(selectedCollectionId, poiId);
-      setSelectedPoiId(poiId);
+      await addPlaceToCollection(id, poiId, request.signal);
+      if (!request.isCurrent()) return;
       await refresh();
+      if (!request.isCurrent()) return;
+      setSelectedPoiId(poiId); setCollectionReloadKey((value) => value + 1);
     } catch {
-      setCollectionError('Không thể thêm địa điểm vào bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent()) setCollectionError('Không thể thêm địa điểm vào bộ sưu tập. Vui lòng thử lại.');
     } finally {
-      setAddingPlaceId(null);
+      if (request.isCurrent()) setAddingPlaceId(null);
+      request.finish();
     }
   };
 
@@ -970,7 +1026,7 @@ export default function SavedPlacesView({
         </div>
       )}
 
-      {dialog && <CollectionNameDialog initialName={dialog.mode === 'rename' ? dialog.collection.name : ''} title={dialog.mode === 'create' ? 'Tạo bộ sưu tập' : 'Đổi tên bộ sưu tập'} onCancel={() => setDialog(null)} onSave={(name) => void saveCollectionName(name)} saving={dialogSaving} error={dialogError} />}
+      {dialog && <CollectionNameDialog initialName={dialog.mode === 'rename' ? dialog.collection.name : ''} title={dialog.mode === 'create' ? 'Tạo bộ sưu tập' : 'Đổi tên bộ sưu tập'} onCancel={() => { requests.current.cancel('dialog'); setDialog(null); }} onSave={(name) => void saveCollectionName(name)} saving={dialogSaving} error={dialogError} />}
       {deleteConfirm && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4">
           <section role="dialog" aria-modal="true" aria-labelledby="delete-collection-title" className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-5 shadow-card">
@@ -978,7 +1034,7 @@ export default function SavedPlacesView({
             <p className="mt-2 text-sm leading-6 text-neutral-700">Các địa điểm trong bộ sưu tập sẽ được giữ trong “Địa điểm của tôi”.</p>
             {deleteError && <p className="mt-2 text-sm text-red-800" role="alert">{deleteError}</p>}
             <div className="mt-5 flex justify-end gap-2">
-              <button type="button" onClick={() => setDeleteConfirm(null)} disabled={dialogSaving} className="min-h-11 rounded-xl px-4 text-sm font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800">Hủy</button>
+              <button type="button" onClick={() => { requests.current.cancel('dialog'); setDeleteConfirm(null); }} disabled={dialogSaving} className="min-h-11 rounded-xl px-4 text-sm font-medium text-neutral-800 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800">Hủy</button>
               <button type="button" onClick={() => void confirmDeleteCollection()} disabled={dialogSaving} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-neutral-900 px-4 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800 focus-visible:ring-offset-2 disabled:opacity-50">{dialogSaving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />} Xóa bộ sưu tập</button>
             </div>
           </section>

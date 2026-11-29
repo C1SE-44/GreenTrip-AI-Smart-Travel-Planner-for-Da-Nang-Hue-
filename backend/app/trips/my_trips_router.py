@@ -5,7 +5,7 @@ from app.trips.itinerary_repository import (
     delete_user_itinerary,
     get_itinerary_with_ownership,
     list_user_itineraries,
-    save_itinerary,
+    save_validated_itinerary,
     update_itinerary_metadata,
 )
 from app.trips.pdf_service import generate_itinerary_pdf, sanitize_pdf_filename
@@ -31,7 +31,7 @@ def save_my_trip(
     payload: TripItinerarySyncRequest,
     current_user_id: str = Depends(get_current_user_id),
 ) -> TripItineraryResponse:
-    return save_itinerary(payload, user_id=current_user_id)
+    return save_validated_itinerary(payload, user_id=current_user_id)
 
 
 @router.get(
@@ -79,6 +79,8 @@ def update_my_trip(
         title=payload.title,
         start_date=payload.start_date,
         destination=payload.destination,
+        metadata=payload.metadata,
+        expected_updated_at=payload.expected_updated_at,
     )
 
 

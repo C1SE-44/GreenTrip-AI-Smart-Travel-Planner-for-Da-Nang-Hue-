@@ -193,8 +193,55 @@ def test_segment_transport_switch_recalculation():
     init_cost = init_data["day_total_cost_vnd"]
 
     # Switch segment 0 to taxi_car
-    resp_switch = client.post(
+    resp_anon = client.post(
         "/itineraries/sample-danang-hue-3d/days/1/segment-transport",
+        json={"segment_index": 0, "selected_mode": "taxi_car", "priority_profile": "balanced"},
+    )
+    assert resp_anon.status_code == 401
+
+    from app.auth.service import create_access_token
+
+    owner_token = create_access_token("transport-test-owner")
+    resp_sample_auth = client.post(
+        "/itineraries/sample-danang-hue-3d/days/1/segment-transport",
+        headers={"Authorization": f"Bearer {owner_token}"},
+        json={"segment_index": 0, "selected_mode": "taxi_car", "priority_profile": "balanced"},
+    )
+    assert resp_sample_auth.status_code == 403
+
+    owned_id = "trip-owned-transport-rec-1"
+    from app.db.postgres import get_connection
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO itineraries (trip_id, itinerary_id, user_id, title, destination, days_count, total_days) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (owned_id, owned_id, "transport-test-owner", "Owned Transport Trip", "Đà Nẵng", 1, 1),
+        )
+        cur.execute(
+            "INSERT INTO itinerary_days (day_id, itinerary_day_id, trip_id, itinerary_id, day_number, title) VALUES (%s, %s, %s, %s, %s, %s)",
+            (f"{owned_id}-d1", f"{owned_id}-d1", owned_id, owned_id, 1, "Ngày 1"),
+        )
+        cur.execute(
+            "INSERT INTO itinerary_stops (stop_id, itinerary_stop_id, day_id, itinerary_day_id, poi_id, title, sequence, sequence_no, latitude, longitude) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (f"{owned_id}-s1", f"{owned_id}-s1", f"{owned_id}-d1", f"{owned_id}-d1", "poi_cau_rong", "Cầu Rồng", 0, 0, 16.061, 108.227),
+        )
+        cur.execute(
+            "INSERT INTO itinerary_stops (stop_id, itinerary_stop_id, day_id, itinerary_day_id, poi_id, title, sequence, sequence_no, latitude, longitude) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (f"{owned_id}-s2", f"{owned_id}-s2", f"{owned_id}-d1", f"{owned_id}-d1", "poi_ngu_hanh_son", "Ngũ Hành Sơn", 1, 1, 16.003, 108.263),
+        )
+        conn.commit()
+
+    resp_owned_init = client.get(
+        f"/itineraries/{owned_id}/days/1/route",
+        headers={"Authorization": f"Bearer {owner_token}"},
+    )
+    assert resp_owned_init.status_code == 200
+    init_data = resp_owned_init.json()
+    init_cost = init_data["day_total_cost_vnd"]
+
+    resp_switch = client.post(
+        f"/itineraries/{owned_id}/days/1/segment-transport",
+        headers={"Authorization": f"Bearer {owner_token}"},
         json={"segment_index": 0, "selected_mode": "taxi_car", "priority_profile": "balanced"},
     )
     assert resp_switch.status_code == 200

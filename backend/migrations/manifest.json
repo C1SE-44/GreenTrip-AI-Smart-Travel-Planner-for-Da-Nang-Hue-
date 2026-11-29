@@ -1,0 +1,99 @@
+{
+  "scope": "Root numbered SQL only; manual scripts excluded. Not a migration runner or proof of database application.",
+  "baseline": "INCOMPLETE: obtain approved team schema-only baseline and applied-file history before execution.",
+  "migrations": [
+    {
+      "filename": "001_create_pois.sql",
+      "sha256": "e9285b0d2910ba70203c0c5874977e06c4679d36a79f4f7f964760ddfe7e5734"
+    },
+    {
+      "filename": "002_secure_email_otps.sql",
+      "sha256": "65f489b3b48775d02ce6f7ccfb0c2c841338d6c00c895c1b68c1eece01c8e357"
+    },
+    {
+      "filename": "003_allow_null_password_hash_for_oauth.sql",
+      "sha256": "0649e4aab74b9f33f6832e2adb5d4eef5778f69c8abe4c65ac7d40cd2326e854"
+    },
+    {
+      "filename": "004_add_image_and_gallery_to_pois.sql",
+      "sha256": "a2ac58d5f9154a424e9acb1739e74f6c20f3cc01bcac860d294d1df81ce04cb1"
+    },
+    {
+      "filename": "005_upgrade_pois_taxonomy_v2.sql",
+      "sha256": "519e32a37760a4d861cdb7cb52375b9fc6180aef1dc85ef14fc2b846e0c67cd9"
+    },
+    {
+      "filename": "006_add_contact_and_hours_to_pois.sql",
+      "sha256": "026046b0f64a52c6163bddad441d01ec2279d170479c187876c30502ab39e3f0"
+    },
+    {
+      "filename": "007_add_recommendation_columns.sql",
+      "sha256": "d2dde99d5ab4596763640210f24c726394cecda2af91da2e0511784f08958930"
+    },
+    {
+      "filename": "008_create_itineraries_and_routes.sql",
+      "sha256": "b8c1f345a0276b5240e87ff3080705b571c5e51d7f990f1cc0c2214440ffc082"
+    },
+    {
+      "filename": "009_saved_place_collections.sql",
+      "sha256": "e63c647ab8a9620ed4b1a54dfada56395fe72e2a66e75e47a87407f0ee48fb27"
+    },
+    {
+      "filename": "010_saved_place_items_poi_fk.sql",
+      "sha256": "07ba79b88c409c7d9924a4ebd628cea31440f625cbcdc5beaae68b6b48428e82"
+    },
+    {
+      "filename": "011_remove_legacy_saved_places.sql",
+      "sha256": "362a43700b0a925d47ce0e285ad9732cbd0930b443c2b9a0b2492bc0ae3d865f"
+    },
+    {
+      "filename": "012_create_itinerary_days_and_stops.sql",
+      "sha256": "c8fac9eb72dab4c703bb3daa3f1f46bb836fdf13b44a772f51ee4291d21e26d4"
+    },
+    {
+      "filename": "013_add_itinerary_stop_address.sql",
+      "sha256": "50bd14985a1044fe066010605ec78e5e3b7253fdf6e780c27b8697161770303d"
+    },
+    {
+      "filename": "014_unify_itinerary_schema_and_indexes.sql",
+      "sha256": "b673c337a30d2fcc0d468125c7d93ddd7358b751b50e1f1606f0393c3f61fa72"
+    },
+    {
+      "filename": "015_add_itinerary_day_note.sql",
+      "sha256": "97447b55dca00f177eccacd6eed6abcbdca202b7e6f56e5768b1b4d73d04e996"
+    },
+    {
+      "filename": "015_community_green_reviews.sql",
+      "sha256": "8902e3ca5065159cfdc35a7a65d6ccc2976d8c9fff4db09b3e16fbeb8593bc5b"
+    },
+    {
+      "filename": "016_add_user_avatar_path.sql",
+      "sha256": "5222ef7b3050951647370cced1c1fbec6091656eebac804fd5732a00f766fb84"
+    },
+    {
+      "filename": "017_create_poi_images_bucket.sql",
+      "sha256": "328ba1c9f515e9d03b4b039ebc839c54a8e37bf01fd77e2ebc3a1bff8c2847fa"
+    },
+    {
+      "filename": "018_db_3nf_fk_indexes_and_audit.sql",
+      "sha256": "0255fa93e76403183cfe421a84500f74a9f19cf7f1a60c876e0799f4f2855510"
+    },
+    {
+      "filename": "019_add_segment_transport_mode.sql",
+      "sha256": "e7aed65285bbf0413223f3aec4124c8a2fd795c807b2041ea133b0e723456c94"
+    },
+    {
+      "filename": "020_fix_my_trips_itinerary_upsert.sql",
+      "sha256": "36873e4dc71af32a16bb122a12770d4a42f6b61c3b44b5ad50084ab364b74d40"
+    },
+    {
+      "filename": "021_widen_itinerary_ids_and_metadata.sql",
+      "sha256": "337cf95716519640f9197b9ba9447b977d91ee6b637c496903af5c41403643eb"
+    },
+    {
+      "filename": "022_allow_locked_disabled_user_status.sql",
+      "sha256": "99f3a75479e5d3b8847a9a70584c8227726d0470197dc5889635e8c023b8391b"
+    }
+  ],
+  "checksum_format": "SHA-256 of UTF-8 file bytes with CRLF normalized to LF; no other transformations (matches Git LF blobs)."
+}

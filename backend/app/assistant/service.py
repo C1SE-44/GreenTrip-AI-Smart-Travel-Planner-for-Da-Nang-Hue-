@@ -504,7 +504,7 @@ def process(request, user_id):
                 {"id": str(uuid4()), "role": "assistant", **result},
             ]
         )
-        state["messages"] = state["messages"][-80:]
+        state["messages"] = state["messages"][-store.MAX_SESSION_MESSAGES:]
         return result
 
 
@@ -1376,7 +1376,7 @@ def apply(user_id, request):
                     "action": "budget_saved",
                 }
             )
-            state["messages"] = state["messages"][-80:]
+            state["messages"] = state["messages"][-store.MAX_SESSION_MESSAGES:]
             return {
                 "text": "Đã cập nhật ngân sách của chuyến.",
                 "budget": draft["budget"],
@@ -1500,7 +1500,7 @@ def apply(user_id, request):
                 "action": "itinerary_saved",
             }
         )
-        state["messages"] = state["messages"][-80:]
+        state["messages"] = state["messages"][-store.MAX_SESSION_MESSAGES:]
         return {
             "text": "Đã áp dụng lịch trình vào chuyến đi.",
             "itinerary": result_itinerary,

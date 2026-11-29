@@ -1,7 +1,7 @@
 from collections.abc import Generator
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 from psycopg import Connection
 
@@ -26,6 +26,13 @@ from app.trips.service import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/trips", tags=["Trip Planner"])
+
+
+def verify_copilot_credentials(authorization: str | None = Header(default=None)) -> str | None:
+    """Guests omit credentials; a provided header must pass central ACTIVE-user auth."""
+    if authorization == "":
+        raise HTTPException(status_code=401, detail="Mã xác thực không hợp lệ.")
+    return get_optional_user_id(authorization)
 
 
 @router.get("/{trip_id}/itinerary", response_model=TripItineraryResponse)
@@ -79,7 +86,7 @@ def validate_trip_parameters(payload: TripParametersRequest) -> TripParametersRe
     "/copilot/chat",
     response_model=CopilotChatResponse,
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
+    dependencies=[Depends(verify_copilot_credentials), Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
     summary="In-Planner AI Travel Copilot Chat (PB14)",
     description="Trợ lý du lịch AI nhận ngữ cảnh chuyến đi hiện tại để tư vấn và xử lý đổi quán chay, gợi ý tránh mưa.",
 )
@@ -102,7 +109,7 @@ def copilot_chat(
 @router.post(
     "/copilot/chat/stream",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
+    dependencies=[Depends(verify_copilot_credentials), Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
     summary="In-Planner AI Travel Copilot SSE Stream",
     description="Phát phản hồi trợ lý AI theo luồng Server-Sent Events (status -> delta -> done).",
 )

@@ -6,6 +6,8 @@ import sqlite3
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+MAX_SESSION_MESSAGES = 80
+
 _DEFAULT_PATH = Path(__file__).resolve().parents[2] / "data" / "assistant_sessions.db"
 _DATA_DIR = os.environ.get("APP_DATA_DIR", "").strip()
 PATH = Path(
@@ -47,7 +49,9 @@ def session(user_id, trip_id, mode, conversation_id=1):
             if row
             else {"messages": [], "last_ids": [], "criteria": {}, "draft": None}
         )
+        state["messages"] = state.get("messages", [])[-MAX_SESSION_MESSAGES:]
         yield state
+        state["messages"] = state.get("messages", [])[-MAX_SESSION_MESSAGES:]
         db.execute(
             "INSERT INTO assistant_sessions VALUES (?,?,?,?) ON CONFLICT(user_id,scope,mode) DO UPDATE SET state=excluded.state",
             (user_id, scope, mode, json.dumps(state, ensure_ascii=False)),

@@ -3,11 +3,12 @@ from fastapi import APIRouter, Depends, Query
 from app.auth.dependencies import get_current_user_id
 from app.assistant.schemas import ChatRequest, ApplyRequest, InTripPreviewRequest, InTripReconcileRequest
 from app.assistant import service
+from app.rate_limit import rate_limit
 
 router = APIRouter(prefix="/assistant", tags=["Travel Assistant"])
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(rate_limit("assistant_chat", max_requests=20, window_seconds=60))])
 def chat(payload: ChatRequest, user_id: str = Depends(get_current_user_id)):
     return service.process(payload, user_id)
 
@@ -22,7 +23,7 @@ def history(
     return service.history(user_id, trip_id, mode, conversation_id)
 
 
-@router.post("/apply")
+@router.post("/apply", dependencies=[Depends(rate_limit("assistant_apply", max_requests=20, window_seconds=60))])
 def apply(payload: ApplyRequest, user_id: str = Depends(get_current_user_id)):
     return service.apply(user_id, payload)
 

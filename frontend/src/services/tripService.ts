@@ -2,6 +2,7 @@ import { API_BASE_URL, fetchJson, IS_DEVELOPMENT } from '../lib/api';
 import { clearLocalTripCaches, getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt } from './itineraryService';
 import type { CopilotStop } from '@/components/planner/copilotTripData';
 import type { OwnedTripSummary } from '@/utils/accountTrips';
+import { deleteTripAndWorkspace } from './tripWorkspace';
 
 export interface TripParametersPayload {
   destination: string;
@@ -195,12 +196,7 @@ export async function updateMyTrip(tripId: string, payload: UpdateMyTripPayload)
 export async function deleteMyTrip(tripId: string): Promise<void> {
   const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
   if (!token) throw new Error('Đăng nhập để xóa chuyến đi.');
-  const options = { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(12000) };
-  // A retry can find the plan already deleted while workspace cleanup is still pending.
-  for (const path of [`/my-trips/${encodeURIComponent(tripId)}`, `/trip-workspaces/${encodeURIComponent(tripId)}`]) {
-    try { await fetchJson(path, options); }
-    catch (error) { if ((error as { status?: number }).status !== 404) throw error; }
-  }
+  await deleteTripAndWorkspace(tripId);
   if (token !== (localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
     throw new Error('Tài khoản đã thay đổi; tải lại danh sách chuyến đi.');
   }

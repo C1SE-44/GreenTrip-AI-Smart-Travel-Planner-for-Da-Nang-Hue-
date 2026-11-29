@@ -49,19 +49,31 @@ test('T046 tombstone excludes stale pending draft and migration without touching
   assert.equal(JSON.parse(s.getItem(account.tripStorageKey('B')))[0].id, 'other');
 });
 
-test('T046 delete failure preserves cache; retry completes partial workspace cleanup before clearing', async () => {
+function deletionService(s, fetchJson, clearLocalTripCaches) {
+  const globals = { localStorage: s, sessionStorage: storage() };
+  const workspace = load('../src/services/tripWorkspace.ts', {
+    '@/lib/api': { fetchJson }, '@/utils/accountTrips': {}, '@/services/transport': {},
+  }, globals);
+  return load('../src/services/tripService.ts', {
+    '../lib/api': { fetchJson }, './tripWorkspace': workspace,
+    './itineraryService': { clearLocalTripCaches },
+  }, globals);
+}
+
+test('T046 delete failure preserves cache; coordinated retry confirms cleanup before clearing', async () => {
   const s = storage(); s.setItem('access_token', token);
   let fail = true, cleared = 0, calls = [];
-  const service = load('../src/services/tripService.ts', {
-    '../lib/api': { fetchJson: async path => { calls.push(path); if (path.startsWith('/trip-workspaces') && fail) throw Object.assign(new Error('offline'), { status: 503 }); if (!fail && path.startsWith('/my-trips')) throw Object.assign(new Error('missing'), { status: 404 }); } },
-    './itineraryService': { clearLocalTripCaches: () => cleared++ },
-  }, { localStorage: s, sessionStorage: storage() });
+  const service = deletionService(s, async path => {
+    calls.push(path);
+    if (fail) throw Object.assign(new Error('offline'), { status: 503 });
+    return { success: true, trip_id: 'trip' };
+  }, () => cleared++);
   await assert.rejects(service.deleteMyTrip('trip'), /offline/);
   assert.equal(cleared, 0);
   fail = false;
   await service.deleteMyTrip('trip');
   assert.equal(cleared, 1);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 2);
 });
 
 test('T046 remote deletion hides a previously synced pending draft and does not auto-push it', async () => {
@@ -84,10 +96,9 @@ test('T046 remote deletion hides a previously synced pending draft and does not 
 test('T046 failed plan deletion stops before workspace/cache cleanup', async () => {
   const s = storage(); s.setItem('access_token', token);
   let calls = 0, cleared = false;
-  const service = load('../src/services/tripService.ts', {
-    '../lib/api': { fetchJson: async () => { calls++; throw Object.assign(new Error('forbidden'), { status: 403 }); } },
-    './itineraryService': { clearLocalTripCaches: () => { cleared = true; } },
-  }, { localStorage: s, sessionStorage: storage() });
+  const service = deletionService(s, async () => {
+    calls++; throw Object.assign(new Error('forbidden'), { status: 403 });
+  }, () => { cleared = true; });
   await assert.rejects(service.deleteMyTrip('trip'), e => e.status === 403);
   assert.equal(calls, 1);
   assert.equal(cleared, false);

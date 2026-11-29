@@ -48,7 +48,7 @@ function setup(override) {
     return plain(stored);
   };
   const workspace=module('services/tripWorkspace.ts',{'@/lib/api':{fetchJson:api},'@/utils/accountTrips':{applyRemoteTripMetadata:value=>value||{}},'@/services/transport':transport},globals);
-  const trips=module('services/tripService.ts',{'../lib/api':{fetchJson:api},'./itineraryService':{clearLocalTripCaches:id=>cleared.push({id,token:session.token})},'./tripWorkspace':workspace},globals);
+  const trips=module('services/tripService.ts',{'../lib/api':{fetchJson:api},'./itineraryService':{clearLocalTripCaches:id=>cleared.push({id,token:session.token})},'./tripWorkspace':workspace,'@/utils/pdfExport':{fetchTripPdfBlob:async()=>{throw Error('PDF export not used in T067');},triggerBrowserBlobDownload:()=>{throw Error('PDF export not used in T067');}}},globals);
   return {workspace,trips,api,session,data,tombstones,calls,cleared};
 }
 const seed=async env=>env.workspace.saveTripWorkspace({id:'trip',title:'Trip',transportPlan:plan('CAR')});

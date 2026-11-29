@@ -482,10 +482,11 @@ def signup(request: SignupRequest, background_tasks: BackgroundTasks) -> dict:
                     access_token = create_access_token(str(user[0]))
                     # Queue verification email off the HTTP response critical path
                     try:
-                        token = create_verification_token(email)
+                        token = _create_email_verification_link(cursor, email, str(user[0]))
+                        connection.commit()
                         background_tasks.add_task(_dispatch_verification_email, email, request.full_name, token)
                     except Exception:
-                        pass
+                        connection.rollback()
 
                     return {
                         "message": "User registered successfully.",
@@ -520,35 +521,57 @@ def signup(request: SignupRequest, background_tasks: BackgroundTasks) -> dict:
         ) from error
 
 
+def _lock_email_verification_user(
+    connection: Connection | SQLiteConnectionWrapper,
+    cursor: Cursor | SQLiteCursorWrapper,
+    email: str,
+) -> tuple | None:
+    if isinstance(connection, SQLiteConnectionWrapper):
+        cursor.execute("BEGIN IMMEDIATE")
+    cursor.execute(
+        "SELECT user_id, status, full_name FROM public.users WHERE LOWER(email) = %s FOR UPDATE",
+        (email,),
+    )
+    return cursor.fetchone()
+
+
+def _create_email_verification_link(
+    cursor: Cursor | SQLiteCursorWrapper, email: str, user_id: str,
+) -> str:
+    # Keep a durable use marker separate from profile timestamps and login OTPs.
+    cursor.execute(
+        "UPDATE public.email_otps SET is_used = TRUE WHERE email = %s AND purpose = 'EMAIL_VERIFICATION' AND is_used = FALSE",
+        (email,),
+    )
+    cursor.execute(
+        "INSERT INTO public.email_otps (email, otp_code, purpose, expires_at) "
+        "VALUES (%s, %s, 'EMAIL_VERIFICATION', %s) RETURNING id",
+        (email, generate_otp_code(), datetime.now(timezone.utc) + timedelta(hours=24)),
+    )
+    return create_verification_token(email, user_id=user_id, token_id=str(cursor.fetchone()[0]))
+
+
 @router.post("/verify-email", response_model=VerifyEmailResponse)
 def verify_email(request: VerifyEmailRequest) -> VerifyEmailResponse:
     try:
-        email = verify_email_token(request.token)
+        claims = verify_email_token(request.token)
     except AuthServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Dịch vụ xác thực tạm thời không khả dụng.",
         ) from None
 
-    if not email:
+    if not claims:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Liên kết xác nhận không hợp lệ hoặc đã hết hạn.",
         )
 
-    normalized_email = email.strip().lower()
+    normalized_email = claims["sub"].strip().lower()
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT user_id, status
-                    FROM public.users
-                    WHERE LOWER(email) = %s
-                    """,
-                    (normalized_email,),
-                )
-                user = cursor.fetchone()
+                user = _lock_email_verification_user(connection, cursor, normalized_email)
 
                 if not user:
                     raise HTTPException(
@@ -556,27 +579,33 @@ def verify_email(request: VerifyEmailRequest) -> VerifyEmailResponse:
                         detail="Không tìm thấy tài khoản với email này.",
                     )
 
-                user_id, current_status = user[0], user[1]
-                if current_status == "ACTIVE":
-                    return VerifyEmailResponse(
-                        message="Tài khoản của bạn đã được kích hoạt trước đó.",
-                        email=email,
-                    )
-
+                user_id, current_status = str(user[0]), str(user[1] or "").strip().upper()
+                if current_status != "PENDING":
+                    ensure_active_user_status(current_status)
+                if claims["uid"] != user_id:
+                    raise HTTPException(status_code=400, detail="Liên kết đã được sử dụng, thay thế hoặc không thuộc tài khoản này.")
                 cursor.execute(
-                    """
-                    UPDATE public.users
-                    SET status = 'ACTIVE',
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE user_id = %s
-                    """,
-                    (user_id,),
+                    "SELECT is_used, expires_at FROM public.email_otps "
+                    "WHERE id::text = %s AND email = %s AND purpose = 'EMAIL_VERIFICATION' FOR UPDATE",
+                    (claims["jti"], normalized_email),
                 )
+                challenge = cursor.fetchone()
+                if not challenge or challenge[0] or _as_utc_datetime(challenge[1]) <= datetime.now(timezone.utc):
+                    raise HTTPException(status_code=400, detail="Liên kết đã được sử dụng, thay thế hoặc hết hạn.")
+                cursor.execute(
+                    "UPDATE public.email_otps SET is_used = TRUE WHERE id::text = %s AND email = %s AND purpose = 'EMAIL_VERIFICATION'",
+                    (claims["jti"], normalized_email),
+                )
+                if current_status == "PENDING":
+                    cursor.execute(
+                        "UPDATE public.users SET status = 'ACTIVE', updated_at = CURRENT_TIMESTAMP WHERE user_id = %s",
+                        (user_id,),
+                    )
                 connection.commit()
 
                 return VerifyEmailResponse(
                     message="Kích hoạt tài khoản thành công! Bạn có thể đăng nhập ngay bây giờ.",
-                    email=email,
+                    email=normalized_email,
                 )
     except HTTPException:
         raise
@@ -597,15 +626,7 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT user_id, full_name, status
-                    FROM public.users
-                    WHERE LOWER(email) = %s
-                    """,
-                    (email,),
-                )
-                user = cursor.fetchone()
+                user = _lock_email_verification_user(connection, cursor, email)
 
                 if not user:
                     raise HTTPException(
@@ -613,15 +634,19 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
                         detail="Không tìm thấy tài khoản với email này.",
                     )
 
-                user_id, full_name, current_status = user[0], user[1], user[2]
+                user_id, current_status, full_name = user
+                current_status = str(current_status or "").strip().upper()
                 if current_status == "ACTIVE":
                     return VerifyEmailResponse(
                         message="Tài khoản của bạn đã được kích hoạt trước đó.",
                         email=request.email,
                     )
 
-                token = create_verification_token(request.email)
-                background_tasks.add_task(_dispatch_verification_email, request.email, full_name, token)
+                if current_status != "PENDING":
+                    ensure_active_user_status(current_status)
+                token = _create_email_verification_link(cursor, email, str(user_id))
+                connection.commit()
+                background_tasks.add_task(_dispatch_verification_email, email, full_name, token)
 
                 return VerifyEmailResponse(
                     message="Email xác nhận mới đã được gửi tới hộp thư của bạn.",

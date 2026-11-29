@@ -35,7 +35,7 @@ def jwt_settings(monkeypatch: pytest.MonkeyPatch):
 
 def test_decode_access_token_rejects_verification_and_otp_tokens(jwt_settings) -> None:
     access_token = auth_service.create_access_token("user-42")
-    verification_token = auth_service.create_verification_token("user@example.com")
+    verification_token = auth_service.create_verification_token("user@example.com", user_id="user-42", token_id="challenge-123")
     otp_token = auth_service.create_otp_session_token("user@example.com", "user-42")
 
     assert auth_service.decode_access_token(access_token) == "user-42"

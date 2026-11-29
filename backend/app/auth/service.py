@@ -101,8 +101,10 @@ def decode_access_token(token: str) -> str | None:
         return None
 
 
-def create_verification_token(email: str, expires_in_hours: int = 24) -> str:
-    """Create a signed JWT token for email verification valid for 24 hours."""
+def create_verification_token(
+    email: str, expires_in_hours: int = 24, *, user_id: str, token_id: str,
+) -> str:
+    """Bind the email link to one account and a persisted one-use challenge."""
     settings = get_settings()
     if not settings.JWT_SECRET_KEY:
         raise AuthServiceUnavailable
@@ -111,7 +113,9 @@ def create_verification_token(email: str, expires_in_hours: int = 24) -> str:
     try:
         return jwt.encode(
             {
-                "sub": email,
+                "sub": email.strip().lower(),
+                "uid": user_id,
+                "jti": token_id,
                 "type": "email_verification",
                 "exp": expires_at,
             },
@@ -122,8 +126,8 @@ def create_verification_token(email: str, expires_in_hours: int = 24) -> str:
         raise AuthServiceUnavailable from None
 
 
-def verify_email_token(token: str) -> str | None:
-    """Verify an email verification token and return the email if valid, or None."""
+def verify_email_token(token: str) -> dict[str, str] | None:
+    """Verify purpose, expiry and account binding; legacy unbound links fail closed."""
     settings = get_settings()
     if not settings.JWT_SECRET_KEY:
         raise AuthServiceUnavailable
@@ -133,10 +137,14 @@ def verify_email_token(token: str) -> str | None:
             token,
             settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["sub", "uid", "jti", "type", "exp"]},
         )
         if payload.get("type") != "email_verification":
             return None
-        return payload.get("sub")
+        if any(not isinstance(payload.get(key), str) or not payload[key].strip()
+               for key in ("sub", "uid", "jti")):
+            return None
+        return {key: payload[key] for key in ("sub", "uid", "jti")}
     except (jwt.PyJWTError, ValueError, TypeError):
         return None
 

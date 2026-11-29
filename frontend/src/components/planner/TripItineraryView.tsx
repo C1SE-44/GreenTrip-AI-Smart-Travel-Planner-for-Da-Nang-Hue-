@@ -31,6 +31,7 @@ import {
   CloudRain,
   RotateCcw,
   Share2,
+  Download,
   Sparkles,
   Briefcase,
   SlidersHorizontal,
@@ -146,7 +147,7 @@ import { dateAt, tripStartDate, vietnamNow } from '@/utils/tripDates';
 import PoiImage from '@/components/ui/PoiImage';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
-import type { ValidatedTripData } from '@/services/tripService';
+import { exportTripPdf, type ValidatedTripData } from '@/services/tripService';
 import RecommendationPoiCard from './RecommendationPoiCard';
 import PlannerTripPanel from './PlannerTripPanel';
 import {
@@ -348,6 +349,7 @@ export default function TripItineraryView({
   const [plan, setPlan] = useState<TripItinerary>(() => createEmptyItinerary(trip));
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isSchedulePreview, setIsSchedulePreview] = useState(false);
   const [saveSyncStatus, setSaveSyncStatus] = useState<'synced' | 'local' | null>(null);
@@ -1888,6 +1890,40 @@ export default function TripItineraryView({
     }
   };
 
+  // Xuất PDF từ endpoint /my-trips/{trip_id}/export
+  const handleExportPdf = async () => {
+    if (isSchedulePreviewRef.current || isExportingPdf) return;
+    const token =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+        : null;
+    if (!token) {
+      setShowGuestSyncPrompt(true);
+      return;
+    }
+    setIsExportingPdf(true);
+    setErrorMessage(null);
+    try {
+      await flushPendingSave();
+      if (hasUnsyncedDraft.current) {
+        setErrorMessage('Lịch trình chưa đồng bộ lên máy chủ. Hãy lưu lại trước khi xuất PDF.');
+        setSaveErrorAction('retry');
+        return;
+      }
+      await exportTripPdf(trip.id, plan.title || trip.title);
+      setSyncFeedback('Đã tải xuống lịch trình PDF.');
+      window.setTimeout(() => setSyncFeedback(null), 3500);
+    } catch (cause) {
+      setErrorMessage(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : 'Không thể xuất lịch trình PDF. Vui lòng thử lại.',
+      );
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   // Đổi điểm ngoài trời sang điểm trong nhà khi trời mưa (1-tap + Hoàn tác)
   const handleSwapRainyDay = (dayNumber: number) => {
     const targetDay = plan.days.find((d) => d.day_number === dayNumber);
@@ -2722,6 +2758,17 @@ export default function TripItineraryView({
 
             <button
               type="button"
+              onClick={handleExportPdf}
+              disabled={isSchedulePreview || isExportingPdf}
+              className="min-h-[40px] flex items-center gap-1.5 px-3.5 rounded-full border border-gray-200 bg-white hover:border-black hover:bg-gray-50 text-xs font-bold text-gray-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title="Xuất lịch trình PDF"
+            >
+              <Download size={13} aria-hidden="true" />
+              <span>{isExportingPdf ? 'Đang xuất...' : 'Xuất PDF'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleSaveAndShare}
               disabled={isSchedulePreview}
               className="min-h-[40px] flex items-center gap-1.5 px-3.5 rounded-full border border-emerald-700/30 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
@@ -2826,6 +2873,18 @@ export default function TripItineraryView({
                   <span>{isMapExpanded ? 'Danh sách' : 'Lộ trình'}</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                disabled={isSchedulePreview || isExportingPdf}
+                className="min-h-[40px] flex items-center gap-1.5 px-3 rounded-full border border-gray-200 bg-white hover:border-black hover:bg-gray-50 text-xs font-bold text-gray-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                title="Xuất lịch trình PDF"
+                aria-label="Xuất lịch trình PDF"
+              >
+                <Download size={13} aria-hidden="true" />
+                <span className="hidden 2xl:inline">{isExportingPdf ? 'Đang xuất...' : 'Xuất PDF'}</span>
+              </button>
 
               <button
                 type="button"

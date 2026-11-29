@@ -3,6 +3,7 @@ import { clearLocalTripCaches, getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt
 import type { CopilotStop } from '@/components/planner/copilotTripData';
 import type { OwnedTripSummary } from '@/utils/accountTrips';
 import { deleteTripAndWorkspace } from './tripWorkspace';
+import { fetchTripPdfBlob, triggerBrowserBlobDownload } from '@/utils/pdfExport';
 
 export interface TripParametersPayload {
   destination: string;
@@ -201,4 +202,18 @@ export async function deleteMyTrip(tripId: string): Promise<void> {
     throw new Error('Tài khoản đã thay đổi; tải lại danh sách chuyến đi.');
   }
   clearLocalTripCaches(tripId);
+}
+
+export async function exportTripPdf(tripId: string, fallbackTitle?: string): Promise<string> {
+  const token =
+    typeof localStorage !== 'undefined'
+      ? localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+      : null;
+  const { blob, filename } = await fetchTripPdfBlob(tripId, {
+    apiBaseUrl: API_BASE_URL,
+    token,
+    fallbackTitle,
+  });
+  triggerBrowserBlobDownload(blob, filename);
+  return filename;
 }

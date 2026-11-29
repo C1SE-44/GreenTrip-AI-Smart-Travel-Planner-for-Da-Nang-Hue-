@@ -37,6 +37,7 @@ import {
   getSyncedTripUpdatedAt,
   recordSyncedTripUpdatedAt,
   saveTripItineraryWithStatus,
+  claimGuestTrip,
   type TripItinerary,
 } from '@/services/itineraryService';
 import HomeDashboardView from '@/components/home/HomeDashboardView';
@@ -54,7 +55,6 @@ import {
   loadAccountTrips,
   loadCachedAccountTrips,
   loadGuestTrips,
-  readGuestTrips,
   saveGuestTrips,
   tripStorageKey,
   writeGuestTrips,
@@ -361,12 +361,22 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
 
   const retryAccountTripsLoad = async () => {
     if (!currentUser) return;
+    const ownerId = currentUser.user_id;
+    let token: string | null;
+    try { token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token'); }
+    catch { setTripLoadError('Không đọc được bản nháp trên trình duyệt. Hãy bật lưu trữ rồi thử lại.'); return; }
+    const isCurrent = () => {
+      try { return token === (localStorage.getItem('access_token') || sessionStorage.getItem('access_token')); }
+      catch { return false; }
+    };
     setTripLoadError(null);
     try {
-      const owned = await loadAccountTrips(localStorage, currentUser.user_id, getMyTrips);
+      const owned = await loadAccountTrips(localStorage, ownerId, getMyTrips, (trip) => claimGuestTrip(trip, ownerId), isCurrent);
+      if (!isCurrent()) return;
       setUserTrips(owned);
       setTripsOwner(currentUser.user_id);
     } catch {
+      if (!isCurrent()) return;
       setTripLoadError('Không tải được chuyến đi từ máy chủ. Kiểm tra kết nối rồi thử lại.');
     }
   };
@@ -511,26 +521,12 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         if (!active || requestId !== profileRequestId) return;
         setCurrentUser(profile);
         try {
-          const guestBeforeLogin = readGuestTrips(localStorage);
-          const owned = await loadAccountTrips(localStorage, profile.user_id, getMyTrips);
+          const owned = await loadAccountTrips(
+            localStorage, profile.user_id, getMyTrips,
+            (trip) => claimGuestTrip(trip, profile.user_id),
+            () => active && requestId === profileRequestId,
+          );
           if (!active || requestId !== profileRequestId) return;
-          // Đồng bộ lịch trình tạm của Khách lên tài khoản sau khi đăng nhập
-          for (const guestTrip of guestBeforeLogin) {
-            try {
-              const rawPlan = localStorage.getItem(`greentrip_itinerary_${guestTrip.id}`);
-              if (rawPlan) {
-                const parsedPlan = JSON.parse(rawPlan);
-                if (parsedPlan && parsedPlan.trip_id) {
-                  void saveTripItineraryWithStatus({
-                    ...parsedPlan,
-                    expected_updated_at: parsedPlan.expected_updated_at ?? '__missing__',
-                  }).catch(() => undefined);
-                }
-              }
-            } catch {
-              // Ignore malformed draft itinerary
-            }
-          }
           const normalizedOwned = owned.map((t) => {
             const rawTitle = (t.title || '').trim();
             const isBadTitle = !rawTitle || rawTitle.length <= 3 || ['ư', 'a', 'ơi', 'alo'].includes(rawTitle.toLowerCase()) || rawTitle.toLowerCase().startsWith('bắt đầu');

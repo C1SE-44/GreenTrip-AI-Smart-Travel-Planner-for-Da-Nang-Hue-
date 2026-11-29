@@ -2,6 +2,7 @@ import type { UserTrip } from '@/components/explore/exploreUtils';
 
 export const tripStorageKey = (userId: string) => `greentrip_user_trips:${userId}`;
 export const GUEST_TRIPS_STORAGE_KEY = 'greentrip_guest_trips';
+export const guestClaimOwnerKey = (tripId: string) => `greentrip_guest_claim_owner_${tripId}`;
 
 export interface OwnedTripSummary {
   trip_id: string;
@@ -104,8 +105,13 @@ function readTrips(storage: Storage, key: string): UserTrip[] | null {
   }
 }
 
-export function readGuestTrips(storage: Storage): UserTrip[] {
-  return readTrips(storage, GUEST_TRIPS_STORAGE_KEY) || [];
+export function readGuestTrips(storage: Storage, userId?: string): UserTrip[] {
+  return (readTrips(storage, GUEST_TRIPS_STORAGE_KEY) || []).filter((trip) => {
+    try {
+      const owner = storage.getItem(guestClaimOwnerKey(trip.id));
+      return !owner || owner === userId;
+    } catch { return false; }
+  });
 }
 
 export function loadGuestTrips(storage: Storage): UserTrip[] {
@@ -113,21 +119,19 @@ export function loadGuestTrips(storage: Storage): UserTrip[] {
 }
 
 export function writeGuestTrips(storage: Storage, trips: UserTrip[]): void {
-  const privateGuestTrips = trips.filter((trip) => !trip.id.startsWith('sample-'));
-  try {
-    if (privateGuestTrips.length === 0) {
-      storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
-    } else {
-      storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(privateGuestTrips));
-    }
-  } catch {
-    // Ignore storage quota errors.
-  }
+  saveGuestTrips(storage, trips);
 }
 
 export function saveGuestTrips(storage: Storage, trips: UserTrip[]): boolean {
   try {
-    const guestTrips = trips.filter((trip) => !trip.id.startsWith('sample-'));
+    // A logout/guest render must not erase another account's unfinished claim.
+    const raw = storage.getItem(GUEST_TRIPS_STORAGE_KEY);
+    const existing = readTrips(storage, GUEST_TRIPS_STORAGE_KEY);
+    if (raw !== null && !existing) return false;
+    const reserved = (existing || [])
+      .filter((trip) => storage.getItem(guestClaimOwnerKey(trip.id)));
+    const ids = new Set(reserved.map((trip) => trip.id));
+    const guestTrips = [...reserved, ...trips.filter((trip) => !trip.id.startsWith('sample-') && !ids.has(trip.id))];
     if (guestTrips.length === 0) storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
     else storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(guestTrips));
     return true;
@@ -160,7 +164,11 @@ export function mergeGuestTripsIntoOwned(
 }
 
 export function loadCachedAccountTrips(storage: Storage, userId: string): UserTrip[] {
-  return mergePendingDrafts(storage, userId, readTrips(storage, tripStorageKey(userId)) || []);
+  const cached = mergePendingDrafts(storage, userId, readTrips(storage, tripStorageKey(userId)) || []);
+  return mergeGuestTripsIntoOwned(cached, readGuestTrips(storage, userId).filter((trip) => {
+    try { return !storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`); }
+    catch { return false; }
+  })).merged;
 }
 
 function pendingItineraryKeyPrefix(userId: string): string {
@@ -187,6 +195,7 @@ function loadPendingAccountTrips(storage: Storage, userId: string, cached: UserT
           destination?: unknown;
           days_count?: unknown;
           start_date?: unknown;
+          metadata?: Record<string, unknown> | null;
         };
         if (typeof itinerary.trip_id === 'string' && storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${itinerary.trip_id}`)) continue;
         if (
@@ -196,14 +205,16 @@ function loadPendingAccountTrips(storage: Storage, userId: string, cached: UserT
           !Number.isInteger(itinerary.days_count) || itinerary.days_count < 1 || itinerary.days_count > 31
         ) continue;
         const cachedTrip = cachedById.get(itinerary.trip_id);
+        const metadata = applyRemoteTripMetadata(itinerary.metadata, cachedTrip);
         pending.push({
           ...cachedTrip,
+          ...metadata,
           id: itinerary.trip_id,
           title: itinerary.title,
           destination: itinerary.destination,
           daysCount: itinerary.days_count,
           startDate: typeof itinerary.start_date === 'string' ? itinerary.start_date : cachedTrip?.startDate,
-          peopleCount: cachedTrip?.peopleCount || 2,
+          peopleCount: metadata.peopleCount ?? cachedTrip?.peopleCount ?? 2,
           createdAt: cachedTrip?.createdAt || '',
         });
       } catch {
@@ -231,16 +242,27 @@ export async function loadAccountTrips(
   storage: Storage,
   userId: string,
   getOwned: () => Promise<(OwnedTripSummary | UserTrip)[]>,
-  migrate?: (trip: UserTrip) => Promise<UserTrip>
+  claim?: (trip: UserTrip) => Promise<'saved' | 'owned'>,
+  isCurrent: () => boolean = () => true,
 ): Promise<UserTrip[]> {
+  // If storage is temporarily inaccessible, stop before assigning or submitting a claim.
+  storage.getItem(GUEST_TRIPS_STORAGE_KEY);
   // Cache is a migration backup, never proof of ownership or the source of current server data.
   const cached = (readTrips(storage, tripStorageKey(userId)) || []).filter((trip) => {
     try { return !storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`); }
     catch { return true; }
   });
   const legacy = readTrips(storage, 'greentrip_user_trips') || [];
-  const guestDrafts = readGuestTrips(storage);
+  const guestDrafts = readGuestTrips(storage, userId).filter((trip) => {
+    if (!isCurrent()) return false;
+    if (storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`)) return false;
+    // Record assignment before any network request; keep the original guest backup.
+    storage.setItem(guestClaimOwnerKey(trip.id), userId);
+    if (storage.getItem(guestClaimOwnerKey(trip.id)) !== userId) throw new Error('Không thể bảo toàn bản nháp khi đăng nhập.');
+    return true;
+  });
   const owned = await getOwned();
+  if (!isCurrent()) throw Object.assign(new Error('Phiên tải chuyến đi đã thay đổi.'), { name: 'AbortError' });
   const result: UserTrip[] = [];
   for (const remote of owned) {
     if ('id' in remote) {
@@ -266,7 +288,7 @@ export async function loadAccountTrips(
           : previous?.peopleCount || 2,
       createdAt: previous?.createdAt || '',
     };
-    result.push(migrate ? await migrate(trip) : trip);
+    result.push(trip);
   }
   for (const pending of loadPendingAccountTrips(storage, userId, cached)) {
     // A draft of a previously synced trip missing from the server is not a new trip.
@@ -277,31 +299,21 @@ export async function loadAccountTrips(
     }
     if (!result.some((trip) => trip.id === pending.id)) result.push(pending);
   }
-  if (migrate) {
-    for (const trip of cached) {
-      if (result.some((t) => t.id === trip.id)) continue;
-      try {
-        result.push(await migrate(trip));
-      } catch (error) {
-        if (![403, 410].includes((error as { status?: number }).status || 0)) throw error;
+  for (const draft of guestDrafts) {
+    if (!isCurrent()) throw Object.assign(new Error('Phiên tải chuyến đi đã thay đổi.'), { name: 'AbortError' });
+    const alreadyOwned = result.some((trip) => trip.id === draft.id);
+    if (!alreadyOwned) result.unshift(draft);
+    if (claim) {
+      const saved = await claim(draft);
+      if (!isCurrent()) throw Object.assign(new Error('Phiên tải chuyến đi đã thay đổi.'), { name: 'AbortError' });
+      if (saved === 'saved') {
+        const current = readTrips(storage, GUEST_TRIPS_STORAGE_KEY);
+        if (!current) throw new Error('Không đọc được bản sao chuyến khách; chưa dọn dữ liệu cục bộ.');
+        const remaining = current
+          .filter((trip) => trip.id !== draft.id || JSON.stringify(trip) !== JSON.stringify(draft));
+        storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(remaining));
       }
     }
-  }
-
-  if (guestDrafts.length > 0) {
-    const { newlyMerged } = mergeGuestTripsIntoOwned(result, guestDrafts);
-    for (const draft of newlyMerged) {
-      if (migrate) {
-        try {
-          result.unshift(await migrate(draft));
-        } catch {
-          result.unshift(draft);
-        }
-      } else {
-        result.unshift(draft);
-      }
-    }
-    clearGuestTrips(storage);
   }
 
   return result;

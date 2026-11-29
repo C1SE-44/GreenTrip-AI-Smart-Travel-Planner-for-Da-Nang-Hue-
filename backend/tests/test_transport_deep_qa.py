@@ -286,9 +286,9 @@ def test_segment_transport_invalid_segment_index():
         headers={"Authorization": f"Bearer {owner_token}"},
         json=payload,
     )
-    # Out-of-bounds segment index should still return the untouched segments cleanly
-    assert resp_owned.status_code == 200
-    assert len(resp_owned.json()["segments"]) == 1
+    # G4.2 rejects an index outside the owned day's existing segments.
+    assert resp_owned.status_code == 422
+    assert "segment_index" in resp_owned.json()["detail"]
 
 
 # ------------------------------------------------------------------------------

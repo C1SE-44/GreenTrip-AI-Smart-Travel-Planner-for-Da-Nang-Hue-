@@ -46,6 +46,8 @@ import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copi
 import { applyCopilotProposalSafely } from '@/utils/copilotApplyGuard';
 import {
   evaluateTripFeasibility,
+  feasibilityWarningSignature,
+  hasSignificantRiskIncrease,
   requiresFeasibilityConfirmation,
   unavailableFeasibilityResult,
   type FeasibilityResult,
@@ -423,17 +425,26 @@ export default function TripOverviewView({
   };
 
   const [isApplyingProposal, setIsApplyingProposal] = useState(false);
-  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<{
-    kind: 'assistant' | 'manual';
-    result: FeasibilityResult;
-  } | null>(null);
+  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<
+    | { kind: 'assistant' | 'manual'; result: FeasibilityResult }
+    | { kind: 'add-ideas'; ideas: string[]; addedPois: Poi[]; result: FeasibilityResult }
+    | null
+  >(null);
+  const lastFeasibilitySignatureRef = useRef<string>('');
   const proposalApplyInFlightRef = useRef(false);
   const activeProposalContextRef = useRef({ tripId: trip.id, mounted: true });
 
-  const evaluateCurrentFeasibility = useCallback((): FeasibilityResult => {
+  const evaluateIdeas = useCallback((ideaIds: string[], extraPois: Poi[] = []): FeasibilityResult => {
     try {
-      const selectedPoiIds = new Set(tripIdeas);
-      const selectedPois = allPois.filter((poi) => selectedPoiIds.has(poi.id));
+      const selectedPoiIds = new Set(ideaIds);
+      const mergedCatalog = [...allPois, ...extraPois];
+      const byId = new Map<string, Poi>();
+      mergedCatalog.forEach((poi) => {
+        if (!byId.has(poi.id)) byId.set(poi.id, poi);
+      });
+      const selectedPois = Array.from(selectedPoiIds)
+        .map((id) => byId.get(id))
+        .filter((poi): poi is Poi => Boolean(poi));
       const confirmedStops = itineraryPlan.days.flatMap((day) =>
         day.stops
           .filter((stop) => stop.stop_type !== 'rest')
@@ -452,17 +463,25 @@ export default function TripOverviewView({
     } catch {
       return unavailableFeasibilityResult();
     }
-  }, [trip, tripIdeas, allPois, itineraryPlan]);
+  }, [trip, allPois, itineraryPlan]);
+
+  const showFeasibilityUnavailableNotice = useCallback((result: FeasibilityResult): boolean => {
+    if (result.status === 'INSUFFICIENT_DATA' && result.warnings.some((w) => w.code === 'FEASIBILITY_CHECK_UNAVAILABLE')) {
+      setToastMessage('Chưa thể hoàn tất đánh giá khả thi; bạn vẫn có thể tiếp tục.');
+      return true;
+    }
+    return false;
+  }, []);
 
   const itineraryFeasibilityResult = useMemo(
-    () => evaluateCurrentFeasibility(),
-    [evaluateCurrentFeasibility],
+    () => evaluateIdeas(tripIdeas),
+    [evaluateIdeas, tripIdeas],
   );
 
   const continueScheduleEntry = useCallback(
     (_kind: 'assistant' | 'manual', result?: FeasibilityResult) => {
-      if (result && result.status === 'INSUFFICIENT_DATA' && result.warnings.some((w) => w.code === 'FEASIBILITY_CHECK_UNAVAILABLE')) {
-        setToastMessage('Chưa thể hoàn tất đánh giá khả thi; bạn vẫn có thể xem lịch trình.');
+      if (result) {
+        showFeasibilityUnavailableNotice(result);
       }
       if (onOpenItineraryDetails) {
         onOpenItineraryDetails();
@@ -470,27 +489,54 @@ export default function TripOverviewView({
         setShowItineraryDrawer(true);
       }
     },
-    [onOpenItineraryDetails],
+    [onOpenItineraryDetails, showFeasibilityUnavailableNotice],
   );
 
   const requestScheduleEntry = useCallback(
     (kind: 'assistant' | 'manual') => {
-      const result = evaluateCurrentFeasibility();
+      const result = evaluateIdeas(tripIdeas);
+      if (showFeasibilityUnavailableNotice(result)) {
+        continueScheduleEntry(kind, result);
+        return;
+      }
       if (requiresFeasibilityConfirmation(result)) {
         setPendingFeasibilityAction({ kind, result });
         return;
       }
       continueScheduleEntry(kind, result);
     },
-    [evaluateCurrentFeasibility, continueScheduleEntry],
+    [evaluateIdeas, tripIdeas, showFeasibilityUnavailableNotice, continueScheduleEntry],
   );
 
-  const confirmPendingFeasibilityAction = useCallback(() => {
+  const requestIdeaAddition = useCallback(
+    (nextIdeas: string[], extraPois: Poi[] = []): boolean => {
+      const before = evaluateIdeas(tripIdeas);
+      const after = evaluateIdeas(nextIdeas, extraPois);
+      if (showFeasibilityUnavailableNotice(after)) {
+        return false;
+      }
+      const signature = feasibilityWarningSignature(after);
+      if (hasSignificantRiskIncrease(before, after) && signature !== lastFeasibilitySignatureRef.current) {
+        lastFeasibilitySignatureRef.current = signature;
+        setPendingFeasibilityAction({ kind: 'add-ideas', ideas: nextIdeas, addedPois: extraPois, result: after });
+        return true;
+      }
+      return false;
+    },
+    [evaluateIdeas, tripIdeas, showFeasibilityUnavailableNotice],
+  );
+
+  const confirmPendingFeasibilityAction = () => {
     if (!pendingFeasibilityAction) return;
     const action = pendingFeasibilityAction;
     setPendingFeasibilityAction(null);
+    if (action.kind === 'add-ideas') {
+      setTripIdeas(action.ideas);
+      onUpdateTrip?.({ ...trip, ideas: action.ideas });
+      return;
+    }
     continueScheduleEntry(action.kind, action.result);
-  }, [pendingFeasibilityAction, continueScheduleEntry]);
+  };
 
   useEffect(() => {
     activeProposalContextRef.current = { tripId: trip.id, mounted: true };
@@ -1115,8 +1161,28 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     [tripIdeas]
   );
 
+  // Thêm địa điểm được gợi ý vào danh sách Ý tưởng chuyến đi (không tự tạo stop lịch trình)
+  const handleAddRecommendedPoi = (poi: Poi) => {
+    const alreadySaved = tripIdeas.some(
+      (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
+    );
+    if (alreadySaved) return;
+    const next = [...tripIdeas, poi.id || poi.name];
+    if (requestIdeaAddition(next, [poi])) return;
+    setTripIdeas(next);
+    onUpdateTrip?.({ ...trip, ideas: next });
+    setHoveredMapPoiId(poi.id);
+    setToastMessage(`Đã thêm "${poi.name}" vào danh sách Ý tưởng!`);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
   // Thêm địa điểm do Copilot gợi ý trực tiếp vào Ý tưởng chuyến đi
   const handleSaveCopilotPoiToIdeas = (poi: CopilotSuggestedPoi | Poi) => {
+    const matched = allPois.find((p) => p.id === poi.id);
+    if (matched) {
+      handleAddRecommendedPoi(matched);
+      return;
+    }
     const alreadySaved = tripIdeas.some(
       (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
     );

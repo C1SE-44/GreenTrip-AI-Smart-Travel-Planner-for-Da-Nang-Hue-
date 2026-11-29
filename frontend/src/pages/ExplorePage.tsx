@@ -31,6 +31,14 @@ import SavedPlacesView from '@/components/saved/SavedPlacesView';
 import BuildTripFromCollectionModal from '@/components/saved/BuildTripFromCollectionModal';
 import { rebaseSavedCollectionPlan } from '@/utils/savedCollectionScheduler';
 import AddToTripModal from '@/components/planner/AddToTripModal';
+import FeasibilityWarningDialog from '@/components/planner/FeasibilityWarningDialog';
+import {
+  evaluateTripFeasibility,
+  hasSignificantRiskIncrease,
+  requiresFeasibilityConfirmation,
+  type FeasibilityResult,
+} from '@/utils/tripFeasibility';
+import { saveTripWorkspace } from '@/services/tripWorkspace';
 import {
   buildItineraryFromOutline,
   clearLocalTripCaches,
@@ -237,8 +245,15 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     });
   };
 
-  const toggleTripSavedPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => {
+  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<
+    | { kind: 'add-to-trip'; tripId: string; poiIds: string[]; result: FeasibilityResult }
+    | { kind: 'create-trip'; trip: UserTrip; openInItinerary?: boolean; result: FeasibilityResult }
+    | null
+  >(null);
+
+  const commitTripPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => {
     if (poiIds.length === 0) return;
+    let updatedTripForWorkspace: UserTrip | null = null;
     const updateTripPlaces = (trip: UserTrip): UserTrip => {
       const resolvePoiId = (value: string) => allPois.find((poi) =>
         poi.id === value || poi.name.toLocaleLowerCase('vi-VN') === value.toLocaleLowerCase('vi-VN')
@@ -254,16 +269,74 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
           ideas.add(poiId);
         }
       });
-      return {
+      const next: UserTrip = {
         ...trip,
         savedPlaces: Array.from(savedPlaces),
         ideas: Array.from(ideas),
       };
+      updatedTripForWorkspace = next;
+      return next;
     };
 
     setUserTrips((prev) => prev.map((trip) => trip.id === tripId ? updateTripPlaces(trip) : trip));
     setActiveOverviewTrip((current) => current?.id === tripId ? updateTripPlaces(current) : current);
     setSelectedTripForDetails((current) => current?.id === tripId ? updateTripPlaces(current) : current);
+    if (updatedTripForWorkspace) {
+      const trip: UserTrip = updatedTripForWorkspace;
+      void saveTripWorkspace(trip);
+    }
+  };
+
+  const toggleTripSavedPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean): boolean => {
+    if (poiIds.length === 0) return true;
+    if (allPlacesAlreadySaved) {
+      commitTripPlaces(tripId, poiIds, true);
+      return true;
+    }
+    const targetTrip = userTrips.find((item) => item.id === tripId);
+    if (targetTrip) {
+      try {
+        const beforeIds = new Set(targetTrip.ideas ?? targetTrip.savedPlaces ?? []);
+        const afterIds = new Set([...beforeIds, ...poiIds]);
+        const beforePois = allPois.filter((poi) => beforeIds.has(poi.id));
+        const afterPois = allPois.filter((poi) => afterIds.has(poi.id));
+        const before = evaluateTripFeasibility(targetTrip, beforePois, []);
+        const after = evaluateTripFeasibility(targetTrip, afterPois, []);
+        if (hasSignificantRiskIncrease(before, after)) {
+          setPendingFeasibilityAction({ kind: 'add-to-trip', tripId, poiIds, result: after });
+          return false;
+        }
+      } catch {
+        commitTripPlaces(tripId, poiIds, false);
+        return true;
+      }
+    }
+    commitTripPlaces(tripId, poiIds, false);
+    return true;
+  };
+
+  const commitCreatedTrip = (trip: UserTrip, openInItinerary?: boolean) => {
+    setUserTrips((prev) => [trip, ...prev]);
+    void persistTripItinerary(buildItineraryFromOutline(trip, allPois));
+    setActiveOverviewTrip(trip);
+    setSelectedTripForDetails(trip);
+    setActiveTripSubTab(openInItinerary ? 'itinerary' : 'ideas');
+    setIsTripCopilotOpen(false);
+    setViewMode('trips');
+    setPendingAddToTripPoiIds(null);
+    setPendingPackageLaunch(null);
+    setIdeationDraft(null);
+    setIsCreateTripModalOpen(false);
+  };
+
+  const confirmFeasibilityAdd = () => {
+    if (!pendingFeasibilityAction) return;
+    if (pendingFeasibilityAction.kind === 'add-to-trip') {
+      commitTripPlaces(pendingFeasibilityAction.tripId, pendingFeasibilityAction.poiIds, false);
+    } else {
+      commitCreatedTrip(pendingFeasibilityAction.trip, pendingFeasibilityAction.openInItinerary);
+    }
+    setPendingFeasibilityAction(null);
   };
 
   const createTripForPois = (poiIds: string[]) => {
@@ -2514,17 +2587,23 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                 'Ngân sách',
               ],
             };
-            setUserTrips((prev) => [trip, ...prev]);
-            void persistTripItinerary(buildItineraryFromOutline(trip, allPois));
-            setActiveOverviewTrip(trip);
-            setSelectedTripForDetails(trip);
-            setActiveTripSubTab(options?.openInItinerary ? 'itinerary' : 'ideas');
-            setIsTripCopilotOpen(false);
-            setViewMode('trips');
-            setPendingAddToTripPoiIds(null);
-            setPendingPackageLaunch(null);
-            setIdeationDraft(null);
-            setIsCreateTripModalOpen(false);
+            const selectedIds = new Set(ideas ?? savedPlaces ?? []);
+            if (selectedIds.size > 0) {
+              try {
+                const selectedPois = allPois.filter((poi) => selectedIds.has(poi.id));
+                const after = evaluateTripFeasibility(trip, selectedPois, []);
+                if (requiresFeasibilityConfirmation(after)) {
+                  setPendingFeasibilityAction({ kind: 'create-trip', trip, result: after, openInItinerary: options?.openInItinerary });
+                  return false;
+                }
+              } catch {
+                // Non-blocking fallback: chuyến đi vẫn được tạo với các POI bạn đã chọn
+                commitCreatedTrip(trip, options?.openInItinerary);
+                return true;
+              }
+            }
+            commitCreatedTrip(trip, options?.openInItinerary);
+            return true;
           }}
         />
       )}
@@ -2539,6 +2618,15 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
         onCreateTrip={createTripForPois}
         onClose={() => setAddToTripSelection(null)}
       />
+
+      {pendingFeasibilityAction && (
+        <FeasibilityWarningDialog
+          result={pendingFeasibilityAction.result}
+          confirmLabel={pendingFeasibilityAction.kind === 'create-trip' ? 'Vẫn tạo chuyến đi' : 'Vẫn thêm vào chuyến đi'}
+          onConfirm={confirmFeasibilityAdd}
+          onCancel={() => setPendingFeasibilityAction(null)}
+        />
+      )}
 
       {/* 7. Build Trip Strictly From Saved Collection Modal */}
       {collectionPlannerConfig !== null && (

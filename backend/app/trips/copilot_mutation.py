@@ -435,7 +435,7 @@ def handle_itinerary_mutation_request(
         ]
         train_stop = {
             "stop_id": "mut-train-haivan",
-            "poi_id": "train-dn-hue-haivan",
+            "poi_id": None,  # transit/custom stop: never fabricate a catalog POI id
             "title": "Tàu hỏa Di sản: Đà Nẵng → Huế (Cung đường Đèo Hải Vân)",
             "name": "Tàu hỏa Di sản: Đà Nẵng → Huế (Cung đường Đèo Hải Vân)",
             "category": "Giao thông xanh",
@@ -454,7 +454,7 @@ def handle_itinerary_mutation_request(
         }
         thuy_bieu_stop = {
             "stop_id": "mut-hue-thuybieu",
-            "poi_id": "hue-lang-thuy-bieu",
+            "poi_id": None,  # custom stop: unverified in catalog, never fabricate an id
             "title": "Làng sinh thái Thủy Biều (Vườn bưởi Thanh Trà & Ngâm chân thảo mộc)",
             "name": "Làng sinh thái Thủy Biều (Vườn bưởi Thanh Trà & Ngâm chân thảo mộc)",
             "category": "Cảnh quan và thiên nhiên",
@@ -552,7 +552,7 @@ def handle_itinerary_mutation_request(
             f"1. Nhận diện yêu cầu Giao thông Xanh & Du lịch Sinh thái (ITINERARY_MUTATION): Tàu hỏa qua Đèo Hải Vân + trải nghiệm sinh thái tại Huế.\n"
             f"2. Đồng bộ CURRENT_ITINERARY_STATE (Ngày {target_day_num}): Loại bỏ trung chuyển ô tô riêng, chèn Tàu hỏa Di sản (08:30–11:15) và Làng sinh thái Thủy Biều (13:30–15:30).\n"
             f"3. Ràng buộc ngầm đang duy trì: {constraints or ['eco_standard']}.\n"
-            f"4. Ghim bản đồ & Entity Tags: ['train-dn-hue-haivan', 'hue-lang-thuy-bieu']."
+            f"4. Ghim bản đồ bằng điểm dừng tùy chỉnh (không gán mã POI chưa xác minh)."
         )
 
         return CopilotChatResponse(
@@ -560,10 +560,10 @@ def handle_itinerary_mutation_request(
             intent="itinerary_mutation",
             intent_category="ITINERARY_MUTATION",
             reasoning_trace=reasoning_trace,
-            recommended_poi_ids=["train-dn-hue-haivan", "hue-lang-thuy-bieu"],
+            recommended_poi_ids=[],
             detected_constraints=constraints,
             target_slot="morning",
-            suggested_pois=suggested_pois,
+            suggested_pois=[],  # curated custom stops are not catalog POIs; no fabricated POI cards
             action_type="mutate_itinerary",
             updated_itinerary_state=outline,
             mutation_summary=checklist,

@@ -9,6 +9,7 @@ import uuid
 from fastapi import HTTPException
 
 from app.db.postgres import SQLiteConnectionWrapper, get_connection
+from app.trips.poi_validation import check_poi_reference, city_groups, lookup_pois, normalize_uuid
 from app.trips.schedule_validation import validate_schedule_changes, validate_start_date_change
 from app.trips.schemas import (
     ItineraryDay,
@@ -37,6 +38,54 @@ def _resolve_existing_uuid(cursor: Any, table: str, id_column: str, raw_value: s
         return None
     cursor.execute(f"SELECT 1 FROM public.{table} WHERE {id_column} = %s", (parsed,))
     return parsed if cursor.fetchone() else None
+
+
+def _validate_new_poi_references(cursor: Any, payload: TripItinerarySyncRequest, *, has_existing: bool) -> None:
+    """Reject newly added POI stops whose catalog reference is missing, inactive or out of scope.
+
+    Stops already stored in this trip are exempt so editing unrelated parts keeps working even if a
+    POI was deactivated later. Custom/rest stops and stops without ``poi_id`` are never checked.
+    Legacy non-UUID ids are only rejected for assistant-sourced stops.
+    """
+    existing_ids: set[str] = set()
+    if has_existing:
+        cursor.execute(
+            "SELECT poi_id FROM public.itinerary_stops WHERE day_id IN "
+            "(SELECT day_id FROM public.itinerary_days WHERE trip_id = %s)",
+            (payload.trip_id,),
+        )
+        existing_ids = {str(row[0]).strip().lower() for row in cursor.fetchall() if row[0]}
+
+    candidates: list[tuple[Any, str]] = []
+    scope_text: list[str] = [payload.destination or ""]
+    for day in payload.days:
+        scope_text.append(day.title or "")
+        for stop in day.stops:
+            ref = (stop.poi_id or "").strip()
+            if stop.stop_type == "poi" and ref and ref.lower() not in existing_ids:
+                candidates.append((stop, ref))
+            else:
+                scope_text.append(stop.city or "")
+    if not candidates:
+        return
+
+    uuid_refs = [normalize_uuid(ref) for _, ref in candidates]
+    catalog = lookup_pois(cursor, [r for r in uuid_refs if r])
+    allowed: set[str] = set()
+    for text in scope_text:
+        allowed |= city_groups(text)
+
+    problems: list[str] = []
+    for stop, ref in candidates:
+        require = stop.source == "assistant"
+        reason = check_poi_reference(ref, catalog, allowed, require_catalog=require)
+        if reason:
+            problems.append(f"«{stop.title}» ({reason})")
+    if problems:
+        raise HTTPException(
+            status_code=422,
+            detail="Lịch trình chứa địa điểm không hợp lệ nên chưa được lưu: " + "; ".join(problems[:5]),
+        )
 
 
 def _ensure_local_tables(connection: Any, cursor: Any) -> None:
@@ -394,6 +443,9 @@ def save_itinerary(
                                 )
                             if not _updated_at_matches(existing_updated_at, effective_expected):
                                 raise HTTPException(status_code=409, detail=_STALE_CONFLICT_DETAIL)
+
+                    if not is_sample:
+                        _validate_new_poi_references(cursor, payload, has_existing=existing is not None)
 
                     effective_metadata = (
                         {**(existing_metadata or {}), **payload.metadata}

@@ -42,6 +42,7 @@ import {
   type PoiCategory
 } from '@/data/pois';
 import { getPois, getAllPois } from '@/services/poi';
+import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copilotPoiGuard';
 import { fetchJson } from '@/lib/api';
 import PoiMap from '@/components/poi/PoiMap';
 import PoiCard from '@/components/poi/PoiCard';
@@ -426,6 +427,19 @@ export default function TripOverviewView({
 
     try {
       if (proposal.plan) {
+        const invalidStops = findInvalidProposalStops(
+          proposal.plan,
+          itineraryPlan,
+          allPois,
+          proposal.destination || proposal.plan.destination || trip.destination,
+        );
+        if (invalidStops.length > 0) {
+          setPendingCopilotProposal(null);
+          const notice = proposalRejectionMessage(invalidStops);
+          recordCopilotProposalStatus(notice);
+          setToastMessage(notice);
+          return;
+        }
         if (onApplyItineraryPlan) {
           onApplyItineraryPlan(proposal.plan);
         } else {
@@ -1184,33 +1198,19 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
       // 2. Đồng bộ gợi ý địa điểm của Copilot lên Bản đồ PoiMap ngay lập tức (MVP #2 & #4)
       if (res.suggested_pois && res.suggested_pois.length > 0) {
-        const mappedCopilotPois: Poi[] = res.suggested_pois.map((sp, i) => {
-          const foundInAll = allPois.find(
-            (ap) => ap.id === sp.id || ap.name.toLowerCase() === sp.name.toLowerCase()
-          );
-          const cat = foundInAll?.category || normalizeCategory(sp.category);
-          const city = foundInAll?.city || normalizeCity(sp.city || trip.destination);
-          const fallbackLat = city === 'Huế' ? 16.4637 : 16.0615;
-          const fallbackLng = city === 'Huế' ? 107.5909 : 108.2235;
+        // T079: only catalog-verified POIs reach the map; never synthesize a POI with substitute coordinates.
+        const verifiedSuggestions = res.suggested_pois.filter((sp) => allPois.some((ap) => ap.id === sp.id));
+        const mappedCopilotPois: Poi[] = verifiedSuggestions.map((sp) => {
+          const foundInAll = allPois.find((ap) => ap.id === sp.id)!;
           return {
-            ...(foundInAll || {}),
-            id: foundInAll?.id || sp.id,
-            name: foundInAll?.name || sp.name,
-            category: cat,
-            city,
-            lat: sp.lat || foundInAll?.lat || fallbackLat + i * 0.004,
-            lng: sp.lng || foundInAll?.lng || fallbackLng + i * 0.004,
-            image:
-              sp.image_url ||
-              foundInAll?.image ||
-              getDeterministicImage(sp.name, sp.id, cat, city),
-            description: sp.kg_explanation || sp.swap_reason || foundInAll?.description || sp.address,
-            address: sp.address || foundInAll?.address || '',
-            rating: sp.rating || foundInAll?.rating || 4.8,
-            visitDuration: foundInAll?.visitDuration || '1–2 giờ',
-            isGreen: (sp.green_score || 90) >= 80,
-            ecoScore: sp.green_score || 90,
-            estimatedCost: sp.estimated_cost ?? foundInAll?.estimatedCost ?? 0,
+            ...foundInAll,
+            lat: foundInAll.lat ?? sp.lat ?? 0,
+            lng: foundInAll.lng ?? sp.lng ?? 0,
+            description: sp.kg_explanation || sp.swap_reason || foundInAll.description || sp.address,
+            address: sp.address || foundInAll.address || '',
+            isGreen: (sp.green_score || foundInAll.ecoScore || 90) >= 80,
+            ecoScore: sp.green_score || foundInAll.ecoScore || 90,
+            estimatedCost: sp.estimated_cost ?? foundInAll.estimatedCost ?? 0,
           };
         });
         setRecommendedPois(mappedCopilotPois);
@@ -1218,6 +1218,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
       // 3. Đồng bộ Conversational Trip Mutation: cập nhật Header + lưu Itinerary (MVP #1)
       let hasMutated = false;
+      let proposalRejectionNotice: string | null = null;
       let proposedPlan: TripItinerary | null = null;
       let proposedDestination: string | undefined;
       let proposedDaysCount: number | undefined;
@@ -1302,10 +1303,16 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           days_count: nextDays.length,
           days: nextDays,
         };
-        proposedPlan = nextPlan;
+        const invalidStops = findInvalidProposalStops(nextPlan, itineraryPlan, allPois, nextPlan.destination || trip.destination);
+        if (invalidStops.length > 0) {
+          proposalRejectionNotice = proposalRejectionMessage(invalidStops);
+          hasMutated = false;
+        } else {
+          proposedPlan = nextPlan;
+        }
       }
 
-      if (res.updated_days_count || res.updated_destination) {
+      if (!proposalRejectionNotice && (res.updated_days_count || res.updated_destination)) {
         hasMutated = true;
         proposedDaysCount = res.updated_days_count || undefined;
         proposedDestination = res.updated_destination || undefined;
@@ -1354,7 +1361,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       const newAiMsg: CopilotChatMessageItem = {
         id: aiMsgId,
         sender: 'ai',
-        text: sanitizeCopilotReplyText(res.reply_text, promptToSend),
+        text: `${sanitizeCopilotReplyText(res.reply_text, promptToSend)}${proposalRejectionNotice ? `\n\n⚠️ ${proposalRejectionNotice}` : ''}`,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         suggestedPois: res.suggested_pois || [],
         extractedPlaces: res.extracted_places || [],

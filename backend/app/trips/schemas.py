@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
+from app.trips.attachment_security import SUPPORTED_MIMES, decode_attachment, validate_url
 
 
 class DestinationType(str, Enum):
@@ -567,17 +568,24 @@ class CopilotAttachmentPayload(BaseModel):
 
     @model_validator(mode="after")
     def validate_attachment_fields(self) -> "CopilotAttachmentPayload":
+        if self.mime_type is not None:
+            self.mime_type = self.mime_type.strip().lower()
+            if self.mime_type not in SUPPORTED_MIMES:
+                raise ValueError("MIME đính kèm không được hỗ trợ.")
         if self.type == "link":
+            if self.content_base64 is not None:
+                raise ValueError("Đường dẫn không được kèm nội dung tệp base64.")
             if not (self.url or "").strip():
                 raise ValueError("Vui lòng nhập đường dẫn URL hợp lệ.")
-            cleaned = self.url.strip()
-            if not (cleaned.startswith("http://") or cleaned.startswith("https://")):
-                cleaned = f"https://{cleaned}"
-            self.url = cleaned
+            self.url = validate_url(self.url)
         else:
-            has_content = bool((self.content_base64 or "").strip() or (self.extracted_text or "").strip() or (self.file_name or "").strip())
+            if self.content_base64 is not None:
+                self.content_base64, self.mime_type, _ = decode_attachment(self.content_base64, self.mime_type)
+            has_content = bool(self.content_base64 or (self.extracted_text or "").strip())
             if not has_content:
                 raise ValueError("Vui lòng chọn tệp ảnh, PDF hoặc hóa đơn hợp lệ.")
+            if self.url is not None:
+                self.url = validate_url(self.url)
         return self
 
 

@@ -9,6 +9,7 @@ from app.auth.dependencies import get_current_user_id, get_optional_user_id
 from app.db.postgres import get_connection
 from app.rate_limit import rate_limit
 from app.trips.copilot_stream import stream_copilot_chat_events
+from app.trips.attachment_security import AttachmentFetchError
 from app.trips.itinerary_repository import get_itinerary, save_validated_itinerary
 from app.trips.schemas import (
     CopilotChatRequest,
@@ -88,6 +89,8 @@ def copilot_chat(
 ) -> CopilotChatResponse:
     try:
         return process_copilot_chat(payload, connection)
+    except AttachmentFetchError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Failed to process Copilot chat request")
         raise HTTPException(

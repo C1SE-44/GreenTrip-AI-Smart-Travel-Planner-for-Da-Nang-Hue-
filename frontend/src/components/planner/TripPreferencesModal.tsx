@@ -34,7 +34,7 @@ export default function TripPreferencesModal({
 }: TripPreferencesModalProps) {
   return (
     <div
-      className={`${nested ? 'absolute' : 'fixed'} inset-0 z-[110] flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs animate-fadeIn`}
+      className={`${nested ? 'absolute' : 'fixed'} inset-0 z-[610] flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs animate-fadeIn`}
       onClick={(event) => {
         event.stopPropagation();
         onClose();

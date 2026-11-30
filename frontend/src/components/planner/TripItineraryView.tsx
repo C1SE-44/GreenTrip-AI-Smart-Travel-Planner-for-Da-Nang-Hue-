@@ -104,6 +104,7 @@ import {
   suggestNearbyAlternativesForStop,
   getStopShortReason,
   computeTripBudgetSummary,
+  computeTripBudgetBreakdown,
   computeDayFatigue,
   computeItineraryResearchMetrics,
   optimizeItineraryWithTradeoff,
@@ -630,6 +631,7 @@ export default function TripItineraryView({
       destination: recommendationTrip.destination || 'Đà Nẵng & Huế',
       interests,
       ...(budgetTier ? { budget_tier: budgetTier } : {}),
+      exclude_lodging: true,
       trip_days: recommendationTrip.daysCount || plan.days.length,
       top_k: 10,
       offset: 0,
@@ -1671,6 +1673,17 @@ export default function TripItineraryView({
         hasUserEnteredBudget(trip.totalBudget) ? trip.totalBudget : null
       ),
     [plan.days, poiById, trip.peopleCount, trip.totalBudget]
+  );
+
+  const budgetBreakdown = useMemo(
+    () =>
+      computeTripBudgetBreakdown(
+        plan.days,
+        poiById,
+        trip.peopleCount || 1,
+        trip.accommodationPlan?.groups
+      ),
+    [plan.days, poiById, trip.peopleCount, trip.accommodationPlan?.groups]
   );
 
   const formatVnd = useCallback(
@@ -2909,7 +2922,7 @@ export default function TripItineraryView({
               <section className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3 sm:p-4" aria-label="Địa điểm phù hợp với chuyến đi của bạn" aria-live="polite">
                 <div className="mb-3">
                   <h3 className="text-sm font-bold text-neutral-900">Địa điểm phù hợp với chuyến đi của bạn</h3>
-                  <p className="mt-1 text-xs text-neutral-700">Chọn địa điểm để thêm vào Trip. Gợi ý chưa được chọn sẽ không tự đưa vào lịch trình.</p>
+                  <p className="mt-1 text-xs text-neutral-700">Chỉ gợi ý điểm tham quan, ẩm thực &amp; trải nghiệm — nơi lưu trú được tách riêng tại mục Lưu trú. Chọn địa điểm để thêm vào Trip.</p>
                 </div>
 
                 {isScheduleRecommendationsLoading ? (
@@ -2919,14 +2932,14 @@ export default function TripItineraryView({
                   </p>
                 ) : recommendationFetchError ? (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3">
-                    <p className="text-sm text-amber-950">Chưa tải được gợi ý từ PB09. Bạn có thể thử lại hoặc tự khám phá địa điểm.</p>
+                    <p className="text-sm text-amber-950">Chưa tải được gợi ý địa điểm phù hợp. Bạn có thể thử lại hoặc tự khám phá thêm.</p>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => setRecommendationRetryKey((value) => value + 1)}
                         className="min-h-10 rounded-full border border-amber-800 px-3 text-sm font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
                       >
-                        Thử lại PB09
+                        Thử tải lại gợi ý
                       </button>
                       <button
                         type="button"
@@ -3273,6 +3286,8 @@ export default function TripItineraryView({
                     onUndoOptimize={handleUndoOptimize}
                     researchMetrics={researchMetrics}
                     budgetSummary={budgetSummary}
+                    budgetBreakdown={budgetBreakdown}
+                    onOpenBudget={isSchedulePreview ? undefined : () => openTripMetadataModal('budget')}
                     peopleCount={trip.peopleCount || 1}
                     formatVnd={formatVnd}
                     optimizeFeedback={optimizeFeedback}
@@ -3370,10 +3385,27 @@ export default function TripItineraryView({
                           </button>
                         )}
                         {dayRoadKm > 0 && (
-                          <span className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMapDayFilter(day.day_number);
+                            }}
+                            title={`Lọc bản đồ theo Ngày ${day.day_number}`}
+                            className="text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 px-2.5 py-1 rounded-full transition cursor-pointer"
+                          >
                             ~{dayRoadKm.toFixed(1)} km · {formatCarbonAmount(dayCarbon.co2Grams)}
-                          </span>
+                          </button>
                         )}
+                        {(() => {
+                          const dayBudget = budgetBreakdown.perDayCosts.find((item) => item.dayNumber === day.day_number)?.cost || 0;
+                          if (dayBudget <= 0) return null;
+                          return (
+                            <span className="text-xs font-semibold text-neutral-700 bg-neutral-100 border border-neutral-200/80 px-2.5 py-1 rounded-full">
+                              ~{formatVnd(dayBudget)}
+                            </span>
+                          );
+                        })()}
                         <span className="text-xs text-neutral-600 font-semibold px-1">
                           {day.stops.length > 0 ? `${day.stops.length} điểm` : ''}
                         </span>

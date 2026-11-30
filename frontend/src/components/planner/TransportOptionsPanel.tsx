@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Car, Check, Info, RefreshCw, Train, X } from 'lucide-react';
+import type { ApiError } from '@/lib/api';
 import { saveTripWorkspace } from '@/services/tripWorkspace';
 import {
   buildConfirmedTransportPlan,
@@ -130,6 +131,7 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
   const [response, setResponse] = useState<TransportPreviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [guestLocked, setGuestLocked] = useState(false);
   const [retry, setRetry] = useState(0);
   const [draft, setDraft] = useState<Record<string, TransportMode>>({});
   const [saving, setSaving] = useState(false);
@@ -138,15 +140,27 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
+    const hasToken = typeof window !== 'undefined'
+      && Boolean(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'));
     setError('');
     setResponse(null);
     setSaveError('');
+    if (!hasToken) {
+      setGuestLocked(true);
+      setLoading(false);
+      return () => controller.abort();
+    }
+    setGuestLocked(false);
+    setLoading(true);
     void previewTransport(JSON.parse(requestKey), controller.signal)
       .then((result) => { if (!controller.signal.aborted) setResponse(result); })
-      .catch((cause: Error) => {
+      .catch((cause: ApiError) => {
         if (!controller.signal.aborted && cause.name !== 'AbortError') {
-          setError('Chưa tải được lựa chọn di chuyển. Lịch trình và POI đã lưu vẫn được giữ nguyên.');
+          if (cause.status === 401) {
+            setGuestLocked(true);
+          } else {
+            setError('Chưa tải được lựa chọn di chuyển. Lịch trình và POI đã lưu vẫn được giữ nguyên.');
+          }
         }
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -199,18 +213,34 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
           <h2 id="transport-options-title" className="text-lg font-semibold text-neutral-950">Di chuyển giữa các điểm</h2>
           <p className="mt-1 text-sm text-neutral-700">Xem dữ liệu theo từng chặng; lựa chọn chỉ được lưu sau khi bạn xác nhận.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setRetry((value) => value + 1)}
-          disabled={loading || saving}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 px-3 text-sm font-semibold text-neutral-900 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-60"
-        >
-          <RefreshCw size={15} aria-hidden="true" /> Thử lại
-        </button>
+        {!guestLocked && (
+          <button
+            type="button"
+            onClick={() => setRetry((value) => value + 1)}
+            disabled={loading || saving}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-neutral-300 px-3 text-sm font-semibold text-neutral-900 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-60"
+          >
+            <RefreshCw size={15} aria-hidden="true" /> Thử lại
+          </button>
+        )}
       </div>
 
       {disabled && <p className="mt-3 rounded-lg bg-neutral-100 p-3 text-sm text-neutral-800">Đang lưu itinerary; bạn có thể xác nhận phương tiện sau khi lịch trình được lưu.</p>}
       {loading && <div className="mt-4 space-y-3" aria-live="polite" aria-label="Đang tải chặng di chuyển"><div className="h-5 w-56 animate-pulse rounded bg-neutral-200" /><div className="h-28 animate-pulse rounded-xl bg-neutral-100" /></div>}
+      {!loading && guestLocked && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3.5 text-sm text-neutral-800" role="status">
+          <p className="flex items-start gap-2">
+            <Info size={17} className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span>Đăng nhập để xem ước tính phương tiện theo chặng (tàu hỏa, xe điện, taxi) và lưu lựa chọn cho lịch trình.</span>
+          </p>
+          <a
+            href="/login"
+            className="inline-flex min-h-10 items-center rounded-full bg-neutral-950 px-4 text-xs font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            Đăng nhập
+          </a>
+        </div>
+      )}
       {!loading && error && <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="alert"><AlertCircle size={17} className="mt-0.5 shrink-0" aria-hidden="true" />{error}</div>}
 
       {!loading && !error && response && (

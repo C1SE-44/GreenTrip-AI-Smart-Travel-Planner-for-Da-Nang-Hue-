@@ -107,6 +107,7 @@ export interface IdeationChatViewProps {
     chatHistory: CopilotTripMessage[];
     itineraryOutline?: CopilotDayOutline[];
   }) => void;
+  onSaveIdeasToTrip?: (poiIds: string[], label?: string) => void;
 }
 
 const STORAGE_KEY = 'greentrip_ideation_chat_v1';
@@ -159,12 +160,14 @@ function ItineraryPreviewCard({
   onTogglePoi,
   onSelectAllStops,
   onCreateTrip,
+  onSaveStopsToTrip,
 }: {
   days: ItineraryPreviewDay[];
   selectedPoiIds: string[];
   onTogglePoi: (poiId: string) => void;
   onSelectAllStops: (stopIds: string[]) => void;
-  onCreateTrip: () => void;
+  onCreateTrip: (stopIds: string[]) => void;
+  onSaveStopsToTrip?: (stopIds: string[], label: string) => void;
 }) {
   const [openDays, setOpenDays] = useState<Record<number, boolean>>(() => {
     const init: Record<number, boolean> = {};
@@ -345,13 +348,30 @@ function ItineraryPreviewCard({
       </div>
 
       <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-emerald-100">
+        {onSaveStopsToTrip && allStopIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              onSelectAllStops(allStopIds);
+              onSaveStopsToTrip(allStopIds, `Lịch trình AI (${allStopIds.length} điểm)`);
+            }}
+            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-900 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Plus size={14} />
+            <span>Thêm vào chuyến đi có sẵn</span>
+          </button>
+        )}
         <button
           type="button"
-          onClick={onCreateTrip}
-          className="px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition cursor-pointer active:scale-95"
+          onClick={() => onCreateTrip(allStopIds)}
+          className="min-h-[40px] px-4 py-2 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold inline-flex items-center gap-2 shadow-xs transition cursor-pointer active:scale-95"
         >
           <Luggage size={14} />
-          <span>Tạo chuyến đi từ lịch trình này</span>
+          <span>
+            {allStopIds.length > 0
+              ? `Lưu ${allStopIds.length} điểm & Tạo chuyến đi`
+              : 'Tạo chuyến đi từ lịch trình này'}
+          </span>
         </button>
       </div>
     </div>
@@ -364,6 +384,7 @@ export default function IdeationChatView({
   initialPrompt,
   onConsumedInitialPrompt,
   onCreateTripFromIdea,
+  onSaveIdeasToTrip,
 }: IdeationChatViewProps) {
   const [messages, setMessages] = useState<IdeationMessage[]>(() => {
     try {
@@ -659,7 +680,12 @@ export default function IdeationChatView({
     }
   };
 
-  const handleCreateTripClick = () => {
+  const handleCreateTripClick = (extraStopIds: string[] = []) => {
+    const mergedSelectedIds = Array.from(new Set([...selectedIdeaPoiIds, ...extraStopIds]));
+    if (extraStopIds.length > 0) {
+      setSelectedIdeaPoiIds(mergedSelectedIds);
+    }
+    const mergedSet = new Set(mergedSelectedIds);
     const userSummary = combinedUserText.trim();
     const hasExplicitDays = /\d+\s*(?:ngày|đêm|n\d+đ)/i.test(userSummary);
     const aiRecommendedDays = !hasExplicitDays
@@ -670,7 +696,7 @@ export default function IdeationChatView({
       : null;
 
     const selectedNames = mapPois
-      .filter((p) => selectedIdeaIdSet.has(p.id))
+      .filter((p) => mergedSet.has(p.id))
       .map((p) => p.name);
 
     const promptParts: string[] = [];
@@ -726,7 +752,7 @@ export default function IdeationChatView({
 
     onCreateTripFromIdea({
       initialPrompt: promptParts.join('. ').slice(0, 1800),
-      selectedPoiIds: selectedIdeaPoiIds,
+      selectedPoiIds: mergedSelectedIds,
       chatHistory: historyForTrip,
       itineraryOutline: mappedOutline,
     });
@@ -780,9 +806,20 @@ export default function IdeationChatView({
               </button>
             )}
 
+            {onSaveIdeasToTrip && selectedIdeaPoiIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSaveIdeasToTrip(selectedIdeaPoiIds, `${selectedIdeaPoiIds.length} điểm từ AI Chat`)}
+                className="min-h-[42px] px-3.5 rounded-full border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <Plus size={14} />
+                <span>Thêm vào chuyến ({selectedIdeaPoiIds.length})</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={handleCreateTripClick}
+              onClick={() => handleCreateTripClick()}
               className="min-h-[42px] px-4 sm:px-5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-[13px] font-semibold flex items-center gap-2 shadow-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <Luggage size={16} />
@@ -935,7 +972,7 @@ export default function IdeationChatView({
                           {!msg.receiptBooking.is_duplicate && (
                             <button
                               type="button"
-                              onClick={handleCreateTripClick}
+                              onClick={() => handleCreateTripClick()}
                               className="min-h-[40px] px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold cursor-pointer transition shrink-0"
                             >
                               Tạo chuyến đi từ xác nhận này
@@ -944,26 +981,35 @@ export default function IdeationChatView({
                         </div>
                       )}
 
-                      {(msg.avoidNotice || msg.greenImpactSummary || msg.budgetImpactSummary) && (
-                        <div className="pt-2 border-t border-neutral-100 flex flex-wrap gap-2 text-xs">
-                          {msg.greenImpactSummary && (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/80">
-                              <Leaf size={13} className="text-emerald-700 shrink-0" />
-                              <span>{msg.greenImpactSummary}</span>
-                            </span>
-                          )}
-                          {msg.budgetImpactSummary && (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-950 border border-amber-200/80">
-                              <span>{msg.budgetImpactSummary}</span>
-                            </span>
-                          )}
-                          {msg.avoidNotice && (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200/80">
-                              <span>{msg.avoidNotice}</span>
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      {(() => {
+                        const visibleGreenSummary = msg.greenImpactSummary && !/Chênh lệch phát thải:\s*\+?0(?:\.00)?\s*kg CO2e/i.test(msg.greenImpactSummary)
+                          ? msg.greenImpactSummary
+                          : null;
+                        const visibleBudgetSummary = msg.budgetImpactSummary && !/Chênh lệch chi phí:\s*\+?0\s*₫/i.test(msg.budgetImpactSummary)
+                          ? msg.budgetImpactSummary
+                          : null;
+                        if (!msg.avoidNotice && !visibleGreenSummary && !visibleBudgetSummary) return null;
+                        return (
+                          <div className="pt-2 border-t border-neutral-100 flex flex-wrap gap-2 text-xs">
+                            {visibleGreenSummary && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/80">
+                                <Leaf size={13} className="text-emerald-700 shrink-0" />
+                                <span>{visibleGreenSummary}</span>
+                              </span>
+                            )}
+                            {visibleBudgetSummary && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-950 border border-amber-200/80">
+                                <span>{visibleBudgetSummary}</span>
+                              </span>
+                            )}
+                            {msg.avoidNotice && (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200/80">
+                                <span>{msg.avoidNotice}</span>
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                       {msg.sources && msg.sources.length > 0 && (
                         <RagSourceList sources={msg.sources} />
@@ -983,7 +1029,8 @@ export default function IdeationChatView({
                             return Array.from(next);
                           });
                         }}
-                        onCreateTrip={handleCreateTripClick}
+                        onCreateTrip={(stopIds) => handleCreateTripClick(stopIds)}
+                        onSaveStopsToTrip={onSaveIdeasToTrip}
                       />
                     )}
 

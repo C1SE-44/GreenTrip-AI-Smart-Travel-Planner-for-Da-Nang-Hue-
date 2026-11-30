@@ -672,6 +672,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             const found = allPois.find((p) => p.id === id);
             return found ? found.name : id;
           }),
+          exclude_lodging: true,
           top_k: 10,
           ...(trip.recommendationTripData ? { trip_data: trip.recommendationTripData } : {}),
         };
@@ -762,8 +763,9 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       else if (hasDn) destinationPois = rawPois.filter((p) => isDaNang(p.city));
       if (destinationPois.length === 0) destinationPois = rawPois;
 
-      // Lọc theo ngân sách riêng từng danh mục: Ăn uống -> Ngân sách Ăn; Điểm đến -> Ngân sách Hoạt động
+      // Lọc theo ngân sách riêng từng danh mục (loại lưu trú khỏi gợi ý tham quan/ăn uống)
       const ranked = [...destinationPois].filter((p) => {
+        if (p.category === 'luu-tru') return false;
         const cost = p.estimatedCost ?? 0;
         if (p.category === 'quan-an') {
           if (categoryBudgets.dining === '$') return cost <= 120000;

@@ -2245,6 +2245,11 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             setPendingAddToTripPoiIds(selectedPoiIds.length > 0 ? selectedPoiIds : null);
             setIsCreateTripModalOpen(true);
           }}
+          onSaveIdeasToTrip={(poiIds, label) => {
+            if (poiIds.length > 0) {
+              setAddToTripSelection({ poiIds, label });
+            }
+          }}
         />
       ) : (
         <>

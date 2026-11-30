@@ -222,3 +222,37 @@ def test_scenario_16_response_contract_backward_compatibility(orchestrator):
     assert hasattr(resp, "data")
     assert hasattr(resp, "created_at")
     assert hasattr(resp, "suggested_pois")
+
+
+def test_update_itinerary_hides_zero_delta_impact_badges(orchestrator, monkeypatch):
+    from app.orchestrator.policy import OrchestrationPlan
+
+    monkeypatch.setattr(
+        "app.orchestrator.orchestrator.decide_orchestration_plan",
+        lambda *_args, **_kwargs: OrchestrationPlan(
+            case_type="multi_turn_itinerary_mutation",
+            needs_rag=False,
+            resolved_city="Đà Nẵng",
+            tools_to_call=[("update_itinerary", {})],
+        ),
+    )
+    monkeypatch.setattr(
+        orchestrator.tool_registry,
+        "execute_tool",
+        lambda *_args, **_kwargs: {
+            "success": True,
+            "data": {
+                "updated_itinerary": [{"day_number": 1, "stops": []}],
+                "mutation_summary": ["Giữ nguyên lịch trình"],
+                "carbon_delta_kg": 0.0,
+                "cost_delta_vnd": 0.0,
+            },
+        },
+    )
+    req = CopilotChatRequest(
+        message="Kiểm tra lại ngày 1",
+        trip_context=TripContextPayload(destination="Đà Nẵng"),
+    )
+    resp = orchestrator.orchestrate(req)
+    assert resp.green_impact_summary is None
+    assert resp.budget_impact_summary is None

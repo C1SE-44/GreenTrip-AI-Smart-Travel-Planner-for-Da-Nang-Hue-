@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BedDouble, ExternalLink, MapPin, RefreshCw } from 'lucide-react';
+import type { ApiError } from '@/lib/api';
 import type { UserTrip } from '@/pages/ExplorePage';
 import { tripStartDate } from '@/utils/tripDates';
 import {
@@ -322,15 +323,26 @@ export default function AccommodationRecommendationsPanel({
   const hasSelectedPoi = request.itinerary.days.some((day) => day.stops.some((stop) => stop.poi_id));
   const shouldRequest = Boolean(request.trip.destination && hasSelectedPoi);
 
+  const [guestLocked, setGuestLocked] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
+    const hasToken = typeof window !== 'undefined'
+      && Boolean(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'));
     latestRequest.current = requestKey;
     setError('');
     setErrorRequestKey('');
     if (!shouldRequest) {
+      setGuestLocked(false);
       setLoading(false);
       return () => controller.abort();
     }
+    if (!hasToken) {
+      setGuestLocked(true);
+      setLoading(false);
+      return () => controller.abort();
+    }
+    setGuestLocked(false);
     setLoading(true);
     void recommendAccommodations(request, controller.signal)
       .then((result) => {
@@ -340,11 +352,15 @@ export default function AccommodationRecommendationsPanel({
           setResponseContextKey(requestContextKey);
         }
       })
-      .catch((reason: Error) => {
+      .catch((reason: ApiError) => {
         if (controller.signal.aborted || reason.name === 'AbortError') return;
         if (latestRequest.current === requestKey) {
-          setError('Chưa tải được dữ liệu lưu trú. Itinerary vẫn nguyên vẹn; bạn có thể thử lại.');
-          setErrorRequestKey(requestKey);
+          if (reason.status === 401) {
+            setGuestLocked(true);
+          } else {
+            setError('Chưa tải được dữ liệu lưu trú. Itinerary vẫn nguyên vẹn; bạn có thể thử lại.');
+            setErrorRequestKey(requestKey);
+          }
         }
       })
       .finally(() => {
@@ -513,7 +529,7 @@ export default function AccommodationRecommendationsPanel({
     setSubmittedRoomCounts((current) => ({ ...current, [key]: raw }));
   };
 
-  const groups = contextResponse?.groups || (activeError ? fallbackGroups(request.itinerary, request.trip.days_count) : []);
+  const groups = contextResponse?.groups || (activeError || guestLocked ? fallbackGroups(request.itinerary, request.trip.days_count) : []);
   return (
     <section className={`rounded-2xl border border-neutral-200 bg-white ${compact ? 'p-3' : 'p-4 sm:p-5'}`} aria-label="Lưu trú theo itinerary">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -525,7 +541,13 @@ export default function AccommodationRecommendationsPanel({
         {activeError && <button type="button" onClick={() => setRetry((value) => value + 1)} className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-sm font-medium underline"><RefreshCw size={14} /> Thử lại</button>}
       </div>
 
-      {(loading || (shouldRequest && !activeResponse && !activeError)) && <p role="status" className="mt-3 rounded-xl bg-neutral-50 p-3 text-sm text-neutral-700">{contextResponse ? 'Đang cập nhật xếp hạng theo số phòng…' : 'Đang tải bản ghi lưu trú trong catalogue…'}</p>}
+      {(loading || (shouldRequest && !activeResponse && !activeError && !guestLocked)) && <p role="status" className="mt-3 rounded-xl bg-neutral-50 p-3 text-sm text-neutral-700">{contextResponse ? 'Đang cập nhật xếp hạng theo số phòng…' : 'Đang tải bản ghi lưu trú trong catalogue…'}</p>}
+      {!loading && guestLocked && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-800" role="status">
+          <span>Đăng nhập để xem gợi ý nơi lưu trú thật từ hệ thống theo từng cụm ngày. Bạn vẫn có thể khai báo nơi đã đặt bên dưới.</span>
+          <a href="/login" className="inline-flex min-h-10 items-center rounded-full bg-neutral-950 px-4 text-xs font-semibold text-white hover:bg-neutral-800">Đăng nhập</a>
+        </div>
+      )}
       {activeError && <p role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-neutral-900">{activeError}</p>}
       {activeError && contextResponse && <p role="status" className="mt-2 text-xs text-neutral-700">Các gợi ý bên dưới là kết quả tải trước; GreenTrip chưa cập nhật xếp hạng theo số phòng mới.</p>}
       {!loading && !shouldRequest && !activeError && <p className="mt-3 rounded-xl bg-neutral-50 p-3 text-sm text-neutral-700">Chưa có POI có thành phố hoặc chưa xác định được điểm đến để gợi ý nơi lưu trú. Bạn vẫn có thể tiếp tục và chọn sau.</p>}

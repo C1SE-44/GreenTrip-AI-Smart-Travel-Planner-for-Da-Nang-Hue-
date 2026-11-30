@@ -15,6 +15,7 @@ import {
   formatCarbonAmount,
   formatCarbonEquivalence,
   type computeTripBudgetSummary,
+  type TripBudgetBreakdown,
   type estimateCarbonFootprint,
   type ItineraryResearchMetrics,
   type OptimizationTradeoffMode,
@@ -38,6 +39,8 @@ interface ItineraryCarbonBudgetPanelProps {
   onUndoOptimize?: () => void;
   researchMetrics?: ItineraryResearchMetrics | null;
   budgetSummary: ReturnType<typeof computeTripBudgetSummary>;
+  budgetBreakdown?: TripBudgetBreakdown;
+  onOpenBudget?: () => void;
   peopleCount: number;
   formatVnd: (amount: number) => string;
   optimizeFeedback: string | null;
@@ -67,6 +70,8 @@ export default function ItineraryCarbonBudgetPanel({
   onUndoOptimize,
   researchMetrics = null,
   budgetSummary,
+  budgetBreakdown,
+  onOpenBudget,
   peopleCount,
   formatVnd,
   optimizeFeedback,
@@ -108,13 +113,24 @@ export default function ItineraryCarbonBudgetPanel({
         </div>
 
         <div className="px-4 py-3">
-          <div className="text-xs font-semibold text-neutral-600 flex items-center gap-1.5">
-            <Wallet size={13} className="text-neutral-700 shrink-0" aria-hidden="true" />
-            <span>Dự trù cả nhóm ({safePeople} khách)</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-neutral-600 flex items-center gap-1.5">
+              <Wallet size={13} className="text-neutral-700 shrink-0" aria-hidden="true" />
+              <span>Dự trù cả nhóm ({safePeople} khách)</span>
+            </div>
+            {onOpenBudget && (
+              <button
+                type="button"
+                onClick={onOpenBudget}
+                className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+              >
+                Chỉnh ngân sách
+              </button>
+            )}
           </div>
           <div
             className={`mt-1 text-sm font-bold leading-snug ${
-              budgetSummary.isOverBudget ? 'text-amber-900' : 'text-neutral-950'
+              budgetSummary.isOverBudget ? 'text-rose-800' : 'text-neutral-950'
             }`}
             title={`Dự trù cho cả nhóm ${safePeople} khách (~${formatVnd(perPersonCost)}/người): gồm vé tham quan & ăn uống các điểm trong lịch; chưa gồm lưu trú & di chuyển liên tỉnh.`}
           >
@@ -122,7 +138,7 @@ export default function ItineraryCarbonBudgetPanel({
               budgetSummary.isOverBudget ? (
                 <span>
                   {formatVnd(budgetSummary.totalCost)} / {formatVnd(budgetSummary.maxBudget)}{' '}
-                  <span className="text-xs font-semibold text-amber-800">
+                  <span className="text-xs font-semibold text-rose-700">
                     (Vượt {formatVnd(Math.abs(budgetSummary.remaining || 0))})
                   </span>
                 </span>
@@ -143,6 +159,48 @@ export default function ItineraryCarbonBudgetPanel({
               </span>
             )}
           </div>
+
+          {budgetSummary.maxBudget !== null && (
+            <div
+              className="mt-2 h-1.5 w-full rounded-full bg-neutral-200 overflow-hidden"
+              role="progressbar"
+              aria-valuenow={Math.min(100, budgetSummary.percentUsed)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Đã dùng ${budgetSummary.percentUsed}% ngân sách`}
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  budgetSummary.isOverBudget
+                    ? 'bg-rose-600'
+                    : budgetSummary.percentUsed >= 80
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-600'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(4, budgetSummary.percentUsed))}%` }}
+              />
+            </div>
+          )}
+
+          {budgetBreakdown && (budgetBreakdown.diningCost > 0 || budgetBreakdown.activitiesCost > 0 || budgetBreakdown.lodgingCost > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+              {budgetBreakdown.diningCost > 0 && (
+                <span className="inline-flex items-center rounded-full bg-white border border-neutral-200 px-2 py-0.5 text-neutral-700 font-medium">
+                  Ăn uống ~{formatVnd(budgetBreakdown.diningCost)}
+                </span>
+              )}
+              {budgetBreakdown.activitiesCost > 0 && (
+                <span className="inline-flex items-center rounded-full bg-white border border-neutral-200 px-2 py-0.5 text-neutral-700 font-medium">
+                  Tham quan ~{formatVnd(budgetBreakdown.activitiesCost)}
+                </span>
+              )}
+              {budgetBreakdown.lodgingCost > 0 && (
+                <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-emerald-900 font-medium">
+                  Lưu trú đã chọn ~{formatVnd(budgetBreakdown.lodgingCost)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

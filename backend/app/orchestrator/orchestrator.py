@@ -137,10 +137,12 @@ class ChatbotOrchestrator:
             mutation_summary = upd_data.get("mutation_summary", [])
             updated_days_count = len(updated_itinerary_state) if updated_itinerary_state else None
             updated_destination = plan.resolved_city
-            if upd_data.get("carbon_delta_kg") is not None:
-                green_impact_summary = f"Chênh lệch phát thải: {upd_data.get('carbon_delta_kg', 0):+.2f} kg CO2e"
-            if upd_data.get("cost_delta_vnd") is not None:
-                budget_impact_summary = f"Chênh lệch chi phí: {upd_data.get('cost_delta_vnd', 0):+,.0f} ₫"
+            carbon_delta = upd_data.get("carbon_delta_kg")
+            if carbon_delta is not None and abs(float(carbon_delta)) >= 0.01:
+                green_impact_summary = f"Chênh lệch phát thải: {float(carbon_delta):+.2f} kg CO2e"
+            cost_delta = upd_data.get("cost_delta_vnd")
+            if cost_delta is not None and abs(float(cost_delta)) >= 1.0:
+                budget_impact_summary = f"Chênh lệch chi phí: {float(cost_delta):+,.0f} ₫"
             action_type = "mutate_itinerary"
 
         # Step 4: Synthesize Response

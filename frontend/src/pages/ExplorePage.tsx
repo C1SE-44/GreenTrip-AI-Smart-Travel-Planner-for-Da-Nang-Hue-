@@ -9,7 +9,7 @@ import CreateTripCopilotModal from '@/components/planner/CreateTripCopilotModal'
 import IdeationChatView from '@/components/planner/IdeationChatView';
 import type { CopilotDayOutline, CopilotTripMessage } from '@/components/planner/copilotTripData';
 import type { PoiCategory, PoiCity, Poi } from '@/data/pois';
-import { pois, normalizePois, isCuratedHighlight, evaluateLocalAuthentic } from '@/data/pois';
+import { normalizePois, isCuratedHighlight, evaluateLocalAuthentic } from '@/data/pois';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import {
   CATEGORY_META,
@@ -29,15 +29,27 @@ import PoiMap, { isPoiInsideBounds, type MapViewportBounds } from '@/components/
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import SavedPlacesView from '@/components/saved/SavedPlacesView';
 import BuildTripFromCollectionModal from '@/components/saved/BuildTripFromCollectionModal';
+import { rebaseSavedCollectionPlan } from '@/utils/savedCollectionScheduler';
 import AddToTripModal from '@/components/planner/AddToTripModal';
+import FeasibilityWarningDialog from '@/components/planner/FeasibilityWarningDialog';
+import {
+  evaluateTripFeasibility,
+  hasSignificantRiskIncrease,
+  requiresFeasibilityConfirmation,
+  type FeasibilityResult,
+} from '@/utils/tripFeasibility';
+import { saveTripWorkspace } from '@/services/tripWorkspace';
 import {
   buildItineraryFromOutline,
-  isClientDraftTripId,
+  clearLocalTripCaches,
+  getSyncedTripUpdatedAt,
+  recordSyncedTripUpdatedAt,
   saveTripItineraryWithStatus,
+  claimGuestTrip,
   type TripItinerary,
 } from '@/services/itineraryService';
 import HomeDashboardView from '@/components/home/HomeDashboardView';
-import { mergeTripPackagePois, type TripPackageLaunch } from '@/components/home/tripPackages';
+import type { TripPackageLaunch } from '@/components/home/tripPackages';
 import AccountMenu from '@/components/account/AccountMenu';
 import ProfileSettingsPage from '@/components/account/ProfileSettingsPage';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
@@ -47,15 +59,15 @@ import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, type UserProfile } from '@/services/auth';
 import { deleteMyTrip, getMyTrips, updateMyTrip } from '@/services/tripService';
 import {
+  extractTripMetadata,
   loadAccountTrips,
   loadCachedAccountTrips,
   loadGuestTrips,
-  readGuestTrips,
   saveGuestTrips,
   tripStorageKey,
   writeGuestTrips,
 } from '@/utils/accountTrips';
-import { getPois, getAllPois } from '@/services/poi';
+import { getAllPois, clearAllPoisCache, matchesPoiSearch } from '@/services/poi';
 import ExploreFilterModal, {
   type ExploreFilterValues,
   type PoiCategoryFilter,
@@ -233,8 +245,15 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     });
   };
 
-  const toggleTripSavedPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => {
+  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<
+    | { kind: 'add-to-trip'; tripId: string; poiIds: string[]; result: FeasibilityResult }
+    | { kind: 'create-trip'; trip: UserTrip; openInItinerary?: boolean; result: FeasibilityResult }
+    | null
+  >(null);
+
+  const commitTripPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => {
     if (poiIds.length === 0) return;
+    let updatedTripForWorkspace: UserTrip | null = null;
     const updateTripPlaces = (trip: UserTrip): UserTrip => {
       const resolvePoiId = (value: string) => allPois.find((poi) =>
         poi.id === value || poi.name.toLocaleLowerCase('vi-VN') === value.toLocaleLowerCase('vi-VN')
@@ -250,16 +269,72 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
           ideas.add(poiId);
         }
       });
-      return {
+      const next: UserTrip = {
         ...trip,
         savedPlaces: Array.from(savedPlaces),
         ideas: Array.from(ideas),
       };
+      updatedTripForWorkspace = next;
+      return next;
     };
 
     setUserTrips((prev) => prev.map((trip) => trip.id === tripId ? updateTripPlaces(trip) : trip));
     setActiveOverviewTrip((current) => current?.id === tripId ? updateTripPlaces(current) : current);
     setSelectedTripForDetails((current) => current?.id === tripId ? updateTripPlaces(current) : current);
+    if (updatedTripForWorkspace) {
+      const trip: UserTrip = updatedTripForWorkspace;
+      void saveTripWorkspace(trip);
+    }
+  };
+
+  const toggleTripSavedPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean): boolean => {
+    if (poiIds.length === 0) return true;
+    if (allPlacesAlreadySaved) {
+      commitTripPlaces(tripId, poiIds, true);
+      return true;
+    }
+    const targetTrip = userTrips.find((item) => item.id === tripId);
+    if (targetTrip) {
+      try {
+        const beforeIds = Array.from(new Set(targetTrip.ideas ?? targetTrip.savedPlaces ?? []));
+        const afterIds = Array.from(new Set([...beforeIds, ...poiIds]));
+        const before = evaluateTripFeasibility(targetTrip, beforeIds, allPois, []);
+        const after = evaluateTripFeasibility(targetTrip, afterIds, allPois, []);
+        if (hasSignificantRiskIncrease(before, after)) {
+          setPendingFeasibilityAction({ kind: 'add-to-trip', tripId, poiIds, result: after });
+          return false;
+        }
+      } catch {
+        commitTripPlaces(tripId, poiIds, false);
+        return true;
+      }
+    }
+    commitTripPlaces(tripId, poiIds, false);
+    return true;
+  };
+
+  const commitCreatedTrip = (trip: UserTrip, openInItinerary?: boolean) => {
+    setUserTrips((prev) => [trip, ...prev]);
+    void persistTripItinerary(buildItineraryFromOutline(trip, allPois));
+    setActiveOverviewTrip(trip);
+    setSelectedTripForDetails(trip);
+    setActiveTripSubTab(openInItinerary ? 'itinerary' : 'ideas');
+    setIsTripCopilotOpen(false);
+    setViewMode('trips');
+    setPendingAddToTripPoiIds(null);
+    setPendingPackageLaunch(null);
+    setIdeationDraft(null);
+    setIsCreateTripModalOpen(false);
+  };
+
+  const confirmFeasibilityAdd = () => {
+    if (!pendingFeasibilityAction) return;
+    if (pendingFeasibilityAction.kind === 'add-to-trip') {
+      commitTripPlaces(pendingFeasibilityAction.tripId, pendingFeasibilityAction.poiIds, false);
+    } else {
+      commitCreatedTrip(pendingFeasibilityAction.trip, pendingFeasibilityAction.openInItinerary);
+    }
+    setPendingFeasibilityAction(null);
   };
 
   const createTripForPois = (poiIds: string[]) => {
@@ -269,7 +344,9 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
   };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [allPois, setAllPois] = useState<Poi[]>(() => mergeTripPackagePois(pois));
+  const [allPois, setAllPois] = useState<Poi[]>([]);
+  const [poiReloadKey, setPoiReloadKey] = useState(0);
+  const reloadPois = () => { clearAllPoisCache(); setPoiReloadKey((value) => value + 1); };
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const hasSavedForPlanner = Boolean(currentUser) && (savedIds.size > 0 || savedCollections.length > 0);
@@ -289,14 +366,27 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     action?: 'retry' | 'login';
   } | null>(null);
   const [isRetryingTripSave, setIsRetryingTripSave] = useState(false);
+  const previousPlannerOwner = useRef<string | null>(null);
 
-  const persistTripItinerary = useCallback(async (itinerary: TripItinerary): Promise<void> => {
+  useEffect(() => {
+    const owner = currentUser?.user_id ?? null;
+    const previous = previousPlannerOwner.current;
+    previousPlannerOwner.current = owner;
+    if (!previous || previous === owner) return;
+    setCollectionPlannerConfig(null);
+    setActiveOverviewTrip(null);
+    setSelectedTripForDetails(null);
+    setTripCopilotPlan(null);
+    setTripCopilotPlanUpdate(null);
+  }, [currentUser?.user_id]);
+
+  const persistTripItinerary = useCallback(async (itinerary: TripItinerary): Promise<boolean> => {
     setTripSaveNotice({ itinerary, status: 'saving', message: 'Đang lưu chuyến đi lên tài khoản…' });
     try {
       const result = await saveTripItineraryWithStatus(itinerary);
       if (result.syncStatus === 'synced') {
         setTripSaveNotice(null);
-        return;
+        return true;
       }
 
       setTripSaveNotice({
@@ -305,20 +395,25 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         action: result.syncStatus === 'guest' ? 'login' : 'retry',
         message: result.syncMessage || 'Bản nháp còn trên thiết bị này và chưa đồng bộ lên tài khoản.',
       });
+      return false;
     } catch (error) {
       const apiError = error as { status?: number; detail?: string; message?: string };
       const isUnauthorized = apiError.status === 401;
+      const isConflict = apiError.status === 409;
       const message = isUnauthorized
         ? 'Máy chủ không chấp nhận phiên đăng nhập. Bản nháp còn trên thiết bị; hãy đăng nhập lại rồi thử lưu.'
-        : apiError.status === 403
-          ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
-          : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
+        : isConflict
+          ? apiError.detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
+          : apiError.status === 403
+            ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
+            : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
       setTripSaveNotice({
         itinerary,
         status: 'error',
         action: isUnauthorized ? 'login' : undefined,
         message,
       });
+      return false;
     }
   }, []);
 
@@ -339,12 +434,22 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
 
   const retryAccountTripsLoad = async () => {
     if (!currentUser) return;
+    const ownerId = currentUser.user_id;
+    let token: string | null;
+    try { token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token'); }
+    catch { setTripLoadError('Không đọc được bản nháp trên trình duyệt. Hãy bật lưu trữ rồi thử lại.'); return; }
+    const isCurrent = () => {
+      try { return token === (localStorage.getItem('access_token') || sessionStorage.getItem('access_token')); }
+      catch { return false; }
+    };
     setTripLoadError(null);
     try {
-      const owned = await loadAccountTrips(localStorage, currentUser.user_id, getMyTrips);
+      const owned = await loadAccountTrips(localStorage, ownerId, getMyTrips, (trip) => claimGuestTrip(trip, ownerId), isCurrent);
+      if (!isCurrent()) return;
       setUserTrips(owned);
       setTripsOwner(currentUser.user_id);
     } catch {
+      if (!isCurrent()) return;
       setTripLoadError('Không tải được chuyến đi từ máy chủ. Kiểm tra kết nối rồi thử lại.');
     }
   };
@@ -464,8 +569,8 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     }
     if (!tripsOwner || tripsOwner !== currentUser.user_id) return;
     const storageKey = tripStorageKey(tripsOwner);
-    if (!privateTrips.length && localStorage.getItem(storageKey) === null) return;
     try {
+      if (!privateTrips.length && localStorage.getItem(storageKey) === null) return;
       localStorage.setItem(storageKey, JSON.stringify(privateTrips));
     } catch (e) {
       console.error(e);
@@ -489,23 +594,12 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         if (!active || requestId !== profileRequestId) return;
         setCurrentUser(profile);
         try {
-          const guestBeforeLogin = readGuestTrips(localStorage);
-          const owned = await loadAccountTrips(localStorage, profile.user_id, getMyTrips);
+          const owned = await loadAccountTrips(
+            localStorage, profile.user_id, getMyTrips,
+            (trip) => claimGuestTrip(trip, profile.user_id),
+            () => active && requestId === profileRequestId,
+          );
           if (!active || requestId !== profileRequestId) return;
-          // Đồng bộ lịch trình tạm của Khách lên tài khoản sau khi đăng nhập
-          for (const guestTrip of guestBeforeLogin) {
-            try {
-              const rawPlan = localStorage.getItem(`greentrip_itinerary_${guestTrip.id}`);
-              if (rawPlan) {
-                const parsedPlan = JSON.parse(rawPlan);
-                if (parsedPlan && parsedPlan.trip_id) {
-                  void saveTripItineraryWithStatus(parsedPlan).catch(() => undefined);
-                }
-              }
-            } catch {
-              // Ignore malformed draft itinerary
-            }
-          }
           const normalizedOwned = owned.map((t) => {
             const rawTitle = (t.title || '').trim();
             const isBadTitle = !rawTitle || rawTitle.length <= 3 || ['ư', 'a', 'ơi', 'alo'].includes(rawTitle.toLowerCase()) || rawTitle.toLowerCase().startsWith('bắt đầu');
@@ -600,6 +694,7 @@ const guestTrips = loadGuestTrips(localStorage);
       try {
         setLoading(true);
         setError(null);
+        setAllPois([]);
 
         const response = await getAllPois({
           city: cityFilter !== 'all' ? cityFilter : undefined,
@@ -613,12 +708,11 @@ const guestTrips = loadGuestTrips(localStorage);
 
         const normalized = normalizePois(response.items);
         if (!active) return;
-        setAllPois(mergeTripPackagePois(normalized.length > 0 ? normalized : pois));
+        setAllPois(normalized);
       } catch (loadError) {
         if (!active) return;
-        console.warn('Backend POIs fetch failed, using fallback data:', loadError);
-        setError(pois && pois.length > 0 ? null : (loadError instanceof Error ? loadError.message : 'Failed to load POIs'));
-        setAllPois(mergeTripPackagePois(pois));
+        setError(loadError instanceof Error ? loadError.message : 'Chưa tải được địa điểm. Vui lòng thử lại.');
+        setAllPois([]);
       } finally {
         if (active) {
           setLoading(false);
@@ -631,7 +725,7 @@ const guestTrips = loadGuestTrips(localStorage);
     return () => {
       active = false;
     };
-  }, [needsPois, cityFilter, categoryFilter, filterValues]);
+  }, [needsPois, cityFilter, categoryFilter, filterValues, poiReloadKey]);
 
   const handleTabChange = (tabId: ExploreTabId) => {
     setActiveTab(tabId);
@@ -671,13 +765,7 @@ const guestTrips = loadGuestTrips(localStorage);
       } else if (categoryFilter === 'luu-tru') {
         matchCat = poi.category === 'luu-tru';
       }
-      const s = search.trim().toLowerCase();
-      const matchSearch =
-        !s ||
-        poi.name.toLowerCase().includes(s) ||
-        (poi.cleanName && poi.cleanName.toLowerCase().includes(s)) ||
-        poi.description.toLowerCase().includes(s) ||
-        (poi.address && poi.address.toLowerCase().includes(s));
+      const matchSearch = matchesPoiSearch(poi, search);
 
       // Eco Priority
       let matchEco = true;
@@ -686,35 +774,10 @@ const guestTrips = loadGuestTrips(localStorage);
       else if (filterValues.ecoPriority === 'eco') matchEco = poi.ecoScore !== null && poi.ecoScore >= 75;
       else if (filterValues.ecoPriority === 'pure') matchEco = poi.ecoScore !== null && poi.ecoScore >= 90;
 
-      // Budget
-      let matchBudget = true;
-      const cost = poi.estimatedCost ?? 0;
-      if (filterValues.freeTicketOnly || filterValues.budget === 'free') {
-        matchBudget = poi.budget_tier === 'free' || cost === 0;
-      } else if (filterValues.budget === '$') {
-        if (categoryFilter === 'luu-tru' || poi.category === 'luu-tru') {
-          matchBudget = poi.budget_tier === '$' || (cost > 0 && cost <= 800000);
-        } else {
-          matchBudget = poi.budget_tier === '$' || cost <= 50000;
-        }
-      } else if (filterValues.budget === '$$') {
-        if (categoryFilter === 'luu-tru' || poi.category === 'luu-tru') {
-          matchBudget = poi.budget_tier === '$$' || (cost > 800000 && cost <= 2000000);
-        } else if (categoryFilter === 'quan-an') {
-          matchBudget = poi.budget_tier === '$$' || (cost > 50000 && cost <= 150000);
-        } else {
-          matchBudget = poi.budget_tier === '$$' || (cost > 50000 && cost <= 200000);
-        }
-      } else if (filterValues.budget === '$$$') {
-        if (categoryFilter === 'luu-tru' || poi.category === 'luu-tru') {
-          matchBudget = poi.budget_tier === '$$$' || cost > 2000000;
-        } else if (categoryFilter === 'quan-an') {
-          matchBudget = poi.budget_tier === '$$$' || cost > 150000;
-        } else {
-          matchBudget = poi.budget_tier === '$$$' || cost > 200000;
-        }
-      } else if (filterValues.budget === '$$$$') {
-        matchBudget = poi.budget_tier === '$$$$' || cost > 500000;
+      // /pois budget_tier is an exact category; PB08 max_budget is a separate hard limit.
+      let matchBudget = filterValues.budget === 'all' || poi.budget_tier === filterValues.budget;
+      if (filterValues.freeTicketOnly) {
+        matchBudget = matchBudget && (poi.budget_tier === 'free' || poi.estimatedCost === 0);
       }
 
       // Rating filter (chỉ khi không phải tab all)
@@ -729,7 +792,8 @@ const guestTrips = loadGuestTrips(localStorage);
       if (filterValues.greenTransitOnly && !isPoiGreenTransit(poi)) {
         return false;
       }
-      if (filterValues.localAuthenticOnly && !evaluateLocalAuthentic(poi).isLocalAuthentic) {
+      // Backend already applied the full local rule, including KG evidence unavailable in this view.
+      if (filterValues.localAuthenticOnly && poi.isLocalBusiness !== true) {
         return false;
       }
       if (filterValues.rainyDayFriendly && poi.ai_metadata?.rainy_day_friendly !== true) {
@@ -737,12 +801,6 @@ const guestTrips = loadGuestTrips(localStorage);
       }
       if (filterValues.openNowOnly && poi.opening_hours?.open_now === false) {
         return false;
-      }
-
-      // Free Ticket Only
-      if (filterValues.freeTicketOnly) {
-        const isFree = poi.budget_tier === 'free' || (poi.estimatedCost ?? 0) === 0;
-        if (!isFree) return false;
       }
 
       // Cuisines filter
@@ -1070,15 +1128,31 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         ? activeOverviewTrip
         : userTrips.find((item) => item.id === updatedTrip.id);
 
-    if (currentUser && !isClientDraftTripId(updatedTrip.id) && !options?.itineraryAlreadySaved) {
-      const payload: { title?: string; destination?: string; start_date?: string } = {};
+    if (currentUser && !updatedTrip.id.startsWith('sample-') && !options?.itineraryAlreadySaved) {
+      const payload: {
+        title?: string;
+        destination?: string;
+        start_date?: string;
+        metadata?: Record<string, unknown>;
+        expected_updated_at?: string;
+      } = {};
       if (previousTrip?.title !== updatedTrip.title) payload.title = updatedTrip.title;
       if (previousTrip?.destination !== updatedTrip.destination) payload.destination = updatedTrip.destination;
       if (previousTrip?.startDate !== updatedTrip.startDate && /^\d{4}-\d{2}-\d{2}$/.test(updatedTrip.startDate || '')) {
         payload.start_date = updatedTrip.startDate;
       }
+      const nextMetadata = extractTripMetadata(updatedTrip);
+      const prevMetadata = previousTrip ? extractTripMetadata(previousTrip) : {};
+      if (JSON.stringify(nextMetadata) !== JSON.stringify(prevMetadata) || Object.keys(payload).length > 0) {
+        payload.metadata = nextMetadata;
+      }
       if (Object.keys(payload).length > 0) {
-        await updateMyTrip(updatedTrip.id, payload);
+        const expectedUpdatedAt = getSyncedTripUpdatedAt(updatedTrip.id);
+        if (expectedUpdatedAt) {
+          payload.expected_updated_at = expectedUpdatedAt;
+        }
+        const updated = await updateMyTrip(updatedTrip.id, payload);
+        recordSyncedTripUpdatedAt(updatedTrip.id, updated?.updated_at);
       }
     }
 
@@ -1504,12 +1578,28 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           pois={allPois}
           poisLoading={loading}
           poisError={error}
+          poisCatalogStatus={
+            loading || Boolean(error) || allPois.length === 0
+              ? 'unavailable'
+              : (
+                cityFilter !== 'all'
+                || categoryFilter !== 'all'
+                || Boolean(filterValues.ecoPriority)
+                || Boolean(filterValues.budget)
+                || filterValues.ecoCertifiedOnly
+                || filterValues.greenTransitOnly
+                || filterValues.localAuthenticOnly
+              )
+                ? 'incomplete'
+                : 'complete'
+          }
           currentUser={currentUser}
         />
       ) : viewMode === 'trips' ? (
         (activeOverviewTrip || selectedTripForDetails) ? (
           activeTripSubTab === 'calendar' ? (
             <TripCalendarView
+              key={`${currentUser?.user_id || 'guest'}:${(activeOverviewTrip || selectedTripForDetails)!.id}`}
               trip={(activeOverviewTrip || selectedTripForDetails)!}
               allPois={allPois}
               onBack={() => {
@@ -1536,6 +1626,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           ) : ((activeTripSubTab === 'itinerary' || activeTripSubTab === 'ideas') && plannerTrip) ? (
             <>
               <TripItineraryView
+                key={`${currentUser?.user_id || 'guest'}:${plannerTrip.id}`}
                 trip={plannerTrip}
                 allPois={allPois}
                 initialFocus={activeTripSubTab === 'ideas' ? 'ideas' : 'itinerary'}
@@ -1898,11 +1989,14 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                           </div>
                           <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
                             <button
-                              onClick={(e) => {
+                              onClick={async (e) => {
                                 e.stopPropagation();
-                                setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
-                                if (currentUser && !trip.id.startsWith('sample-')) {
-                                  deleteMyTrip(trip.id).catch(() => undefined);
+                                try {
+                                  if (currentUser && !trip.id.startsWith('sample-')) await deleteMyTrip(trip.id);
+                                  clearLocalTripCaches(trip.id, currentUser?.user_id);
+                                  setUserTrips((prev) => prev.filter((t) => t.id !== trip.id));
+                                } catch (error) {
+                                  window.alert(error instanceof Error ? error.message : 'Chưa xóa được chuyến đi. Vui lòng thử lại.');
                                 }
                               }}
                               className="text-xs text-red-500 hover:text-red-700 flex items-center gap-1 cursor-pointer"
@@ -1924,6 +2018,7 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
               userTrips.length > 0 ? (
                 <div className="h-[calc(100vh-140px)] flex flex-col -mx-[64px] sm:-mx-[74px] -my-4 overflow-hidden">
                   <TripItineraryView
+                    key={`${currentUser?.user_id || 'guest'}:${userTrips[0].id}`}
                     trip={userTrips[0]}
                     allPois={allPois}
                     onBack={() => setTripsSubTab('trips')}
@@ -2135,7 +2230,7 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
         {/* Cards Scrollable Area: chip→thẻ đầu x0.24 (pt-[48px]), lề trái pl-[36px], cách map pr-[70px] */}
         <div className="px-4 pt-5 lg:pl-[36px] lg:pr-[70px] lg:pt-[48px]">
           {/* Active Filter Chips Bar (nếu có lọc kích hoạt) */}
-          {(filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
+          {(filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.greenTransitOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
             <div className="flex items-center gap-2 flex-wrap mb-5 animate-fadeIn">
               {filterValues.minRating !== null && (
                 <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-white border border-neutral-200/90 text-neutral-800 text-[12px] font-medium shadow-2xs hover:border-neutral-300 transition-all">
@@ -2179,6 +2274,14 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                   </button>
                 </span>
               )}
+              {filterValues.greenTransitOnly && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/90 pl-3 text-[12px] font-medium text-emerald-900">
+                  <span>Giao thông xanh</span>
+                  <button type="button" aria-label="Gỡ lọc giao thông xanh" onClick={() => setFilterValues(p => ({ ...p, greenTransitOnly: false }))} className="min-h-10 min-w-10 rounded-full cursor-pointer">
+                    <i className="ph ph-x" aria-hidden="true"></i>
+                  </button>
+                </span>
+              )}
               {filterValues.localAuthenticOnly && (
                 <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-emerald-50/90 border border-emerald-300 text-emerald-950 text-[12px] font-semibold shadow-2xs transition-all">
                   <span>Bản địa ít đông</span>
@@ -2203,10 +2306,21 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
             </div>
           )}
 
+          <div className="mb-3 flex justify-end">
+            <button type="button" onClick={reloadPois} disabled={loading} className="min-h-10 rounded-xl border border-neutral-200 px-3 text-sm font-medium text-neutral-800 disabled:opacity-50">
+              Làm mới địa điểm
+            </button>
+          </div>
+
           {/* Grid danh sách thẻ: Khoảng cách giữa các thẻ x1.5 (gap-[32px]) */}
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 lg:gap-[32px] pb-28 md:pb-16">
               {Array.from({ length: 6 }).map((_, i) => <PoiCardSkeleton key={i} />)}
+            </div>
+          ) : error ? (
+            <div role="alert" className="py-10 text-center text-sm text-neutral-800">
+              <p>{error}</p>
+              <button type="button" onClick={reloadPois} className="mt-3 min-h-10 rounded-xl border border-neutral-300 px-4 font-semibold">Thử lại</button>
             </div>
           ) : filteredPois.length === 0 ? (
             <div className="py-20 text-center text-gray-500 pb-28 md:pb-16">
@@ -2486,17 +2600,22 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                 'Ngân sách',
               ],
             };
-            setUserTrips((prev) => [trip, ...prev]);
-            void persistTripItinerary(buildItineraryFromOutline(trip, allPois));
-            setActiveOverviewTrip(trip);
-            setSelectedTripForDetails(trip);
-            setActiveTripSubTab(options?.openInItinerary ? 'itinerary' : 'ideas');
-            setIsTripCopilotOpen(false);
-            setViewMode('trips');
-            setPendingAddToTripPoiIds(null);
-            setPendingPackageLaunch(null);
-            setIdeationDraft(null);
-            setIsCreateTripModalOpen(false);
+            const selectedIds = Array.from(new Set(ideas ?? savedPlaces ?? []));
+            if (selectedIds.length > 0) {
+              try {
+                const after = evaluateTripFeasibility(trip, selectedIds, allPois, []);
+                if (requiresFeasibilityConfirmation(after)) {
+                  setPendingFeasibilityAction({ kind: 'create-trip', trip, result: after, openInItinerary: options?.openInItinerary });
+                  return false;
+                }
+              } catch {
+                // Non-blocking fallback: chuyến đi vẫn được tạo với các POI bạn đã chọn
+                commitCreatedTrip(trip, options?.openInItinerary);
+                return true;
+              }
+            }
+            commitCreatedTrip(trip, options?.openInItinerary);
+            return true;
           }}
         />
       )}
@@ -2511,6 +2630,15 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
         onCreateTrip={createTripForPois}
         onClose={() => setAddToTripSelection(null)}
       />
+
+      {pendingFeasibilityAction && (
+        <FeasibilityWarningDialog
+          result={pendingFeasibilityAction.result}
+          confirmLabel={pendingFeasibilityAction.kind === 'create-trip' ? 'Vẫn tạo chuyến đi' : 'Vẫn thêm vào chuyến đi'}
+          onConfirm={confirmFeasibilityAdd}
+          onCancel={() => setPendingFeasibilityAction(null)}
+        />
+      )}
 
       {/* 7. Build Trip Strictly From Saved Collection Modal */}
       {collectionPlannerConfig !== null && (
@@ -2527,13 +2655,12 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
             navigate('/explore');
           }}
           onConfirmBuild={async (payload) => {
-            const tripId = currentUser ? `trip-col-${Date.now()}` : `trip-quick-${Date.now()}`;
+            const accountToken = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+            const tripId = payload.itinerary.trip_id;
             const syncedItinerary = {
-              ...payload.itinerary,
-              trip_id: tripId,
+              ...rebaseSavedCollectionPlan(payload.itinerary, tripId),
               title: payload.title,
             };
-            await persistTripItinerary(syncedItinerary);
             const firstPhoto = allPois.find((p) => payload.savedPoiIds.includes(p.id))?.image;
             const newTrip: UserTrip = {
               id: tripId,
@@ -2542,6 +2669,7 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
               startDate: syncedItinerary.start_date || payload.startDate,
               daysCount: payload.daysCount,
               peopleCount: payload.peopleCount,
+              pacingLevel: payload.pacing,
               createdAt: new Date().toISOString(),
               savedPlaces: payload.savedPoiIds,
               ideas: payload.savedPoiIds,
@@ -2553,7 +2681,12 @@ image: resolveTripCoverImage(firstPhoto, payload.destination),
                 'Từ Kho đã lưu',
               ],
             };
-            setUserTrips((prev) => [newTrip, ...prev]);
+            const stored = await persistTripItinerary({ ...syncedItinerary, metadata: extractTripMetadata(newTrip) });
+            if (!stored) throw new Error('Chuyến đi chưa được lưu lên tài khoản. Bản nháp vẫn được giữ; hãy thử lại.');
+            if (accountToken !== (localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
+              throw new Error('Tài khoản đã thay đổi. Vui lòng mở lại danh sách chuyến đi.');
+            }
+            setUserTrips((prev) => [newTrip, ...prev.filter((trip) => trip.id !== tripId)]);
             setActiveOverviewTrip(newTrip);
             setSelectedTripForDetails(newTrip);
             setActiveTripSubTab('itinerary');

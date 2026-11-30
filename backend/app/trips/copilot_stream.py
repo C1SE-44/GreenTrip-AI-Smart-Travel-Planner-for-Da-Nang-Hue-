@@ -10,6 +10,7 @@ from typing import Any
 
 from app.db.postgres import get_connection
 from app.trips.schemas import CopilotChatRequest
+from app.trips.attachment_security import AttachmentFetchError
 from app.trips.service import process_copilot_chat
 
 logger = logging.getLogger(__name__)
@@ -126,6 +127,8 @@ def stream_copilot_chat_events(
         yield format_sse_event("complete", payload_dict)
         yield format_sse_event("done", payload_dict)
 
+    except AttachmentFetchError as exc:
+        yield format_sse_event("error", {"detail": str(exc)})
     except Exception as exc:
         logger.exception("Failed to stream Copilot chat response")
         yield format_sse_event(

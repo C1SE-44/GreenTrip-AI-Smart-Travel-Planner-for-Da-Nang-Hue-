@@ -151,7 +151,7 @@ def test_unavailable_sources_raise_instead_of_claiming_not_found(
         repository.fetch_poi_explanation_facts(POI_ID)
 
 
-def test_csv_fallback_is_explicitly_labeled_and_not_authoritative_for_absence(
+def test_csv_snapshot_cannot_replace_authoritative_active_status(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     payload = repository._build_facts_payload(
@@ -169,7 +169,8 @@ def test_csv_fallback_is_explicitly_labeled_and_not_authoritative_for_absence(
     monkeypatch.setattr(repository, "get_driver", lambda: None)
     monkeypatch.setattr(repository, "_fetch_from_csv_fallback", lambda _poi_id: payload)
 
-    assert repository.fetch_poi_explanation_facts(POI_ID) == payload
+    with pytest.raises(repository.ExplanationRepositoryUnavailable):
+        repository.fetch_poi_explanation_facts(POI_ID)
     assert payload["fact_source"] == "CSV_FALLBACK"
 
 

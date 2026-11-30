@@ -511,13 +511,14 @@ def test_copilot_green_train_hai_van_and_thuy_bieu_mutation(client: TestClient) 
     assert "Thủy Biều" in data["reply_text"]
     assert data["reply_text"].strip().endswith("?")
     assert data["updated_itinerary_state"] is not None
-    assert len(data["suggested_pois"]) == 2
-    for poi in data["suggested_pois"]:
-        assert poi["lat"] is not None and poi["lng"] is not None
-        assert poi["kg_explanation"]
-    names = " ".join(p["name"] for p in data["suggested_pois"])
-    assert "Tàu hỏa" in names
-    assert "Thủy Biều" in names
+    # T079: curated train / Thủy Biều items are custom stops, never fabricated catalog POI cards.
+    assert data["suggested_pois"] == []
+    assert data["recommended_poi_ids"] == []
+    stops = [s for day in data["updated_itinerary_state"] for s in day.get("stops", [])]
+    titles = " ".join(str(s.get("title")) for s in stops)
+    assert "Tàu hỏa" in titles
+    assert "Thủy Biều" in titles
+    assert all(s.get("poi_id") in (None, "") for s in stops if s.get("stop_id") in {"mut-train-haivan", "mut-hue-thuybieu"})
 
 
 def test_copilot_chat_simple_xin_chao_is_concise(client: TestClient) -> None:

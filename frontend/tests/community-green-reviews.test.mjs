@@ -30,7 +30,7 @@ test('community environmental prompts follow POI category and include only obser
   ]);
 });
 
-test('community endpoints keep aggregate public and submit a versioned own review explicitly', async () => {
+test('isolated community client encodes POI IDs and submits a versioned own review explicitly', async () => {
   const calls = [];
   const api = loadModule('../src/services/communityGreenReviews.ts', async (path, init) => {
     calls.push({path, init});
@@ -86,20 +86,43 @@ test('in-trip preview sends the selected action and stop details without applyin
   });
 });
 
-test('visited trip stops link to the own-review form and aggregate stays separate from source reviews', () => {
+test('experimental review components retain isolated visited-stop and own-review logic', () => {
   const panel = readFileSync(new URL('../src/components/planner/InTripAssistancePanel.tsx', import.meta.url), 'utf8');
-  const detail = readFileSync(new URL('../src/components/poi/PoiDetailSection.tsx', import.meta.url), 'utf8');
   const rating = readFileSync(new URL('../src/components/poi/CommunityGreenRating.tsx', import.meta.url), 'utf8');
   const form = readFileSync(new URL('../src/components/planner/CommunityGreenReviewForm.tsx', import.meta.url), 'utf8');
-  const itinerary = readFileSync(new URL('../src/components/planner/TripItineraryView.tsx', import.meta.url), 'utf8');
   assert.match(panel, /status === 'VISITED' && poi/);
   assert.match(panel, /setReviewPromptStopId\(stop\.stop_id\)/);
   assert.match(panel, /<CommunityGreenReviewForm[\s\S]*?tripId=\{tripId\}[\s\S]*?stopId=\{stop\.stop_id\}/);
   assert.match(form, /getOwnCommunityGreenReview\(poiId/);
   assert.match(form, /saveCommunityGreenReview\(poiId/);
-  assert.match(detail, /<CommunityGreenRating poiId=\{String\(poi\.id\)\}/);
   assert.match(rating, /aggregate\.community_green_score == null/);
   assert.doesNotMatch(rating, /poi\.ecoScore|green_score\s*\+/);
-  assert.match(itinerary, /reconcileInTripApplyRequest\(trip\.id\)/);
-  assert.match(itinerary, /onReconcile=\{reconcileInTripDraft\}/);
+  assert.match(panel, /onReconcile/);
+});
+
+test('MVP does not import or mount experimental community/in-trip UI by default', () => {
+  const experimental = new Set(['CommunityGreenRating', 'CommunityGreenReviewForm', 'InTripAssistancePanel']);
+  for (const file of ['App.tsx', 'pages/ExplorePage.tsx', 'components/poi/PoiDetailSection.tsx',
+    'components/planner/TripItineraryView.tsx', 'components/planner/IdeationChatView.tsx']) {
+    const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    function visit(node) {
+      if (ts.isImportDeclaration(node)) {
+        const imported = node.moduleSpecifier.text.split('/').at(-1);
+        assert.equal(experimental.has(imported), false, `${file} exposes ${imported}`);
+      }
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        assert.equal(experimental.has(node.tagName.getText(tree)), false, `${file} mounts experimental UI`);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+  // Inspect source only: never load .env or backend services to check a default.
+  const config = readFileSync(new URL('../../backend/app/config.py', import.meta.url), 'utf8');
+  assert.match(config, /^\s*ENABLE_EXPERIMENTAL_IN_TRIP_COMMUNITY:\s*bool\s*=\s*False\s*$/m);
+  for (const file of ['assistant/router.py', 'community_green/router.py']) {
+    const source = readFileSync(new URL(`../../backend/app/${file}`, import.meta.url), 'utf8');
+    assert.match(source, /Depends\(require_experimental_in_trip_community\)/);
+  }
 });

@@ -35,7 +35,7 @@ def jwt_settings(monkeypatch: pytest.MonkeyPatch):
 
 def test_decode_access_token_rejects_verification_and_otp_tokens(jwt_settings) -> None:
     access_token = auth_service.create_access_token("user-42")
-    verification_token = auth_service.create_verification_token("user@example.com")
+    verification_token = auth_service.create_verification_token("user@example.com", user_id="user-42", token_id="challenge-123")
     otp_token = auth_service.create_otp_session_token("user@example.com", "user-42")
 
     assert auth_service.decode_access_token(access_token) == "user-42"
@@ -73,9 +73,12 @@ def test_verify_google_token_fails_closed_without_client_id(monkeypatch: pytest.
     get_settings.cache_clear()
     try:
         with patch("google.oauth2.id_token.verify_oauth2_token") as mock_verify:
-            result = auth_service.verify_google_token("fake.google.token")
-        assert result is None
+            with pytest.raises(auth_service.GoogleVerificationUnavailable):
+                auth_service.verify_google_token("fake.google.token")
         mock_verify.assert_not_called()
+        response = client.post("/auth/google", json={"credential": "fake.google.token"})
+        assert response.status_code == 503
+        assert "access_token" not in response.json()
     finally:
         get_settings.cache_clear()
 
@@ -101,7 +104,17 @@ def test_cors_blocks_untrusted_origin_and_allows_local_dev() -> None:
 
 
 def test_saved_places_errors_use_valid_utf8(jwt_settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    headers = {"Authorization": f"Bearer {auth_service.create_access_token(str(uuid4()))}"}
+    from app.auth import dependencies as auth_dependencies
+
+    uid = str(uuid4())
+    mock_conn = MagicMock()
+    mock_cursor = MagicMock()
+    mock_conn.__enter__.return_value = mock_conn
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+    mock_cursor.fetchone.return_value = (uid, "saved@example.invalid", "Saved User", "USER", "ACTIVE")
+    monkeypatch.setattr(auth_dependencies, "get_connection", lambda: mock_conn)
+
+    headers = {"Authorization": f"Bearer {auth_service.create_access_token(uid)}"}
 
     monkeypatch.setattr(
         saved_places_router,
@@ -155,7 +168,10 @@ def test_otp_routes_accept_sqlite_string_timestamps_and_avoid_interval_sql(jwt_s
     mock_conn = MagicMock()
     mock_cursor = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
-    mock_cursor.fetchone.return_value = ("otp-uuid-1", "654321", 0, naive_future, 0)
+    mock_cursor.fetchone.side_effect = [
+        ("hasagi1706@gmail.com", "ACTIVE"),
+        ("otp-uuid-1", "654321", 0, naive_future, 0, "GOOGLE_2FA"),
+    ]
 
     with patch("app.auth.router.get_connection") as mock_get_conn:
         mock_get_conn.return_value.__enter__.return_value = mock_conn
@@ -167,7 +183,9 @@ def test_otp_routes_accept_sqlite_string_timestamps_and_avoid_interval_sql(jwt_s
 
     old_created_str = (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat()
     mock_cursor.execute.reset_mock()
-    mock_cursor.fetchone.side_effect = [(old_created_str,), ("Minh Nguyen",)]
+    mock_cursor.fetchone.side_effect = [
+        ("hasagi1706@gmail.com", "ACTIVE"), (old_created_str, "GOOGLE_2FA"), ("Minh Nguyen",),
+    ]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,

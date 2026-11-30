@@ -54,7 +54,17 @@ class CollectionCursor:
     def execute(self, query: str, parameters: tuple[Any, ...] | None = None) -> None:
         params = parameters or ()
         sql = " ".join(query.split())
-        if "INSERT INTO public.saved_place_collections" in sql and "'Địa điểm của tôi'" in sql:
+        if sql == "SET TRANSACTION ISOLATION LEVEL READ COMMITTED":
+            self.rows = []
+        elif sql == "SELECT user_id FROM public.users WHERE user_id = %s FOR UPDATE":
+            self.rows = [(UUID(str(params[0])),)]
+        elif sql.startswith("SELECT collection_id, name FROM public.saved_place_collections"):
+            user_id = UUID(str(params[0]))
+            self.rows = [(cid, name) for (owner, cid), (name, _) in self.database.collections.items() if owner == user_id]
+        elif sql.startswith("SELECT collection_id FROM public.saved_place_collections") and "AND is_default" in sql:
+            cid = self.database.defaults.get(UUID(str(params[0])))
+            self.rows = [(cid,)] if cid else []
+        elif "INSERT INTO public.saved_place_collections" in sql and "'Địa điểm của tôi'" in sql:
             user_id = UUID(str(params[0]))
             collection_id = self.database.defaults.get(user_id)
             if collection_id is None:

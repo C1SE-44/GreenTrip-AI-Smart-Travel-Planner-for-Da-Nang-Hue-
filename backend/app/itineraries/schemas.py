@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
-from app.itineraries.transport_service import TransportOptionEvaluation as TransportModeOption
+from app.itineraries.transport_service import TransportModeId, TransportOptionEvaluation as TransportModeOption
 
 
 class RouteStop(BaseModel):
@@ -68,7 +68,7 @@ class UpdateSegmentTransportRequest(BaseModel):
     """Yêu cầu đổi phương tiện di chuyển cho một chặng cụ thể."""
 
     segment_index: int = Field(..., ge=0, description="Chỉ số chặng cần thay đổi (0-indexed)")
-    selected_mode: str = Field(..., description="Mã phương tiện mới muốn áp dụng")
+    selected_mode: TransportModeId = Field(..., description="Mã phương tiện mới muốn áp dụng")
     priority_profile: Literal["balanced", "eco_priority", "budget_constrained", "fastest"] = Field(
         default="balanced", description="Hồ sơ ưu tiên đánh giá"
     )

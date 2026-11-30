@@ -6,6 +6,7 @@ import urllib.parse
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -44,6 +45,9 @@ _REGULAR_FONT_NAME = "Helvetica"
 _BOLD_FONT_NAME = "Helvetica-Bold"
 
 
+_XML_INVALID_CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
 def _clean_for_pdf(text: Any) -> str:
     """Format string for PDF display. Preserves full Vietnamese Unicode when TTF is active; gracefully transliterates only if fallback font is active."""
     if text is None:
@@ -54,6 +58,17 @@ def _clean_for_pdf(text: Any) -> str:
     # Fallback only when running on bare OS without any Unicode TTF fonts
     nfkd = unicodedata.normalize("NFKD", val)
     return "".join(c for c in nfkd if not unicodedata.combining(c)).replace("đ", "d").replace("Đ", "D")
+
+
+def _escape_pdf_text(text: Any, *, preserve_newlines: bool = False) -> str:
+    """Clean and XML-escape user-controlled text for safe ReportLab Paragraph rendering."""
+    _ensure_unicode_fonts()
+    cleaned = _clean_for_pdf(text)
+    cleaned = _XML_INVALID_CONTROL_CHARS_RE.sub("", cleaned)
+    escaped = xml_escape(cleaned, {'"': "&quot;", "'": "&apos;"})
+    if preserve_newlines:
+        escaped = escaped.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br/>")
+    return escaped
 
 
 def _ensure_unicode_fonts() -> tuple[str, str]:
@@ -124,16 +139,17 @@ def sanitize_pdf_filename(title: str) -> tuple[str, str]:
     Generate (ascii_filename, content_disposition_header_value).
     Protects Starlette / Uvicorn from latin-1 header encoding errors while preserving full Vietnamese filename.
     """
+    raw_title = str(title or "")
     # 1. ASCII fallback for standard filename
-    nfkd = unicodedata.normalize("NFKD", title)
+    nfkd = unicodedata.normalize("NFKD", raw_title)
     ascii_clean = nfkd.encode("ASCII", "ignore").decode("ASCII")
     ascii_clean = re.sub(r"[^\w\s-]", "", ascii_clean)
-    ascii_clean = re.sub(r"[\s_]+", "_", ascii_clean).strip("_")
+    ascii_clean = re.sub(r"[\s_]+", "_", ascii_clean).strip("_-")[:80]
     ascii_filename = f"GreenTrip_{ascii_clean or 'Itinerary'}.pdf"
 
     # 2. UTF-8 encoded filename for modern browsers (RFC 5987)
-    utf8_clean = re.sub(r"[^\w\s-]", "", title, flags=re.UNICODE).strip()
-    utf8_clean = re.sub(r"[\s_]+", "_", utf8_clean)
+    utf8_clean = re.sub(r"[^\w\s-]", "", raw_title, flags=re.UNICODE).strip()
+    utf8_clean = re.sub(r"[\s_]+", "_", utf8_clean).strip("_-")[:80]
     utf8_filename = f"GreenTrip_{utf8_clean or 'Itinerary'}.pdf"
     encoded_utf8 = urllib.parse.quote(utf8_filename)
 
@@ -238,14 +254,15 @@ def generate_itinerary_pdf(itinerary: TripItineraryResponse) -> bytes:
 
     # 1. Header Banner
     story.append(Paragraph("GREENTRIP AI • SMART TRAVEL PLANNER", brand_style))
-    story.append(Paragraph(itinerary.title or "Hành trình Du lịch Đà Nẵng & Huế", title_style))
+    story.append(Paragraph(_escape_pdf_text(itinerary.title or "Hành trình Du lịch Đà Nẵng & Huế"), title_style))
 
     dest = itinerary.destination or "Đà Nẵng & Huế"
-    start_d = itinerary.start_date or "Chưa định ngày"
+    dest_escaped = _escape_pdf_text(dest)
+    start_d_escaped = _escape_pdf_text(itinerary.start_date or "Chưa định ngày")
     total_stops = sum(len(d.stops) for d in itinerary.days)
     story.append(
         Paragraph(
-            f"Điểm đến: <b>{dest}</b> &nbsp;•&nbsp; Khởi hành: <b>{start_d}</b> &nbsp;•&nbsp; "
+            f"Điểm đến: <b>{dest_escaped}</b> &nbsp;•&nbsp; Khởi hành: <b>{start_d_escaped}</b> &nbsp;•&nbsp; "
             f"Thời gian: <b>{itinerary.days_count} ngày</b> &nbsp;•&nbsp; Quy mô: <b>{total_stops} điểm dừng</b>",
             subtitle_style,
         )
@@ -259,7 +276,7 @@ def generate_itinerary_pdf(itinerary: TripItineraryResponse) -> bytes:
 
     eco_summary_data = [
         [
-            Paragraph("<b>Chỉ số Du lịch Xanh & Bền vững</b>", section_title_style),
+            Paragraph("<b>Chỉ số Du lịch Xanh &amp; Bền vững</b>", section_title_style),
             Paragraph(f"<b>Thời lượng dự kiến:</b> ~{duration_display}", badge_style),
         ],
         [
@@ -296,7 +313,9 @@ def generate_itinerary_pdf(itinerary: TripItineraryResponse) -> bytes:
     for day in itinerary.days:
         day_date_str = f" ({day.date})" if day.date else ""
         day_title = day.title or f"Khám phá {dest}"
-        day_banner_text = f"NGÀY {day.day_number}{day_date_str}: {day_title.upper()} — ({len(day.stops)} ĐIỂM DỪNG)"
+        day_banner_text = _escape_pdf_text(
+            f"NGÀY {day.day_number}{day_date_str}: {day_title.upper()} — ({len(day.stops)} ĐIỂM DỪNG)"
+        )
 
         day_banner = Table(
             [[Paragraph(f"<b>{day_banner_text}</b>", ParagraphStyle("DB", fontName=bold_font, fontSize=9.5, textColor=colors.white))]],
@@ -352,11 +371,11 @@ def generate_itinerary_pdf(itinerary: TripItineraryResponse) -> bytes:
             else:
                 time_display = "Tự do"
 
-            poi_cell = [Paragraph(f"<b>{stop.title}</b>", cell_bold_style)]
+            poi_cell = [Paragraph(f"<b>{_escape_pdf_text(stop.title)}</b>", cell_bold_style)]
             if stop.address:
-                poi_cell.append(Paragraph(stop.address, cell_dim_style))
+                poi_cell.append(Paragraph(_escape_pdf_text(stop.address, preserve_newlines=True), cell_dim_style))
             elif stop.city:
-                poi_cell.append(Paragraph(f"TP. {stop.city}", cell_dim_style))
+                poi_cell.append(Paragraph(_escape_pdf_text(f"TP. {stop.city}"), cell_dim_style))
 
             cat_display = format_category_name(stop.category)
             notes_display = stop.comment or "Ưu tiên tham quan sinh thái & bền vững"
@@ -364,10 +383,10 @@ def generate_itinerary_pdf(itinerary: TripItineraryResponse) -> bytes:
             table_rows.append(
                 [
                     Paragraph(str(idx), cell_bold_style),
-                    Paragraph(time_display, cell_regular_style),
+                    Paragraph(_escape_pdf_text(time_display), cell_regular_style),
                     poi_cell,
-                    Paragraph(cat_display, cell_regular_style),
-                    Paragraph(notes_display, cell_dim_style),
+                    Paragraph(_escape_pdf_text(cat_display), cell_regular_style),
+                    Paragraph(_escape_pdf_text(notes_display, preserve_newlines=True), cell_dim_style),
                 ]
             )
 

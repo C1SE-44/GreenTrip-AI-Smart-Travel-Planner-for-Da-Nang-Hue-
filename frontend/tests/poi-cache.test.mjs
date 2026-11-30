@@ -110,7 +110,7 @@ test('ExplorePage avoids refetching POIs on tab change and TripOverviewView remo
 
   assert.ok(
     exploreSource.includes('const needsPois = initialView !== \'profile\';') &&
-      exploreSource.includes('[needsPois, cityFilter, categoryFilter, filterValues]'),
+      exploreSource.includes('[needsPois, cityFilter, categoryFilter, filterValues, poiReloadKey]'),
     'ExplorePage loadPois effect must depend on needsPois instead of initialView',
   );
   assert.ok(

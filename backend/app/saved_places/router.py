@@ -7,6 +7,7 @@ from app.saved_places.collections_repository import (
     CollectionNotFoundError,
     DefaultCollectionError,
     InvalidCollectionNameError,
+    DuplicateCollectionNameError,
 )
 from app.saved_places.repository import POINotFoundError
 from app.saved_places.schemas import (
@@ -57,9 +58,10 @@ def list_current_user_collections(
     poi_id: UUID | None = None,
     user_id: str = Depends(get_current_user_id),
 ) -> SavedPlaceCollectionsResponse:
-    return SavedPlaceCollectionsResponse(
-        items=get_saved_place_collections(_account_id(user_id), poi_id)
-    )
+    try:
+        return SavedPlaceCollectionsResponse(items=get_saved_place_collections(_account_id(user_id), poi_id))
+    except DuplicateCollectionNameError as exc:
+        raise HTTPException(status_code=409, detail="Tên bộ sưu tập mặc định bị trùng; hãy đổi tên bộ sưu tập cũ.") from exc
 
 
 @router.post(
@@ -75,6 +77,8 @@ def create_current_user_collection(
         collection_id = create_saved_place_collection(_account_id(user_id), request.name)
     except InvalidCollectionNameError as exc:
         raise HTTPException(status_code=422, detail="Nhập tên bộ sưu tập từ 1 đến 80 ký tự.") from exc
+    except DuplicateCollectionNameError as exc:
+        raise HTTPException(status_code=409, detail="Tên bộ sưu tập đã tồn tại trong tài khoản này.") from exc
     return SavedPlaceCollectionMutationResponse(collection_id=collection_id)
 
 
@@ -149,6 +153,8 @@ def rename_current_user_collection(
         raise _collection_not_found() from exc
     except InvalidCollectionNameError as exc:
         raise HTTPException(status_code=422, detail="Nhập tên bộ sưu tập từ 1 đến 80 ký tự.") from exc
+    except DuplicateCollectionNameError as exc:
+        raise HTTPException(status_code=409, detail="Tên bộ sưu tập đã tồn tại trong tài khoản này.") from exc
     return SavedPlaceCollectionMutationResponse(collection_id=collection_id, changed=changed)
 
 
@@ -169,6 +175,8 @@ def delete_current_user_collection(
             status_code=status.HTTP_409_CONFLICT,
             detail="Không thể xóa bộ sưu tập mặc định.",
         ) from exc
+    except DuplicateCollectionNameError as exc:
+        raise HTTPException(status_code=409, detail="Tên bộ sưu tập mặc định bị trùng; hãy đổi tên bộ sưu tập cũ.") from exc
     return SavedPlaceCollectionMutationResponse(collection_id=collection_id, changed=True)
 
 
@@ -195,6 +203,8 @@ def save_current_user_place(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Không tìm thấy địa điểm này.",
         ) from exc
+    except DuplicateCollectionNameError as exc:
+        raise HTTPException(status_code=409, detail="Tên bộ sưu tập mặc định bị trùng; hãy đổi tên bộ sưu tập cũ.") from exc
     return SavedPlaceMutationResponse(poi_id=request.poi_id, saved=True, changed=changed)
 
 

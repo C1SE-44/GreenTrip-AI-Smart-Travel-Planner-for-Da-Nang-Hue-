@@ -1,6 +1,19 @@
 export type TripBudgetScope = 'PER_PERSON' | 'TOTAL_GROUP';
 
+export const MIN_TRIP_BUDGET_PER_PERSON_DAY_VND = 200_000;
 export const MAX_TRIP_BUDGET_VND = 1_000_000_000;
+
+export interface CalculateTripBudgetOptions {
+  daysCount?: number;
+  allowOptional?: boolean;
+}
+
+export function minimumTripBudgetVnd(daysCount: number, travelerCount: number): number | null {
+  if (!Number.isInteger(daysCount) || daysCount < 1 || !Number.isInteger(travelerCount) || travelerCount < 1) {
+    return null;
+  }
+  return MIN_TRIP_BUDGET_PER_PERSON_DAY_VND * daysCount * travelerCount;
+}
 
 export interface TripBudgetCalculation {
   inputAmount: number | null;
@@ -47,6 +60,7 @@ export function calculateTripBudget(
   scope: TripBudgetScope,
   adultCount: number,
   childCount: number,
+  options?: CalculateTripBudgetOptions,
 ): TripBudgetCalculation {
   const rawText = String(rawAmount).trim();
   const inputAmount = typeof rawAmount === 'number'
@@ -55,6 +69,9 @@ export function calculateTripBudget(
   const applicableTravelerCount = adultCount + childCount;
 
   if (!rawText) {
+    if (options?.allowOptional) {
+      return { inputAmount: null, applicableTravelerCount, totalBudget: null, error: null };
+    }
     return { inputAmount: null, applicableTravelerCount, totalBudget: null, error: 'Nhập ngân sách chuyến đi.' };
   }
   if (/^-\s*\d/.test(rawText)) {
@@ -79,11 +96,23 @@ export function calculateTripBudget(
   if (!Number.isSafeInteger(totalBudget) || totalBudget > MAX_TRIP_BUDGET_VND) {
     return { inputAmount, applicableTravelerCount, totalBudget: null, error: 'Tổng ngân sách không được vượt quá 1.000.000.000 VND.' };
   }
+  if (options?.daysCount !== undefined) {
+    const minTotalBudget = minimumTripBudgetVnd(options.daysCount, applicableTravelerCount);
+    if (minTotalBudget !== null && totalBudget < minTotalBudget) {
+      return {
+        inputAmount,
+        applicableTravelerCount,
+        totalBudget: null,
+        error: `Ngân sách tối thiểu cho ${applicableTravelerCount} khách trong ${options.daysCount} ngày là ${formatVndAmount(minTotalBudget)} VND (từ ${formatVndAmount(MIN_TRIP_BUDGET_PER_PERSON_DAY_VND)} VND/người/ngày).`,
+      };
+    }
+  }
 
   return { inputAmount, applicableTravelerCount, totalBudget, error: null };
 }
 
 export function formatVndAmount(amount: number): string {
+  if (!Number.isFinite(amount)) return '0';
   return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(amount);
 }
 

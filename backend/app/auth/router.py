@@ -2,13 +2,17 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from psycopg import Connection, Cursor
 from psycopg.errors import UniqueViolation
 
 from app.rate_limit import rate_limit
 
 from app.auth.email import send_otp_email, send_verification_email
 from app.auth.avatar_storage import AvatarStorageError, delete_avatar, get_signed_avatar_url, upload_avatar
-from app.auth.dependencies import get_current_user_id
+from app.auth.dependencies import ensure_active_user_status, get_current_user_id
 from app.auth.password import hash_password, verify_password
 from app.auth.schemas import (
     CheckEmailRequest,
@@ -32,6 +36,8 @@ from app.auth.schemas import (
 from app.auth.service import (
     AccountNotActive,
     AuthServiceUnavailable,
+    GoogleVerificationUnavailable,
+    GoogleVerificationTimeout,
     authenticate_user,
     create_access_token,
     create_otp_session_token,
@@ -42,12 +48,31 @@ from app.auth.service import (
     verify_google_token,
     verify_otp_session_token,
 )
-from app.db.postgres import get_connection
+from app.db.postgres import SQLiteConnectionWrapper, SQLiteCursorWrapper, get_connection
+
+
+class _SignupValidationRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+        if self.name != "signup":
+            return handler
+
+        async def handle(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError as error:
+                # Validation input/context can contain raw credentials or the entire body.
+                details = [{key: item[key] for key in ("type", "loc", "msg") if key in item}
+                           for item in error.errors()]
+                return JSONResponse(status_code=422, content={"detail": details})
+
+        return handle
 
 
 router = APIRouter(
     prefix="/auth",
     tags=["Authentication"],
+    route_class=_SignupValidationRoute,
 )
 
 
@@ -110,6 +135,7 @@ def get_current_user_profile(authorization: str | None = Header(default=None)) -
                         status_code=status.HTTP_404_NOT_FOUND,
                         detail="Không tìm thấy thông tin người dùng.",
                     )
+                ensure_active_user_status(user[5])
 
                 avatar_path = None
                 try:
@@ -478,10 +504,11 @@ def signup(request: SignupRequest, background_tasks: BackgroundTasks) -> dict:
                     access_token = create_access_token(str(user[0]))
                     # Queue verification email off the HTTP response critical path
                     try:
-                        token = create_verification_token(email)
+                        token = _create_email_verification_link(cursor, email, str(user[0]))
+                        connection.commit()
                         background_tasks.add_task(_dispatch_verification_email, email, request.full_name, token)
                     except Exception:
-                        pass
+                        connection.rollback()
 
                     return {
                         "message": "User registered successfully.",
@@ -516,35 +543,57 @@ def signup(request: SignupRequest, background_tasks: BackgroundTasks) -> dict:
         ) from error
 
 
+def _lock_email_verification_user(
+    connection: Connection | SQLiteConnectionWrapper,
+    cursor: Cursor | SQLiteCursorWrapper,
+    email: str,
+) -> tuple | None:
+    if isinstance(connection, SQLiteConnectionWrapper):
+        cursor.execute("BEGIN IMMEDIATE")
+    cursor.execute(
+        "SELECT user_id, status, full_name FROM public.users WHERE LOWER(email) = %s FOR UPDATE",
+        (email,),
+    )
+    return cursor.fetchone()
+
+
+def _create_email_verification_link(
+    cursor: Cursor | SQLiteCursorWrapper, email: str, user_id: str,
+) -> str:
+    # Keep a durable use marker separate from profile timestamps and login OTPs.
+    cursor.execute(
+        "UPDATE public.email_otps SET is_used = TRUE WHERE email = %s AND purpose = 'EMAIL_VERIFICATION' AND is_used = FALSE",
+        (email,),
+    )
+    cursor.execute(
+        "INSERT INTO public.email_otps (email, otp_code, purpose, expires_at) "
+        "VALUES (%s, %s, 'EMAIL_VERIFICATION', %s) RETURNING id",
+        (email, generate_otp_code(), datetime.now(timezone.utc) + timedelta(hours=24)),
+    )
+    return create_verification_token(email, user_id=user_id, token_id=str(cursor.fetchone()[0]))
+
+
 @router.post("/verify-email", response_model=VerifyEmailResponse)
 def verify_email(request: VerifyEmailRequest) -> VerifyEmailResponse:
     try:
-        email = verify_email_token(request.token)
+        claims = verify_email_token(request.token)
     except AuthServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Dịch vụ xác thực tạm thời không khả dụng.",
         ) from None
 
-    if not email:
+    if not claims:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Liên kết xác nhận không hợp lệ hoặc đã hết hạn.",
         )
 
-    normalized_email = email.strip().lower()
+    normalized_email = claims["sub"].strip().lower()
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT user_id, status
-                    FROM public.users
-                    WHERE LOWER(email) = %s
-                    """,
-                    (normalized_email,),
-                )
-                user = cursor.fetchone()
+                user = _lock_email_verification_user(connection, cursor, normalized_email)
 
                 if not user:
                     raise HTTPException(
@@ -552,27 +601,33 @@ def verify_email(request: VerifyEmailRequest) -> VerifyEmailResponse:
                         detail="Không tìm thấy tài khoản với email này.",
                     )
 
-                user_id, current_status = user[0], user[1]
-                if current_status == "ACTIVE":
-                    return VerifyEmailResponse(
-                        message="Tài khoản của bạn đã được kích hoạt trước đó.",
-                        email=email,
-                    )
-
+                user_id, current_status = str(user[0]), str(user[1] or "").strip().upper()
+                if current_status != "PENDING":
+                    ensure_active_user_status(current_status)
+                if claims["uid"] != user_id:
+                    raise HTTPException(status_code=400, detail="Liên kết đã được sử dụng, thay thế hoặc không thuộc tài khoản này.")
                 cursor.execute(
-                    """
-                    UPDATE public.users
-                    SET status = 'ACTIVE',
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE user_id = %s
-                    """,
-                    (user_id,),
+                    "SELECT is_used, expires_at FROM public.email_otps "
+                    "WHERE id::text = %s AND email = %s AND purpose = 'EMAIL_VERIFICATION' FOR UPDATE",
+                    (claims["jti"], normalized_email),
                 )
+                challenge = cursor.fetchone()
+                if not challenge or challenge[0] or _as_utc_datetime(challenge[1]) <= datetime.now(timezone.utc):
+                    raise HTTPException(status_code=400, detail="Liên kết đã được sử dụng, thay thế hoặc hết hạn.")
+                cursor.execute(
+                    "UPDATE public.email_otps SET is_used = TRUE WHERE id::text = %s AND email = %s AND purpose = 'EMAIL_VERIFICATION'",
+                    (claims["jti"], normalized_email),
+                )
+                if current_status == "PENDING":
+                    cursor.execute(
+                        "UPDATE public.users SET status = 'ACTIVE', updated_at = CURRENT_TIMESTAMP WHERE user_id = %s",
+                        (user_id,),
+                    )
                 connection.commit()
 
                 return VerifyEmailResponse(
                     message="Kích hoạt tài khoản thành công! Bạn có thể đăng nhập ngay bây giờ.",
-                    email=email,
+                    email=normalized_email,
                 )
     except HTTPException:
         raise
@@ -593,15 +648,7 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT user_id, full_name, status
-                    FROM public.users
-                    WHERE LOWER(email) = %s
-                    """,
-                    (email,),
-                )
-                user = cursor.fetchone()
+                user = _lock_email_verification_user(connection, cursor, email)
 
                 if not user:
                     raise HTTPException(
@@ -609,15 +656,19 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
                         detail="Không tìm thấy tài khoản với email này.",
                     )
 
-                user_id, full_name, current_status = user[0], user[1], user[2]
+                user_id, current_status, full_name = user
+                current_status = str(current_status or "").strip().upper()
                 if current_status == "ACTIVE":
                     return VerifyEmailResponse(
                         message="Tài khoản của bạn đã được kích hoạt trước đó.",
                         email=request.email,
                     )
 
-                token = create_verification_token(request.email)
-                background_tasks.add_task(_dispatch_verification_email, request.email, full_name, token)
+                if current_status != "PENDING":
+                    ensure_active_user_status(current_status)
+                token = _create_email_verification_link(cursor, email, str(user_id))
+                connection.commit()
+                background_tasks.add_task(_dispatch_verification_email, email, full_name, token)
 
                 return VerifyEmailResponse(
                     message="Email xác nhận mới đã được gửi tới hộp thư của bạn.",
@@ -638,7 +689,14 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
     dependencies=[Depends(rate_limit("auth_google", max_requests=10, window_seconds=60))],
 )
 def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
-    google_user = verify_google_token(request.credential)
+    try:
+        google_user = verify_google_token(request.credential)
+    except GoogleVerificationTimeout as exc:
+        raise HTTPException(status_code=503, detail="Google xác minh quá lâu. Vui lòng thử đăng nhập lại sau.") from exc
+    except GoogleVerificationUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Chưa kết nối được dịch vụ xác minh Google. Vui lòng thử lại sau.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Không thể xử lý đăng nhập Google lúc này.") from exc
     if not google_user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -661,22 +719,7 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
                 )
                 user = cursor.fetchone()
 
-                if user:
-                    user_id = user[0]
-                    if user[5] != "ACTIVE":
-                        cursor.execute(
-                            """
-                            UPDATE public.users
-                            SET status = 'ACTIVE',
-                                updated_at = CURRENT_TIMESTAMP
-                            WHERE user_id = %s
-                            RETURNING user_id, full_name, email, phone, role, status, created_at, updated_at
-                            """,
-                            (user_id,),
-                        )
-                        user = cursor.fetchone()
-                        connection.commit()
-                else:
+                if not user:
                     cursor.execute(
                         """
                         INSERT INTO public.users (
@@ -692,8 +735,9 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
                     )
                     user = cursor.fetchone()
                     connection.commit()
-                    user_id = user[0]
 
+        # A verified Google identity is not an account-unlock operation.
+        ensure_active_user_status(user[5])
         user_id = str(user[0])
         now = datetime.now(timezone.utc)
         full_name_val = user[1] if len(user) > 1 else full_name
@@ -734,6 +778,28 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
         ) from error
 
 
+def _lock_otp_user(
+    connection: Connection | SQLiteConnectionWrapper,
+    cursor: Cursor | SQLiteCursorWrapper,
+    session: dict[str, str],
+    email: str,
+) -> str:
+    # Serialize verify/resend for the same account, including when no OTP exists yet.
+    if isinstance(connection, SQLiteConnectionWrapper):
+        cursor.execute("BEGIN IMMEDIATE")
+    cursor.execute(
+        "SELECT email, status FROM public.users WHERE user_id = %s FOR UPDATE",
+        (session["user_id"],),
+    )
+    user = cursor.fetchone()
+    if not user or user[0].strip().lower() != email:
+        raise HTTPException(status_code=400, detail="Phiên xác thực không khớp tài khoản.")
+    account_status = str(user[1] or "").strip().upper()
+    if account_status != "PENDING":
+        ensure_active_user_status(account_status)
+    return account_status
+
+
 @router.post(
     "/verify-otp",
     response_model=TokenResponse,
@@ -750,24 +816,27 @@ def verify_otp(request: VerifyOtpRequest) -> TokenResponse:
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
+                account_status = _lock_otp_user(connection, cursor, session, request.email.lower())
                 cursor.execute(
                     """
-                    SELECT id, otp_code, attempts, expires_at, is_used
+                    SELECT id, otp_code, attempts, expires_at, is_used, purpose
                     FROM public.email_otps
-                    WHERE email = %s AND purpose IN ('GOOGLE_2FA', 'SIGNUP_OTP') AND is_used = FALSE
-                    ORDER BY created_at DESC
+                    WHERE email = %s AND purpose IN ('GOOGLE_2FA', 'SIGNUP_OTP')
+                    ORDER BY created_at DESC, id DESC
                     LIMIT 1
                     """,
                     (request.email.lower(),),
                 )
                 otp_record = cursor.fetchone()
-                if not otp_record:
+                if not otp_record or otp_record[4]:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Không tìm thấy mã OTP hợp lệ hoặc mã đã được sử dụng. Vui lòng yêu cầu mã mới.",
                     )
 
-                otp_id, expected_code, attempts, expires_at, is_used = otp_record
+                otp_id, expected_code, attempts, expires_at, is_used, purpose = otp_record
+                if account_status == "PENDING" and purpose != "SIGNUP_OTP":
+                    ensure_active_user_status(account_status)
 
                 if attempts >= 5:
                     raise HTTPException(
@@ -776,7 +845,7 @@ def verify_otp(request: VerifyOtpRequest) -> TokenResponse:
                     )
 
                 now = datetime.now(timezone.utc)
-                if _as_utc_datetime(expires_at) < now:
+                if _as_utc_datetime(expires_at) <= now:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Mã OTP đã hết hạn. Vui lòng bấm gửi lại mã mới.",
@@ -851,12 +920,13 @@ def resend_otp(request: ResendOtpRequest, background_tasks: BackgroundTasks) -> 
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
+                account_status = _lock_otp_user(connection, cursor, session, request.email.lower())
                 cursor.execute(
                     """
                     SELECT created_at, purpose
                     FROM public.email_otps
                     WHERE email = %s AND purpose IN ('GOOGLE_2FA', 'SIGNUP_OTP')
-                    ORDER BY created_at DESC
+                    ORDER BY created_at DESC, id DESC
                     LIMIT 1
                     """,
                     (request.email.lower(),),
@@ -875,6 +945,9 @@ def resend_otp(request: ResendOtpRequest, background_tasks: BackgroundTasks) -> 
                             detail=f"Vui lòng đợi thêm {wait_time} giây trước khi yêu cầu gửi lại mã OTP.",
                         )
 
+                if account_status == "PENDING" and last_purpose != "SIGNUP_OTP":
+                    ensure_active_user_status(account_status)
+
                 cursor.execute(
                     """
                     SELECT full_name
@@ -888,6 +961,11 @@ def resend_otp(request: ResendOtpRequest, background_tasks: BackgroundTasks) -> 
 
                 otp_code = generate_otp_code()
                 expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+                cursor.execute(
+                    "UPDATE public.email_otps SET is_used = TRUE "
+                    "WHERE email = %s AND purpose IN ('GOOGLE_2FA', 'SIGNUP_OTP') AND is_used = FALSE",
+                    (request.email.lower(),),
+                )
                 cursor.execute(
                     """
                     INSERT INTO public.email_otps (

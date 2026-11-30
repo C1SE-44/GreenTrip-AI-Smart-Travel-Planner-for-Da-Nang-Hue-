@@ -2,6 +2,8 @@
 from pathlib import Path
 import sys
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Lock
 import uuid
 
 from fastapi.testclient import TestClient
@@ -36,6 +38,22 @@ class _FakeRedisClient:
         self.kv: dict[str, str] = {}
         self.ttls: dict[str, int] = {}
         self.zsets: dict[str, dict[str, float]] = {}
+        self.admission_lock = Lock()
+
+    def eval(self, script, key_count, key, now, window, limit, member):
+        """Controlled EVAL contract fake; this does not execute/validate Lua on real Redis."""
+        import math
+        from app.rate_limit import _ADMIT_SLIDING_WINDOW
+        assert script == _ADMIT_SLIDING_WINDOW and key_count == 1
+        with self.admission_lock:
+            zset = self.zsets.setdefault(key, {})
+            for expired in [m for m, score in zset.items() if score <= now - window]:
+                del zset[expired]
+            if len(zset) >= limit:
+                return [0, max(1, math.ceil(min(zset.values()) + window - now))]
+            zset[member] = now
+            self.ttls[key] = window + 5
+            return [1, 0]
 
     def get(self, key: str) -> str | None:
         return self.kv.get(key)
@@ -45,8 +63,14 @@ class _FakeRedisClient:
         self.ttls[key] = ttl
         return True
 
+    def setnx(self, key: str, value: object) -> bool:
+        if key in self.kv:
+            return False
+        self.kv[key] = str(value)
+        return True
+
     def incr(self, key: str) -> int:
-        next_val = int(self.kv.get(key, "1")) + 1 if key in self.kv else 2
+        next_val = int(self.kv.get(key, "0")) + 1
         self.kv[key] = str(next_val)
         return next_val
 
@@ -158,7 +182,7 @@ def test_get_pois_cache_aside_miss_hit_and_invalidation() -> None:
         assert calls == 2
 
 
-def test_get_explanation_facts_uses_cache_aside() -> None:
+def test_get_explanation_facts_rechecks_authoritative_status() -> None:
     facts_payload = POIExplanationFactsResponse(
         poi=ExplanationPOI(id="poi-kg-1", name="Chùa Thiên Mụ", is_local_business=False, source="neo4j"),
         facts=[ExplanationFact(relationship="LOCATED_IN", target_type="City", target_key="hue", target_name="Huế")],
@@ -173,13 +197,13 @@ def test_get_explanation_facts_uses_cache_aside() -> None:
     with patch("app.pois.router.get_poi_explanation_facts", side_effect=fake_explain):
         r1 = client.get("/pois/poi-kg-1/explanation-facts")
         assert r1.status_code == 200
-        assert r1.headers.get("x-cache") == "MISS"
+        assert r1.headers.get("x-cache") == "BYPASS"
         assert calls == 1
 
         r2 = client.get("/pois/poi-kg-1/explanation-facts")
         assert r2.status_code == 200
-        assert r2.headers.get("x-cache") == "HIT"
-        assert calls == 1
+        assert r2.headers.get("x-cache") == "BYPASS"
+        assert calls == 2
 
 
 def test_admin_patch_poi_invalidates_public_poi_cache(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -247,3 +271,34 @@ def test_redis_cache_and_sliding_window_with_fallback(monkeypatch: pytest.Monkey
     monkeypatch.setattr(limiter, "_get_redis_client", _boom)
     assert limiter.check("api_fallback", "5.6.7.8", max_requests=1, window_seconds=60)[0] is True
     assert limiter.check("api_fallback", "5.6.7.8", max_requests=1, window_seconds=60)[0] is False
+
+
+def test_a1_redis_concurrent_admission_cannot_exceed_limit(monkeypatch):
+    observed_reads = Barrier(2)
+    start = Barrier(2)
+
+    class RacePipeline(_FakePipeline):
+        def execute(self):
+            reading = any(op == "zcard" for op, _args in self.ops)
+            result = super().execute()
+            if reading:
+                observed_reads.wait(timeout=5)
+            return result
+
+    class RaceRedis(_FakeRedisClient):
+        def pipeline(self, transaction=True):
+            return RacePipeline(self)
+
+    fake = RaceRedis()
+    limiter = SlidingWindowRateLimiter()
+    monkeypatch.setattr(limiter, "_get_redis_client", lambda: fake)
+
+    def check(_):
+        start.wait(timeout=5)
+        return limiter.check("a1-concurrent", "192.0.2.1", 1, 60)[0]
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(check, range(2))) == [False, True]
+    key = "greentrip:rl:a1-concurrent:192.0.2.1"
+    assert len(fake.zsets[key]) == 1  # A RAM fallback must not masquerade as Redis coverage.
+    assert fake.ttls[key] == 65

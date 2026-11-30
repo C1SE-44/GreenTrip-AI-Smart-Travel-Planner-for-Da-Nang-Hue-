@@ -113,7 +113,7 @@ def test_copilot_request_schema_allows_empty_message_only_with_attachment() -> N
 
     req_file = CopilotChatRequest(
         message="",
-        attachment=CopilotAttachmentPayload(type="file", file_name="screenshot_danang.png", mime_type="image/png"),
+        attachment=CopilotAttachmentPayload(type="file", file_name="screenshot_danang.png", mime_type="image/png", extracted_text="Screenshot Đại Nội"),
     )
     assert req_file.attachment is not None
     assert req_file.attachment.file_name == "screenshot_danang.png"
@@ -407,8 +407,9 @@ def test_tiktok_bot_challenge_preserves_url_city_and_blocks_please_wait_overwrit
 
     with (
         patch("app.trips.copilot_attachments._resolve_public_redirects", side_effect=lambda u: u),
+        patch("app.trips.copilot_attachments.is_safe_public_url", return_value=True),
         patch(
-            "app.trips.copilot_attachments.httpx.get",
+            "app.trips.copilot_attachments.safe_get",
             side_effect=[mock_oembed_fail, mock_oembed_fail, mock_html_challenge],
         ),
     ):

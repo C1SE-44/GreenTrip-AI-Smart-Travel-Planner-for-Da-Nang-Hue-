@@ -61,8 +61,8 @@ def test_verify_otp_success() -> None:
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
-    # (id, expected_code, attempts, expires_at, is_used)
-    mock_cursor.fetchone.return_value = ("otp-uuid-1", "654321", 0, expires_at, False)
+    # Auth user lock precedes the latest OTP lookup (including its purpose).
+    mock_cursor.fetchone.side_effect = [("hasagi1706@gmail.com", "ACTIVE"), ("otp-uuid-1", "654321", 0, expires_at, False, "GOOGLE_2FA")]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -97,7 +97,7 @@ def test_verify_otp_wrong_code() -> None:
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=5)
-    mock_cursor.fetchone.return_value = ("otp-uuid-1", "999999", 1, expires_at, False)
+    mock_cursor.fetchone.side_effect = [("hasagi1706@gmail.com", "ACTIVE"), ("otp-uuid-1", "999999", 1, expires_at, False, "GOOGLE_2FA")]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -128,7 +128,7 @@ def test_verify_otp_expired() -> None:
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
     expired_at = datetime.now(timezone.utc) - timedelta(minutes=1)
-    mock_cursor.fetchone.return_value = ("otp-uuid-1", "123456", 0, expired_at, False)
+    mock_cursor.fetchone.side_effect = [("hasagi1706@gmail.com", "ACTIVE"), ("otp-uuid-1", "123456", 0, expired_at, False, "GOOGLE_2FA")]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -160,7 +160,7 @@ def test_resend_otp_success() -> None:
 
     # Last OTP was created 90 seconds ago
     old_created = datetime.now(timezone.utc) - timedelta(seconds=90)
-    mock_cursor.fetchone.side_effect = [(old_created,), ("Minh Nguyen",)]
+    mock_cursor.fetchone.side_effect = [("hasagi1706@gmail.com", "ACTIVE"), (old_created,), ("Minh Nguyen",)]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -193,7 +193,7 @@ def test_resend_otp_rate_limited() -> None:
 
     # Last OTP was created 20 seconds ago (< 60s)
     recent_created = datetime.now(timezone.utc) - timedelta(seconds=20)
-    mock_cursor.fetchone.return_value = (recent_created,)
+    mock_cursor.fetchone.side_effect = [("hasagi1706@gmail.com", "ACTIVE"), (recent_created,)]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,

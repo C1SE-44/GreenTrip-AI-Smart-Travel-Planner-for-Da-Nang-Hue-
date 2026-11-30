@@ -7,7 +7,7 @@ export interface AddToTripModalProps {
   poiIds: string[];
   selectionLabel?: string;
   trips: UserTrip[];
-  onToggleTrip: (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => void;
+  onToggleTrip: (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => boolean | void;
   onCreateTrip: (poiIds: string[]) => void;
   onClose: () => void;
 }
@@ -96,7 +96,8 @@ export default function AddToTripModal({
                       aria-pressed={isAdded}
                       aria-label={`${trip.title}: ${savedCount} trên ${placeCount} địa điểm đã lưu${isAdded ? '' : ', chọn để thêm'}`}
                       onClick={() => {
-                        onToggleTrip(trip.id, poiIds, isAdded);
+                        const committed = onToggleTrip(trip.id, poiIds, isAdded);
+                        if (committed === false) return;
                         setAnnouncement(isAdded
                           ? `Đã bỏ ${placeCount} địa điểm khỏi danh sách Đã lưu của ${trip.title}.`
                           : `Đã lưu ${placeCount - savedCount} địa điểm vào ${trip.title}.`);

@@ -1,7 +1,8 @@
 from enum import Enum
+import re
 from typing import Annotated, Any
 
-from fastapi import Query
+from fastapi import Depends, Query
 from pydantic import BaseModel, ConfigDict
 
 from app.pois.model import POI
@@ -181,7 +182,7 @@ def is_poi_green_transit(poi: POI) -> bool:
     if poi.eco_features:
         for feature in poi.eco_features:
             feat_lower = str(feature).lower()
-            if any(kw in feat_lower for kw in GREEN_TRANSIT_KEYWORDS):
+            if any((bool(re.search(r"\bev\b", feat_lower)) if kw == "ev" else kw in feat_lower) for kw in GREEN_TRANSIT_KEYWORDS):
                 return True
 
     metadata: dict[str, Any] = poi.ai_metadata or {}
@@ -269,6 +270,12 @@ def matches_slider_filters(poi: POI, weights: ParsedSliderWeights) -> bool:
     return True
 
 
+def parse_budget_tier(
+    budget_tier: Annotated[BudgetTierEnum | None, Query(description="Phân khúc ngân sách (all, free, $, $$, $$$, $$$$)")] = None,
+) -> BudgetTierEnum | None:
+    return budget_tier
+
+
 def parse_slider_weights(
     green_weight: Annotated[
         float | None,
@@ -292,12 +299,7 @@ def parse_slider_weights(
             description="Mức phân đoạn du lịch sinh thái (all, basic, balanced, eco, pure)",
         ),
     ] = None,
-    budget_tier: Annotated[
-        BudgetTierEnum | None,
-        Query(
-            description="Phân khúc ngân sách (all, free, $, $$, $$$, $$$$)",
-        ),
-    ] = None,
+    budget_tier: Annotated[BudgetTierEnum | None, Depends(parse_budget_tier)] = None,
     eco_certified_only: Annotated[
         bool,
         Query(

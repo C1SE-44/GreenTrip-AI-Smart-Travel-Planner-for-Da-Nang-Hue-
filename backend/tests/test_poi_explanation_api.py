@@ -317,6 +317,8 @@ class FakeDriver:
 def test_repository_reuses_existing_query_once_with_stable_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(explanation_repository, "_fetch_from_relational_db", lambda _id:
+        explanation_repository._RelationalLookup("found", {"poi": {"id": str(POI_ID), "name": "Sample"}, "facts": []}))
     from app.db import neo4j as neo4j_mod
 
     neo4j_mod.reset_neo4j_cooldown()

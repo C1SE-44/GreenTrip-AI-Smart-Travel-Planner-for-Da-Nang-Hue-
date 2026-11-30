@@ -5,12 +5,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import StreamingResponse
 from psycopg import Connection
 
-from app.auth.service import decode_access_token
+from app.auth.dependencies import get_current_user_id, get_optional_user_id
 from app.db.postgres import get_connection
 from app.rate_limit import rate_limit
 from app.trips.copilot_stream import stream_copilot_chat_events
-from app.trips.itinerary_repository import get_itinerary, save_itinerary
-from app.trips.schedule_validation import validate_schedule_changes
+from app.trips.attachment_security import AttachmentFetchError
+from app.trips.itinerary_repository import get_itinerary, save_validated_itinerary
 from app.trips.schemas import (
     CopilotChatRequest,
     CopilotChatResponse,
@@ -28,15 +28,22 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/trips", tags=["Trip Planner"])
 
 
-def _optional_user_id(authorization: str | None) -> str | None:
-    if not authorization:
-        return None
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Phiên đăng nhập không hợp lệ.")
-    user_id = decode_access_token(authorization.split("Bearer ", 1)[1].strip())
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Phiên đăng nhập không hợp lệ.")
-    return user_id
+def verify_copilot_credentials(authorization: str | None = Header(default=None)) -> str | None:
+    """Guests omit credentials; a provided header must pass central ACTIVE-user auth."""
+    if authorization == "":
+        raise HTTPException(status_code=401, detail="Mã xác thực không hợp lệ.")
+    return get_optional_user_id(authorization)
+
+
+@router.get("/{trip_id}/itinerary", response_model=TripItineraryResponse)
+def read_trip_itinerary(
+    trip_id: str,
+    user_id: str | None = Depends(get_optional_user_id),
+) -> TripItineraryResponse:
+    itinerary = get_itinerary(trip_id, user_id)
+    if itinerary is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có lịch trình được lưu.")
+    return itinerary
 
 
 def get_trips_connection() -> Generator[Connection, None, None]:
@@ -48,29 +55,15 @@ def get_trips_connection() -> Generator[Connection, None, None]:
             conn.close()
 
 
-@router.get("/{trip_id}/itinerary", response_model=TripItineraryResponse)
-def read_trip_itinerary(
-    trip_id: str,
-    authorization: str | None = Header(default=None),
-) -> TripItineraryResponse:
-    itinerary = get_itinerary(trip_id, _optional_user_id(authorization))
-    if itinerary is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Chưa có lịch trình được lưu.")
-    return itinerary
-
-
 @router.put("/{trip_id}/itinerary", response_model=TripItineraryResponse)
 def write_trip_itinerary(
     trip_id: str,
     payload: TripItinerarySyncRequest,
-    authorization: str | None = Header(default=None),
+    current_user_id: str = Depends(get_current_user_id),
 ) -> TripItineraryResponse:
     if trip_id != payload.trip_id:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Mã chuyến đi không khớp.")
-    user_id = _optional_user_id(authorization)
-    previous = get_itinerary(trip_id, user_id)
-    validate_schedule_changes(payload, previous)
-    return save_itinerary(payload, user_id)
+    return save_validated_itinerary(payload, user_id=current_user_id)
 
 
 @router.post(
@@ -93,7 +86,7 @@ def validate_trip_parameters(payload: TripParametersRequest) -> TripParametersRe
     "/copilot/chat",
     response_model=CopilotChatResponse,
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
+    dependencies=[Depends(verify_copilot_credentials), Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
     summary="In-Planner AI Travel Copilot Chat (PB14)",
     description="Trợ lý du lịch AI nhận ngữ cảnh chuyến đi hiện tại để tư vấn và xử lý đổi quán chay, gợi ý tránh mưa.",
 )
@@ -103,6 +96,8 @@ def copilot_chat(
 ) -> CopilotChatResponse:
     try:
         return process_copilot_chat(payload, connection)
+    except AttachmentFetchError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("Failed to process Copilot chat request")
         raise HTTPException(
@@ -114,7 +109,7 @@ def copilot_chat(
 @router.post(
     "/copilot/chat/stream",
     status_code=status.HTTP_200_OK,
-    dependencies=[Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
+    dependencies=[Depends(verify_copilot_credentials), Depends(rate_limit("copilot_chat", max_requests=20, window_seconds=60))],
     summary="In-Planner AI Travel Copilot SSE Stream",
     description="Phát phản hồi trợ lý AI theo luồng Server-Sent Events (status -> delta -> done).",
 )

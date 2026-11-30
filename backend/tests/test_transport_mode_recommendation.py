@@ -200,6 +200,15 @@ def test_segment_transport_switch_recalculation():
     assert resp_anon.status_code == 401
 
     from app.auth.service import create_access_token
+    from app.db.postgres import get_connection
+
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+            ("transport-test-owner", "Transport Test Owner", "transport-test-owner@example.invalid"),
+        )
+        conn.commit()
 
     owner_token = create_access_token("transport-test-owner")
     resp_sample_auth = client.post(

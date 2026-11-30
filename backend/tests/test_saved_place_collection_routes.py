@@ -19,9 +19,18 @@ from app.saved_places.schemas import SavedPlaceCollection
 
 
 @pytest.fixture
-def collection_route_client(monkeypatch: pytest.MonkeyPatch):
+def collection_route_client(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    from app.config import Settings
+    from app.db import postgres
+
     monkeypatch.setenv("JWT_SECRET_KEY", "saved-places-collection-test-secret")
     monkeypatch.setenv("JWT_ALGORITHM", "HS256")
+    monkeypatch.setattr(postgres, "_SQLITE_DB_PATH", tmp_path / "saved_collections_auth.sqlite")
+    monkeypatch.setattr(
+        postgres,
+        "get_settings",
+        lambda: Settings(_env_file=None, APP_ENV="test", DATABASE_URL=""),
+    )
     get_settings.cache_clear()
     with TestClient(app) as client:
         yield client
@@ -29,7 +38,21 @@ def collection_route_client(monkeypatch: pytest.MonkeyPatch):
 
 
 def _headers(user_id: UUID) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(str(user_id))}"}
+    from app.db import postgres
+
+    uid = str(user_id)
+    with postgres.get_connection() as conn:
+        if isinstance(conn, postgres.SQLiteConnectionWrapper):
+            postgres._ensure_sqlite_tables(conn._conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM public.users WHERE user_id = %s", (uid,))
+            if cur.fetchone() is None:
+                cur.execute(
+                    "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                    (uid, f"User {uid[:8]}", f"{uid}@example.invalid"),
+                )
+        conn.commit()
+    return {"Authorization": f"Bearer {create_access_token(uid)}"}
 
 
 def test_collection_listing_requires_authentication(collection_route_client: TestClient) -> None:

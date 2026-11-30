@@ -424,6 +424,7 @@ export default function TripOverviewView({
     setChatMessages((previous) => [...previous, message]);
   };
 
+  const [tripIdeas, setTripIdeas] = useState<string[]>(() => trip.ideas || []);
   const [isApplyingProposal, setIsApplyingProposal] = useState(false);
   const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<
     | { kind: 'assistant' | 'manual'; result: FeasibilityResult }
@@ -436,15 +437,12 @@ export default function TripOverviewView({
 
   const evaluateIdeas = useCallback((ideaIds: string[], extraPois: Poi[] = []): FeasibilityResult => {
     try {
-      const selectedPoiIds = new Set(ideaIds);
+      const selectedPoiIds = Array.from(new Set(ideaIds));
       const mergedCatalog = [...allPois, ...extraPois];
       const byId = new Map<string, Poi>();
       mergedCatalog.forEach((poi) => {
         if (!byId.has(poi.id)) byId.set(poi.id, poi);
       });
-      const selectedPois = Array.from(selectedPoiIds)
-        .map((id) => byId.get(id))
-        .filter((poi): poi is Poi => Boolean(poi));
       const confirmedStops = itineraryPlan.days.flatMap((day) =>
         day.stops
           .filter((stop) => stop.stop_type !== 'rest')
@@ -459,7 +457,7 @@ export default function TripOverviewView({
             city: stop.city,
           })),
       );
-      return evaluateTripFeasibility(trip, selectedPois, confirmedStops);
+      return evaluateTripFeasibility(trip, selectedPoiIds, Array.from(byId.values()), confirmedStops);
     } catch {
       return unavailableFeasibilityResult();
     }
@@ -643,7 +641,7 @@ export default function TripOverviewView({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // ─── DANH SÁCH Ý TƯỞNG (IDEAS / WISHLIST) CỦA CHUYẾN ĐI ───
-  const [tripIdeas, setTripIdeas] = useState<string[]>(() => trip.ideas || []);
+  // tripIdeas state is hoisted above feasibility hooks so evaluateIdeas/useMemo can reference it safely.
 
   // ─── STATE CHO GỢI Ý ĐỊA ĐIỂM (TOP 10 TỐI ƯU THEO BACKEND PB09) ───
 const [recommendedPois, setRecommendedPois] = useState<RecommendedPoi[]>([]);

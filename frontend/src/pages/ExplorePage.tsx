@@ -296,12 +296,10 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     const targetTrip = userTrips.find((item) => item.id === tripId);
     if (targetTrip) {
       try {
-        const beforeIds = new Set(targetTrip.ideas ?? targetTrip.savedPlaces ?? []);
-        const afterIds = new Set([...beforeIds, ...poiIds]);
-        const beforePois = allPois.filter((poi) => beforeIds.has(poi.id));
-        const afterPois = allPois.filter((poi) => afterIds.has(poi.id));
-        const before = evaluateTripFeasibility(targetTrip, beforePois, []);
-        const after = evaluateTripFeasibility(targetTrip, afterPois, []);
+        const beforeIds = Array.from(new Set(targetTrip.ideas ?? targetTrip.savedPlaces ?? []));
+        const afterIds = Array.from(new Set([...beforeIds, ...poiIds]));
+        const before = evaluateTripFeasibility(targetTrip, beforeIds, allPois, []);
+        const after = evaluateTripFeasibility(targetTrip, afterIds, allPois, []);
         if (hasSignificantRiskIncrease(before, after)) {
           setPendingFeasibilityAction({ kind: 'add-to-trip', tripId, poiIds, result: after });
           return false;
@@ -2602,11 +2600,10 @@ src={resolveTripCoverImage(trip.image || trip.coverImage, trip.destination)}
                 'Ngân sách',
               ],
             };
-            const selectedIds = new Set(ideas ?? savedPlaces ?? []);
-            if (selectedIds.size > 0) {
+            const selectedIds = Array.from(new Set(ideas ?? savedPlaces ?? []));
+            if (selectedIds.length > 0) {
               try {
-                const selectedPois = allPois.filter((poi) => selectedIds.has(poi.id));
-                const after = evaluateTripFeasibility(trip, selectedPois, []);
+                const after = evaluateTripFeasibility(trip, selectedIds, allPois, []);
                 if (requiresFeasibilityConfirmation(after)) {
                   setPendingFeasibilityAction({ kind: 'create-trip', trip, result: after, openInItinerary: options?.openInItinerary });
                   return false;

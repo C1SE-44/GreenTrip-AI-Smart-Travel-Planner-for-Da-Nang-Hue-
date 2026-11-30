@@ -252,6 +252,14 @@ def test_segment_transport_invalid_segment_index():
     from app.auth.service import create_access_token
     from app.db.postgres import get_connection
 
+    with get_connection() as conn:
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+            ("deep-qa-owner", "Deep QA Owner", "deep-qa-owner@example.invalid"),
+        )
+        conn.commit()
+
     owner_token = create_access_token("deep-qa-owner")
     resp_sample = client.post(
         "/itineraries/sample-danang-hue-3d/days/1/segment-transport",

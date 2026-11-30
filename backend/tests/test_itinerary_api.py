@@ -6,6 +6,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.auth.service import create_access_token
@@ -13,7 +14,28 @@ from app.config import Settings
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def _isolate_itinerary_api_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.db import postgres
+
+    monkeypatch.setattr(postgres, "_SQLITE_DB_PATH", tmp_path / "itinerary-api.sqlite")
+    monkeypatch.setattr(postgres, "get_settings", lambda: Settings(_env_file=None, APP_ENV="test", DATABASE_URL=""))
+
+
 def _auth_headers(user_id: str = "itinerary-test-user") -> dict[str, str]:
+    from app.db import postgres
+
+    with postgres.get_connection() as conn:
+        if isinstance(conn, postgres.SQLiteConnectionWrapper):
+            postgres._ensure_sqlite_tables(conn._conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM public.users WHERE user_id = %s", (user_id,))
+            if cur.fetchone() is None:
+                cur.execute(
+                    "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                    (user_id, f"User {user_id[:8]}", f"{user_id}@example.invalid"),
+                )
+        conn.commit()
     return {"Authorization": f"Bearer {create_access_token(user_id)}"}
 
 
@@ -133,7 +155,7 @@ def test_itinerary_rest_period_persists_as_a_timed_non_poi_stop(tmp_path, monkey
     }
 
     with TestClient(app) as client:
-        auth_headers = {"Authorization": f"Bearer {create_access_token('itinerary-user-2')}"}
+        auth_headers = _auth_headers("itinerary-user-2")
         saved = client.put(f"/trips/{payload['trip_id']}/itinerary", json=payload, headers=auth_headers)
         loaded = client.get(f"/trips/{payload['trip_id']}/itinerary", headers=auth_headers)
 
@@ -345,11 +367,9 @@ def test_guest_can_read_and_update_seeded_sample_trip_while_private_trip_stays_4
         )
         assert guest_put.status_code == 401
 
-        from app.auth.service import create_access_token
-
         auth_sample_put = client.put(
             "/trips/sample-demo-3d/itinerary",
-            headers={"Authorization": f"Bearer {create_access_token('demo-user')}"},
+            headers=_auth_headers("demo-user"),
             json={
                 "trip_id": "sample-demo-3d",
                 "title": "Demo 3N Updated",

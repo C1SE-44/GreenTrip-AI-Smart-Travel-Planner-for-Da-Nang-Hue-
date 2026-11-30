@@ -1902,7 +1902,7 @@ export default function TripItineraryView({
       return;
     }
     setIsExportingPdf(true);
-    setErrorMessage(null);
+    setErrorMessage('');
     try {
       await flushPendingSave();
       if (hasUnsyncedDraft.current) {

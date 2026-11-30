@@ -272,7 +272,7 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
 });
 
 test('Planner schedule generation includes current recommendations and previews before saving', () => {
-  const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
+  const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8').replace(/\r\n/g, '\n');
   assert.ok(viewContent.includes('const availableRecommendations = excludeDismissedPois(scheduleRecommendations, dismissed);'), 'Dismissed recommendations are excluded before scheduling');
   assert.ok(viewContent.includes('      availableRecommendations,\n      tripWithValidBudget'), 'Current recommendation results are passed to the existing scheduler');
   assert.ok(viewContent.includes('if (isSchedulePreviewRef.current) return;'), 'Autosave must stop while a generated schedule is a draft');

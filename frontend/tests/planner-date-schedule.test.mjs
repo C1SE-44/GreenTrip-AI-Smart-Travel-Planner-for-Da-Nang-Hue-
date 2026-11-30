@@ -24,8 +24,18 @@ test('Landing sample opens only after its complete plan syncs to the account', a
   };
   let savedPlan;
   let saveCalls = 0;
+  const transport = load('../src/services/transport.ts', {
+    '@/lib/api': { fetchJson: async () => { throw new Error('Network is not used'); } },
+  });
+  const accountTrips = load('../src/utils/accountTrips.ts', {
+    '@/services/transport': transport,
+  });
+  const tripBudget = load('../src/utils/tripBudget.ts');
+  const samplePoiValidation = load('../src/utils/samplePoiValidation.ts');
   const dependencies = {
-    '@/utils/accountTrips': load('../src/utils/accountTrips.ts'),
+    '@/utils/accountTrips': accountTrips,
+    '@/utils/tripBudget': tripBudget,
+    '@/utils/samplePoiValidation': samplePoiValidation,
     '@/utils/tripDates': { dateAt: () => '2026-12-01', vietnamNow: () => ({ date: '2026-11-27', minutes: 600 }) },
     '@/services/auth': { getAccessToken: () => 'test-token' },
     '@/services/itineraryService': {
@@ -454,10 +464,17 @@ test('Legacy unsynced drafts migrate only when the signed-in account already own
     removeItem: (key) => data.delete(key),
   };
   let savedRequests = 0;
+  const transport = load('../src/services/transport.ts', {
+    '@/lib/api': { fetchJson: async () => { throw new Error('Network is not used'); } },
+  });
+  const accountTrips = load('../src/utils/accountTrips.ts', {
+    '@/services/transport': transport,
+  });
   const service = load(
     '../src/services/itineraryService.ts',
     {
       '@/utils/tripDates': dates,
+      '@/utils/accountTrips': accountTrips,
       '@/lib/api': {
         fetchJson: async (_url, options = {}) => {
           if (options.method === 'POST') {
@@ -471,7 +488,7 @@ test('Legacy unsynced drafts migrate only when the signed-in account already own
     { localStorage: storage },
   );
   const plan = service.createEmptyItinerary({ id: 'legacy-owned-trip', title: 'Recovered', destination: 'Huế', daysCount: 1 });
-  data.set('greentrip_user_trips:account-a', JSON.stringify([{ id: plan.trip_id }]));
+  data.set(accountTrips.guestClaimOwnerKey(plan.trip_id), 'account-a');
   data.set(`greentrip_itinerary_pending_${plan.trip_id}`, JSON.stringify(plan));
 
   assert.equal((await service.getTripItinerary(plan.trip_id)).title, 'Recovered');

@@ -10,12 +10,21 @@ export interface TripPdfDownloadResult {
   filename: string;
 }
 
-const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*\x00-\x1f\x7f]+/g;
+const UNSAFE_FILENAME_CHARS_RE = /[<>:"/\\|?*]+/g;
+
+function stripControlChars(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    out += code <= 0x1f || code === 0x7f ? '_' : value[i];
+  }
+  return out;
+}
 
 function sanitizeDownloadFilename(candidate: string): string {
-  const cleaned = candidate
+  const cleaned = stripControlChars(candidate)
     .replace(UNSAFE_FILENAME_CHARS_RE, '_')
-    .replace(/\s+/g, '_')
+    .replace(/[\s_]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 100);
   const base = cleaned || 'GreenTrip_Itinerary.pdf';

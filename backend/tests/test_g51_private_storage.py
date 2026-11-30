@@ -170,6 +170,8 @@ def test_incompatible_workspace_schema_is_not_dropped_or_replaced(qa):
 def production(**overrides):
     return Settings(_env_file=None, APP_ENV="production", JWT_SECRET_KEY="g51-secret-configured-for-test-only-2026",
                     DATABASE_URL="postgresql://qa-only-placeholder/not-contacted",
+                    FRONTEND_URL="https://example.com",
+                    PUBLIC_API_URL="https://example.com/api",
                     **{"APP_DATA_DIR": "", "ASSISTANT_STORE_PATH": "", **overrides})
 
 

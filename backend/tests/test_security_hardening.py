@@ -39,8 +39,19 @@ def test_production_accepts_strong_jwt_secret_and_dev_allows_default(monkeypatch
 
 
 def test_login_rate_limit_blocks_excess_requests_and_isolates_ip() -> None:
-    client_a = TestClient(app, client=("203.0.113.10", 50000))
-    client_b = TestClient(app, client=("203.0.113.99", 50000))
+    # Starlette 0.38 (pinned by FastAPI 0.115) has no TestClient(client=...).
+    # Set the ASGI peer address, not a spoofable forwarding header.
+    class PeerAddressApp:
+        def __init__(self, host):
+            self.host = host
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] == "http":
+                scope = {**scope, "client": (self.host, 50000)}
+            await app(scope, receive, send)
+
+    client_a = TestClient(PeerAddressApp("203.0.113.10"))
+    client_b = TestClient(PeerAddressApp("203.0.113.99"))
     with patch("app.auth.router.authenticate_user", return_value=None):
         for _ in range(10):
             resp = client_a.post(
@@ -51,6 +62,7 @@ def test_login_rate_limit_blocks_excess_requests_and_isolates_ip() -> None:
 
         blocked = client_a.post(
             "/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.99", "X-Real-IP": "203.0.113.99"},
             json={"email": "user@example.com", "password": "wrong-password"},
         )
         assert blocked.status_code == 429

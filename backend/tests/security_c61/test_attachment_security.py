@@ -5,6 +5,7 @@ import http.client
 import json
 from pathlib import Path
 import socket
+import subprocess
 import sys
 import types
 from urllib.parse import unquote, urlparse
@@ -388,6 +389,14 @@ def test_existing_schema_regression_uses_real_content():
 
 
 def test_no_application_settings_database_or_external_clients_imported():
-    assert not any(name in sys.modules for name in (
-        "app.config", "app.main", "app.db.postgres", "app.db.neo4j", "redis", "neo4j",
-    ))
+    # A full-suite collection legitimately imports app.main in other test modules.
+    # Check this module's own import footprint in a fresh interpreter instead.
+    code = """
+import runpy, sys
+runpy.run_path(sys.argv[1], run_name='attachment_import_probe')
+for name in ('app.config', 'app.main', 'app.db.postgres', 'app.db.neo4j', 'redis', 'neo4j'):
+    assert name not in sys.modules, f'Attachment security import leaked {name}'
+"""
+    result = subprocess.run([sys.executable, "-c", code, str(Path(__file__).resolve())],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr

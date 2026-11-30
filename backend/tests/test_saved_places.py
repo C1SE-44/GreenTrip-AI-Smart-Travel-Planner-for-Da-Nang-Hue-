@@ -59,7 +59,15 @@ class SavedPlacesCursor:
 
     def execute(self, query: str, parameters: tuple[Any, ...] | None = None) -> None:
         params = parameters or ()
-        if "WITH saved AS" in query:
+        sql = " ".join(query.split())
+        if sql == "SET TRANSACTION ISOLATION LEVEL READ COMMITTED":
+            self.rows = []
+        elif sql == "SELECT user_id FROM public.users WHERE user_id = %s FOR UPDATE":
+            self.rows = [(UUID(str(params[0])),)]
+        elif sql.startswith("SELECT collection_id, name FROM public.saved_place_collections"):
+            user_id = UUID(str(params[0]))
+            self.rows = [(cid, "Địa điểm của tôi") for (owner, cid), _ in self.database.collections.items() if owner == user_id]
+        elif "WITH saved AS" in query:
             user_id = UUID(str(params[0]))
             collection_id = UUID(str(params[1])) if params[1] else None
             selected: dict[UUID, datetime] = {}

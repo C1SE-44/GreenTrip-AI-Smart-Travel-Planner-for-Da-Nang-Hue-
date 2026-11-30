@@ -73,9 +73,12 @@ def test_verify_google_token_fails_closed_without_client_id(monkeypatch: pytest.
     get_settings.cache_clear()
     try:
         with patch("google.oauth2.id_token.verify_oauth2_token") as mock_verify:
-            result = auth_service.verify_google_token("fake.google.token")
-        assert result is None
+            with pytest.raises(auth_service.GoogleVerificationUnavailable):
+                auth_service.verify_google_token("fake.google.token")
         mock_verify.assert_not_called()
+        response = client.post("/auth/google", json={"credential": "fake.google.token"})
+        assert response.status_code == 503
+        assert "access_token" not in response.json()
     finally:
         get_settings.cache_clear()
 
@@ -165,7 +168,10 @@ def test_otp_routes_accept_sqlite_string_timestamps_and_avoid_interval_sql(jwt_s
     mock_conn = MagicMock()
     mock_cursor = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
-    mock_cursor.fetchone.return_value = ("otp-uuid-1", "654321", 0, naive_future, 0)
+    mock_cursor.fetchone.side_effect = [
+        ("hasagi1706@gmail.com", "ACTIVE"),
+        ("otp-uuid-1", "654321", 0, naive_future, 0, "GOOGLE_2FA"),
+    ]
 
     with patch("app.auth.router.get_connection") as mock_get_conn:
         mock_get_conn.return_value.__enter__.return_value = mock_conn
@@ -177,7 +183,9 @@ def test_otp_routes_accept_sqlite_string_timestamps_and_avoid_interval_sql(jwt_s
 
     old_created_str = (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat()
     mock_cursor.execute.reset_mock()
-    mock_cursor.fetchone.side_effect = [(old_created_str,), ("Minh Nguyen",)]
+    mock_cursor.fetchone.side_effect = [
+        ("hasagi1706@gmail.com", "ACTIVE"), (old_created_str, "GOOGLE_2FA"), ("Minh Nguyen",),
+    ]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,

@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.auth.dependencies import get_current_user_id
+from app.assistant import store, workspaces
 from app.trips.itinerary_repository import (
     delete_user_itinerary,
     get_itinerary_with_ownership,
     list_user_itineraries,
-    save_itinerary,
+    save_validated_itinerary,
     update_itinerary_metadata,
 )
 from app.trips.pdf_service import generate_itinerary_pdf, sanitize_pdf_filename
@@ -31,7 +32,7 @@ def save_my_trip(
     payload: TripItinerarySyncRequest,
     current_user_id: str = Depends(get_current_user_id),
 ) -> TripItineraryResponse:
-    return save_itinerary(payload, user_id=current_user_id)
+    return save_validated_itinerary(payload, user_id=current_user_id)
 
 
 @router.get(
@@ -79,6 +80,8 @@ def update_my_trip(
         title=payload.title,
         start_date=payload.start_date,
         destination=payload.destination,
+        metadata=payload.metadata,
+        expected_updated_at=payload.expected_updated_at,
     )
 
 
@@ -93,7 +96,45 @@ def delete_my_trip(
     trip_id: str,
     current_user_id: str = Depends(get_current_user_id),
 ) -> DeleteTripResponse:
-    delete_user_itinerary(trip_id=trip_id, user_id=current_user_id)
+    itinerary_deleted = False
+    try:
+        # Serialize with assistant apply/recovery; workspace transactions close
+        # before the PG DELETE. Each store commits independently; the tombstone
+        # remains durable if the next store fails.
+        with store.trip_sessions(current_user_id, trip_id):
+            try:
+                get_itinerary_with_ownership(trip_id=trip_id, user_id=current_user_id)
+                exists = True
+            except HTTPException as error:
+                if error.status_code != 404:
+                    raise
+                exists = False
+            receipt = workspaces.trip_deletion_state(trip_id, current_user_id)
+            if not exists and receipt is None:
+                raise HTTPException(404, "Không tìm thấy chuyến đi cần xóa.")
+            workspaces.prepare_trip_deletion(trip_id, current_user_id)
+            if exists:
+                try:
+                    delete_user_itinerary(trip_id=trip_id, user_id=current_user_id)
+                except HTTPException as error:
+                    if error.status_code != 404:
+                        raise
+            itinerary_deleted = True
+            workspaces.finalize_trip_deletion(trip_id, current_user_id)
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+        raise HTTPException(503, detail={
+            "code": "TRIP_DELETION_RECONCILIATION_REQUIRED",
+            "message": "Xóa chuyến chưa hoàn tất. Hãy thử xóa lại để xác minh và dọn bản lưu riêng.",
+            **({"itinerary_deleted": True} if itinerary_deleted else {}),
+        }) from error
+    except Exception as error:
+        raise HTTPException(503, detail={
+            "code": "TRIP_DELETION_RECONCILIATION_REQUIRED",
+            "message": "Xóa chuyến chưa hoàn tất. Hãy thử xóa lại để dọn bản lưu riêng.",
+            **({"itinerary_deleted": True} if itinerary_deleted else {}),
+        }) from error
     return DeleteTripResponse(
         success=True,
         message="Đã xóa chuyến đi thành công.",

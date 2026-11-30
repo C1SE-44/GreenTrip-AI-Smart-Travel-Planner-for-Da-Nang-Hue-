@@ -22,6 +22,7 @@ import type { ExploreTabId } from '@/components/explore/exploreUtils';
 import TripPackagesSection from './TripPackagesSection';
 import type { TripPackageLaunch } from './tripPackages';
 import type { Poi } from '@/data/pois';
+import type { AuthoritativeCatalogStatus } from '@/utils/samplePoiValidation';
 
 export interface HomeDashboardViewProps {
   onNavigateToExplore: (initialTab?: ExploreTabId) => void;
@@ -31,6 +32,7 @@ export interface HomeDashboardViewProps {
   pois?: Poi[];
   poisLoading?: boolean;
   poisError?: string | null;
+  poisCatalogStatus?: AuthoritativeCatalogStatus;
   onNavigateToChat?: (initialPrompt?: string) => void;
   currentUser?: { full_name?: string; email?: string } | null;
   onRetryPois?: () => void;
@@ -254,10 +256,11 @@ export default function HomeDashboardView({
   onNavigateToSaved,
   onNavigateToChat,
   onCreateTrip,
-  currentUser,
   pois = [],
   poisLoading = false,
   poisError = null,
+  poisCatalogStatus,
+  currentUser,
   onRetryPois,
   savedIds = new Set<string>(),
   pendingSaveIds = new Set<string>(),
@@ -770,6 +773,7 @@ export default function HomeDashboardView({
           pois={pois}
           isLoading={poisLoading}
           loadError={poisError}
+          catalogStatus={poisCatalogStatus}
           onSelectPackage={(launch) => onCreateTrip(launch.destination, launch.title, launch)}
           onExplorePois={() => onNavigateToExplore('for-you')}
         />

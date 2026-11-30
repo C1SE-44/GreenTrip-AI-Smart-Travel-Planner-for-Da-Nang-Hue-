@@ -504,7 +504,7 @@ def process(request, user_id):
                 {"id": str(uuid4()), "role": "assistant", **result},
             ]
         )
-        state["messages"] = state["messages"][-80:]
+        state["messages"] = state["messages"][-store.MAX_SESSION_MESSAGES:]
         return result
 
 
@@ -1309,20 +1309,73 @@ def _progress_after_in_trip_apply(progress, before, after, meta, alternative):
     return result
 
 
-def reconcile_in_trip_apply(user_id, trip_id):
-    """Reconcile a durable cross-store intent against the currently saved plan."""
+def _mark_draft_applied(state):
+    state["draft"] = None
+    state.pop("plan_base", None)
+    state.pop("plan_base_digest", None)
+    state["plan_edits"] = {}
+    state["messages"].append({
+        "id": str(uuid4()), "role": "assistant",
+        "text": "Đã áp dụng lịch trình vào chuyến đi.", "action": "itinerary_saved",
+    })
+    state["messages"] = state["messages"][-store.MAX_SESSION_MESSAGES:]
+
+
+def _finish_reconciled_drafts(states, trip_id, operation):
+    # Match the existing deterministic operation ID, including legacy receipts
+    # without session metadata; never discard a newer/different draft.
+    for state in states:
+        draft = state.get("draft") or {}
+        if not draft.get("in_trip"):
+            continue
+        choices = {"primary"}
+        choices.update(str(item.get("id") or "primary") for item in draft.get("alternatives") or [])
+        operation_ids = {str(uuid5(NAMESPACE_URL, f"greentrip-in-trip:{trip_id}:{draft.get('id')}:{choice}")) for choice in choices}
+        if operation.get("operation_id") in operation_ids:
+            _mark_draft_applied(state)
+
+
+def reconcile_in_trip_apply(user_id, trip_id, *, _operation_id=None):
+    """Serialize public recovery with apply so an in-flight write is not cancelled.
+
+    Apply's exception recovery already holds session(); it must not reacquire the
+    SQLite writer lock. That path finalizes its own session when apply returns.
+    """
+    if _operation_id is not None:
+        return _reconcile_in_trip_apply_locked(user_id, trip_id, [], _operation_id)
+    try:
+        with store.trip_sessions(user_id, trip_id) as states:
+            return _reconcile_in_trip_apply_locked(user_id, trip_id, states.values())
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(409, {
+            "code": "IN_TRIP_RECONCILIATION_REQUIRED",
+            "message": "Recovery could not finalize the session. The durable receipt is retained; retry reconciliation.",
+        }) from error
+
+
+def _reconcile_in_trip_apply_locked(user_id, trip_id, states, operation_id=None):
     pending = workspaces.pending_in_trip_apply(trip_id, user_id)
     current = owned_itinerary(trip_id, user_id)
     if current is None:
         raise HTTPException(404, "No saved itinerary exists for this trip.")
     if not pending:
         workspace = workspaces.load_if_registered(trip_id, user_id) or {}
+        last = workspaces.last_in_trip_apply(trip_id, user_id) or {}
+        status = "CLEAN"
+        if last.get("outcome") == "APPLIED":
+            _finish_reconciled_drafts(states, trip_id, last)
+            if operation_id == last.get("operation_id") and last.get("itinerary_digest") == itinerary_content_digest(current):
+                status = "APPLIED"
         return {
-            "status": "CLEAN",
+            "status": status,
             "itinerary": current,
             "actual_progress": workspace.get("actualProgress"),
             "workspace_revision": workspace.get("workspaceRevision"),
         }
+    if operation_id is not None and pending.get("operation_id") != operation_id:
+        raise HTTPException(409, {"code": "IN_TRIP_RECONCILIATION_REQUIRED", "message": "Another apply operation requires reconciliation."})
     resolution = workspaces.reconcile_in_trip_apply(
         trip_id,
         user_id,
@@ -1338,6 +1391,8 @@ def reconcile_in_trip_apply(user_id, trip_id):
                 "message": "The current itinerary matches neither side of the pending apply. Keep both stores unchanged and resolve manually.",
             },
         )
+    if resolution["status"] == "APPLIED":
+        _finish_reconciled_drafts(states, trip_id, pending)
     return {
         "status": resolution["status"],
         "itinerary": current,
@@ -1355,6 +1410,8 @@ def apply(user_id, request):
                 409,
                 "Bản nháp đã thay đổi hoặc được áp dụng. Hãy tạo lại bản xem trước.",
             )
+        if draft.get("in_trip") and workspaces.has_pending_in_trip_apply(request.trip_id, user_id):
+            raise HTTPException(409, {"code": "IN_TRIP_RECONCILIATION_REQUIRED", "message": "A pending apply must be reconciled before retrying."})
         if digest(before) != draft["before_digest"]:
             raise HTTPException(
                 409, "Lịch đã được sửa ở nơi khác. Hãy tạo lại bản nháp từ lịch mới."
@@ -1376,7 +1433,7 @@ def apply(user_id, request):
                     "action": "budget_saved",
                 }
             )
-            state["messages"] = state["messages"][-80:]
+            state["messages"] = state["messages"][-store.MAX_SESSION_MESSAGES:]
             return {
                 "text": "Đã cập nhật ngân sách của chuyến.",
                 "budget": draft["budget"],
@@ -1398,6 +1455,12 @@ def apply(user_id, request):
         if in_trip:
             _validate_in_trip_locked_stops(before, after, in_trip)
         payload = TripItinerarySyncRequest.model_validate(after)
+        if in_trip:
+            # Journal the actual G2 merged metadata, not a partial update that
+            # would hash differently after persistence/restart (empty JSON reads as None).
+            metadata = ({**((before or {}).get("metadata") or {}), **payload.metadata}
+                        if payload.metadata is not None else (before or {}).get("metadata"))
+            payload = payload.model_copy(update={"metadata": metadata or None})
         updated_workspace = None
         result_itinerary = None
         operation_id = None
@@ -1461,7 +1524,7 @@ def apply(user_id, request):
             if not in_trip:
                 raise
             try:
-                resolution = reconcile_in_trip_apply(user_id, request.trip_id)
+                resolution = reconcile_in_trip_apply(user_id, request.trip_id, _operation_id=operation_id)
             except Exception as recovery_error:
                 raise HTTPException(
                     409,
@@ -1488,19 +1551,7 @@ def apply(user_id, request):
                         "message": "The current itinerary matches neither side of the pending apply. Keep both stores unchanged and resolve manually.",
                     },
                 ) from write_error
-        state["draft"] = None
-        state.pop("plan_base", None)
-        state.pop("plan_base_digest", None)
-        state["plan_edits"] = {}
-        state["messages"].append(
-            {
-                "id": str(uuid4()),
-                "role": "assistant",
-                "text": "Đã áp dụng lịch trình vào chuyến đi.",
-                "action": "itinerary_saved",
-            }
-        )
-        state["messages"] = state["messages"][-80:]
+        _mark_draft_applied(state)
         return {
             "text": "Đã áp dụng lịch trình vào chuyến đi.",
             "itinerary": result_itinerary,

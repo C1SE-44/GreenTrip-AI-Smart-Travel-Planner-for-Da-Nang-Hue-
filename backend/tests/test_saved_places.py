@@ -59,7 +59,15 @@ class SavedPlacesCursor:
 
     def execute(self, query: str, parameters: tuple[Any, ...] | None = None) -> None:
         params = parameters or ()
-        if "WITH saved AS" in query:
+        sql = " ".join(query.split())
+        if sql == "SET TRANSACTION ISOLATION LEVEL READ COMMITTED":
+            self.rows = []
+        elif sql == "SELECT user_id FROM public.users WHERE user_id = %s FOR UPDATE":
+            self.rows = [(UUID(str(params[0])),)]
+        elif sql.startswith("SELECT collection_id, name FROM public.saved_place_collections"):
+            user_id = UUID(str(params[0]))
+            self.rows = [(cid, "Địa điểm của tôi") for (owner, cid), _ in self.database.collections.items() if owner == user_id]
+        elif "WITH saved AS" in query:
             user_id = UUID(str(params[0]))
             collection_id = UUID(str(params[1])) if params[1] else None
             selected: dict[UUID, datetime] = {}
@@ -125,9 +133,20 @@ class SavedPlacesCursor:
 
 
 @pytest.fixture
-def saved_places_client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, SavedPlacesDatabase]:
+def saved_places_client(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> tuple[TestClient, SavedPlacesDatabase]:
+    from app.config import Settings
+    from app.db import postgres
+
     monkeypatch.setenv("JWT_SECRET_KEY", "saved-places-test-secret")
     monkeypatch.setenv("JWT_ALGORITHM", "HS256")
+    monkeypatch.setattr(postgres, "_SQLITE_DB_PATH", tmp_path / "saved_places_auth.sqlite")
+    monkeypatch.setattr(
+        postgres,
+        "get_settings",
+        lambda: Settings(_env_file=None, APP_ENV="test", DATABASE_URL=""),
+    )
     get_settings.cache_clear()
     database = SavedPlacesDatabase()
     poi_id = UUID("11111111-1111-4111-8111-111111111111")
@@ -153,7 +172,21 @@ def saved_places_client(monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, Sa
 
 
 def auth_header(user_id: UUID) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(str(user_id))}"}
+    from app.db import postgres
+
+    uid = str(user_id)
+    with postgres.get_connection() as conn:
+        if isinstance(conn, postgres.SQLiteConnectionWrapper):
+            postgres._ensure_sqlite_tables(conn._conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM public.users WHERE user_id = %s", (uid,))
+            if cur.fetchone() is None:
+                cur.execute(
+                    "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                    (uid, f"User {uid[:8]}", f"{uid}@example.invalid"),
+                )
+        conn.commit()
+    return {"Authorization": f"Bearer {create_access_token(uid)}"}
 
 
 def test_authenticated_user_saves_valid_poi_idempotently_and_gets_full_poi(

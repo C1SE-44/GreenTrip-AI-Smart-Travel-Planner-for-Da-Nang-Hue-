@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Car, Check, Info, RefreshCw, Train, X } from 'lucide-react';
 import type { ApiError } from '@/lib/api';
-import { saveTripWorkspace } from '@/services/tripWorkspace';
+import { loadTripWorkspace, saveTripWorkspace, tokenNow } from '@/services/tripWorkspace';
 import {
   buildConfirmedTransportPlan,
   buildTransportPreviewRequest,
@@ -12,6 +12,7 @@ import {
   type TransportMode,
   type TransportPreviewResponse,
   type TransportRouteOption,
+  type TripTransportPlan,
 } from '@/services/transport';
 import type { TripItinerary } from '@/services/itineraryService';
 import type { UserTrip } from '@/pages/ExplorePage';
@@ -128,7 +129,8 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
     () => JSON.stringify(buildTransportPreviewRequest(trip, itinerary)),
     [trip, itinerary],
   );
-  const [response, setResponse] = useState<TransportPreviewResponse | null>(null);
+  const [loadedResponse, setResponse] = useState<TransportPreviewResponse | null>(null);
+  const [responseScope, setResponseScope] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [guestLocked, setGuestLocked] = useState(false);
@@ -137,6 +139,44 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
+  const [storedPlan, setStoredPlan] = useState<TripTransportPlan | undefined>();
+  const [workspaceReady, setWorkspaceReady] = useState('');
+  const [workspaceRevision, setWorkspaceRevision] = useState<number | undefined>();
+  const token = tokenNow();
+  const scopeKey = JSON.stringify([trip.id, token, requestKey, retry]);
+  const response = responseScope === scopeKey ? loadedResponse : null;
+  const currentScope = useRef(scopeKey);
+  const latestTrip = useRef(trip);
+  currentScope.current = scopeKey;
+  latestTrip.current = trip;
+  const saveInFlight = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setWorkspaceReady('');
+    setStoredPlan(undefined);
+    setWorkspaceRevision(undefined);
+    void loadTripWorkspace(trip.id, controller.signal).then((workspace) => {
+      if (controller.signal.aborted || currentScope.current !== scopeKey || token !== tokenNow()) return;
+      // PostgreSQL/parent owns trip metadata; hydrate only the workspace's transport fields.
+      setStoredPlan(workspace?.transportPlan);
+      setWorkspaceRevision(workspace?.workspaceRevision);
+      setWorkspaceReady(scopeKey);
+    }).catch(() => {
+      if (!controller.signal.aborted && currentScope.current === scopeKey && token === tokenNow()) {
+        setSaveError('Chưa tải được phương tiện đã lưu. Bấm Thử lại trước khi lưu thay đổi.');
+      }
+    });
+    return () => controller.abort();
+  }, [trip.id, token, retry, requestKey, scopeKey]);
+
+  useEffect(() => {
+    currentScope.current = scopeKey;
+    setSaving(false);
+    saveInFlight.current = false;
+    setSaveMessage('');
+    return () => { currentScope.current = ''; };
+  }, [scopeKey]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -153,7 +193,13 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
     setGuestLocked(false);
     setLoading(true);
     void previewTransport(JSON.parse(requestKey), controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setResponse(result); })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          if (result.trip_id !== trip.id) throw new Error('Transport preview belongs to another trip.');
+          setResponse(result);
+          setResponseScope(scopeKey);
+        }
+      })
       .catch((cause: ApiError) => {
         if (!controller.signal.aborted && cause.name !== 'AbortError') {
           if (cause.status === 401) {
@@ -165,44 +211,55 @@ export default function TransportOptionsPanel({ trip, itinerary, disabled = fals
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [requestKey, retry]);
+  }, [requestKey, retry, token, trip.id, scopeKey]);
 
   const confirmed = useMemo(
-    () => currentTransportSelections(trip.transportPlan, 'confirmed', response?.itinerary_fingerprint || ''),
-    [trip.transportPlan, response?.itinerary_fingerprint],
+    () => workspaceReady === scopeKey
+      ? currentTransportSelections(storedPlan, 'confirmed', response?.itinerary_fingerprint || '', response?.legs) : {},
+    [storedPlan, response, workspaceReady, scopeKey],
   );
   useEffect(() => {
     if (response) setDraft(confirmed);
   }, [response?.itinerary_fingerprint, confirmed, response]);
 
-  const staleSelection = Boolean(response && trip.transportPlan?.confirmedAlternatives.some((item) =>
+  const staleSelection = Boolean(response && workspaceReady === scopeKey && storedPlan?.confirmedAlternatives.some((item) =>
     item.alternativeId === response.alternative_id && item.itineraryFingerprint !== response.itinerary_fingerprint,
   ));
   const pending = !sameSelections(draft, confirmed);
-  const canApply = Boolean(response && pending && !disabled && !loading && !saving);
+  const canApply = Boolean(response && workspaceReady === scopeKey && pending && !disabled && !loading && !saving);
 
   const applySelections = async () => {
-    if (!response || !canApply) return;
+    if (!response || !canApply || saveInFlight.current) return;
+    saveInFlight.current = true;
+    const requestScope = scopeKey;
+    const isCurrent = () => currentScope.current === requestScope && token === tokenNow();
     setSaving(true);
     setSaveError('');
     setSaveMessage('');
-    const legIds = new Set(response.legs.map((leg) => leg.leg_id));
-    const selections = Object.fromEntries(Object.entries(draft).filter(([legId]) => legIds.has(legId)));
+    const selections = Object.fromEntries(Object.entries(draft).filter(([legId, mode]) => response.legs.some((leg) =>
+      leg.leg_id === legId && leg.options.some((option) => option.mode === mode && canSelectTransportOption(option)))));
     const transportPlan = buildConfirmedTransportPlan(
-      trip.transportPlan,
+      storedPlan,
       response.alternative_id,
       response.itinerary_fingerprint,
       selections,
       new Date().toISOString(),
     );
     try {
-      const savedTrip = await saveTripWorkspace({ ...trip, transportPlan });
-      onTripUpdate?.(savedTrip);
+      const savedTrip = await saveTripWorkspace({ ...trip, transportPlan, workspaceRevision }, { transportOnly: true });
+      if (!isCurrent()) return;
+      setStoredPlan(savedTrip.transportPlan);
+      setWorkspaceRevision(savedTrip.workspaceRevision);
+      onTripUpdate?.({ ...latestTrip.current, transportPlan: savedTrip.transportPlan, workspaceRevision: savedTrip.workspaceRevision });
       setSaveMessage('Đã lưu lựa chọn phương tiện cho lịch trình hiện tại.');
     } catch (cause) {
+      if (!isCurrent()) return;
       setSaveError(cause instanceof Error ? cause.message : 'Chưa lưu được lựa chọn phương tiện.');
     } finally {
-      setSaving(false);
+      if (isCurrent()) {
+        saveInFlight.current = false;
+        setSaving(false);
+      }
     }
   };
 

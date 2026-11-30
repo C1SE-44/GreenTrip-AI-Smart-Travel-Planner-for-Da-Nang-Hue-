@@ -26,6 +26,9 @@ def test_production_rejects_default_or_short_jwt_secret(monkeypatch: pytest.Monk
 def test_production_accepts_strong_jwt_secret_and_dev_allows_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("JWT_SECRET_KEY", "a-very-strong-production-secret-key-32chars!")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test.invalid/greentrip")
+    monkeypatch.setenv("FRONTEND_URL", "https://example.com")
+    monkeypatch.setenv("PUBLIC_API_URL", "https://example.com/api")
     prod_settings = Settings(_env_file=None)
     assert prod_settings.APP_ENV == "production"
 
@@ -36,29 +39,39 @@ def test_production_accepts_strong_jwt_secret_and_dev_allows_default(monkeypatch
 
 
 def test_login_rate_limit_blocks_excess_requests_and_isolates_ip() -> None:
-    client = TestClient(app)
+    # Starlette 0.38 (pinned by FastAPI 0.115) has no TestClient(client=...).
+    # Set the ASGI peer address, not a spoofable forwarding header.
+    class PeerAddressApp:
+        def __init__(self, host):
+            self.host = host
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] == "http":
+                scope = {**scope, "client": (self.host, 50000)}
+            await app(scope, receive, send)
+
+    client_a = TestClient(PeerAddressApp("203.0.113.10"))
+    client_b = TestClient(PeerAddressApp("203.0.113.99"))
     with patch("app.auth.router.authenticate_user", return_value=None):
         for _ in range(10):
-            resp = client.post(
+            resp = client_a.post(
                 "/auth/login",
                 json={"email": "user@example.com", "password": "wrong-password"},
-                headers={"X-Forwarded-For": "203.0.113.10"},
             )
             assert resp.status_code == 401
 
-        blocked = client.post(
+        blocked = client_a.post(
             "/auth/login",
+            headers={"X-Forwarded-For": "203.0.113.99", "X-Real-IP": "203.0.113.99"},
             json={"email": "user@example.com", "password": "wrong-password"},
-            headers={"X-Forwarded-For": "203.0.113.10"},
         )
         assert blocked.status_code == 429
         assert int(blocked.headers["Retry-After"]) >= 1
 
         # A different client IP should remain unaffected.
-        other_ip = client.post(
+        other_ip = client_b.post(
             "/auth/login",
             json={"email": "user@example.com", "password": "wrong-password"},
-            headers={"X-Forwarded-For": "203.0.113.99"},
         )
         assert other_ip.status_code == 401
 

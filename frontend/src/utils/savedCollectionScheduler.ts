@@ -4,12 +4,12 @@ import {
   orderSegmentNearestAnd2Opt,
   stopFromPoi,
   timeFromMinutes,
-  updateDateRangeWithDays,
   type ItineraryDay,
   type ItineraryStop,
   type TripItinerary,
 } from '@/services/itineraryService';
 import { getPoiVisitDurationMinutes } from '@/components/planner/tripItineraryUtils';
+import { dateAt } from '@/utils/tripDates';
 
 export type CollectionTripPacing = 'Relaxed' | 'Balanced' | 'Fast';
 
@@ -43,8 +43,14 @@ export interface BuildSavedCollectionPlanResult {
   scheduledSavedPois: Poi[];
   recommendedStays: Poi[];
   overflowPois: Poi[];
+  missingCoordinatePois: Poi[];
+  warnings: string[];
   optionalMealGapSuggestions: OptionalMealGapSuggestion[];
   destinationSummary: string;
+}
+
+function hasValidCoordinates(poi: Pick<Poi, 'lat' | 'lng'>): boolean {
+  return Number.isFinite(poi.lat) && Number.isFinite(poi.lng);
 }
 
 const MAX_STOPS_PER_DAY: Record<CollectionTripPacing, number> = {
@@ -83,8 +89,19 @@ export function recommendDaysForSavedPois(savedPois: Poi[]): number {
 }
 
 function chainByNearestGeo(pois: Poi[]): Poi[] {
-  if (pois.length <= 2) return [...pois];
-  const remaining = [...pois].sort((a, b) => a.lat - b.lat || a.lng - b.lng);
+  if (pois.length <= 1) return [...pois];
+  const withCoords = pois
+    .filter((p) => hasValidCoordinates(p))
+    .sort((a, b) => a.lat - b.lat || a.lng - b.lng || a.id.localeCompare(b.id));
+  const missingCoords = pois
+    .filter((p) => !hasValidCoordinates(p))
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi') || a.id.localeCompare(b.id));
+
+  if (withCoords.length <= 1) {
+    return [...withCoords, ...missingCoords];
+  }
+
+  const remaining = [...withCoords];
   const ordered: Poi[] = [remaining.shift()!];
 
   while (remaining.length > 0) {
@@ -96,7 +113,7 @@ function chainByNearestGeo(pois: Poi[]): Poi[] {
         distanceKm(
           { latitude: last.lat, longitude: last.lng },
           { latitude: remaining[i].lat, longitude: remaining[i].lng }
-        ) ?? 9999;
+        ) ?? Number.POSITIVE_INFINITY;
       if (d < bestDist) {
         bestDist = d;
         bestIdx = i;
@@ -104,7 +121,7 @@ function chainByNearestGeo(pois: Poi[]): Poi[] {
     }
     ordered.push(remaining.splice(bestIdx, 1)[0]);
   }
-  return ordered;
+  return [...ordered, ...missingCoords];
 }
 
 function splitIntoBalancedBuckets(
@@ -340,6 +357,18 @@ export function buildItineraryFromSavedCollection(
   const maxPerDay = MAX_STOPS_PER_DAY[pacing];
 
   const uniqueSaved = dedupePoisById(input.savedPois);
+  const missingCoordinatePois = uniqueSaved.filter((p) => !hasValidCoordinates(p));
+  const warnings: string[] = [];
+  if (uniqueSaved.length === 0) {
+    warnings.push('Bộ sưu tập hiện chưa có địa điểm hợp lệ để lập lịch.');
+  }
+  if (missingCoordinatePois.length > 0) {
+    const names = missingCoordinatePois.slice(0, 3).map((p) => p.name).join(', ');
+    const suffix = missingCoordinatePois.length > 3 ? ` và ${missingCoordinatePois.length - 3} địa điểm khác` : '';
+    warnings.push(
+      `${missingCoordinatePois.length} địa điểm thiếu tọa độ bản đồ (${names}${suffix}) — lịch vẫn giữ nguyên nhưng không tối ưu thứ tự theo khoảng cách hoặc ghim bản đồ cho các điểm này.`
+    );
+  }
   const recommendedStays = uniqueSaved.filter((p) => p.category === 'luu-tru');
   const daytimeSaved = uniqueSaved.filter((p) => p.category !== 'luu-tru');
 
@@ -359,7 +388,9 @@ export function buildItineraryFromSavedCollection(
       ? 'Đà Nẵng & Huế'
       : hasHue
         ? 'Huế'
-        : 'Đà Nẵng';
+        : hasDanang
+          ? 'Đà Nẵng'
+          : '';
 
   let cityBuckets: Poi[][] = [];
   let overflowPois: Poi[] = [];
@@ -415,17 +446,13 @@ export function buildItineraryFromSavedCollection(
     optionalMealGapSuggestions.push(...daySuggestions);
   }
 
-  const startDateRange = input.startDate
-    ? updateDateRangeWithDays(input.startDate, daysCount)
-    : '';
-
   const itinerary: TripItinerary = {
     trip_id: tripId,
     title: `Lịch trình từ ${input.collectionName}`,
     destination: destinationSummary,
-    start_date: startDateRange || null,
+    start_date: input.startDate || null,
     days_count: daysCount,
-    days,
+    days: days.map((day) => ({ ...day, date: input.startDate ? dateAt(input.startDate, day.day_number - 1) : null })),
   };
 
   return {
@@ -433,8 +460,26 @@ export function buildItineraryFromSavedCollection(
     scheduledSavedPois,
     recommendedStays,
     overflowPois,
+    missingCoordinatePois,
+    warnings,
     optionalMealGapSuggestions,
     destinationSummary,
+  };
+}
+
+export function rebaseSavedCollectionPlan(plan: TripItinerary, tripId: string): TripItinerary {
+  return {
+    ...plan,
+    trip_id: tripId,
+    days: plan.days.map((day) => ({
+      ...day,
+      day_id: `${tripId}-day-${day.day_number}`,
+      stops: day.stops.map((stop, index) => ({
+        ...stop,
+        stop_id: `${tripId}-d${day.day_number}-stop-${index}`,
+        sequence: index,
+      })),
+    })),
   };
 }
 

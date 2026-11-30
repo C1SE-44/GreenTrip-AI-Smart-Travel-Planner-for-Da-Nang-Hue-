@@ -178,7 +178,7 @@ def list_pois(
                 where_clauses.append(
                     "("
                     "array_to_string(COALESCE(p.eco_features, ARRAY[]::text[]), ' ') ~* %s "
-                    "OR (p.ai_metadata->>'green_transit') = 'true' "
+                    "OR (p.ai_metadata->'green_transit') = 'true'::jsonb "
                     "OR ("
                     "jsonb_typeof(p.ai_metadata->'carbon_footprint_score') = 'number' "
                     "AND (p.ai_metadata->>'carbon_footprint_score')::float >= 75.0"
@@ -307,7 +307,7 @@ def list_pois(
                     p.popularity_score::float AS popularity_score
                 FROM public.pois p
                 JOIN public.poi_categories c ON p.category_id = c.category_id
-                JOIN public.cities ci ON p.city_id = ci.city_id AND (p.is_active IS NULL OR p.is_active = TRUE)
+                JOIN public.cities ci ON p.city_id = ci.city_id AND p.is_active IS TRUE
                 LEFT JOIN (
                     SELECT
                         i.poi_id,
@@ -330,7 +330,7 @@ def list_pois(
                 SELECT COUNT(*)
                 FROM public.pois p
                 JOIN public.poi_categories c ON p.category_id = c.category_id
-                JOIN public.cities ci ON p.city_id = ci.city_id AND (p.is_active IS NULL OR p.is_active = TRUE)
+                JOIN public.cities ci ON p.city_id = ci.city_id AND p.is_active IS TRUE
                 {where_sql}
             """
             cursor.execute(count_query, tuple(params))

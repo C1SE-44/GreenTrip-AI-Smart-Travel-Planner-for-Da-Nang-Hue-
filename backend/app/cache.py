@@ -5,6 +5,7 @@ import json
 import logging
 import threading
 import time
+from uuid import uuid4
 from typing import Any, Literal
 
 from app.config import get_settings
@@ -23,6 +24,8 @@ class CacheBackend:
         self._lock = threading.Lock()
         self._memory_store: dict[str, tuple[float, str]] = {}
         self._memory_version = 1
+        self._memory_epoch = uuid4().hex
+        self._pending_poi_invalidation = False
         self._redis_url_cached = ""
         self._redis_client: Any = None
         self._redis_retry_after = 0.0
@@ -64,6 +67,12 @@ class CacheBackend:
         client = self._get_redis_client()
         if client is not None:
             try:
+                with self._lock:
+                    if self._pending_poi_invalidation:
+                        # Redis may have missed an admin update during its outage.
+                        client.setnx(_POI_VERSION_KEY, 1)
+                        client.incr(_POI_VERSION_KEY)
+                        self._pending_poi_invalidation = False
                 raw = client.get(_POI_VERSION_KEY)
                 return int(raw) if raw is not None else 1
             except Exception as exc:
@@ -76,23 +85,39 @@ class CacheBackend:
         with self._lock:
             self._memory_store.clear()
             self._memory_version += 1
+            self._pending_poi_invalidation = True
             next_version = self._memory_version
 
         client = self._get_redis_client()
         if client is not None:
             try:
-                return int(client.incr(_POI_VERSION_KEY))
+                # INCR on a missing key returns 1, which otherwise reuses the initial namespace.
+                with self._lock:
+                    client.setnx(_POI_VERSION_KEY, 1)
+                    next_version = int(client.incr(_POI_VERSION_KEY))
+                    self._pending_poi_invalidation = False
+                return next_version
             except Exception as exc:
                 self._mark_redis_down(exc)
         return next_version
 
     def build_pois_cache_key(self, prefix: str, params: dict[str, Any]) -> str:
-        version = self.get_poi_namespace_version()
+        namespace = self._poi_namespace()
         canonical = json.dumps(params, sort_keys=True, ensure_ascii=False, default=str)
         digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:24]
-        return f"greentrip:pois:v{version}:{prefix}:{digest}"
+        return f"{namespace}{prefix}:{digest}"
+
+    def _poi_namespace(self) -> str:
+        version = self.get_poi_namespace_version()
+        backend = "redis" if self._get_redis_client() is not None else f"memory-{self._memory_epoch}"
+        return f"greentrip:pois:v{version}:{backend}:"
+
+    def _stale_poi_key(self, key: str) -> bool:
+        return key.startswith("greentrip:pois:") and not key.startswith(self._poi_namespace())
 
     def get_json(self, key: str) -> dict[str, Any] | None:
+        if self._stale_poi_key(key):
+            return None
         client = self._get_redis_client()
         if client is not None:
             try:
@@ -121,6 +146,8 @@ class CacheBackend:
                 return None
 
     def set_json(self, key: str, value: dict[str, Any], ttl_seconds: int) -> None:
+        if self._stale_poi_key(key):
+            return
         serialized = json.dumps(value, ensure_ascii=False, default=str)
         ttl = max(1, int(ttl_seconds))
 
@@ -144,6 +171,8 @@ class CacheBackend:
         with self._lock:
             self._memory_store.clear()
             self._memory_version = 1
+            self._memory_epoch = uuid4().hex
+            self._pending_poi_invalidation = False
             self._redis_retry_after = 0.0
 
 

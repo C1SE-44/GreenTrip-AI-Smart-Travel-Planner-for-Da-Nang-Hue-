@@ -8,8 +8,8 @@ import { getTripCoverFallback } from '@/components/explore/exploreUtils';
 export interface CreateTripCopilotModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreateTrip?: (trip: UserTrip, options?: { openInItinerary?: boolean }) => void;
-  onCreated?: (trip: UserTrip, options?: { openInItinerary?: boolean }) => void;
+  onCreateTrip?: (trip: UserTrip, options?: { openInItinerary?: boolean }) => boolean | void;
+  onCreated?: (trip: UserTrip, options?: { openInItinerary?: boolean }) => boolean | void;
   initialPrompt?: string;
   initialChatHistory?: CopilotTripMessage[];
   initialItineraryOutline?: CopilotDayOutline[];
@@ -329,10 +329,12 @@ export default function CreateTripCopilotModal({
       };
 
       const cb = onCreateTrip || onCreated;
+      let closeAfterCreate = true;
       if (cb) {
-        cb(newTrip, { openInItinerary: openDirectlyToItinerary });
+        const result = cb(newTrip, { openInItinerary: openDirectlyToItinerary });
+        if (result === false) closeAfterCreate = false;
       }
-      onClose();
+      if (closeAfterCreate) onClose();
     } catch (err: unknown) {
       console.warn('Backend API notification, falling back smoothly:', err);
 
@@ -374,10 +376,12 @@ export default function CreateTripCopilotModal({
       };
 
       const cb = onCreateTrip || onCreated;
+      let closeAfterCreate = true;
       if (cb) {
-        cb(newTrip, { openInItinerary: openDirectlyToItinerary });
+        const result = cb(newTrip, { openInItinerary: openDirectlyToItinerary });
+        if (result === false) closeAfterCreate = false;
       }
-      onClose();
+      if (closeAfterCreate) onClose();
     } finally {
       setIsSubmitting(false);
     }

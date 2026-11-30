@@ -176,7 +176,7 @@ export function isPoiGreenTransit(
   if (Array.isArray(poi.eco_features)) {
     for (const feature of poi.eco_features) {
       const lower = String(feature).toLowerCase();
-      if (GREEN_TRANSIT_KEYWORDS.some((kw) => lower.includes(kw))) {
+      if (GREEN_TRANSIT_KEYWORDS.some((kw) => kw === 'ev' ? /\bev\b/.test(lower) : lower.includes(kw))) {
         return true;
       }
     }
@@ -261,6 +261,7 @@ const ALL_POIS_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CONCURRENT_POI_PAGES = 2;
 const allPoisCache = new Map<string, { expiresAt: number; data: PaginatedPoisResponse }>();
 const allPoisInFlight = new Map<string, Promise<PaginatedPoisResponse>>();
+let allPoisCacheGeneration = 0;
 
 function buildAllPoisCacheKey(params: GetPoisParams): string {
   const normalizedEntries = (Object.keys(params) as (keyof GetPoisParams)[])
@@ -271,13 +272,14 @@ function buildAllPoisCacheKey(params: GetPoisParams): string {
 }
 
 export function clearAllPoisCache(): void {
+  allPoisCacheGeneration += 1;
   allPoisCache.clear();
   allPoisInFlight.clear();
 }
 
 /**
  * Lấy toàn bộ danh sách POI (hỗ trợ tự động phân trang nếu backend giới hạn số lượng trên 1 trang).
- * Đảm bảo 100% tất cả 482 POIs (bao gồm Cầu Rồng, Chùa Linh Ứng, Ngũ Hành Sơn...) đều được kích hoạt.
+ * Chỉ cache một snapshot phân trang đầy đủ; dữ liệu thay đổi cần tải lại từ trang đầu.
  */
 export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedPoisResponse> {
   const pageSize =
@@ -296,12 +298,28 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
     return existingInFlight;
   }
 
+  const generation = allPoisCacheGeneration;
   const requestPromise = (async () => {
     const firstPage = await getPois({ ...params, page: 1, limit: pageSize });
-    const items = [...(firstPage.items ?? [])];
-    const totalPages = firstPage.pagination?.total_pages ?? 1;
+    const totalPages = firstPage?.pagination?.total_pages;
+    const total = firstPage?.pagination?.total;
+    const validatePage = (page: PaginatedPoisResponse, number: number) => {
+      const pagination = page?.pagination;
+      if (!Array.isArray(page?.items) || !pagination || !Number.isInteger(total) || total < 0
+          || !Number.isInteger(totalPages) || totalPages < (total === 0 ? 0 : 1)
+          || pagination.total !== total || pagination.total_pages !== totalPages
+          || (pagination.page !== undefined && pagination.page !== number)
+          || (pagination.has_next !== undefined && pagination.has_next !== (number < totalPages))
+          || (page.items.length === 0 && total > 0)
+          || page.items.some((item) => !item || !['string', 'number'].includes(typeof item.id)
+            || !String(item.id).trim() || (typeof item.id === 'number' && !Number.isFinite(item.id)))) {
+        throw new Error('Danh sách địa điểm thay đổi hoặc phân trang chưa đầy đủ. Vui lòng tải lại.');
+      }
+    };
+    validatePage(firstPage, 1);
+    const items = [...firstPage.items];
 
-    if (totalPages > 1 && items.length < (firstPage.pagination?.total ?? 0)) {
+    if (totalPages > 1) {
       for (let p = 2; p <= totalPages; p += MAX_CONCURRENT_POI_PAGES) {
         const batchPages: number[] = [];
         for (let offset = 0; offset < MAX_CONCURRENT_POI_PAGES && p + offset <= totalPages; offset += 1) {
@@ -310,29 +328,34 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
         const batchResults = await Promise.all(
           batchPages.map((pageNum) => getPois({ ...params, page: pageNum, limit: pageSize })),
         );
-        for (const page of batchResults) {
-          if (page.items) {
-            items.push(...page.items);
-          }
+        for (const [index, page] of batchResults.entries()) {
+          validatePage(page, batchPages[index]);
+          items.push(...page.items);
         }
       }
     }
 
+    const uniqueItems = [...new Map(items.map((item) => [String(item.id), item])).values()];
+    if (uniqueItems.length !== total) {
+      throw new Error('Chưa tải đủ danh sách địa điểm. Vui lòng tải lại để cập nhật.');
+    }
     const result: PaginatedPoisResponse = {
-      items,
+      items: uniqueItems,
       pagination: {
         page: 1,
-        limit: items.length,
-        total: items.length,
+        limit: uniqueItems.length,
+        total: uniqueItems.length,
         total_pages: 1,
         has_next: false,
         has_previous: false,
       },
     };
-    allPoisCache.set(cacheKey, {
-      expiresAt: Date.now() + ALL_POIS_CACHE_TTL_MS,
-      data: result,
-    });
+    if (generation === allPoisCacheGeneration) {
+      allPoisCache.set(cacheKey, {
+        expiresAt: Date.now() + ALL_POIS_CACHE_TTL_MS,
+        data: result,
+      });
+    }
     return { ...result, items: [...result.items] };
   })();
 
@@ -344,6 +367,23 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
       allPoisInFlight.delete(cacheKey);
     }
   }
+}
+
+export function normalizePoiSearchText(value: unknown): string {
+  return typeof value === 'string'
+    ? value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd')
+      .toLowerCase().replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+export function matchesPoiSearch(poi: Partial<Poi>, query: string): boolean {
+  const terms = normalizePoiSearchText(query).split(' ').filter(Boolean);
+  if (!terms.length) return true;
+  const menu = poi.ai_metadata?.menu_items;
+  const fields: unknown[] = [poi.name, poi.cleanName, poi.description, poi.address, poi.city, poi.cuisine, poi.sub_category];
+  if (Array.isArray(menu)) for (const item of menu) fields.push(item?.name, item?.description);
+  const text = fields.map(normalizePoiSearchText).join(' ');
+  return terms.every((term) => text.includes(term));
 }
 
 export async function getPoisByIds(ids: string[]): Promise<BackendPoiItem[]> {

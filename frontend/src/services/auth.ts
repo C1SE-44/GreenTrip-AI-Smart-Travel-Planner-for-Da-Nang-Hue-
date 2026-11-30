@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../lib/api';
+import { bindGuestSaveIntent, cancelGuestSaveIntent } from './guestSaveIntent';
 import {
   type AuthenticatedUserProfile,
   type UserRole,
@@ -63,6 +64,9 @@ export function extractApiErrorMessage(errorData: unknown, fallback: string): st
 }
 
 export function saveAuthSession(token: string): void {
+  const previousToken = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  if (!previousToken) bindGuestSaveIntent(token);
+  else cancelGuestSaveIntent();
   localStorage.setItem('access_token', token);
   sessionStorage.setItem('access_token', token);
   window.dispatchEvent(new Event('auth-change'));

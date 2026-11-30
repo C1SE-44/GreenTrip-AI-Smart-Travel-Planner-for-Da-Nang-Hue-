@@ -4,6 +4,8 @@ export const API_BASE_URL = (
   '/api'
 ).replace(/\/$/, '');
 
+export const IS_DEVELOPMENT = import.meta.env.DEV;
+
 export interface ApiError extends Error {
   status?: number;
   detail?: string;

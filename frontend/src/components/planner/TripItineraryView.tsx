@@ -31,6 +31,7 @@ import {
   CloudRain,
   RotateCcw,
   Share2,
+  Download,
   Sparkles,
   Briefcase,
   SlidersHorizontal,
@@ -68,6 +69,7 @@ import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { TripExportToolbar } from '@/components/planner/EcoPackingChecklistModal';
 import CentralVietnamAdvisoryBanner from '@/components/planner/CentralVietnamAdvisoryBanner';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
+import { extractTripMetadata } from '@/utils/accountTrips';
 import {
   createEmptyItinerary,
   buildItineraryFromOutline,
@@ -77,6 +79,9 @@ import {
   saveTripItineraryWithStatus,
   type ItinerarySaveResult,
   cachePendingItinerary,
+  clearConflictItineraryDraft,
+  getConflictItineraryDraft,
+  hasConflictItineraryDraft,
   hasPendingItinerarySync,
   hasItineraryAccountSession,
   stopFromPoi,
@@ -143,7 +148,7 @@ import { dateAt, tripStartDate, vietnamNow } from '@/utils/tripDates';
 import PoiImage from '@/components/ui/PoiImage';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
-import type { ValidatedTripData } from '@/services/tripService';
+import { exportTripPdf, type ValidatedTripData } from '@/services/tripService';
 import RecommendationPoiCard from './RecommendationPoiCard';
 import PlannerTripPanel from './PlannerTripPanel';
 import {
@@ -345,11 +350,12 @@ export default function TripItineraryView({
   const [plan, setPlan] = useState<TripItinerary>(() => createEmptyItinerary(trip));
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [isSchedulePreview, setIsSchedulePreview] = useState(false);
   const [saveSyncStatus, setSaveSyncStatus] = useState<'synced' | 'local' | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
-  const [saveErrorAction, setSaveErrorAction] = useState<'retry' | 'repair' | 'login' | null>(null);
+  const [saveErrorAction, setSaveErrorAction] = useState<'retry' | 'repair' | 'login' | 'reload' | 'conflict-draft' | null>(null);
 
   // Tham chiếu tự động lưu
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -618,6 +624,8 @@ export default function TripItineraryView({
   const [tripMetadataError, setTripMetadataError] = useState('');
   const [pendingTripMetadata, setPendingTripMetadata] = useState<UserTrip | null>(null);
   const recommendationTrip = pendingTripMetadata ?? trip;
+  const latestTripRef = useRef(recommendationTrip);
+  latestTripRef.current = recommendationTrip;
   const recommendationRequest = useMemo<RecommendationRequest>(() => {
     const preferenceText = recommendationTrip.preferenceText?.trim();
     const interests = Array.from(new Set([
@@ -820,7 +828,11 @@ export default function TripItineraryView({
   const saveSnapshot = useCallback(async (snapshot: TripItinerary, version: number): Promise<ItinerarySaveResult | null> => {
     setIsSaving(true);
     try {
-      const result = await saveTripItineraryWithStatus(snapshot);
+      const payload: TripItinerary = {
+        ...snapshot,
+        metadata: snapshot.metadata ?? extractTripMetadata(latestTripRef.current),
+      };
+      const result = await saveTripItineraryWithStatus(payload);
       if (result.syncStatus === 'synced') syncedVersion.current = Math.max(syncedVersion.current, version);
       if (version === saveVersion.current) {
         savedPlan.current = result.itinerary;
@@ -854,18 +866,34 @@ export default function TripItineraryView({
       if (version === saveVersion.current) {
         console.warn('Lỗi lưu lịch trình:', cause);
         const apiError = cause as { status?: number; detail?: string; message?: string };
-        const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(apiError.detail || '');
+        const detailText = apiError.detail || apiError.message || '';
+        const isConflict = apiError.status === 409;
+        const hasBackup = isConflict ? hasConflictItineraryDraft(snapshot.trip_id) : false;
+        const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
+        const isScheduleValidation =
+          apiError.status === 422 || /quá khứ|khung giờ bị trùng|ngày bắt đầu/i.test(detailText);
         hasUnsyncedDraft.current = true;
+        if (isConflict) {
+          localDraftAvailable.current = hasBackup || hasPendingItinerarySync(snapshot.trip_id);
+        }
         setSaveSyncStatus('local');
         setHasUnsavedChanges(true);
-        setErrorMessage(isOverlap
-          ? apiError.detail || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
-          : apiError.status === 401
-            ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
-            : apiError.status === 403
-              ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
-              : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`);
-        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : 'retry');
+        setErrorMessage(
+          isConflict
+            ? (hasBackup
+                ? 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải bản mới nhất để tránh ghi đè dữ liệu mới.'
+                : 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Không thể ghi bản sao dự phòng trên thiết bị; hãy giữ nguyên tab này hoặc sao chép thay đổi trước khi tải lại.')
+            : isOverlap
+              ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
+              : isScheduleValidation
+                ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
+                : apiError.status === 401
+                  ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
+                  : apiError.status === 403
+                    ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
+                    : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
+        );
+        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isConflict ? 'reload' : isScheduleValidation ? null : 'retry');
       }
       return null;
     } finally {
@@ -1189,6 +1217,9 @@ export default function TripItineraryView({
             setErrorMessage('Đã khôi phục bản nháp trên thiết bị. Trang này đang ở chế độ Khách; hãy đăng nhập trên tab này để đồng bộ lịch lên tài khoản.');
             setSaveErrorAction('login');
           }
+        } else if (hasConflictItineraryDraft(trip.id)) {
+          setErrorMessage('Đã tải bản mới nhất từ máy chủ. Bạn vẫn còn một bản nháp chưa đồng bộ từ lần xung đột trước được giữ an toàn trên thiết bị.');
+          setSaveErrorAction('conflict-draft');
         }
       } catch {
         if (isCancelled) return;
@@ -1872,6 +1903,40 @@ export default function TripItineraryView({
     }
   };
 
+  // Xuất PDF từ endpoint /my-trips/{trip_id}/export
+  const handleExportPdf = async () => {
+    if (isSchedulePreviewRef.current || isExportingPdf) return;
+    const token =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('access_token') || sessionStorage.getItem('access_token')
+        : null;
+    if (!token) {
+      setShowGuestSyncPrompt(true);
+      return;
+    }
+    setIsExportingPdf(true);
+    setErrorMessage('');
+    try {
+      await flushPendingSave();
+      if (hasUnsyncedDraft.current) {
+        setErrorMessage('Lịch trình chưa đồng bộ lên máy chủ. Hãy lưu lại trước khi xuất PDF.');
+        setSaveErrorAction('retry');
+        return;
+      }
+      await exportTripPdf(trip.id, plan.title || trip.title);
+      setSyncFeedback('Đã tải xuống lịch trình PDF.');
+      window.setTimeout(() => setSyncFeedback(null), 3500);
+    } catch (cause) {
+      setErrorMessage(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : 'Không thể xuất lịch trình PDF. Vui lòng thử lại.',
+      );
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
   // Đổi điểm ngoài trời sang điểm trong nhà khi trời mưa (1-tap + Hoàn tác)
   const handleSwapRainyDay = (dayNumber: number) => {
     const targetDay = plan.days.find((d) => d.day_number === dayNumber);
@@ -2300,6 +2365,61 @@ export default function TripItineraryView({
     persistPlan(latestPlan.current);
   };
 
+  const reloadLatestAfterConflict = async () => {
+    setIsSaving(true);
+    try {
+      const fresh = await getTripItinerary(trip.id);
+      const normalized = normalizeLegacyLunchBreaks(fresh);
+      const aligned = alignItineraryToTrip(normalized.itinerary, currentTrip.current);
+      savedPlan.current = aligned.itinerary;
+      latestPlan.current = aligned.itinerary;
+      setPlan(aligned.itinerary);
+      hasUnsyncedDraft.current = false;
+      localDraftAvailable.current = false;
+      setSaveSyncStatus('synced');
+      setHasUnsavedChanges(false);
+      if (hasConflictItineraryDraft(trip.id)) {
+        setErrorMessage('Đã tải bản mới nhất từ máy chủ. Bản nháp chưa đồng bộ của bạn vẫn được giữ an toàn trên thiết bị — bạn có thể chỉnh tiếp hoặc khôi phục bản nháp để xem và lưu lại.');
+        setSaveErrorAction('conflict-draft');
+      } else {
+        setErrorMessage('');
+        setSaveErrorAction(null);
+      }
+    } catch {
+      setErrorMessage('Không thể tải lại bản mới nhất từ máy chủ. Bản nháp của bạn vẫn đang được giữ trên thiết bị.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const restoreConflictDraft = () => {
+    const draft = getConflictItineraryDraft(trip.id);
+    if (!draft) {
+      setErrorMessage('');
+      setSaveErrorAction(null);
+      return;
+    }
+    const restoredPlan: TripItinerary = {
+      ...draft.itinerary,
+      updated_at: savedPlan.current.updated_at,
+      expected_updated_at: undefined,
+    };
+    latestPlan.current = restoredPlan;
+    setPlan(restoredPlan);
+    hasUnsyncedDraft.current = true;
+    localDraftAvailable.current = true;
+    setHasUnsavedChanges(true);
+    setSaveSyncStatus('local');
+    setErrorMessage('Đã khôi phục bản nháp trên nền phiên bản mới nhất. Hãy kiểm tra rồi bấm "Thử lưu lại" để lưu thay đổi lên máy chủ.');
+    setSaveErrorAction('retry');
+  };
+
+  const discardConflictDraft = () => {
+    clearConflictItineraryDraft(trip.id);
+    setErrorMessage('');
+    setSaveErrorAction(null);
+  };
+
   const repairConflictingTimes = () => {
     const repaired = clearOverlappingVisitTimes(latestPlan.current);
     if (!repaired.repairedCount) {
@@ -2653,6 +2773,17 @@ export default function TripItineraryView({
 
             <button
               type="button"
+              onClick={handleExportPdf}
+              disabled={isSchedulePreview || isExportingPdf}
+              className="min-h-[40px] flex items-center gap-1.5 px-3.5 rounded-full border border-gray-200 bg-white hover:border-black hover:bg-gray-50 text-xs font-bold text-gray-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title="Xuất lịch trình PDF"
+            >
+              <Download size={13} aria-hidden="true" />
+              <span>{isExportingPdf ? 'Đang xuất...' : 'Xuất PDF'}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleSaveAndShare}
               disabled={isSchedulePreview}
               className="min-h-[40px] flex items-center gap-1.5 px-3.5 rounded-full border border-emerald-700/30 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
@@ -2760,6 +2891,18 @@ export default function TripItineraryView({
 
               <button
                 type="button"
+                onClick={handleExportPdf}
+                disabled={isSchedulePreview || isExportingPdf}
+                className="min-h-[40px] flex items-center gap-1.5 px-3 rounded-full border border-gray-200 bg-white hover:border-black hover:bg-gray-50 text-xs font-bold text-gray-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                title="Xuất lịch trình PDF"
+                aria-label="Xuất lịch trình PDF"
+              >
+                <Download size={13} aria-hidden="true" />
+                <span className="hidden 2xl:inline">{isExportingPdf ? 'Đang xuất...' : 'Xuất PDF'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleSaveAndShare}
                 disabled={isSchedulePreview}
                 className="min-h-[40px] flex items-center gap-1.5 px-3.5 rounded-full border border-emerald-700/30 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
@@ -2863,6 +3006,13 @@ export default function TripItineraryView({
             <button type="button" onClick={repairConflictingTimes} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Sửa giờ trùng</button>
           ) : saveErrorAction === 'retry' ? (
             <button type="button" onClick={retrySave} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Thử lưu lại</button>
+          ) : saveErrorAction === 'reload' ? (
+            <button type="button" onClick={() => void reloadLatestAfterConflict()} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Tải bản mới nhất</button>
+          ) : saveErrorAction === 'conflict-draft' ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={restoreConflictDraft} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Khôi phục bản nháp</button>
+              <button type="button" onClick={discardConflictDraft} className="min-h-10 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Bỏ bản nháp</button>
+            </div>
           ) : saveErrorAction === 'login' ? (
             <button type="button" onClick={() => setShowGuestSyncPrompt(true)} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Đăng nhập để đồng bộ</button>
           ) : null}

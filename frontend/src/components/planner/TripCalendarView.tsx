@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,7 +12,7 @@ import {
   type TripItinerary,
   type ItineraryStop,
   getTripItinerary,
-  saveTripItinerary,
+  saveTripItineraryWithStatus,
   createEmptyItinerary,
   alignItineraryToTrip,
   parseStartDateFromTrip,
@@ -86,6 +86,10 @@ export default function TripCalendarView({
   // 1. Quản lý trạng thái Lịch trình (Itinerary Plan)
   const [plan, setPlan] = useState<TripItinerary>(() => createEmptyItinerary(trip));
   const [isSaving, setIsSaving] = useState(false);
+  const [loadedTripId, setLoadedTripId] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const currentTripId = useRef(trip.id);
+  currentTripId.current = trip.id;
   const [showCustomSettings, setShowCustomSettings] = useState(false);
   const [selectedCalendarDay, setSelectedCalendarDay] = useState<number>(1);
   const [selectedMapPoiId, setSelectedMapPoiId] = useState<string | null>(null);
@@ -107,17 +111,24 @@ export default function TripCalendarView({
   // Tải plan từ backend & căn chỉnh theo số ngày của chuyến đi
   useEffect(() => {
     let active = true;
+    setLoadedTripId(null);
+    setPlan(createEmptyItinerary(trip));
+    setSelectedCalendarDay(1);
+    setSaveError('');
     getTripItinerary(trip.id)
       .then((p) => {
         if (active && p) {
           const aligned = alignItineraryToTrip(p, trip);
           setPlan(aligned.itinerary);
+          setLoadedTripId(trip.id);
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (active) {
           const fresh = createEmptyItinerary(trip);
           setPlan(fresh);
+          if (error?.status === 404) setLoadedTripId(trip.id);
+          else setSaveError('Chưa tải được lịch trình. Vui lòng mở lại chuyến đi để thử lại.');
         }
       });
     return () => {
@@ -127,23 +138,32 @@ export default function TripCalendarView({
 
   // Đồng bộ số ngày khi trip.daysCount thay đổi
   useEffect(() => {
-    if (trip.daysCount && trip.daysCount !== plan.days.length) {
+    if (loadedTripId !== trip.id || plan.trip_id !== trip.id) return;
+    if (trip.daysCount) {
       const aligned = alignItineraryToTrip(plan, trip);
       if (aligned.changed) {
         setPlan(aligned.itinerary);
         persistPlan(aligned.itinerary);
       }
     }
-  }, [trip.daysCount, trip, plan]);
+  }, [trip.daysCount, trip, plan, loadedTripId]);
 
   const persistPlan = (nextPlan: TripItinerary) => {
+    if (loadedTripId !== trip.id || nextPlan.trip_id !== trip.id) return;
     setPlan(nextPlan);
     setIsSaving(true);
-    saveTripItinerary(nextPlan)
-      .then(() => setIsSaving(false))
+    const savingTripId = trip.id;
+    saveTripItineraryWithStatus(nextPlan)
+      .then((result) => {
+        if (currentTripId.current !== savingTripId) return;
+        setIsSaving(false);
+        setSaveError(result.syncStatus === 'synced' || result.syncStatus === 'guest' ? '' : result.syncMessage || 'Lịch đang ở bản nháp, chưa đồng bộ lên tài khoản.');
+      })
       .catch((err) => {
+        if (currentTripId.current !== savingTripId) return;
         console.warn('Could not save itinerary:', err);
         setIsSaving(false);
+        setSaveError(err instanceof Error ? err.message : 'Chưa lưu được lịch trình.');
       });
   };
 
@@ -175,7 +195,7 @@ export default function TripCalendarView({
     return plan.days.map((day, idx) => {
       let dateObj: Date | null = null;
       if (day.date) {
-        dateObj = new Date(day.date);
+        dateObj = new Date(`${day.date}T12:00:00`);
       } else {
         dateObj = new Date(startMeta.year, startMeta.month - 1, startMeta.day + idx);
       }
@@ -307,6 +327,7 @@ export default function TripCalendarView({
             </p>
           </div>
 
+          {saveError && <p role="alert" className="px-5 py-2 text-sm text-red-700">{saveError}</p>}
           {/* Header Lịch: Lịch theo tuần + Điều hướng ngày chuẩn chạm 40px */}
           <div className="no-print px-4 sm:px-6 pt-4 pb-3 shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-100">
             <div className="min-w-0">

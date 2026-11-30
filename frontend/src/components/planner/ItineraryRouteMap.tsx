@@ -577,26 +577,37 @@ export default function ItineraryRouteMap({
   const [isUpdatingSegment, setIsUpdatingSegment] = useState<boolean>(false);
   const [priorityProfile, setPriorityProfile] = useState<TransportPriorityProfile>('balanced');
 
+  const segmentRequestRef = useRef(0);
+  const segmentContext = JSON.stringify([itineraryId, activeDay, priorityProfile, getLiveStopsForDay(activeDay)]);
+  const segmentContextRef = useRef(segmentContext);
+  segmentContextRef.current = segmentContext;
+  useEffect(() => {
+    setIsUpdatingSegment(false);
+    setActiveSegmentModal(null);
+    return () => { segmentRequestRef.current += 1; };
+  }, [segmentContext]);
+
   const handleSelectSegmentMode = async (segmentIndex: number, mode: string) => {
-    if (!routeData) return;
+    if (!routeData || isUpdatingSegment) return;
+    const requestNumber = ++segmentRequestRef.current;
+    const requestContext = segmentContext;
+    const isCurrent = () => segmentRequestRef.current === requestNumber && segmentContextRef.current === requestContext;
     setIsUpdatingSegment(true);
+    setError(null);
     const liveStops = getLiveStopsForDay(activeDay);
     const stopsKey = liveStops.map((s) => s.poi_id).join(',');
     try {
-      let updated = await updateSegmentTransport(
+      const updated = await updateSegmentTransport(
         itineraryId,
         activeDay,
         segmentIndex,
         mode,
         priorityProfile
       );
-      if (liveStops.length > 0 && (!updated.segments || updated.segments.length === 0)) {
-        updated = await computeDynamicRoute(
-          liveStops,
-          priorityProfile,
-          itineraryId,
-          activeDay
-        );
+      if (!isCurrent()) return;
+      if (updated.itinerary_id !== itineraryId || updated.day_number !== activeDay
+        || !updated.segments?.some((segment) => segment.segment_index === segmentIndex && segment.selected_mode === mode)) {
+        throw new Error('Phản hồi không xác nhận phương tiện đã chọn. Vui lòng tải lại tuyến đường.');
       }
       Array.from(routeCacheRef.current.keys()).forEach((k) => {
         if (k.startsWith(`${activeDay}:`)) routeCacheRef.current.delete(k);
@@ -608,43 +619,10 @@ export default function ItineraryRouteMap({
         setActiveSegmentModal(refreshedSeg || null);
       }
     } catch (e) {
-      console.warn("Failed to call updateSegmentTransport API, updating optimistically:", e);
-      setRouteData((prev) => {
-        if (!prev || !prev.segments) return prev;
-        const newSegments = prev.segments.map((s) => {
-          if (s.segment_index !== segmentIndex) return s;
-          const opt = s.options.find((o) => o.mode === mode);
-          return {
-            ...s,
-            selected_mode: mode,
-            duration_seconds: opt?.duration_seconds ?? s.duration_seconds,
-          };
-        });
-        const newCost = newSegments.reduce((sum, s) => {
-          const opt = s.options.find((o) => o.mode === s.selected_mode);
-          return sum + (opt?.estimated_cost_vnd ?? 0);
-        }, 0);
-        const newCarbon = newSegments.reduce((sum, s) => {
-          const opt = s.options.find((o) => o.mode === s.selected_mode);
-          return sum + (opt?.carbon_kg ?? 0);
-        }, 0);
-        const newDurationSec = newSegments.reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0);
-        const updated = {
-          ...prev,
-          segments: newSegments,
-          day_total_cost_vnd: newCost,
-          day_total_carbon_kg: Number(newCarbon.toFixed(3)),
-          total_trip_duration_seconds: newDurationSec,
-        };
-        routeCacheRef.current.set(`${activeDay}:${priorityProfile}:${stopsKey}`, updated);
-        if (activeSegmentModal && activeSegmentModal.segment_index === segmentIndex) {
-          const refreshedSeg = updated.segments?.find((s) => s.segment_index === segmentIndex);
-          setActiveSegmentModal(refreshedSeg || null);
-        }
-        return updated;
-      });
+      if (!isCurrent()) return;
+      setError(e instanceof Error ? e.message : 'Không lưu được phương tiện. Lựa chọn trước đó được giữ nguyên.');
     } finally {
-      setIsUpdatingSegment(false);
+      if (isCurrent()) setIsUpdatingSegment(false);
     }
   };
 
@@ -1437,6 +1415,7 @@ export default function ItineraryRouteMap({
             </div>
 
             <div className="p-4 sm:p-5 max-h-[60vh] overflow-y-auto space-y-3">
+              {error && <p role="alert" className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-xl p-3">{error}</p>}
               <div className="text-xs text-stone-500 flex items-center justify-between pb-2 border-b border-stone-100">
                 <span>Khoảng cách: {(activeSegmentModal.distance_meters / 1000).toFixed(1)} km</span>
                 <span className="font-medium text-stone-700">

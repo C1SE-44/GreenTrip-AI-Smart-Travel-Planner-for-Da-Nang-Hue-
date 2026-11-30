@@ -71,7 +71,14 @@ def test_pytest_cannot_switch_provider_to_production(monkeypatch) -> None:
     monkeypatch.setattr(
         postgres,
         "get_settings",
-        lambda: Settings(APP_ENV="production", DATABASE_URL="postgresql://test.invalid/greentrip"),
+        lambda: Settings(
+            _env_file=None,
+            APP_ENV="production",
+            JWT_SECRET_KEY="test-jwt-secret-key-for-unit-test-only-32chars",
+            FRONTEND_URL="https://example.com",
+            PUBLIC_API_URL="https://example.com/api",
+            DATABASE_URL="postgresql://test.invalid/greentrip",
+        ),
     )
     monkeypatch.setattr(postgres, "connect", lambda *_args, **_kwargs: pytest.fail("pytest must never connect to PostgreSQL"))
 
@@ -114,7 +121,14 @@ def test_production_sample_seed_is_rejected_before_opening_database(monkeypatch)
     monkeypatch.setattr(
         itinerary_repository,
         "get_settings",
-        lambda: Settings(APP_ENV="production", DATABASE_URL="postgresql://test.invalid/greentrip"),
+        lambda: Settings(
+            _env_file=None,
+            APP_ENV="production",
+            JWT_SECRET_KEY="test-jwt-secret-key-for-unit-test-only-32chars",
+            FRONTEND_URL="https://example.com",
+            PUBLIC_API_URL="https://example.com/api",
+            DATABASE_URL="postgresql://test.invalid/greentrip",
+        ),
     )
     monkeypatch.setattr(
         itinerary_repository,

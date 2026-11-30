@@ -40,6 +40,17 @@ import {
   type PoiCategory
 } from '@/data/pois';
 import { getPois, getAllPois } from '@/services/poi';
+import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copilotPoiGuard';
+import { applyCopilotProposalSafely } from '@/utils/copilotApplyGuard';
+import {
+  evaluateTripFeasibility,
+  feasibilityWarningSignature,
+  hasSignificantRiskIncrease,
+  requiresFeasibilityConfirmation,
+  unavailableFeasibilityResult,
+  type FeasibilityResult,
+} from '@/utils/tripFeasibility';
+import FeasibilityWarningDialog, { FeasibilitySummary } from './FeasibilityWarningDialog';
 import { fetchJson } from '@/lib/api';
 import AiThinkingDisclosure from '@/components/planner/AiThinkingDisclosure';
 import AiStreamingShell from '@/components/planner/AiStreamingShell';
@@ -53,7 +64,7 @@ import type { RecommendationScoreBreakdown } from '@/services/recommendations';
 import CentralVietnamAdvisoryBanner from './CentralVietnamAdvisoryBanner';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
-import { streamCopilotChat, type CopilotSuggestedPoi } from '@/services/copilotService';
+import { createCopilotRequestScope, streamCopilotChat, type CopilotSuggestedPoi } from '@/services/copilotService';
 import {
   createEmptyItinerary,
   getTripItinerary,
@@ -108,7 +119,7 @@ export interface TripOverviewViewProps {
   isCopilotDrawer?: boolean;
   onCloseCopilot?: () => void;
   initialItineraryPlan?: TripItinerary;
-  onApplyItineraryPlan?: (plan: TripItinerary) => void;
+  onApplyItineraryPlan?: (plan: TripItinerary) => Promise<void> | void;
 }
 
 type RecommendedPoi = PlannerRecommendationPoi & {
@@ -121,6 +132,15 @@ interface PendingCopilotProposal {
   destination?: string;
   daysCount?: number;
   summary: string[];
+}
+
+// Backend always reports deltas; hide the badge when the schedule barely changed.
+function hasVisibleGreenImpact(text?: string | null): boolean {
+  return Boolean(text) && !/Chênh lệch phát thải:\s*\+?0(?:\.00)?\s*kg CO2e/i.test(text as string);
+}
+
+function hasVisibleBudgetImpact(text?: string | null): boolean {
+  return Boolean(text) && !/Chênh lệch chi phí:\s*\+?0\s*₫/i.test(text as string);
 }
 
 function persistTripChatTranscript(tripId: string, messages: CopilotChatMessageItem[]) {
@@ -265,6 +285,17 @@ export default function TripOverviewView({
       'Chia lịch trình Đà Nẵng & Huế theo cụm gần nhau',
     ];
   });
+  const requestScope = useRef(createCopilotRequestScope());
+  const currentTripId = useRef(trip.id);
+  currentTripId.current = trip.id;
+  useEffect(() => {
+    const scope = requestScope.current;
+    setIsAiThinking(false);
+    setStreamingText('');
+    setStreamingStatus(null);
+    return () => scope.cancel();
+  }, [trip.id]);
+
   const [chatMessages, setChatMessages] = useState<CopilotChatMessageItem[]>(() => {
     try {
       const raw = localStorage.getItem(`greentrip_trip_copilot_${trip.id}`);
@@ -403,7 +434,129 @@ export default function TripOverviewView({
     setChatMessages((previous) => [...previous, message]);
   };
 
+  const [tripIdeas, setTripIdeas] = useState<string[]>(() => trip.ideas || []);
+  const [isApplyingProposal, setIsApplyingProposal] = useState(false);
+  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<
+    | { kind: 'assistant' | 'manual'; result: FeasibilityResult }
+    | { kind: 'add-ideas'; ideas: string[]; addedPois: Poi[]; result: FeasibilityResult }
+    | null
+  >(null);
+  const lastFeasibilitySignatureRef = useRef<string>('');
+  const proposalApplyInFlightRef = useRef(false);
+  const activeProposalContextRef = useRef({ tripId: trip.id, mounted: true });
+
+  const evaluateIdeas = useCallback((ideaIds: string[], extraPois: Poi[] = []): FeasibilityResult => {
+    try {
+      const selectedPoiIds = Array.from(new Set(ideaIds));
+      const mergedCatalog = [...allPois, ...extraPois];
+      const byId = new Map<string, Poi>();
+      mergedCatalog.forEach((poi) => {
+        if (!byId.has(poi.id)) byId.set(poi.id, poi);
+      });
+      const confirmedStops = itineraryPlan.days.flatMap((day) =>
+        day.stops
+          .filter((stop) => stop.stop_type !== 'rest')
+          .map((stop) => ({
+            poi_id: stop.poi_id,
+            stop_id: stop.stop_id,
+            title: stop.title,
+            day_number: day.day_number,
+            duration_minutes: stop.duration_minutes,
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            city: stop.city,
+          })),
+      );
+      return evaluateTripFeasibility(trip, selectedPoiIds, Array.from(byId.values()), confirmedStops);
+    } catch {
+      return unavailableFeasibilityResult();
+    }
+  }, [trip, allPois, itineraryPlan]);
+
+  const showFeasibilityUnavailableNotice = useCallback((result: FeasibilityResult): boolean => {
+    if (result.status === 'INSUFFICIENT_DATA' && result.warnings.some((w) => w.code === 'FEASIBILITY_CHECK_UNAVAILABLE')) {
+      setToastMessage('Chưa thể hoàn tất đánh giá khả thi; bạn vẫn có thể tiếp tục.');
+      return true;
+    }
+    return false;
+  }, []);
+
+  const itineraryFeasibilityResult = useMemo(
+    () => evaluateIdeas(tripIdeas),
+    [evaluateIdeas, tripIdeas],
+  );
+
+  const continueScheduleEntry = useCallback(
+    (_kind: 'assistant' | 'manual', result?: FeasibilityResult) => {
+      if (result) {
+        showFeasibilityUnavailableNotice(result);
+      }
+      if (onOpenItineraryDetails) {
+        onOpenItineraryDetails();
+      } else {
+        setShowItineraryDrawer(true);
+      }
+    },
+    [onOpenItineraryDetails, showFeasibilityUnavailableNotice],
+  );
+
+  const requestScheduleEntry = useCallback(
+    (kind: 'assistant' | 'manual') => {
+      const result = evaluateIdeas(tripIdeas);
+      if (showFeasibilityUnavailableNotice(result)) {
+        continueScheduleEntry(kind, result);
+        return;
+      }
+      if (requiresFeasibilityConfirmation(result)) {
+        setPendingFeasibilityAction({ kind, result });
+        return;
+      }
+      continueScheduleEntry(kind, result);
+    },
+    [evaluateIdeas, tripIdeas, showFeasibilityUnavailableNotice, continueScheduleEntry],
+  );
+
+  const requestIdeaAddition = useCallback(
+    (nextIdeas: string[], extraPois: Poi[] = []): boolean => {
+      const before = evaluateIdeas(tripIdeas);
+      const after = evaluateIdeas(nextIdeas, extraPois);
+      if (showFeasibilityUnavailableNotice(after)) {
+        return false;
+      }
+      const signature = feasibilityWarningSignature(after);
+      if (hasSignificantRiskIncrease(before, after) && signature !== lastFeasibilitySignatureRef.current) {
+        lastFeasibilitySignatureRef.current = signature;
+        setPendingFeasibilityAction({ kind: 'add-ideas', ideas: nextIdeas, addedPois: extraPois, result: after });
+        return true;
+      }
+      return false;
+    },
+    [evaluateIdeas, tripIdeas, showFeasibilityUnavailableNotice],
+  );
+
+  const confirmPendingFeasibilityAction = () => {
+    if (!pendingFeasibilityAction) return;
+    const action = pendingFeasibilityAction;
+    setPendingFeasibilityAction(null);
+    if (action.kind === 'add-ideas') {
+      setTripIdeas(action.ideas);
+      onUpdateTrip?.({ ...trip, ideas: action.ideas });
+      return;
+    }
+    continueScheduleEntry(action.kind, action.result);
+  };
+
+  useEffect(() => {
+    activeProposalContextRef.current = { tripId: trip.id, mounted: true };
+    proposalApplyInFlightRef.current = false;
+    setIsApplyingProposal(false);
+    return () => {
+      activeProposalContextRef.current.mounted = false;
+    };
+  }, [trip.id]);
+
   const rejectCopilotProposal = () => {
+    if (proposalApplyInFlightRef.current) return;
     setPendingCopilotProposal(null);
     recordCopilotProposalStatus('Bạn đã từ chối đề xuất. Lịch trình hiện tại được giữ nguyên.');
   };
@@ -411,44 +564,79 @@ export default function TripOverviewView({
   const confirmCopilotProposal = async () => {
     if (!pendingCopilotProposal) return;
     const proposal = pendingCopilotProposal;
+    const targetTripId = trip.id;
+    const tokenAtStart =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null)
+        : null;
     const destination = proposal.destination || trip.destination;
     const daysCount = proposal.daysCount || proposal.plan?.days_count || trip.daysCount || 4;
-
-    try {
-      if (proposal.plan) {
-        if (onApplyItineraryPlan) {
-          onApplyItineraryPlan(proposal.plan);
-        } else {
-          await saveTripItinerary(proposal.plan);
-        }
-        setItineraryPlan(proposal.plan);
-      }
-
-      if (proposal.destination || proposal.daysCount) {
-        const updatedTrip: UserTrip = {
-          ...trip,
-          destination,
-          daysCount,
-          ...(proposal.daysCount ? { startDate: `${proposal.daysCount} ngày • ${selectedMonth}` } : {}),
-          title: `Chuyến đi ${destination} (${daysCount} ngày)`,
-        };
-        setFlexibleDays(daysCount);
-        setWhereTarget(destination);
-        onUpdateTrip?.(updatedTrip);
-      }
-
-      setPendingCopilotProposal(null);
-      recordCopilotProposalStatus('Bạn đã xác nhận áp dụng đề xuất này.');
-      setToastMessage('Đã áp dụng đề xuất của GreenTrip AI.');
-      setTimeout(() => setToastMessage(null), 3500);
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : '';
-      setToastMessage(
-        errMsg.includes('quá khứ')
-          ? 'Lịch trình đang ở ngày quá khứ — hãy bấm "Dời sang hôm nay" để lưu thay đổi.'
-          : errMsg || 'Chưa thể áp dụng đề xuất.'
+    const isCurrentContext = () => {
+      const currentToken =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null)
+          : null;
+      return (
+        activeProposalContextRef.current.mounted &&
+        activeProposalContextRef.current.tripId === targetTripId &&
+        currentToken === tokenAtStart
       );
-    }
+    };
+
+    await applyCopilotProposalSafely({
+      proposal,
+      inFlightRef: proposalApplyInFlightRef,
+      isCurrent: isCurrentContext,
+      validatePlan: (plan) =>
+        findInvalidProposalStops(
+          plan,
+          itineraryPlan,
+          allPois,
+          proposal.destination || plan.destination || trip.destination,
+        ),
+      onApplyItineraryPlan,
+      saveTripItinerary,
+      onPendingChange: (pending) => {
+        if (activeProposalContextRef.current.mounted && activeProposalContextRef.current.tripId === targetTripId) {
+          setIsApplyingProposal(pending);
+        }
+      },
+      onInvalidPlan: (invalidStops) => {
+        setPendingCopilotProposal(null);
+        const notice = proposalRejectionMessage(invalidStops);
+        recordCopilotProposalStatus(notice);
+        setToastMessage(notice);
+      },
+      onCommitted: () => {
+        if (proposal.plan) {
+          setItineraryPlan(proposal.plan);
+        }
+        if (proposal.destination || proposal.daysCount) {
+          const updatedTrip: UserTrip = {
+            ...trip,
+            destination,
+            daysCount,
+            ...(proposal.daysCount ? { startDate: `${proposal.daysCount} ngày • ${selectedMonth}` } : {}),
+            title: `Chuyến đi ${destination} (${daysCount} ngày)`,
+          };
+          setFlexibleDays(daysCount);
+          setWhereTarget(destination);
+          onUpdateTrip?.(updatedTrip);
+        }
+        setPendingCopilotProposal(null);
+        recordCopilotProposalStatus('Bạn đã xác nhận áp dụng đề xuất này.');
+        setToastMessage('Đã áp dụng đề xuất của GreenTrip AI.');
+        setTimeout(() => setToastMessage(null), 3500);
+      },
+      onError: (message, error) => {
+        const errMsg = error instanceof Error ? error.message : '';
+        setToastMessage(
+          errMsg.includes('quá khứ')
+            ? 'Lịch trình đang ở ngày quá khứ — hãy bấm "Dời sang hôm nay" để lưu thay đổi.'
+            : message
+        );
+      },
+    });
   };
 
   // Tự động cuộn xuống khi có tin nhắn mới hoặc AI đang suy nghĩ
@@ -463,7 +651,7 @@ export default function TripOverviewView({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // ─── DANH SÁCH Ý TƯỞNG (IDEAS / WISHLIST) CỦA CHUYẾN ĐI ───
-  const [tripIdeas, setTripIdeas] = useState<string[]>(() => trip.ideas || []);
+  // tripIdeas state is hoisted above feasibility hooks so evaluateIdeas/useMemo can reference it safely.
 
   // ─── STATE CHO GỢI Ý ĐỊA ĐIỂM (TOP 10 TỐI ƯU THEO BACKEND PB09) ───
 const [recommendedPois, setRecommendedPois] = useState<RecommendedPoi[]>([]);
@@ -983,8 +1171,28 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     [tripIdeas]
   );
 
+  // Thêm địa điểm được gợi ý vào danh sách Ý tưởng chuyến đi (không tự tạo stop lịch trình)
+  const handleAddRecommendedPoi = (poi: Poi) => {
+    const alreadySaved = tripIdeas.some(
+      (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
+    );
+    if (alreadySaved) return;
+    const next = [...tripIdeas, poi.id || poi.name];
+    if (requestIdeaAddition(next, [poi])) return;
+    setTripIdeas(next);
+    onUpdateTrip?.({ ...trip, ideas: next });
+    setHoveredMapPoiId(poi.id);
+    setToastMessage(`Đã thêm "${poi.name}" vào danh sách Ý tưởng!`);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
   // Thêm địa điểm do Copilot gợi ý trực tiếp vào Ý tưởng chuyến đi
   const handleSaveCopilotPoiToIdeas = (poi: CopilotSuggestedPoi | Poi) => {
+    const matched = allPois.find((p) => p.id === poi.id);
+    if (matched) {
+      handleAddRecommendedPoi(matched);
+      return;
+    }
     const alreadySaved = tripIdeas.some(
       (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
     );
@@ -1086,6 +1294,9 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     const promptToSend = typedPrompt || (activeAttachment ? getDefaultAttachmentPrompt(activeAttachment) : '');
     if ((!promptToSend && !activeAttachment) || isAiThinking) return;
 
+    const activeRequest = requestScope.current.start();
+    const requestTripId = trip.id;
+    const isCurrent = () => activeRequest.isCurrent() && currentTripId.current === requestTripId;
     const userMsgId = `user-${Date.now()}`;
     const newUserMsg: CopilotChatMessageItem = {
       id: userMsgId,
@@ -1156,11 +1367,13 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           },
         },
         {
-          onStatus: (statusMsg) => setStreamingStatus(statusMsg),
-          onDelta: (chunk) => setStreamingText((prev) => prev + chunk),
+          signal: activeRequest.signal,
+          onStatus: (statusMsg) => { if (isCurrent()) setStreamingStatus(statusMsg); },
+          onDelta: (chunk) => { if (isCurrent()) setStreamingText((prev) => prev + chunk); },
         }
       );
 
+      if (!isCurrent()) return;
       // 1. Đồng bộ Multi-turn Session Memory & Active Constraints (MVP #3)
       if (res.detected_constraints) {
         setActiveConstraints(res.detected_constraints);
@@ -1171,33 +1384,19 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
       // 2. Đồng bộ gợi ý địa điểm của Copilot lên Bản đồ PoiMap ngay lập tức (MVP #2 & #4)
       if (res.suggested_pois && res.suggested_pois.length > 0) {
-        const mappedCopilotPois: Poi[] = res.suggested_pois.map((sp, i) => {
-          const foundInAll = allPois.find(
-            (ap) => ap.id === sp.id || ap.name.toLowerCase() === sp.name.toLowerCase()
-          );
-          const cat = foundInAll?.category || normalizeCategory(sp.category);
-          const city = foundInAll?.city || normalizeCity(sp.city || trip.destination);
-          const fallbackLat = city === 'Huế' ? 16.4637 : 16.0615;
-          const fallbackLng = city === 'Huế' ? 107.5909 : 108.2235;
+        // T079: only catalog-verified POIs reach the map; never synthesize a POI with substitute coordinates.
+        const verifiedSuggestions = res.suggested_pois.filter((sp) => allPois.some((ap) => ap.id === sp.id));
+        const mappedCopilotPois: Poi[] = verifiedSuggestions.map((sp) => {
+          const foundInAll = allPois.find((ap) => ap.id === sp.id)!;
           return {
-            ...(foundInAll || {}),
-            id: foundInAll?.id || sp.id,
-            name: foundInAll?.name || sp.name,
-            category: cat,
-            city,
-            lat: sp.lat || foundInAll?.lat || fallbackLat + i * 0.004,
-            lng: sp.lng || foundInAll?.lng || fallbackLng + i * 0.004,
-            image:
-              sp.image_url ||
-              foundInAll?.image ||
-              getDeterministicImage(sp.name, sp.id, cat, city),
-            description: sp.kg_explanation || sp.swap_reason || foundInAll?.description || sp.address,
-            address: sp.address || foundInAll?.address || '',
-            rating: sp.rating || foundInAll?.rating || 4.8,
-            visitDuration: foundInAll?.visitDuration || '1–2 giờ',
-            isGreen: (sp.green_score || 90) >= 80,
-            ecoScore: sp.green_score || 90,
-            estimatedCost: sp.estimated_cost ?? foundInAll?.estimatedCost ?? 0,
+            ...foundInAll,
+            lat: foundInAll.lat ?? sp.lat ?? 0,
+            lng: foundInAll.lng ?? sp.lng ?? 0,
+            description: sp.kg_explanation || sp.swap_reason || foundInAll.description || sp.address,
+            address: sp.address || foundInAll.address || '',
+            isGreen: (sp.green_score || foundInAll.ecoScore || 90) >= 80,
+            ecoScore: sp.green_score || foundInAll.ecoScore || 90,
+            estimatedCost: sp.estimated_cost ?? foundInAll.estimatedCost ?? 0,
           };
         });
         setRecommendedPois(mappedCopilotPois);
@@ -1205,6 +1404,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
       // 3. Đồng bộ Conversational Trip Mutation: cập nhật Header + lưu Itinerary (MVP #1)
       let hasMutated = false;
+      let proposalRejectionNotice: string | null = null;
       let proposedPlan: TripItinerary | null = null;
       let proposedDestination: string | undefined;
       let proposedDaysCount: number | undefined;
@@ -1289,10 +1489,16 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           days_count: nextDays.length,
           days: nextDays,
         };
-        proposedPlan = nextPlan;
+        const invalidStops = findInvalidProposalStops(nextPlan, itineraryPlan, allPois, nextPlan.destination || trip.destination);
+        if (invalidStops.length > 0) {
+          proposalRejectionNotice = proposalRejectionMessage(invalidStops);
+          hasMutated = false;
+        } else {
+          proposedPlan = nextPlan;
+        }
       }
 
-      if (res.updated_days_count || res.updated_destination) {
+      if (!proposalRejectionNotice && (res.updated_days_count || res.updated_destination)) {
         hasMutated = true;
         proposedDaysCount = res.updated_days_count || undefined;
         proposedDestination = res.updated_destination || undefined;
@@ -1341,7 +1547,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       const newAiMsg: CopilotChatMessageItem = {
         id: aiMsgId,
         sender: 'ai',
-        text: sanitizeCopilotReplyText(res.reply_text, promptToSend),
+        text: `${sanitizeCopilotReplyText(res.reply_text, promptToSend)}${proposalRejectionNotice ? `\n\n⚠️ ${proposalRejectionNotice}` : ''}`,
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
         suggestedPois: res.suggested_pois || [],
         extractedPlaces: res.extracted_places || [],
@@ -1375,122 +1581,22 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         setQuickPrompts(res.next_suggested_prompts);
       }
     } catch (err) {
-      console.warn('Copilot backend call error, falling back locally:', err);
-      // Fallback cục bộ thông minh nếu backend đang offline để giao diện luôn phản hồi mượt mà
-      const lower = promptToSend.toLowerCase();
-      const hasSocialLink = /(?:tiktok\.com|vt\.tiktok\.com|facebook\.com|fb\.watch|instagram\.com|youtu\.be|youtube\.com)/i.test(
-        promptToSend
-      );
-      let fallbackText = hasSocialLink
-        ? sanitizeCopilotReplyText('Please wait...', promptToSend)
-        : `Mình đã ghi nhận yêu cầu của bạn cho chuyến đi ${trip.destination}. Bạn hãy nhập tên địa điểm hoặc nhu cầu cụ thể để mình tra cứu chính xác nhé!`;
-      let fallbackPois: CopilotSuggestedPoi[] = [];
-      let avoidNotice: string | null = null;
-      let greenImpact: string | null = null;
-      let budgetImpact: string | null = null;
-
-      if (lower.includes('chay') || lower.includes('vegan') || lower.includes('thanh đạm')) {
-        fallbackText = `Mình đã chọn lọc các quán chay thanh tịnh, đạt chuẩn xanh tại ${trip.destination} cho hành trình của bạn:`;
-        greenImpact = 'Bữa ăn chay giúp giảm ~60% lượng phát thải carbon so với bữa thông thường.';
-        budgetImpact = 'Tiết kiệm ~35.000 ₫/người so với nhà hàng thông thường.';
-        fallbackPois = [
-          {
-            id: 'dn-veg-01',
-            name: 'An Nhiên Garden Vegetarian',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/49256b15-a119-401a-8767-bdd1a5f8bdaa.webp',
-            green_score: 94,
-            rating: 4.9,
-            address: 'Tỉnh lộ 10, Phú Thượng, Phú Vang, Thừa Thiên Huế',
-            swap_reason: 'Quán chay sinh thái thanh tịnh trong vườn xanh, nguyên liệu hữu cơ bản địa.',
-            price_range_display: '50.000 – 120.000 ₫',
-          },
-          {
-            id: 'dn-veg-02',
-            name: 'Roots Plant-based Cafe',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/cce05cd8-9e38-460a-b60c-485fb94261e2.webp',
-            green_score: 92,
-            rating: 4.8,
-            address: 'An Thượng 30, Bắc Mỹ Phú, Ngũ Hành Sơn, Đà Nẵng',
-            swap_reason: 'Món chay phong cách hiện đại, 100% thực vật tươi sạch thân thiện môi trường.',
-            price_range_display: '60.000 – 150.000 ₫',
-          },
-        ];
-      } else if (lower.includes('mưa') || lower.includes('rain')) {
-        fallbackText = `Trời mưa tại ${trip.destination}, mình gợi ý bạn chuyển sang các điểm tham quan trong nhà có mái che an toàn:`;
-        avoidNotice = 'Lưu ý an toàn: Tạm hoãn tham quan Bán đảo Sơn Trà và Đèo Hải Vân khi trời mưa to do đường trơn trượt.';
-        fallbackPois = [
-          {
-            id: 'dn-indoor-01',
-            name: 'Bảo tàng Điêu khắc Chăm',
-            category: 'Di tích',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/eac0aae8-f54f-4661-8a1e-2134f0e5f45d.webp',
-            green_score: 95,
-            rating: 4.7,
-            address: 'Số 2, đường 2 Tháng 9, Hải Châu, Đà Nẵng',
-            swap_reason: 'Không gian triển lãm trong nhà thoáng mát, lưu giữ bảo vật vô giá.',
-            price_range_display: '60.000 ₫/vé',
-          },
-          {
-            id: 'dn-indoor-02',
-            name: 'Cà phê Không Gian Xưa',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/d58fe815-4aa1-45b2-831a-11b97e130918.webp',
-            green_score: 90,
-            rating: 4.6,
-            address: '402 Điện Biên Phủ, Thanh Khê, Đà Nẵng',
-            swap_reason: 'Kiến trúc nhà rường cổ kính có mái che rộng, thưởng thức trà ấm ngắm mưa.',
-            price_range_display: '45.000 – 90.000 ₫',
-          },
-        ];
-      } else if (lower.includes('cà phê') || lower.includes('cafe')) {
-        fallbackText = `Dưới đây là các quán cà phê mang đậm phong cách bản địa và không gian xanh thư thái:`;
-        fallbackPois = [
-          {
-            id: 'dn-cafe-01',
-            name: 'Đi Lạc Coffee – Specialty Coffee Roastery',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/b0abc908-fe78-4ea0-8c07-48b98b59957f.webp',
-            green_score: 92,
-            rating: 4.9,
-            address: 'Hải Châu, Đà Nẵng',
-            swap_reason: 'Cà phê rang mộc thủ công, không gian ấm cúng thân thiện với môi trường.',
-            price_range_display: '35.000 – 65.000 ₫',
-          },
-          {
-            id: 'dn-cafe-02',
-            name: 'De.Linh Coffee & Espresso',
-            category: 'Quán ăn',
-            image_url: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/646feb12-7f06-4599-8f28-6aae293a29de.webp',
-            green_score: 91,
-            rating: 5.0,
-            address: '09 Lê Hồng Phong, Huế',
-            swap_reason: 'Quán cà phê muối trứ danh cố đô ven sông lãng mạn.',
-            price_range_display: '25.000 – 45.000 ₫',
-          },
-        ];
-      } else if (lower.includes('xe') || lower.includes('di chuyển') || lower.includes('đi lại')) {
-        fallbackText = `Để di chuyển xanh và tiết kiệm tại ${trip.destination}, bạn nên kết hợp taxi điện (Xanh SM) hoặc xe buýt trợ giá Danabus, cùng việc tản bộ dọc đường Bạch Đằng hoặc sông Hương.`;
-        greenImpact = 'Di chuyển bằng xe điện và đi bộ giúp giảm hơn 4.2 kg CO₂ phát thải.';
-      }
-
-      const fallbackMessage: CopilotChatMessageItem = {
-        id: `ai-${Date.now()}`,
+      if (!isCurrent()) return;
+      const failedMessage: CopilotChatMessageItem = {
+        id: `ai-error-${Date.now()}`,
         sender: 'ai',
-        text: fallbackText,
+        text: err instanceof Error ? err.message : 'Không thể xử lý yêu cầu AI. Lịch trình hiện tại được giữ nguyên.',
         timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-        suggestedPois: fallbackPois,
-        avoidNotice,
-        greenImpact,
-        budgetImpact,
+        suggestedPois: [],
       };
-      persistTripChatTranscript(trip.id, [...chatMessages, newUserMsg, fallbackMessage]);
-      setChatMessages((prev) => [...prev, fallbackMessage]);
+      setChatMessages((prev) => [...prev, failedMessage]);
     } finally {
-      setStreamingText('');
-      setStreamingStatus(null);
-      setIsAiThinking(false);
+      if (isCurrent()) {
+        activeRequest.finish();
+        setStreamingText('');
+        setStreamingStatus(null);
+        setIsAiThinking(false);
+      }
     }
   };
 
@@ -1502,8 +1608,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         activeTab="ideas"
         onNavigateToTab={(tab) => {
           if (tab === 'itinerary') {
-            if (onOpenItineraryDetails) onOpenItineraryDetails();
-            else setShowItineraryDrawer(true);
+            requestScheduleEntry('manual');
           } else {
             onNavigateToTab?.(tab);
           }
@@ -1547,13 +1652,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (onOpenItineraryDetails) {
-                  onOpenItineraryDetails();
-                } else {
-                  setShowItineraryDrawer(true);
-                }
-              }}
+              onClick={() => requestScheduleEntry('manual')}
               className="sr-only"
             >
               Xem lịch theo ngày
@@ -1923,15 +2022,15 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                 )}
 
                 {/* Tác động xanh & Ngân sách */}
-                {(msg.greenImpact || msg.budgetImpact) && (
+                {(hasVisibleGreenImpact(msg.greenImpact) || hasVisibleBudgetImpact(msg.budgetImpact)) && (
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {msg.greenImpact && (
+                    {hasVisibleGreenImpact(msg.greenImpact) && (
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs">
                         <Leaf size={12} className="text-emerald-600 shrink-0" />
                         <span>{msg.greenImpact}</span>
                       </div>
                     )}
-                    {msg.budgetImpact && (
+                    {hasVisibleBudgetImpact(msg.budgetImpact) && (
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-xs">
                         <span className="text-blue-600 font-bold shrink-0">₫</span>
                         <span>{msg.budgetImpact}</span>
@@ -2142,17 +2241,19 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                 <div className="mt-3 flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
+                    disabled={isApplyingProposal}
                     onClick={rejectCopilotProposal}
-                    className="min-h-10 rounded-full border border-amber-800 px-3.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
+                    className="min-h-10 rounded-full border border-amber-800 px-3.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
                   >
                     Từ chối
                   </button>
                   <button
                     type="button"
+                    disabled={isApplyingProposal}
                     onClick={() => void confirmCopilotProposal()}
-                    className="min-h-10 rounded-full bg-emerald-900 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="min-h-10 rounded-full bg-emerald-900 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    Xác nhận và áp dụng
+                    {isApplyingProposal ? 'Đang áp dụng...' : 'Xác nhận và áp dụng'}
                   </button>
                 </div>
               </section>
@@ -2428,21 +2529,33 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                       <div className="text-xs text-gray-500">{trip.destination} • {trip.daysCount} ngày</div>
                     </div>
                   </div>
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
                       setActiveRightDrawer(null);
-                      setShowItineraryDrawer(true);
-                      if (onOpenItineraryDetails) onOpenItineraryDetails();
-                    }} 
+                      requestScheduleEntry('assistant');
+                    }}
                     className="text-xs font-bold text-black underline cursor-pointer"
                   >
                     Xem chi tiết ngày
                   </button>
                 </div>
+                {(itineraryFeasibilityResult.status === 'TIGHT' || itineraryFeasibilityResult.status === 'LIKELY_INFEASIBLE') && (
+                  <FeasibilitySummary result={itineraryFeasibilityResult} />
+                )}
               </div>
             )}
           </div>
         </div>
+      )}
+
+      {pendingFeasibilityAction && (
+        <FeasibilityWarningDialog
+          result={pendingFeasibilityAction.result}
+          confirmLabel="Vẫn mở lịch trình"
+          onConfirm={confirmPendingFeasibilityAction}
+          onCancel={() => setPendingFeasibilityAction(null)}
+        />
       )}
 
       {/* ─── MODAL "THÊM VÀO CHUYẾN ĐI" (ADD TO TRIP MODAL CHUẨN MINDTRIP COMPACT) ─── */}

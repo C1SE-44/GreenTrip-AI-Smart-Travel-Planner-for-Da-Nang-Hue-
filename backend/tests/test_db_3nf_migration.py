@@ -64,7 +64,16 @@ def test_configured_postgres_failure_never_falls_back_to_sqlite(monkeypatch: pyt
 
 
 def test_deployed_environment_requires_postgres_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(postgres, "get_settings", lambda: Settings(APP_ENV="production", JWT_SECRET_KEY="x" * 48, DATABASE_URL=""))
+    settings = Settings(
+        _env_file=None,
+        APP_ENV="production",
+        JWT_SECRET_KEY="x" * 48,
+        FRONTEND_URL="https://example.com",
+        PUBLIC_API_URL="https://example.com/api",
+        DATABASE_URL="postgresql://test.invalid/greentrip",
+    )
+    settings.DATABASE_URL = ""
+    monkeypatch.setattr(postgres, "get_settings", lambda: settings)
 
     with pytest.raises(RuntimeError, match="DATABASE_URL"):
         postgres.get_connection()

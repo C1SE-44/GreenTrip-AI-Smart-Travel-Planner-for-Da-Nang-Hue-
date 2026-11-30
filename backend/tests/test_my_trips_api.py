@@ -1,4 +1,5 @@
 import sys
+from datetime import timedelta
 from pathlib import Path
 import uuid
 from fastapi.testclient import TestClient
@@ -12,6 +13,7 @@ from app.auth.service import create_access_token
 from app.config import Settings
 from app.db import postgres
 from app.main import app
+from app.trips.schedule_validation import vietnam_today
 
 
 @pytest.fixture(autouse=True)
@@ -29,6 +31,17 @@ def client():
 
 
 def auth_header(user_id: str) -> dict[str, str]:
+    with postgres.get_connection() as conn:
+        if isinstance(conn, postgres.SQLiteConnectionWrapper):
+            postgres._ensure_sqlite_tables(conn._conn)
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM public.users WHERE user_id = %s", (user_id,))
+            if cur.fetchone() is None:
+                cur.execute(
+                    "INSERT INTO public.users (user_id, full_name, email, role, status) VALUES (%s, %s, %s, 'USER', 'ACTIVE')",
+                    (user_id, f"User {user_id[:8]}", f"{user_id}@example.invalid"),
+                )
+        conn.commit()
     token = create_access_token(user_id)
     return {"Authorization": f"Bearer {token}"}
 
@@ -40,7 +53,7 @@ def sample_trip_payload():
         "trip_id": trip_id,
         "title": "Hành trình Xanh Khám Phá Đà Nẵng & Huế",
         "destination": "Đà Nẵng & Huế",
-        "start_date": "2026-11-20",
+        "start_date": (vietnam_today() + timedelta(days=20)).isoformat(),
         "days_count": 2,
         "days": [
             {
@@ -257,7 +270,7 @@ def test_list_my_trips(client: TestClient, sample_trip_payload):
         "trip_id": new_trip_id,
         "title": "Chuyến đi Thứ Hai",
         "destination": "Huế",
-        "start_date": "2026-11-25",
+        "start_date": (vietnam_today() + timedelta(days=25)).isoformat(),
         "days_count": 1,
         "days": [
             {

@@ -5,6 +5,7 @@ from typing import Any, Literal
 import uuid
 
 from app.admin.schemas import AdminAuditLogItem, AdminOverviewResponse, AdminPoiItem
+from app.db import postgres
 from app.db.postgres import get_connection
 
 
@@ -205,6 +206,11 @@ def update_poi_with_audit(
 ) -> tuple[AdminPoiItem, str] | None:
     with get_connection() as connection:
         with connection.cursor() as cursor:
+            is_sqlite = isinstance(connection, postgres.SQLiteConnectionWrapper)
+            if is_sqlite:
+                cursor.execute("BEGIN IMMEDIATE")
+            # Lock only the POI, not the nullable sides of the display joins.
+            lock_sql = "" if is_sqlite else " FOR UPDATE OF p"
             cursor.execute(
                 """
                 SELECT
@@ -221,7 +227,7 @@ def update_poi_with_audit(
                 LEFT JOIN public.cities ci ON ci.city_id = p.city_id
                 LEFT JOIN public.poi_categories c ON c.category_id = p.category_id
                 WHERE p.poi_id = %s
-                """,
+                """ + lock_sql,
                 (poi_id,),
             )
             before = cursor.fetchone()
@@ -277,8 +283,6 @@ def update_poi_with_audit(
                     json.dumps(diff_changes, ensure_ascii=False),
                 ),
             )
-            connection.commit()
-
             cursor.execute(
                 """
                 SELECT
@@ -299,6 +303,8 @@ def update_poi_with_audit(
                 (poi_id,),
             )
             after = cursor.fetchone() or before
+            # Capture this update's response while its row lock is still held.
+            connection.commit()
 
     poi_item = AdminPoiItem(
         poi_id=str(after[0]),

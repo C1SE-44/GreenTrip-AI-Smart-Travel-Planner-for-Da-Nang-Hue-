@@ -2,7 +2,7 @@
 import json
 import math
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -200,7 +200,7 @@ def _validate_actual_progress(progress):
 @contextmanager
 def connection():
     path = store.PATH.with_name(store.PATH.stem + "_trips.db")
-    with sqlite3.connect(path, timeout=15) as db:
+    with closing(sqlite3.connect(path, timeout=15)) as db, db:
         yield db
 
 
@@ -208,10 +208,13 @@ def initialize_store() -> None:
     """Explicitly create the private trip workspace schema for a prepared local/test store."""
     path = store.PATH.with_name(store.PATH.stem + "_trips.db")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path, timeout=15) as db:
+    with closing(sqlite3.connect(path, timeout=15)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             "CREATE TABLE IF NOT EXISTS trip_workspaces(trip_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,data TEXT NOT NULL,revision INTEGER NOT NULL,deleted INTEGER NOT NULL DEFAULT 0)"
         )
+        db.execute("SELECT trip_id,user_id,data,revision,deleted FROM trip_workspaces LIMIT 0")
+        db.execute("UPDATE trip_workspaces SET revision=revision WHERE 0")
 
 
 def legacy_owner(trip_id):
@@ -235,6 +238,7 @@ def unpack(row):
     # The saga journal is server-only; clients must never be able to forge it.
     data.pop("_inTripApply", None)
     data.pop("_lastInTripApply", None)
+    data.pop("_tripDeletion", None)
     return data | {"workspaceRevision":row[1]}
 
 
@@ -246,7 +250,7 @@ class WorkspaceWrite(BaseModel):
     @classmethod
     def bounded(cls,data):
         if len(json.dumps(data,ensure_ascii=False))>100_000:raise ValueError("Trip metadata is too large")
-        if "_inTripApply" in data or "_lastInTripApply" in data:
+        if "_inTripApply" in data or "_lastInTripApply" in data or "_tripDeletion" in data:
             raise ValueError("Internal trip apply state cannot be provided by clients")
         if not isinstance(data.get("id"),str) or not 1<=len(data["id"])<=100 or data["id"].startswith("sample-"):
             raise ValueError("A private trip ID is required")
@@ -388,14 +392,71 @@ def save_ideas_if_registered(trip_id,user,ids):
 
 @router.delete("/{trip_id}")
 def delete_workspace(trip_id: str,user: str=Depends(get_current_user_id)):
-    assert_access(trip_id,user)
-    with connection() as db:
-        row = db.execute("SELECT data FROM trip_workspaces WHERE trip_id=? AND user_id=? AND deleted=0", (trip_id,str(user))).fetchone()
-        if row and json.loads(row[0]).get("_inTripApply"):
+    # Same lock order as assistant apply/recovery; retain pending journals.
+    with store.trip_sessions(str(user), trip_id), connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT user_id,data,deleted FROM trip_workspaces WHERE trip_id=?", (trip_id,)).fetchone()
+        if not row:raise HTTPException(404,"Không tìm thấy chuyến đi.")
+        if row[0]!=str(user):raise HTTPException(403,"Chuyến đi không thuộc tài khoản này.")
+        if json.loads(row[1]).get("_inTripApply"):
             raise HTTPException(409, "Trip apply reconciliation is in progress.")
-        cursor=db.execute("UPDATE trip_workspaces SET deleted=1,revision=revision+1 WHERE trip_id=? AND user_id=? AND deleted=0",(trip_id,str(user)))
-        if not cursor.rowcount:raise HTTPException(404,"Không tìm thấy chuyến đi.")
+        if not row[2]:
+            db.execute("UPDATE trip_workspaces SET deleted=1,revision=revision+1 WHERE trip_id=? AND user_id=?",(trip_id,str(user)))
     return {"deleted":True}
+
+
+def trip_deletion_state(trip_id, user):
+    """Owner-only lookup also permits retries against a tombstoned workspace."""
+    with connection() as db:
+        row = db.execute("SELECT user_id,data FROM trip_workspaces WHERE trip_id=?", (trip_id,)).fetchone()
+    if not row:
+        return None
+    if row[0] != str(user):
+        raise HTTPException(403, "Chuyến đi không thuộc tài khoản này.")
+    return {"status": (json.loads(row[1]).get("_tripDeletion") or {}).get("status")}
+
+
+def prepare_trip_deletion(trip_id, user):
+    """Persist an owner-bound tombstone before deleting the authoritative itinerary.
+
+    The caller must verify itinerary ownership (or an existing owned orphan)
+    and hold store.trip_sessions(), matching assistant apply's lock order.
+    """
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT user_id,data,deleted FROM trip_workspaces WHERE trip_id=?", (trip_id,)).fetchone()
+        if row and row[0] != str(user):
+            raise HTTPException(403, "Chuyến đi không thuộc tài khoản này.")
+        data = json.loads(row[1]) if row else {"id": trip_id}
+        if data.get("_inTripApply"):
+            raise HTTPException(409, "Trip apply reconciliation is in progress.")
+        if row and row[2] and (data.get("_tripDeletion") or {}).get("status") in {"PENDING", "COMPLETE"}:
+            return
+        data["_tripDeletion"] = {"status": "PENDING"}
+        db.execute(
+            "INSERT INTO trip_workspaces(trip_id,user_id,data,revision,deleted) VALUES(?,?,?,1,1) "
+            "ON CONFLICT(trip_id) DO UPDATE SET data=excluded.data,deleted=1,revision=trip_workspaces.revision+1",
+            (trip_id, str(user), json.dumps(data, ensure_ascii=False)),
+        )
+
+
+def finalize_trip_deletion(trip_id, user):
+    """Remove private payload while retaining the tombstone for safe repeated DELETE."""
+    with connection() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT user_id,data,deleted FROM trip_workspaces WHERE trip_id=?", (trip_id,)).fetchone()
+        if not row or not row[2]:
+            raise HTTPException(409, "Trip deletion needs reconciliation.")
+        if row[0] != str(user):
+            raise HTTPException(403, "Chuyến đi không thuộc tài khoản này.")
+        status = (json.loads(row[1]).get("_tripDeletion") or {}).get("status")
+        if status == "COMPLETE":
+            return
+        if status != "PENDING":
+            raise HTTPException(409, "Trip deletion needs reconciliation.")
+        data = {"id": trip_id, "_tripDeletion": {"status": "COMPLETE"}}
+        db.execute("UPDATE trip_workspaces SET data=?,revision=revision+1 WHERE trip_id=? AND user_id=?",
+                   (json.dumps(data), trip_id, str(user)))
 
 
 def load_if_registered(trip_id,user):
@@ -542,3 +603,14 @@ def pending_in_trip_apply(trip_id, user):
             (trip_id, str(user)),
         ).fetchone()
     return json.loads(row[0]).get("_inTripApply") if row else None
+
+
+def last_in_trip_apply(trip_id, user):
+    """Server-only receipt used to finish session cleanup after workspace commit."""
+    assert_access(trip_id, user)
+    with connection() as db:
+        row = db.execute(
+            "SELECT data FROM trip_workspaces WHERE trip_id=? AND user_id=? AND deleted=0",
+            (trip_id, str(user)),
+        ).fetchone()
+    return json.loads(row[0]).get("_lastInTripApply") if row else None

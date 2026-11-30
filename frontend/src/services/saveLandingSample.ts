@@ -3,6 +3,16 @@ import type { UserTrip } from '@/pages/ExplorePage';
 import { dateAt, vietnamNow } from '@/utils/tripDates';
 import { getAccessToken } from '@/services/auth';
 import { saveTripItineraryWithStatus, stopFromPoi, type TripItinerary } from '@/services/itineraryService';
+import { extractTripMetadata } from '@/utils/accountTrips';
+import {
+  MAX_TRIP_BUDGET_VND,
+  formatVndAmount,
+  minimumTripBudgetVnd,
+} from '@/utils/tripBudget';
+import {
+  assessSamplePoiAvailability,
+  type SamplePoiCatalogContext,
+} from '@/utils/samplePoiValidation';
 
 export interface SampleTripDetails {
   startDate: string;
@@ -10,15 +20,26 @@ export interface SampleTripDetails {
   totalBudget?: number;
 }
 
-export function validateSampleDetails(details: SampleTripDetails, now = new Date()) {
+export function validateSampleDetails(details: SampleTripDetails, now = new Date(), daysCount?: number) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(details.startDate) || dateAt(details.startDate) !== details.startDate || details.startDate < vietnamNow(now).date) {
     throw new Error('Chọn ngày bắt đầu từ hôm nay trở đi.');
   }
   if (!Number.isInteger(details.peopleCount) || details.peopleCount < 1 || details.peopleCount > 20) {
     throw new Error('Số người cần từ 1 đến 20.');
   }
-  if (details.totalBudget !== undefined && (!Number.isFinite(details.totalBudget) || details.totalBudget < 0 || details.totalBudget > 100_000_000_000)) {
-    throw new Error('Ngân sách dự kiến không hợp lệ.');
+  if (details.totalBudget !== undefined) {
+    if (!Number.isFinite(details.totalBudget) || !Number.isSafeInteger(details.totalBudget) || details.totalBudget <= 0) {
+      throw new Error('Ngân sách dự kiến phải là số nguyên lớn hơn 0 VNĐ.');
+    }
+    if (details.totalBudget > MAX_TRIP_BUDGET_VND) {
+      throw new Error(`Tổng ngân sách tối đa là ${formatVndAmount(MAX_TRIP_BUDGET_VND)} VND.`);
+    }
+    if (daysCount !== undefined) {
+      const minTotal = minimumTripBudgetVnd(daysCount, details.peopleCount);
+      if (minTotal !== null && details.totalBudget < minTotal) {
+        throw new Error(`Ngân sách tối thiểu cho ${details.peopleCount} khách trong ${daysCount} ngày là ${formatVndAmount(minTotal)} VND.`);
+      }
+    }
   }
 }
 
@@ -28,16 +49,32 @@ export interface SampleDraft {
   places: PlaceCatalogItem[];
   destination: DestinationScope;
   days: DurationDays;
+  activeCatalog?: SamplePoiCatalogContext;
 }
 
 export function sampleTripPayload(draft: SampleDraft, id: string, now = new Date()): { trip: UserTrip; itinerary: TripItinerary } {
-  if (draft.details) validateSampleDetails(draft.details, now);
+  if (draft.details) validateSampleDetails(draft.details, now, draft.days);
   const { details } = draft;
   const current = vietnamNow(now);
   const lookup = new Map(draft.places.map((p) => [p.id, p]));
   const ids = draft.plan.flatMap((d) => d.stops.map((s) => s.placeId));
   if (!ids.length || ids.some((placeId) => !lookup.has(placeId)) || new Set(ids).size !== ids.length) {
     throw new Error('Lịch có địa điểm thiếu hoặc trùng. Hãy kiểm tra lại.');
+  }
+  const availability = assessSamplePoiAvailability(
+    ids.map((placeId) => {
+      const item = lookup.get(placeId)!;
+      return {
+        id: placeId,
+        name: item.name,
+        role: 'stop' as const,
+        isActive: (item.poi as typeof item.poi & { is_active?: boolean }).is_active,
+      };
+    }),
+    draft.activeCatalog,
+  );
+  if (!availability.canSave) {
+    throw new Error(availability.warning || 'Lịch có địa điểm đã tạm ngừng hoạt động. Hãy kiểm tra lại.');
   }
   const destination = draft.destination === 'danang' ? 'Đà Nẵng' : draft.destination === 'hue' ? 'Huế' : 'Đà Nẵng & Huế';
   const coverImage = lookup.get(ids[0])?.photos[0]?.src;
@@ -77,7 +114,7 @@ export function sampleTripPayload(draft: SampleDraft, id: string, now = new Date
           Number(time![1].slice(0, 2)) * 60 + Number(time![1].slice(3)) < current.minutes;
         return {
           ...stopFromPoi(lookup.get(stop.placeId)!.poi),
-          stop_id: `${id}-${day.dayNumber}-${stop.placeId}`,
+          stop_id: `d${day.dayNumber}-${stop.placeId}`,
           sequence: index,
           start_time: pastTime ? null : time?.[1] || null,
           end_time: pastTime ? null : time?.[2] || null,
@@ -86,6 +123,7 @@ export function sampleTripPayload(draft: SampleDraft, id: string, now = new Date
         };
       }),
     })),
+    metadata: extractTripMetadata(trip),
   };
   return { trip, itinerary };
 }

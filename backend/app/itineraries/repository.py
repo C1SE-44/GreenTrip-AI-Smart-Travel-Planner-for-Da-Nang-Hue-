@@ -5,7 +5,7 @@ from typing import Any
 
 from app.config import get_settings
 from app.db.postgres import SQLiteConnectionWrapper, get_connection
-from app.trips.itinerary_repository import _ensure_local_tables
+from app.trips.itinerary_repository import _ensure_local_tables, _next_updated_at
 
 logger = logging.getLogger(__name__)
 
@@ -323,6 +323,30 @@ def get_poi_by_id(poi_id: str) -> dict[str, Any] | None:
     return None
 
 
+def get_itinerary_owner(itinerary_id: str) -> tuple[bool, str | None]:
+    """Return (exists, owner_user_id) for an itinerary without auto-provisioning missing rows."""
+    ensure_itinerary_tables()
+    try:
+        with get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                SELECT user_id
+                FROM itineraries
+                WHERE itinerary_id = %s OR trip_id = %s
+                LIMIT 1
+                """,
+                (str(itinerary_id), str(itinerary_id)),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return False, None
+            return True, (str(row[0]) if row[0] else None)
+    except Exception as exc:
+        logger.error("Error fetching itinerary owner for %s: %s", itinerary_id, exc)
+        return False, None
+
+
 def get_itinerary(itinerary_id: str) -> dict[str, Any] | None:
     """Retrieve itinerary record by itinerary_id."""
     ensure_itinerary_tables()
@@ -331,7 +355,7 @@ def get_itinerary(itinerary_id: str) -> dict[str, Any] | None:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT COALESCE(itinerary_id, trip_id), title, destination, COALESCE(total_days, days_count, 1), status
+                SELECT COALESCE(itinerary_id, trip_id), title, destination, COALESCE(total_days, days_count, 1), status, user_id
                 FROM itineraries
                 WHERE itinerary_id = %s OR trip_id = %s
                 LIMIT 1
@@ -346,13 +370,10 @@ def get_itinerary(itinerary_id: str) -> dict[str, Any] | None:
                     "destination": row[2],
                     "total_days": int(row[3] or 1),
                     "status": row[4],
+                    "user_id": str(row[5]) if row[5] else None,
                 }
     except Exception as exc:
         logger.error("Error fetching itinerary %s: %s", itinerary_id, exc)
-
-    # Nếu là chuyến đi người dùng tạo động (trip_...) hoặc chưa có trong CSDL, tự động khởi tạo lịch trình mẫu
-    if str(itinerary_id).startswith("trip_") or str(itinerary_id).startswith("trip-"):
-        return ensure_user_trip_itinerary(str(itinerary_id), max_days=4)
 
     return None
 
@@ -409,63 +430,93 @@ def get_itinerary_day(itinerary_id: str, day_number: int, _is_retry: bool = Fals
     except Exception as exc:
         logger.error("Error fetching day %s for itinerary %s: %s", day_number, itinerary_id, exc)
 
-    # Nếu là trip_... tự động khởi tạo nếu chưa có (chặn đệ quy vô hạn bằng _is_retry)
-    if not _is_retry and (str(itinerary_id).startswith("trip_") or str(itinerary_id).startswith("trip-")):
-        ensure_user_trip_itinerary(str(itinerary_id), max_days=max(day_number, 4))
-        return get_itinerary_day(itinerary_id, day_number, _is_retry=True)
-
     return None
+
+
+class TransportStateConflict(Exception):
+    """The itinerary changed while its route was being calculated."""
+
+
+class TransportOwnershipError(Exception):
+    """The itinerary is no longer owned by the caller."""
+
+
+def _read_transport_day_state(cursor: Any, itinerary_id: str, day_number: int,
+                              user_id: str, *, lock: bool = False) -> dict[str, Any]:
+    suffix = " FOR UPDATE" if lock else ""
+    cursor.execute(
+        "SELECT user_id, updated_at FROM itineraries WHERE itinerary_id = %s OR trip_id = %s" + suffix,
+        (itinerary_id, itinerary_id),
+    )
+    parent = cursor.fetchone()
+    if not parent:
+        raise TransportStateConflict("Chuyến đi không còn tồn tại. Vui lòng tải lại.")
+    if str(parent[0]) != str(user_id):
+        raise TransportOwnershipError("Bạn không có quyền chỉnh sửa lịch trình này.")
+    cursor.execute(
+        "SELECT COALESCE(itinerary_day_id, day_id), custom_segment_modes FROM itinerary_days "
+        "WHERE (itinerary_id = %s OR trip_id = %s) AND day_number = %s" + suffix,
+        (itinerary_id, itinerary_id, day_number),
+    )
+    day = cursor.fetchone()
+    if not day:
+        raise TransportStateConflict("Ngày không còn tồn tại. Vui lòng tải lại lịch trình.")
+    cursor.execute(
+        "SELECT COALESCE(itinerary_stop_id, stop_id), poi_id, COALESCE(sequence_no, sequence, 1) "
+        "FROM itinerary_stops WHERE itinerary_day_id = %s OR day_id = %s "
+        "ORDER BY COALESCE(sequence_no, sequence, 1) ASC",
+        (str(day[0]), str(day[0])),
+    )
+    return {"version": parent[1], "day_id": str(day[0]), "modes": day[1],
+            "stops": [tuple(row) for row in cursor.fetchall()]}
+
+
+def get_transport_day_state(itinerary_id: str, day_number: int, user_id: str) -> dict[str, Any]:
+    ensure_itinerary_tables()
+    with get_connection() as conn:
+        return _read_transport_day_state(conn.cursor(), itinerary_id, day_number, user_id)
 
 
 def save_itinerary_day_custom_segment_modes(
     itinerary_id: str,
     day_number: int,
     custom_modes: dict[int, str],
+    *,
+    user_id: str,
+    expected_state: dict[str, Any],
 ) -> bool:
-    """Persist custom transport mode selections for segments on an itinerary day."""
+    """Revalidate under a short lock; no routing/network work inside this transaction."""
     import json
 
-    ensure_itinerary_tables()
-    try:
-        with get_connection() as conn:
+    with get_connection() as conn:
+        try:
             cursor = conn.cursor()
-            # Fetch existing custom_segment_modes
+            if isinstance(conn, SQLiteConnectionWrapper):
+                cursor.execute("BEGIN IMMEDIATE")
+            current = _read_transport_day_state(cursor, itinerary_id, day_number, user_id, lock=True)
+            if current != expected_state:
+                raise TransportStateConflict("Lịch trình hoặc phương tiện đã thay đổi. Vui lòng tải lại rồi chọn lại.")
+            raw = current["modes"]
+            existing = json.loads(raw) if isinstance(raw, str) and raw else (raw or {})
+            existing.update({str(index): mode for index, mode in custom_modes.items()})
             cursor.execute(
-                """
-                SELECT custom_segment_modes
-                FROM itinerary_days
-                WHERE (itinerary_id = %s OR trip_id = %s) AND day_number = %s
-                LIMIT 1
-                """,
-                (str(itinerary_id), str(itinerary_id), int(day_number)),
+                "UPDATE itinerary_days SET custom_segment_modes = %s "
+                "WHERE (itinerary_id = %s OR trip_id = %s) AND day_number = %s "
+                "RETURNING COALESCE(itinerary_day_id, day_id)",
+                (json.dumps(existing), itinerary_id, itinerary_id, day_number),
             )
-            row = cursor.fetchone()
-            existing: dict[str, str] = {}
-            if row and row[0]:
-                try:
-                    existing = json.loads(row[0])
-                except Exception:
-                    existing = {}
-
-            # Merge new custom modes (keys as strings for JSON)
-            for seg_idx, mode in custom_modes.items():
-                existing[str(seg_idx)] = str(mode)
-
-            serialized = json.dumps(existing)
-
+            if cursor.fetchone() is None:
+                raise TransportStateConflict("Ngày đã thay đổi. Vui lòng tải lại lịch trình.")
             cursor.execute(
-                """
-                UPDATE itinerary_days
-                SET custom_segment_modes = %s
-                WHERE (itinerary_id = %s OR trip_id = %s) AND day_number = %s
-                """,
-                (serialized, str(itinerary_id), str(itinerary_id), int(day_number)),
+                "UPDATE itineraries SET updated_at = %s WHERE itinerary_id = %s OR trip_id = %s",
+                (_next_updated_at(current["version"], is_sqlite=isinstance(conn, SQLiteConnectionWrapper)),
+                 itinerary_id, itinerary_id),
             )
             conn.commit()
             return True
-    except Exception as exc:
-        logger.error("Error persisting custom segment modes for day %s itinerary %s: %s", day_number, itinerary_id, exc)
-        return False
+        except Exception:
+            conn.rollback()
+            raise
 
 
 def get_itinerary_day_stops(itinerary_day_id: str) -> list[dict[str, Any]]:

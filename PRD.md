@@ -87,6 +87,8 @@ Khách du lịch tự túc đi tuyến **Đà Nẵng – Huế** hiện nay đan
 1. Tại `/explore`, người dùng chọn thành phố (Đà Nẵng / Huế), lọc danh mục hoặc chỉnh trọng số ưu tiên bền vững.
 2. Di chuột vào thẻ POI → ghim tương ứng sáng nổi bật trên `PoiMap`; bấm vào thẻ → mở chi tiết POI và xem giải thích Knowledge Graph (`PB10`).
 3. Bấm thả tim → nếu đã đăng nhập, chọn bộ sưu tập để lưu về `/saved` (`/saved-places/*`).
+   Khách được giữ ý định lưu đúng POI trong tab tối đa 15 phút; đăng nhập thành công sẽ gắn ý định với tài khoản đó và lưu sau xác nhận server. Hủy đăng nhập xóa ý định chưa gắn tài khoản; lỗi/mất phản hồi được kiểm tra lại bằng GET, không tự lặp mutation.
+4. Tên bộ sưu tập trong cùng tài khoản phải khác nhau sau trim và so sánh không phân biệt hoa/thường (casefold). Create/rename trùng trả 409; collection trùng từ dữ liệu cũ không bị tự đổi tên hoặc xóa.
 
 ### Flow 3: Tạo chuyến đi & Chat cùng AI Copilot
 1. Người dùng vào `/planner` (`/trips` / `/my-trips`) → bấm **Tạo chuyến đi mới** → nhập điểm đến, ngày đi, số khách, ngân sách.

@@ -26,6 +26,7 @@ import AiStreamingShell from '@/components/planner/AiStreamingShell';
 import AiPromptComposer from './AiPromptComposer';
 import {
   streamCopilotChat,
+  createCopilotRequestScope,
   type CopilotExtractedPlace,
   type CopilotReceiptBooking,
   type CopilotSuggestedPoi,
@@ -435,6 +436,12 @@ export default function IdeationChatView({
     snippet?: string;
   } | null>(null);
 
+  const requestScope = useRef(createCopilotRequestScope());
+  useEffect(() => {
+    const scope = requestScope.current;
+    return () => scope.cancel();
+  }, []);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -547,6 +554,8 @@ export default function IdeationChatView({
     const text = typedText || (activeAttachment ? getDefaultAttachmentPrompt(activeAttachment) : '');
     if ((!text && !activeAttachment) || isSending) return;
 
+    const activeRequest = requestScope.current.start();
+    const isCurrent = activeRequest.isCurrent;
     const userMsgId = `idea-u-${Date.now()}`;
     const userMsg: IdeationMessage = {
       id: userMsgId,
@@ -594,12 +603,14 @@ export default function IdeationChatView({
           },
         },
         {
-          onStatus: (statusMsg) => setStreamingStatus(statusMsg),
-          onDelta: (chunk) => setStreamingText((prev) => prev + chunk),
-          onSources: (incomingSources) => setStreamingSources(incomingSources),
+          signal: activeRequest.signal,
+          onStatus: (statusMsg) => { if (isCurrent()) setStreamingStatus(statusMsg); },
+          onDelta: (chunk) => { if (isCurrent()) setStreamingText((prev) => prev + chunk); },
+          onSources: (incomingSources) => { if (isCurrent()) setStreamingSources(incomingSources); },
         }
       );
 
+      if (!isCurrent()) return;
       if (res.detected_constraints) {
         setActiveConstraints(res.detected_constraints);
       }
@@ -648,35 +659,17 @@ export default function IdeationChatView({
         setIsSplitMapCollapsed(false);
       }
     } catch (err) {
-      console.error('Ideation chat error:', err);
-      const hasSocialLink = /(?:tiktok\.com|vt\.tiktok\.com|facebook\.com|fb\.watch|instagram\.com|youtu\.be|youtube\.com)/i.test(
-        text
-      );
-      if (hasSocialLink) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `idea-a-${Date.now()}`,
-            sender: 'assistant',
-            text: sanitizeCopilotReplyText('Please wait...', text),
-            timestamp: nowHHMM(),
-            suggestedPois: [],
-            nextSuggestedPrompts: [
-              'Tìm quán ăn bản địa ít đông ở Huế',
-              'Gợi ý điểm xanh & làng nghề tại Đà Nẵng',
-              'Lên lịch trình 2 ngày tránh giờ cao điểm',
-            ],
-          },
-        ]);
-      } else {
-        setErrorMessage('Không thể kết nối tới trợ lý AI lúc này. Vui lòng thử lại sau giây lát.');
-        setLastFailedPrompt(text);
-      }
+      if (!isCurrent()) return;
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể kết nối tới trợ lý AI. Lịch trình hiện tại được giữ nguyên.');
+      setLastFailedPrompt(text);
     } finally {
-      setStreamingText('');
-      setStreamingStatus(null);
-      setStreamingSources([]);
-      setIsSending(false);
+      if (isCurrent()) {
+        activeRequest.finish();
+        setStreamingText('');
+        setStreamingStatus(null);
+        setStreamingSources([]);
+        setIsSending(false);
+      }
     }
   };
 

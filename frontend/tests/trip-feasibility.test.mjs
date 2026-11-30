@@ -291,19 +291,20 @@ test('both add entry points wait for explicit confirmation on a newly significan
 });
 
 test('a checker failure reports status and does not block POI addition or schedule entry', () => {
-  const overview = readFileSync(new URL('../src/components/planner/TripOverviewView.tsx', import.meta.url), 'utf8');
-  const explore = readFileSync(new URL('../src/pages/ExplorePage.tsx', import.meta.url), 'utf8');
+  const overview = readFileSync(new URL('../src/components/planner/TripOverviewView.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const explore = readFileSync(new URL('../src/pages/ExplorePage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(overview.includes('showFeasibilityUnavailableNotice(after)'));
-  assert.ok(overview.includes('return false;\n    }\n    const signature = feasibilityWarningSignature(after);'));
-  assert.ok(overview.includes('continueScheduleEntry(kind, result);\n      return;'));
-  assert.ok(explore.includes('commitTripPlaces(tripId, poiIds, false);\n        return true;'));
+  assert.match(overview, /return false;\n\s*\}\n\s*const signature = feasibilityWarningSignature\(after\);/);
+  assert.match(overview, /continueScheduleEntry\(kind, result\);\n\s*return;/);
+  assert.match(explore, /commitTripPlaces\(tripId, poiIds, false\);\n\s*return true;/);
   assert.ok(explore.includes('chuyến đi vẫn được tạo với các POI bạn đã chọn'));
 });
 
 test('creating a trip with selected POIs keeps the form open for confirmation without presenting an error', () => {
   const explore = readFileSync(new URL('../src/pages/ExplorePage.tsx', import.meta.url), 'utf8');
-  const createModal = readFileSync(new URL('../src/components/planner/CreateTripMindtripModal.tsx', import.meta.url), 'utf8');
-  assert.ok(explore.includes("setPendingFeasibilityAction({ kind: 'create-trip', trip, result: after })"));
+  // CreateTripMindtripModal was replaced by CreateTripCopilotModal in the current Planner architecture.
+  const createModal = readFileSync(new URL('../src/components/planner/CreateTripCopilotModal.tsx', import.meta.url), 'utf8');
+  assert.match(explore, /setPendingFeasibilityAction\(\{\s*kind: 'create-trip',\s*trip,\s*result: after/);
   assert.ok(explore.includes('return false;'));
   assert.ok(!explore.includes('Xem cảnh báo tính khả thi để tiếp tục tạo chuyến đi.'));
   assert.ok(createModal.includes('if (result === false) closeAfterCreate = false;'));
@@ -334,7 +335,8 @@ test('accepted ideas continue through the existing Trip Workspace autosave path'
   assert.ok(explore.includes('setUserTrips((prev) => prev.map((trip) => trip.id === tripId ? updateTripPlaces(trip) : trip))'));
   assert.ok(explore.includes('ideas: Array.from(ideas)'));
   assert.ok(explore.includes('void saveTripWorkspace(trip)'));
-  assert.ok(workspace.includes('body: JSON.stringify({data: bodyOf(trip), expected_revision: revision})'));
+  // G4.3 refactored tripWorkspace.ts to merge transportPlan into `data` built from bodyOf(...) before stringify.
+  assert.ok(workspace.includes('bodyOf(trip)') && workspace.includes('body: JSON.stringify({data, expected_revision: revision})'));
 });
 
 test('itinerary preview entry points run a feasibility assessment before opening schedule generation', () => {

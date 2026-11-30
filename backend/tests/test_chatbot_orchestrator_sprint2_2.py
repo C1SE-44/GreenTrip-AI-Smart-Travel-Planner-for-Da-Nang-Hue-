@@ -224,7 +224,7 @@ def test_scenario_16_response_contract_backward_compatibility(orchestrator):
     assert hasattr(resp, "suggested_pois")
 
 
-def test_update_itinerary_hides_zero_delta_impact_badges(orchestrator, monkeypatch):
+def test_update_itinerary_keeps_zero_delta_impacts_for_frontend_filtering(orchestrator, monkeypatch):
     from app.orchestrator.policy import OrchestrationPlan
 
     monkeypatch.setattr(
@@ -254,5 +254,6 @@ def test_update_itinerary_hides_zero_delta_impact_badges(orchestrator, monkeypat
         trip_context=TripContextPayload(destination="Đà Nẵng"),
     )
     resp = orchestrator.orchestrate(req)
-    assert resp.green_impact_summary is None
-    assert resp.budget_impact_summary is None
+    # The API always reports deltas (PB28 contract); /chat hides the badges with these formats.
+    assert resp.green_impact_summary == "Chênh lệch phát thải: +0.00 kg CO2e"
+    assert resp.budget_impact_summary == "Chênh lệch chi phí: +0 ₫"

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from unittest.mock import MagicMock, patch
@@ -24,7 +24,7 @@ def test_signup_dispatches_verification_email() -> None:
         "hasagi1706@gmail.com",
         "0901234567",
         "USER",
-        "INACTIVE",
+        "ACTIVE",
         now,
         now,
     )
@@ -32,7 +32,7 @@ def test_signup_dispatches_verification_email() -> None:
     mock_conn = MagicMock()
     mock_cursor = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
-    mock_cursor.fetchone.side_effect = [None, mock_user_row]
+    mock_cursor.fetchone.side_effect = [None, mock_user_row, ("challenge-123",)]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -56,7 +56,7 @@ def test_signup_dispatches_verification_email() -> None:
     assert response.status_code == 201
     data = response.json()
     assert data["user"]["email"] == "hasagi1706@gmail.com"
-    assert data["user"]["status"] == "INACTIVE"
+    assert data["user"]["status"] == "ACTIVE"
     mock_send_email.assert_called_once()
     call_args = mock_send_email.call_args[0]
     assert call_args[0] == "hasagi1706@gmail.com"
@@ -67,13 +67,13 @@ def test_signup_dispatches_verification_email() -> None:
 def test_verify_email_success() -> None:
     settings = get_settings()
     settings.JWT_SECRET_KEY = "test-secret-key-123"
-    token = create_verification_token("hasagi1706@gmail.com")
+    token = create_verification_token("hasagi1706@gmail.com", user_id="user-uuid-123", token_id="challenge-123")
 
     mock_conn = MagicMock()
     mock_cursor = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
-    # User exists with status INACTIVE
-    mock_cursor.fetchone.return_value = ("user-uuid-123", "INACTIVE")
+    # Only explicitly pending accounts may be activated.
+    mock_cursor.fetchone.side_effect = [("user-uuid-123", "PENDING", "QA User"), (False, datetime.now(timezone.utc) + timedelta(hours=1))]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -99,13 +99,13 @@ def test_verify_email_success() -> None:
 def test_verify_email_already_active() -> None:
     settings = get_settings()
     settings.JWT_SECRET_KEY = "test-secret-key-123"
-    token = create_verification_token("hasagi1706@gmail.com")
+    token = create_verification_token("hasagi1706@gmail.com", user_id="user-uuid-123", token_id="challenge-123")
 
     mock_conn = MagicMock()
     mock_cursor = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
     # User is already ACTIVE
-    mock_cursor.fetchone.return_value = ("user-uuid-123", "ACTIVE")
+    mock_cursor.fetchone.side_effect = [("user-uuid-123", "ACTIVE", "QA User"), (False, datetime.now(timezone.utc) + timedelta(hours=1))]
 
     with (
         patch("app.auth.router.get_connection") as mock_get_conn,
@@ -142,7 +142,7 @@ def test_verify_email_invalid_token() -> None:
 def test_verify_email_user_not_found() -> None:
     settings = get_settings()
     settings.JWT_SECRET_KEY = "test-secret-key-123"
-    token = create_verification_token("notfound@example.com")
+    token = create_verification_token("notfound@example.com", user_id="user-uuid-123", token_id="challenge-123")
 
     mock_conn = MagicMock()
     mock_cursor = MagicMock()
@@ -211,7 +211,7 @@ def test_google_login_success() -> None:
     mock_cursor = MagicMock()
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
     # User does not exist, then inserted
-    mock_cursor.fetchone.side_effect = [None, ("new-user-uuid-999",)]
+    mock_cursor.fetchone.side_effect = [None, ("new-user-uuid-999", "Minh Nguyen Google", "hasagi1706@gmail.com", None, "USER", "ACTIVE", datetime.now(timezone.utc), datetime.now(timezone.utc))]
 
     with (
         patch("app.auth.router.verify_google_token") as mock_verify_google,

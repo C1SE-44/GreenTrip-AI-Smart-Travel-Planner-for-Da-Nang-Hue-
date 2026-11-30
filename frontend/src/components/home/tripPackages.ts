@@ -1,6 +1,11 @@
 import { normalizePois, type BackendPoiItem, type Poi, type PoiCity } from '@/data/pois';
 import type { DailyItineraryOutline } from '@/services/tripService';
 import curatedPackagePoiRecords from '@/data/tripPackagePois.json';
+import {
+  assessSamplePoiAvailability,
+  type AuthoritativeCatalogStatus,
+  type SamplePoiAssessment,
+} from '@/utils/samplePoiValidation';
 
 type PackageStopSpec = {
   names: string[];
@@ -34,6 +39,10 @@ export interface TripPackageDefinition {
   days: PackageDaySpec[];
 }
 
+export interface ResolveTripPackagesOptions {
+  catalogStatus?: AuthoritativeCatalogStatus;
+}
+
 export interface ResolvedTripPackage {
   definition: TripPackageDefinition;
   stays: Poi[];
@@ -42,6 +51,7 @@ export interface ResolvedTripPackage {
   coverImage: string;
   coverImageAlt: string;
   launch: TripPackageLaunch;
+  availability: SamplePoiAssessment;
 }
 
 export interface TripPackageLaunch {
@@ -726,7 +736,23 @@ function hasContactInfo(poi: Poi): boolean {
   );
 }
 
-export function resolveTripPackages(pois: Poi[]): ResolvedTripPackage[] {
+export function resolveTripPackages(
+  pois: Poi[],
+  options?: ResolveTripPackagesOptions,
+): ResolvedTripPackage[] {
+  const catalogStatus: AuthoritativeCatalogStatus =
+    options?.catalogStatus ?? (pois.length === 0 ? 'unavailable' : 'incomplete');
+  const activePoiIds = new Set<string>();
+  const inactivePoiIds = new Set<string>();
+  pois.forEach((poi) => {
+    const isActive = (poi as Poi & { is_active?: boolean }).is_active;
+    if (isActive === false) {
+      inactivePoiIds.add(poi.id);
+    } else {
+      activePoiIds.add(poi.id);
+    }
+  });
+
   const availablePois = mergeTripPackagePois(pois);
   const resolvedPackages = PACKAGE_DEFINITIONS.flatMap((definition) => {
     const stays = definition.stays.map((stay) => findPoiByName(availablePois, stay.city, stay.names));
@@ -744,6 +770,29 @@ export function resolveTripPackages(pois: Poi[]): ResolvedTripPackage[] {
 
     const validStays = stays.filter((stay): stay is Poi => stay !== undefined);
     const days = resolvedDays.filter((day): day is NonNullable<typeof day> => day !== null);
+    const availability = assessSamplePoiAvailability(
+      [
+        ...days.flatMap((day) =>
+          day.stops.map(({ poi }) => ({
+            id: poi.id,
+            name: poi.cleanName || poi.name,
+            role: 'stop' as const,
+            isActive: (poi as Poi & { is_active?: boolean }).is_active,
+          })),
+        ),
+        ...validStays.map((stay) => ({
+          id: stay.id,
+          name: stay.cleanName || stay.name,
+          role: 'stay' as const,
+          isActive: (stay as Poi & { is_active?: boolean }).is_active,
+        })),
+      ],
+      {
+        status: catalogStatus,
+        activeIds: activePoiIds,
+        inactiveIds: inactivePoiIds,
+      },
+    );
     const itineraryOutline: DailyItineraryOutline[] = days.map((day, index) => {
       const hotel = validStays.find((stay) => stay.city === day.city) || validStays[0];
       return {
@@ -777,6 +826,7 @@ export function resolveTripPackages(pois: Poi[]): ResolvedTripPackage[] {
       coverPoi: days[0].stops[0].poi,
       coverImage: days[0].stops[0].poi.image,
       coverImageAlt: days[0].stops[0].poi.cleanName || days[0].stops[0].poi.name,
+      availability,
       launch: {
         title: definition.title,
         destination: definition.destination,

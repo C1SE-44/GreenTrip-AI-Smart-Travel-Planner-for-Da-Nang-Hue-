@@ -2,6 +2,7 @@ import { tripRangeLabel } from '@/utils/tripDates';
 import React from 'react';
 import { CalendarDays, ChevronLeft, MapPin, RefreshCw, Users, Wallet } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
+import PoiImage from '@/components/ui/PoiImage';
 import { plannerStyles } from './plannerStyles';
 
 export interface TripHeaderProps {
@@ -30,12 +31,9 @@ export interface TripHeaderProps {
 function formatTripSummarySubtitle(trip: UserTrip, overrideDaysCount?: number): string {
   const rawDate = trip.startDate?.trim() || '';
 
-
-  // 1. Parse date range
   const dashMatch = rawDate.match(/(\d+)\s*[-–]\s*(\d+)\s+(?:tháng|thg)\s*(\d+)/i);
   const ngayMatch = rawDate.match(/^Ngày\s+(\d+)\s*[-–]\s*(\d+)\s+tháng\s+(\d+)/i);
 
-  // 2. Compute days count
   let days = overrideDaysCount || trip.daysCount;
   if (!days) {
     if (dashMatch) {
@@ -47,9 +45,7 @@ function formatTripSummarySubtitle(trip: UserTrip, overrideDaysCount?: number): 
     }
   }
 
-  // 3. Guests count
   const guests = trip.peopleCount || 2;
-
   return `${tripRangeLabel(trip.startDate, days)} · ${days} ngày · ${guests} khách`;
 }
 
@@ -137,37 +133,38 @@ export default function TripHeader({
       : 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/fcef1de3-bd58-4eb0-ae95-7d6d8f77f93b.webp';
 
   return (
-    <header className="no-print min-h-[64px] relative px-4 sm:px-6 lg:px-[36px] py-2 xl:py-0 bg-white border-b border-gray-200/80 flex items-center justify-between gap-3 shrink-0 z-30 select-none">
-      {/* ─── VÙNG TRÁI: NÚT QUAY LẠI + ẢNH NHỎ + TÊN CHUYẾN ĐI & PHỤ ĐỀ ─── */}
+    <header className="no-print min-h-[68px] relative px-4 sm:px-6 lg:px-8 py-2 xl:py-0 bg-white/95 backdrop-blur-md border-b border-neutral-200/80 flex items-center justify-between gap-3 shrink-0 z-30 select-none">
+      {/* Left: Back + Trip Thumbnail + Title & Subtitle */}
       <div className="flex items-center gap-3 shrink min-w-0 max-w-[calc(100%-56px)] xl:max-w-[35%]">
         <button
           type="button"
           onClick={onBack}
-          className="w-10 h-10 rounded-full border border-gray-200/90 hover:border-black flex items-center justify-center text-gray-700 hover:text-black hover:bg-gray-50 transition cursor-pointer shrink-0 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black"
+          aria-label="Quay lại danh sách chuyến đi"
+          className="w-10 h-10 rounded-full border border-neutral-200 hover:border-neutral-950 flex items-center justify-center text-neutral-800 hover:bg-neutral-50 transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
           title="Quay lại danh sách chuyến đi"
         >
-          <ChevronLeft size={16} />
+          <ChevronLeft size={18} aria-hidden="true" />
         </button>
 
-        {/* Thumbnail ảnh nhỏ bo góc 8px */}
-        <img
-          src={trip.image || defaultImage}
-          alt={trip.destination}
-          className="w-9 h-9 rounded-lg object-cover border border-gray-200/80 shrink-0 shadow-2xs hidden sm:block"
-        />
+        <div className="w-10 h-10 rounded-xl overflow-hidden border border-neutral-200/80 shrink-0 hidden sm:block bg-neutral-100">
+          <PoiImage
+            src={trip.image || defaultImage}
+            alt={trip.destination}
+            fallbackSeed={trip.id}
+            className="w-full h-full object-cover"
+          />
+        </div>
 
         <div className="min-w-0">
-          <h1 className={`${plannerStyles.tripTitle} truncate`}>
-            {displayTitle}
-          </h1>
-          <p className="text-[13px] leading-[18px] text-gray-500 font-normal truncate">
+          <h1 className={`${plannerStyles.tripTitle} truncate`}>{displayTitle}</h1>
+          <p className="text-xs leading-[18px] text-neutral-600 font-medium truncate">
             {subtitleText}
           </p>
         </div>
       </div>
 
       <div className="hidden min-w-0 flex-1 justify-center px-2 xl:flex" aria-label="Thông tin chuyến đi">
-        <div className="inline-flex min-w-0 max-w-[560px] flex-1 divide-x divide-neutral-200 overflow-hidden rounded-full border border-neutral-200 bg-white">
+        <div className="inline-flex min-w-0 max-w-[560px] flex-1 divide-x divide-neutral-200 overflow-hidden rounded-full border border-neutral-200 bg-white shadow-2xs">
           <TripMetaItem
             icon={<MapPin size={13} className="shrink-0 text-neutral-600" aria-hidden="true" />}
             label={trip.destination || 'Điểm đến'}
@@ -201,15 +198,15 @@ export default function TripHeader({
         </div>
       </div>
 
-      {/* ─── VÙNG PHẢI: TRẠNG THÁI VÀ THAO TÁC CHUYẾN ĐI ─── */}
+      {/* Right: Save status + Extra actions */}
       <div className="flex items-center gap-2.5 shrink-0">
-        {/* Phản hồi khi đang lưu hoặc lỗi */}
         {isSaving ? (
-          <span className="text-[12px] text-amber-700 hidden md:flex items-center gap-1 font-medium mr-1 animate-pulse">
-            <RefreshCw size={11} className="animate-spin" /> Đang lưu...
+          <span className="text-xs text-amber-800 hidden md:flex items-center gap-1.5 font-semibold mr-1">
+            <RefreshCw size={12} className="animate-spin" aria-hidden="true" />
+            <span>Đang lưu…</span>
           </span>
         ) : saveError ? (
-          <span className="text-[12px] text-rose-600 hidden md:flex items-center gap-1 font-medium mr-1" role="status" title={saveError}>
+          <span className="text-xs text-rose-700 hidden md:flex items-center gap-1 font-semibold mr-1" role="status" title={saveError}>
             Lưu lỗi
           </span>
         ) : null}

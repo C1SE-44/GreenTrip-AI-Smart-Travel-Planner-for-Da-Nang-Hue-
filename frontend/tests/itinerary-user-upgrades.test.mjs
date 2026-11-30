@@ -433,6 +433,24 @@ test('computeTripBudgetSummary handles multi-person costs, missing costs, over-b
     assert.equal(noBudget.maxBudget, null);
     assert.equal(noBudget.isOverBudget, false);
     assert.equal(noBudget.remaining, null);
+
+    const breakdown = mod.computeTripBudgetBreakdown(
+      days,
+      new Map([
+        ['a', { ...SAMPLE_POIS[0], id: 'a', category: 'quan-an', estimatedCost: 60_000 }],
+        ['b', { ...SAMPLE_POIS[0], id: 'b', category: 'di-tich', estimatedCost: 40_000 }],
+      ]),
+      2,
+      [
+        { status: 'SELECTED', estimatedTotalCost: 850_000 },
+        { status: 'CHOOSE_LATER', estimatedTotalCost: 500_000 },
+      ],
+    );
+    assert.equal(breakdown.diningCost, 120_000);
+    assert.equal(breakdown.activitiesCost, 80_000);
+    assert.equal(breakdown.lodgingCost, 850_000);
+    assert.equal(breakdown.combinedTotal, 1_050_000);
+    assert.deepEqual(breakdown.perDayCosts, [{ dayNumber: 1, cost: 200_000 }]);
   } finally {
     await close();
   }

@@ -770,3 +770,38 @@ def test_csv_fallback_keeps_missing_poi_coordinates_unknown(tmp_path, monkeypatc
     assert len(pois) == 1
     assert pois[0]["lat"] is None
     assert pois[0]["lng"] is None
+
+
+def test_stage1_fallback_without_trip_data_or_ideas_does_not_raise_name_error() -> None:
+    poi = make_poi("han-market", popularity=4.0, green=0.85)
+    request = RecommendationRequest(ideas=[], interests=[], top_k=5)
+
+    response = service._recommend_by_ideas_and_taxonomy([poi], request)
+
+    assert response.total == 1
+    assert response.data[0].poi_id == "han-market"
+    pop_factor = next(
+        factor
+        for factor in response.data[0].score_breakdown.factors
+        if factor.key == "relative_popularity"
+    )
+    assert pop_factor.normalized_value == pytest.approx(0.8)
+
+
+def test_exclude_lodging_filters_out_stays_without_breaking_default_behavior() -> None:
+    stay = make_poi("farmstay-1", category="Lưu trú và nghỉ dưỡng")
+    stay.update({"name": "Dhami Farmstay", "sub_category": "homestay"})
+    attraction = make_poi("museum-1", category="Lịch sử và di sản")
+    attraction.update({"name": "Bảo tàng Chăm", "sub_category": "heritage"})
+
+    default_res = service._recommend_by_ideas_and_taxonomy(
+        [stay, attraction],
+        RecommendationRequest(interests=[], top_k=10),
+    )
+    filtered_res = service._recommend_by_ideas_and_taxonomy(
+        [stay, attraction],
+        RecommendationRequest(interests=[], exclude_lodging=True, top_k=10),
+    )
+
+    assert {item.poi_id for item in default_res.data} == {"farmstay-1", "museum-1"}
+    assert [item.poi_id for item in filtered_res.data] == ["museum-1"]

@@ -3204,6 +3204,71 @@ export function computeTripBudgetSummary(
   };
 }
 
+export interface TripBudgetBreakdown {
+  diningCost: number;
+  activitiesCost: number;
+  lodgingCost: number;
+  combinedTotal: number;
+  perDayCosts: Array<{ dayNumber: number; cost: number }>;
+}
+
+export function computeTripBudgetBreakdown(
+  days: ItineraryDay[],
+  poiById: Map<string, Poi>,
+  peopleCount: number,
+  accommodationGroups?: ReadonlyArray<{ status?: string; estimatedTotalCost?: number }>
+): TripBudgetBreakdown {
+  const safePeople = Math.max(1, Number.isFinite(peopleCount) ? peopleCount : 1);
+  let diningCost = 0;
+  let activitiesCost = 0;
+  const perDayCosts: Array<{ dayNumber: number; cost: number }> = [];
+
+  for (const day of days) {
+    let dayCost = 0;
+    for (const stop of day.stops) {
+      if (stop.stop_type === 'rest') continue;
+      const poi = stop.poi_id ? poiById.get(stop.poi_id) : undefined;
+      const unitCost =
+        poi?.estimatedCost != null && Number.isFinite(poi.estimatedCost)
+          ? Math.max(0, poi.estimatedCost)
+          : 0;
+      const stopTotal = unitCost * safePeople;
+      dayCost += stopTotal;
+      if (poi?.category === 'quan-an') {
+        diningCost += stopTotal;
+      } else {
+        activitiesCost += stopTotal;
+      }
+    }
+    perDayCosts.push({ dayNumber: day.day_number, cost: Math.round(dayCost) });
+  }
+
+  let lodgingCost = 0;
+  if (accommodationGroups) {
+    for (const group of accommodationGroups) {
+      if (
+        group.status !== 'CHOOSE_LATER' &&
+        typeof group.estimatedTotalCost === 'number' &&
+        Number.isFinite(group.estimatedTotalCost) &&
+        group.estimatedTotalCost > 0
+      ) {
+        lodgingCost += group.estimatedTotalCost;
+      }
+    }
+  }
+
+  const roundedDining = Math.round(diningCost);
+  const roundedActivities = Math.round(activitiesCost);
+  const roundedLodging = Math.round(lodgingCost);
+  return {
+    diningCost: roundedDining,
+    activitiesCost: roundedActivities,
+    lodgingCost: roundedLodging,
+    combinedTotal: roundedDining + roundedActivities + roundedLodging,
+    perDayCosts,
+  };
+}
+
 export interface DayFatigueSummary {
   activeCount: number;
   outdoorCount: number;

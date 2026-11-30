@@ -28,6 +28,7 @@ export interface RecommendationRequest {
   budget_band?: RecommendationBudgetBand;
   budget_tier?: RecommendationBudgetTier;
   ideas?: string[];
+  exclude_lodging?: boolean;
   trip_days?: number;
   green_priority?: number;
   top_k?: number;

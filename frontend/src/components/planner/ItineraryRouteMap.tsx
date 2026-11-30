@@ -55,6 +55,7 @@ export interface ItineraryRouteMapProps {
   totalDays?: number;
   selectedStopId?: string | null;
   onSelectStop?: (stop: RouteStop | null) => void;
+  onDayChange?: (day: number) => void;
   className?: string;
   showStopsList?: boolean;
 }
@@ -511,10 +512,14 @@ export default function ItineraryRouteMap({
   totalDays: propTotalDays,
   selectedStopId = null,
   onSelectStop,
+  onDayChange,
   className = '',
   showStopsList = true,
 }: ItineraryRouteMapProps) {
   const [activeDay, setActiveDay] = useState<number>(initialDay);
+  useEffect(() => {
+    setActiveDay(initialDay);
+  }, [initialDay]);
   const [routeData, setRouteData] = useState<DayRouteResponse | null>(null);
   const [transportMode, setTransportMode] = useState<TransportMode>('driving');
   const [isNavigating, setIsNavigating] = useState<boolean>(false);
@@ -829,6 +834,7 @@ export default function ItineraryRouteMap({
                 aria-selected={isActive}
                 onClick={() => {
                   setActiveDay(dayNum);
+                  onDayChange?.(dayNum);
                   setIsNavigating(false);
                 }}
                 className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer shrink-0 ${

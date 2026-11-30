@@ -449,11 +449,41 @@ def _build_smart_recommendation_snippet(
     return f"{loc_str}. {hook}"
 
 
+_STAY_RECOMMENDATION_TOKENS = (
+    "lưu trú",
+    "luu-tru",
+    "luu tru",
+    "nghỉ dưỡng",
+    "accommodation",
+    "stay",
+    "homestay",
+    "resort",
+    "hotel",
+    "glamping",
+    "farmstay",
+    "eco_lodge",
+    "villa",
+)
+
+
+def _is_stay_poi(poi: dict[str, Any]) -> bool:
+    """Return True when a POI record represents lodging rather than a visit/dining stop."""
+    raw = " ".join(
+        str(poi.get(key) or "")
+        for key in ("category_name", "category", "sub_category", "business_type")
+    ).casefold()
+    return any(token in raw for token in _STAY_RECOMMENDATION_TOKENS)
+
+
 def _recommend_by_ideas_and_taxonomy(
     poi_list: list[dict[str, Any]],
     request: RecommendationRequest,
 ) -> RecommendationResponse:
-    candidates = [dict(p) for p in poi_list]
+    candidates = [
+        dict(p)
+        for p in poi_list
+        if not (request.exclude_lodging and _is_stay_poi(p))
+    ]
     ideas = [str(i).strip().lower() for i in (request.ideas or []) if str(i).strip()]
 
     # Match liked POIs from ideas
@@ -664,8 +694,8 @@ def _recommend_by_ideas_and_taxonomy(
             green_val = _resolved_green_score(poi)
             is_local = poi.get("is_local_business") is True
             raw_pop = float(poi.get("popularity_score") or 3.0)
-            low_crowd = max(0.0, min(1.0, 1.0 - (raw_pop / 5.0)))
-            pop = 1.0 - low_crowd
+            pop = max(0.0, min(1.0, raw_pop / 5.0))
+            low_crowd = max(0.0, min(1.0, 1.0 - pop))
 
             if b_req == "budget":
                 budget_affinity = 1.0 if (cost <= 80000 or b_tier in ("$", "free")) else (0.2 if cost > 150000 else 0.6)

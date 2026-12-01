@@ -317,15 +317,16 @@ def test_patch_my_trip_metadata(client: TestClient, sample_trip_payload):
     client.post("/my-trips", json=sample_trip_payload, headers=headers)
 
     # Patch title and start_date
+    patched_start_date = (vietnam_today() + timedelta(days=30)).isoformat()
     patch_payload = {
         "title": "Hành trình Xanh Mùa Thu Đà Nẵng - Huế (Đã chỉnh sửa)",
-        "start_date": "2026-12-01",
+        "start_date": patched_start_date,
     }
     res_patch = client.patch(f"/my-trips/{trip_id}", json=patch_payload, headers=headers)
     assert res_patch.status_code == 200
     patched = res_patch.json()
     assert patched["title"] == patch_payload["title"]
-    assert patched["start_date"] == "2026-12-01"
+    assert patched["start_date"] == patched_start_date
     # Ensure stops and days remain completely intact
     assert len(patched["days"]) == 2
     assert len(patched["days"][0]["stops"]) == 2

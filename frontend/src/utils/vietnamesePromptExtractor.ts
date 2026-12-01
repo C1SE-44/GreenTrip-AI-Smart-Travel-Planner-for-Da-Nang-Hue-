@@ -57,6 +57,10 @@ export interface ExtractedTripIntent {
   budgetDisplay: string;
   detectedTags: string[];
   summaryPill: string;
+  hasExplicitDestination: boolean;
+  hasExplicitWhen: boolean;
+  hasExplicitGuests: boolean;
+  hasExplicitBudget: boolean;
 }
 
 const VIET_NUMBER_WORDS: Record<string, number> = {
@@ -168,8 +172,8 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     destination = 'Đà Nẵng';
   }
 
-  const routeDisplay =
-    orderedUniquePlaces.length > 0 ? orderedUniquePlaces.join(' → ') : 'Đà Nẵng & Huế';
+  const hasExplicitDestination = orderedUniquePlaces.length > 0;
+  const routeDisplay = hasExplicitDestination ? orderedUniquePlaces.join(' → ') : 'Đà Nẵng & Huế';
 
   // -------------------------------------------------------------
   // 2. Nhận diện Ngày cụ thể, Tháng & Tổng thời lượng (When / Duration)
@@ -473,6 +477,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
   let companionshipLabel = '';
   let paceNote = '';
   const detectedTags: string[] = [];
+  let hasExplicitGuests = false;
 
   let cleanForGuests = lower;
   for (const [word, num] of Object.entries(VIET_NUMBER_WORDS)) {
@@ -489,6 +494,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     cleanForGuests.matchAll(/(\d+)\s*(?:em\s*bé|em\s*be|trẻ\s*sơ\s*sinh|tre\s*so\s*sinh|infants?|babies|baby)(?=$|[\s,.;:!?()/-])/gi)
   );
   if (explicitInfantMatches.length > 0) {
+    hasExplicitGuests = true;
     infants = explicitInfantMatches.reduce((acc, m) => acc + parseInt(m[1], 10), 0);
     for (const m of explicitInfantMatches) {
       cleanForGuests = cleanForGuests.replace(m[0], ' ');
@@ -500,6 +506,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     cleanForGuests.matchAll(/(\d+)\s*(?:bé|be|con|trẻ|tre)\s*(?:nhỏ\s*)?(?:1\s*tuổi|dưới\s*2\s*tuổi|\d+\s*tháng(?:\s*tuổi)?)/gi)
   );
   if (infantByAgeMatches.length > 0) {
+    hasExplicitGuests = true;
     infants += infantByAgeMatches.reduce((acc, m) => acc + parseInt(m[1], 10), 0);
     for (const m of infantByAgeMatches) {
       cleanForGuests = cleanForGuests.replace(m[0], ' ');
@@ -511,11 +518,13 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     cleanForGuests.matchAll(/(\d+)\s*(?:trẻ\s*em|tre\s*em|trẻ\s*nhỏ|tre\s*nho|con\s*nhỏ|con\s*nho|bé|be|con|cháu|kids?|children|child)(?=$|[\s,.;:!?()/-])/gi)
   );
   if (explicitChildMatches.length > 0) {
+    hasExplicitGuests = true;
     children = explicitChildMatches.reduce((acc, m) => acc + parseInt(m[1], 10), 0);
     for (const m of explicitChildMatches) {
       cleanForGuests = cleanForGuests.replace(m[0], ' ');
     }
   } else if (/(?:con\s*nhỏ|bé\s*nhỏ|trẻ\s*nhỏ|trẻ\s*em)/i.test(cleanForGuests)) {
+    hasExplicitGuests = true;
     children = 1;
   }
 
@@ -527,11 +536,13 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     cleanForGuests.matchAll(/(\d+)\s*(?:thú\s*cưng|thu\s*cung|chú\s*chó|con\s*chó|chú\s*cún|con\s*cún|chú\s*mèo|con\s*mèo|pets?|dogs?|cats?)(?:\s*nhỏ)?/gi)
   );
   if (explicitPetMatches.length > 0) {
+    hasExplicitGuests = true;
     pets = explicitPetMatches.reduce((acc, m) => acc + parseInt(m[1], 10), 0);
     for (const m of explicitPetMatches) {
       cleanForGuests = cleanForGuests.replace(m[0], ' ');
     }
   } else if (/(?:thú\s*cưng|thu\s*cung|chú\s*chó|con\s*chó|cún\s*cưng|mang\s*theo\s*chó|mang\s*theo\s*mèo|mang\s*theo\s*cún|\bpet\b)/i.test(cleanForGuests)) {
+    hasExplicitGuests = true;
     pets = 1;
   }
   if (pets > 0) {
@@ -544,6 +555,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
   );
   const hasExplicitAdults = explicitAdultMatches.length > 0;
   if (hasExplicitAdults) {
+    hasExplicitGuests = true;
     adults = explicitAdultMatches.reduce((acc, m) => acc + parseInt(m[1], 10), 0);
     for (const m of explicitAdultMatches) {
       cleanForGuests = cleanForGuests.replace(m[0], ' ');
@@ -562,6 +574,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     /(?:một\s*mình|1\s*mình|mot\s*minh|\bsolo\b|tự\s*túc\s*1\s*người|độc\s*hành|doc\s*hanh|phượt\s*1\s*mình|du\s*lịch\s*1\s*người)/i.test(lower);
 
   if (hasParents || hasGrandparents) {
+    hasExplicitGuests = true;
     companionshipType = 'family_seniors';
     detectedTags.push('has_seniors', 'family');
     paceNote = 'Nhịp độ nhẹ nhàng, hạn chế leo bậc thang';
@@ -587,6 +600,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
       companionshipLabel = 'Gia đình có bố mẹ';
     }
   } else if (isCouplePhrase) {
+    hasExplicitGuests = true;
     if (!hasExplicitAdults) {
       adults = 2;
     }
@@ -602,6 +616,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
       detectedTags.push('is_couple', 'romantic');
     }
   } else if (isSoloPhrase) {
+    hasExplicitGuests = true;
     if (!hasExplicitAdults) {
       adults = 1;
     }
@@ -628,6 +643,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
       /(?:gia\s*đình|nhóm|đoàn|hội|đi|cho|gồm|tổng\s*cộng)?\s*(\d+)\s*(?:người|nguoi|khách|khach|thành\s*viên|du\s*khách|anh\s*em|chị\s*em|bạn\s*bè|bạn|đứa|adults?|travelers?|people)(?=$|[\s,.;:!?()/-])/i
     );
     if (totalGroupMatch) {
+      hasExplicitGuests = true;
       const totalMentioned = parseInt(totalGroupMatch[1], 10);
       if (totalMentioned >= 1 && totalMentioned <= 40) {
         const kidsCount = children + infants;
@@ -657,6 +673,7 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
       companionshipType === 'general' &&
       /(?:với\s*bạn|cùng\s*bạn|với\s*anh|với\s*chị|với\s*em)/i.test(lower)
     ) {
+      hasExplicitGuests = true;
       adults = 2;
       companionshipLabel = '2 người';
     }
@@ -768,12 +785,16 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
 
   const totalGuests = adults + children + infants + pets;
 
-  // Format nhãn tổng hợp cho Pill hiển thị ngay dưới ô nhập
-  const summaryParts: string[] = [
-    routeDisplay,
-    whenDisplay,
-    `${adults + children + infants} khách${pets > 0 ? ` + ${pets} thú cưng` : ''}`,
-  ];
+  const hasExplicitWhen = hasExplicitDuration || Boolean(monthLabel);
+  const hasExplicitBudget = budgetAmountVnd !== null || hasLuxuryKeywords || hasBudgetKeywords;
+
+  // Format nhãn tổng hợp chỉ từ những thông số người dùng thực sự đề cập
+  const summaryParts: string[] = [];
+  if (hasExplicitDestination) summaryParts.push(routeDisplay);
+  if (hasExplicitWhen) summaryParts.push(whenDisplay);
+  if (hasExplicitGuests) {
+    summaryParts.push(`${adults + children + infants} khách${pets > 0 ? ` + ${pets} thú cưng` : ''}`);
+  }
   if (budgetAmountVnd !== null) {
     summaryParts.push(formatVndShort(budgetAmountVnd));
   } else if (hasLuxuryKeywords || hasBudgetKeywords) {
@@ -809,5 +830,9 @@ export function extractTripIntentFromPrompt(input: string): ExtractedTripIntent 
     budgetDisplay,
     detectedTags,
     summaryPill,
+    hasExplicitDestination,
+    hasExplicitWhen,
+    hasExplicitGuests,
+    hasExplicitBudget,
   };
 }

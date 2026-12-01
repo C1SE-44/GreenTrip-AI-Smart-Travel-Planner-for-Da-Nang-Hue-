@@ -587,10 +587,10 @@ export default function IdeationChatView({
             destination: parsed.destination || 'Đà Nẵng & Huế',
             days_count: parsed.days || 4,
             current_day: 1,
-            num_people: parsed.totalGuests || 2,
-            companions: parsed.whoDisplay || undefined,
-            budget_tier: parsed.budgetTier || 'standard',
-            total_budget: parsed.budgetAmountVnd ?? undefined,
+            num_people: parsed.totalGuests && parsed.hasExplicitGuests ? parsed.totalGuests : 1,
+            companions: parsed.hasExplicitGuests ? parsed.whoDisplay : undefined,
+            budget_tier: parsed.budgetTier && parsed.hasExplicitBudget ? parsed.budgetTier : undefined,
+            total_budget: parsed.hasExplicitBudget ? (parsed.budgetAmountVnd ?? undefined) : undefined,
             saved_ideas: selectedIdeaPoiIds,
             suggested_places: suggestedPlacesHistory,
             active_constraints: activeConstraints,
@@ -695,10 +695,8 @@ export default function IdeationChatView({
     const promptParts: string[] = [];
     if (userSummary) {
       promptParts.push(userSummary);
-    } else {
-      promptParts.push('Khám phá Đà Nẵng & Huế 4 ngày 3 đêm ưu tiên trải nghiệm xanh');
     }
-    if (!hasExplicitDays && aiRecommendedDays) {
+    if (userSummary && !hasExplicitDays && aiRecommendedDays) {
       const daysVal = aiRecommendedDays[2] || aiRecommendedDays[1];
       promptParts.push(`${daysVal} ngày`);
     }
@@ -821,32 +819,44 @@ export default function IdeationChatView({
           </div>
         </div>
 
-        {/* Context Filter Strip chuẩn MindTrip (Where · When · Who · Budget) */}
+        {/* Context Filter Strip (chỉ hiện các thông số người dùng thực sự nhắc tới) */}
         <div className="max-w-full mx-auto mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 text-neutral-800 font-medium border border-neutral-200/80">
-            <span className="text-neutral-600">Ở đâu:</span>
-            <strong className="font-semibold text-neutral-950">
-              {liveIntent ? liveIntent.routeDisplay : 'Đà Nẵng & Huế'}
-            </strong>
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 text-neutral-800 font-medium border border-neutral-200/80">
-            <span className="text-neutral-600">Khi:</span>
-            <strong className="font-semibold text-neutral-950">
-              {liveIntent ? liveIntent.whenDisplay : 'Chưa chốt ngày'}
-            </strong>
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-neutral-100 text-neutral-800 font-medium border border-neutral-200/80">
-            <span className="text-neutral-600">Ai:</span>
-            <strong className="font-semibold text-neutral-950">
-              {liveIntent ? liveIntent.whoDisplay : 'Linh hoạt'}
-            </strong>
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 font-medium border border-emerald-200">
-            <span className="text-emerald-700">Ngân sách:</span>
-            <strong className="font-semibold">
-              {liveIntent ? liveIntent.budgetDisplay : '$$ Tiêu chuẩn'}
-            </strong>
-          </span>
+          {([
+            {
+              label: 'Ở đâu',
+              value: liveIntent?.hasExplicitDestination ? liveIntent.routeDisplay : 'Chưa chọn',
+              selected: Boolean(liveIntent?.hasExplicitDestination),
+            },
+            {
+              label: 'Khi',
+              value: liveIntent?.hasExplicitWhen ? liveIntent.whenDisplay : 'Chưa chọn',
+              selected: Boolean(liveIntent?.hasExplicitWhen),
+            },
+            {
+              label: 'Ai',
+              value: liveIntent?.hasExplicitGuests ? liveIntent.whoDisplay : 'Chưa chọn',
+              selected: Boolean(liveIntent?.hasExplicitGuests),
+            },
+            {
+              label: 'Ngân sách',
+              value: liveIntent?.hasExplicitBudget ? liveIntent.budgetDisplay : 'Chưa chọn',
+              selected: Boolean(liveIntent?.hasExplicitBudget),
+            },
+          ] as const).map((chip) => (
+            <span
+              key={chip.label}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium border ${
+                chip.selected
+                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                  : 'bg-neutral-100 text-neutral-600 border-neutral-200/80'
+              }`}
+            >
+              <span className={chip.selected ? 'text-emerald-700' : 'text-neutral-600'}>{chip.label}:</span>
+              <strong className={chip.selected ? 'font-semibold text-emerald-950' : 'font-medium text-neutral-600'}>
+                {chip.value}
+              </strong>
+            </span>
+          ))}
           {selectedIdeaPoiIds.length > 0 && (
             <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-neutral-900 text-white font-semibold">
               <Check size={12} />

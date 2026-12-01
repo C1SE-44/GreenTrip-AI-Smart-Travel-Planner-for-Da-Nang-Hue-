@@ -314,7 +314,8 @@ export const buildDefaultCopilotItinerary = (
     });
   }
 
-  // Day 5+: Mở rộng linh hoạt cho hành trình 5–14 ngày (VD: 2 ngày Đà Nẵng + 3 ngày Huế = 5 ngày)
+  // Day 5+: Mở rộng linh hoạt cho hành trình 5–14 ngày trong phạm vi Đà Nẵng & Huế
+  const preferHue = isBoth || isHueOnly;
   const extraDayTemplates: Array<{
     theme: string;
     focus_city: string;
@@ -322,28 +323,28 @@ export const buildDefaultCopilotItinerary = (
     stops: CopilotStop[];
   }> = [
     {
-      theme: isBoth ? 'Đầm Lập An, Vịnh Lăng Cô & Làng hương Thủy Xuân (Huế)' : 'Khám phá Phố cổ Hội An & Rừng dừa Bảy Mẫu',
-      focus_city: isBoth ? 'Huế' : normDest,
-      hotelName: isBoth ? 'Nghỉ tại Khách sạn Cố Đô Huế' : 'Nghỉ tại Red Palace Hotel',
+      theme: preferHue ? 'Đầm Lập An, Vịnh Lăng Cô & Làng hương Thủy Xuân (Huế)' : 'Sinh thái Bán đảo Sơn Trà & Thiên nhiên Hòa Vang (Đà Nẵng)',
+      focus_city: preferHue ? 'Huế' : 'Đà Nẵng',
+      hotelName: preferHue ? 'Nghỉ tại Khách sạn Cố Đô Huế' : 'Nghỉ tại Red Palace Hotel',
       stops: [
         {
           id: 'stop-5-1',
           timeSlot: '08:30 - 10:30',
-          name: isBoth ? 'Làng hương Thủy Xuân & Đồi Vọng Cảnh' : 'Rừng dừa Bảy Mẫu (Thuyền thúng sinh thái)',
+          name: preferHue ? 'Làng hương Thủy Xuân & Đồi Vọng Cảnh' : 'Khu bảo tồn thiên nhiên Bán đảo Sơn Trà',
           category: 'canh-quan',
           distanceKm: 5.5,
-          note: isBoth ? 'Làng nghề làm hương truyền thống 700 năm bên bờ sông Hương' : 'Trải nghiệm thuyền thúng mộc giữa rừng dừa nước xanh mát',
-          estimatedCost: isBoth ? 'Miễn phí' : '150.000 đ / thuyền',
+          note: preferHue ? 'Làng nghề làm hương truyền thống 700 năm bên bờ sông Hương' : 'Khám phá rừng nguyên sinh, cây đa ngàn năm và ngắm toàn cảnh vịnh Đà Nẵng',
+          estimatedCost: 'Miễn phí',
           image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a133cf28-0ff6-4b37-9457-1c4b3be1f2b6.webp',
           greenScore: 95,
         },
         {
           id: 'stop-5-2',
           timeSlot: '11:30 - 13:00',
-          name: isBoth ? 'Cơm Hến Hoa Đông (Cồn Hến)' : 'Cao Lầu Không Gian Xanh',
+          name: preferHue ? 'Cơm Hến Hoa Đông (Cồn Hến)' : 'Mì Quảng Bà Mua (Đà Nẵng)',
           category: 'quan-an',
           distanceKm: 3.8,
-          note: isBoth ? 'Đặc sản cơm hến, bún hến truyền thống xứ Huế' : 'Cao lầu sợi tươi truyền thống trong không gian sân vườn cổ',
+          note: preferHue ? 'Đặc sản cơm hến, bún hến truyền thống xứ Huế' : 'Thưởng thức mì Quảng đặc sản Đà Nẵng với rau sống Trà Quế',
           estimatedCost: '45.000 đ / tô',
           image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5b6cabd6-e49e-4db1-ae41-dd265e29ea4a.webp',
           greenScore: 92,
@@ -351,39 +352,39 @@ export const buildDefaultCopilotItinerary = (
         {
           id: 'stop-5-3',
           timeSlot: '15:00 - 17:30',
-          name: isBoth ? 'Phá Tam Giang & Rừng ngập mặn Rú Chá' : 'Phố cổ Hội An (Khu phố không động cơ)',
+          name: preferHue ? 'Phá Tam Giang & Rừng ngập mặn Rú Chá' : 'Bãi biển Mỹ Khê & Công viên Biển Đông',
           category: 'canh-quan',
           distanceKm: 12.0,
-          note: isBoth ? 'Ngắm hoàng hôn tím trên hệ đầm phá lớn nhất Đông Nam Á' : 'Dạo bộ phố đèn lồng di sản UNESCO hoàn toàn không khói xe',
-          estimatedCost: '120.000 đ / vé',
+          note: preferHue ? 'Ngắm hoàng hôn tím trên hệ đầm phá lớn nhất Đông Nam Á' : 'Dạo bộ ven biển Đà Nẵng sạch đẹp và đón gió biển chiều',
+          estimatedCost: preferHue ? '120.000 đ / vé' : 'Miễn phí',
           image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
           greenScore: 98,
         },
       ],
     },
     {
-      theme: 'Trải nghiệm Làng nghề Sinh thái & Thư giãn Khoáng nóng',
-      focus_city: isBoth ? 'Huế' : normDest,
-      hotelName: isBoth ? 'Nghỉ tại Alba Wellness / Cố Đô Huế' : 'Nghỉ tại Red Palace Hotel',
+      theme: preferHue ? 'Trải nghiệm Làng nghề Sinh thái & Thư giãn Khoáng nóng (Huế)' : 'Văn hóa Bản địa & Ẩm thực Xanh Đà Nẵng',
+      focus_city: preferHue ? 'Huế' : 'Đà Nẵng',
+      hotelName: preferHue ? 'Nghỉ tại Alba Wellness / Cố Đô Huế' : 'Nghỉ tại Red Palace Hotel',
       stops: [
         {
           id: 'stop-6-1',
           timeSlot: '09:00 - 11:30',
-          name: 'Nhà vườn An Hiên & Cầu ngói Thanh Toàn',
+          name: preferHue ? 'Nhà vườn An Hiên & Cầu ngói Thanh Toàn' : 'Bảo Tàng Đà Nẵng & Không gian Thành Điện Hải',
           category: 'di-tich',
           distanceKm: 6.2,
-          note: 'Kiến trúc nhà rường cổ kính giữa vườn cây trái bản địa',
-          estimatedCost: '50.000 đ / vé',
+          note: preferHue ? 'Kiến trúc nhà rường cổ kính giữa vườn cây trái bản địa' : 'Tìm hiểu lịch sử hình thành đô thị biển Đà Nẵng và văn hóa bản địa',
+          estimatedCost: preferHue ? '50.000 đ / vé' : '20.000 đ / vé',
           image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
           greenScore: 96,
         },
         {
           id: 'stop-6-2',
           timeSlot: '12:00 - 13:30',
-          name: 'Nhà hàng Chay Liên Hoa',
+          name: preferHue ? 'Nhà hàng Chay Liên Hoa' : 'Nhà hàng Chay Thực dưỡng Ngọc Chi (Đà Nẵng)',
           category: 'quan-an',
           distanceKm: 2.8,
-          note: 'Thực đơn chay phong phú hơn 50 món từ rau củ hữu cơ địa phương',
+          note: 'Thực đơn chay phong phú từ rau củ hữu cơ địa phương',
           estimatedCost: '75.000 đ / phần',
           image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/1a499cb8-37fd-4dfe-9260-e467b8e49494.webp',
           greenScore: 97,

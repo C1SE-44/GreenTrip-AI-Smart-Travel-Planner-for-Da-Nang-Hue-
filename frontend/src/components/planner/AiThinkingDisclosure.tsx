@@ -3,8 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 import './AiThinkingDisclosure.css';
 
 const DEFAULT_THINKING_STEPS = [
-  'Truy vấn Neo4j Knowledge Graph Đà Nẵng – Huế',
-  'Kiểm chứng tọa độ, thời tiết & tuyến di chuyển xanh',
+  'Tra cứu dữ liệu điểm đến xanh Đà Nẵng – Huế',
+  'Kiểm tra giờ mở cửa, thời tiết & tuyến đường thuận tiện',
   'Cân đối ngân sách & xếp thứ tự điểm dừng hợp lý',
 ];
 
@@ -21,7 +21,7 @@ export interface AiThinkingDisclosureProps {
 export default function AiThinkingDisclosure({
   isThinking,
   thinkingLabel = 'Trợ lý GreenTrip AI đang suy nghĩ…',
-  doneLabel = 'Đã phân tích · Đồng bộ Đồ thị Tri thức',
+  doneLabel = 'Đã hoàn tất phân tích gợi ý',
   steps,
   reasoningText,
   defaultExpanded = false,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Minus, Plus, Calendar, Loader2, Sparkles } from 'lucide-react';
 import DateRangeCalendar from './DateRangeCalendar';
 import type { UserTrip } from '@/pages/ExplorePage';
@@ -49,27 +49,20 @@ export default function CreateTripCopilotModal({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [openDirectlyToItinerary, setOpenDirectlyToItinerary] = useState(defaultOpenItinerary);
 
-  // 1. WHERE STATE (Ở đâu: Huế, Đà Nẵng, Cả 2)
-  const [whereTarget, setWhereTarget] = useState<string>('Đà Nẵng & Huế');
+  // 1. WHERE STATE (Ở đâu: Huế, Đà Nẵng, Cả 2 — để trống cho tới khi người dùng chọn hoặc nhập prompt)
+  const [whereTarget, setWhereTarget] = useState<string>('');
   const [byCar, setByCar] = useState(false);
   const [showWhereModal, setShowWhereModal] = useState(false);
 
-  // 2. WHEN STATE (Khi: Ngày tháng vs Linh hoạt)
-  const [whenTab, setWhenTab] = useState<'dates' | 'flex'>('flex');
-  const [rangeStart, setRangeStart] = useState<Date | null>(() => {
-    const nextWeek = new Date();
-    nextWeek.setDate(nextWeek.getDate() + 7);
-    return nextWeek;
-  });
-  const [rangeEnd, setRangeEnd] = useState<Date | null>(() => {
-    const tripEnd = new Date();
-    tripEnd.setDate(tripEnd.getDate() + 10);
-    return tripEnd;
-  });
+  // 2. WHEN STATE (Khi: Ngày tháng vs Linh hoạt — mặc định mở tab Ngày tháng)
+  const [whenTab, setWhenTab] = useState<'dates' | 'flex'>('dates');
+  const [rangeStart, setRangeStart] = useState<Date | null>(null);
+  const [rangeEnd, setRangeEnd] = useState<Date | null>(null);
 
-  // Tab Linh hoạt: Số ngày và chọn tháng (trống nếu chỉ nhập số ngày chuẩn Mindtrip)
+  // Tab Linh hoạt: Số ngày và chọn tháng (chưa chọn cho tới khi người dùng chọn hoặc nhập prompt)
   const [flexibleDays, setFlexibleDays] = useState(4);
   const [selectedMonth, setSelectedMonth] = useState('');
+  const [hasSelectedWhen, setHasSelectedWhen] = useState(false);
   const [showWhenModal, setShowWhenModal] = useState(false);
 
   // 3. WHO STATE (Ai: Số lượng du khách)
@@ -77,11 +70,12 @@ export default function CreateTripCopilotModal({
   const [children, setChildren] = useState(0);
   const [infants, setInfants] = useState(0);
   const [pets, setPets] = useState(0);
+  const [hasSelectedWho, setHasSelectedWho] = useState(false);
   const [showWhoModal, setShowWhoModal] = useState(false);
   const [extractedIntent, setExtractedIntent] = useState<ExtractedTripIntent | null>(null);
 
-  // 4. BUDGET TIER STATE (Phân loại ngân sách chuẩn Mentor: Tiết kiệm, Tiêu chuẩn, Cao cấp + số tiền cụ thể)
-  const [budgetTier, setBudgetTier] = useState<'budget' | 'standard' | 'luxury'>('standard');
+  // 4. BUDGET TIER STATE (Tiết kiệm, Tiêu chuẩn, Cao cấp + số tiền cụ thể)
+  const [budgetTier, setBudgetTier] = useState<'budget' | 'standard' | 'luxury' | null>(null);
   const [customBudgetVnd, setCustomBudgetVnd] = useState<number | null>(null);
   const [diningTier, setDiningTier] = useState<string>('any');
   const [lodgingTier, setLodgingTier] = useState<string>('any');
@@ -90,6 +84,7 @@ export default function CreateTripCopilotModal({
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [preferenceText, setPreferenceText] = useState('');
   const [showInterestsModal, setShowInterestsModal] = useState(false);
+  const manualFieldsRef = useRef({ where: false, when: false, who: false, budget: false });
 
   // Bộ bóc tách thông số tự nhiên tức thì từ prompt chuẩn Mindtrip AI
   const toggleInterest = (interestId: string) => {
@@ -98,45 +93,110 @@ export default function CreateTripCopilotModal({
       : [...current, interestId]);
   };
 
+  const confirmWhenSelection = () => {
+    manualFieldsRef.current.when = true;
+    setHasSelectedWhen(true);
+  };
+
+  const confirmWhoSelection = () => {
+    manualFieldsRef.current.who = true;
+    setHasSelectedWho(true);
+  };
+
+  const resetUnselectedPromptFields = (forceResetAll = false) => {
+    if (forceResetAll || !manualFieldsRef.current.where) {
+      setWhereTarget('');
+    }
+    if (forceResetAll || !manualFieldsRef.current.when) {
+      setHasSelectedWhen(false);
+      setRangeStart(null);
+      setRangeEnd(null);
+      setSelectedMonth('');
+      setFlexibleDays(4);
+    }
+    if (forceResetAll || !manualFieldsRef.current.who) {
+      setHasSelectedWho(false);
+      setAdults(2);
+      setChildren(0);
+      setInfants(0);
+      setPets(0);
+    }
+    if (forceResetAll || !manualFieldsRef.current.budget) {
+      setBudgetTier(null);
+      setCustomBudgetVnd(null);
+    }
+  };
+
   const handlePromptChange = (val: string) => {
     const text = val.slice(0, 2000);
     setTripPrompt(text);
 
     if (!text.trim()) {
       setExtractedIntent(null);
-      setCustomBudgetVnd(null);
+      resetUnselectedPromptFields();
       return;
     }
 
     const intent = extractTripIntentFromPrompt(text);
     setExtractedIntent(intent);
 
-    // 1. Nhận diện điểm đến & thứ tự hành trình (Where: "Đà Nẵng → Huế", "Huế → Đà Nẵng → Hội An", ...)
-    setWhereTarget(intent.routeDisplay);
-
-    // 2. Nhận diện thời gian & số ngày (When: Dates / Month+Duration / Duration)
-    setFlexibleDays(intent.days);
-    if (intent.whenMode === 'dates' && intent.startDate && intent.endDate) {
-      setWhenTab('dates');
-      setRangeStart(intent.startDate);
-      setRangeEnd(intent.endDate);
-    } else if (intent.whenMode === 'month_duration' || intent.whenMode === 'month_only') {
-      setWhenTab('flex');
-      setSelectedMonth(intent.monthLabel || '');
-    } else {
-      setWhenTab('flex');
-      setSelectedMonth('');
+    // 1. Chỉ cập nhật Ở đâu khi prompt nhắc rõ địa điểm
+    if (!manualFieldsRef.current.where) {
+      setWhereTarget(intent.hasExplicitDestination ? intent.routeDisplay : '');
     }
 
-    // 3. Nhận diện số người / du khách (Who: Người lớn, Trẻ em, Em bé, Thú cưng)
-    setAdults(intent.guests.adults);
-    setChildren(intent.guests.children);
-    setInfants(intent.guests.infants);
-    setPets(intent.guests.pets);
+    // 2. Chỉ cập nhật Khi khi prompt nhắc rõ ngày/thời lượng/tháng
+    if (!manualFieldsRef.current.when) {
+      if (intent.hasExplicitWhen) {
+        setHasSelectedWhen(true);
+        setFlexibleDays(intent.days);
+        if (intent.whenMode === 'dates' && intent.startDate && intent.endDate) {
+          setWhenTab('dates');
+          setRangeStart(intent.startDate);
+          setRangeEnd(intent.endDate);
+        } else if (intent.whenMode === 'month_duration' || intent.whenMode === 'month_only') {
+          setWhenTab('flex');
+          setSelectedMonth(intent.monthLabel || '');
+        } else {
+          setWhenTab('flex');
+          setSelectedMonth('');
+        }
+      } else {
+        setHasSelectedWhen(false);
+        setRangeStart(null);
+        setRangeEnd(null);
+        setSelectedMonth('');
+        setFlexibleDays(4);
+      }
+    }
 
-    // 4. Nhận diện Ngân sách cụ thể & hạng chi tiêu (Budget)
-    setBudgetTier(intent.budgetTier);
-    setCustomBudgetVnd(intent.budgetAmountVnd);
+    // 3. Chỉ cập nhật Ai khi prompt nhắc rõ số người/đoàn đi
+    if (!manualFieldsRef.current.who) {
+      if (intent.hasExplicitGuests) {
+        setHasSelectedWho(true);
+        setAdults(intent.guests.adults);
+        setChildren(intent.guests.children);
+        setInfants(intent.guests.infants);
+        setPets(intent.guests.pets);
+      } else {
+        setHasSelectedWho(false);
+        setAdults(2);
+        setChildren(0);
+        setInfants(0);
+        setPets(0);
+      }
+    }
+
+    // 4. Chỉ cập nhật Ngân sách khi prompt nhắc rõ mức chi tiêu hoặc số tiền
+    if (!manualFieldsRef.current.budget) {
+      if (intent.hasExplicitBudget) {
+        setBudgetTier(intent.budgetTier);
+        setCustomBudgetVnd(intent.budgetAmountVnd);
+      } else {
+        setBudgetTier(null);
+        setCustomBudgetVnd(null);
+      }
+    }
   };
 
   useEffect(() => {
@@ -148,9 +208,10 @@ export default function CreateTripCopilotModal({
   if (!isOpen) return null;
 
   const totalGuests = adults + children + infants + pets;
-  const destinationDisplay = whereTarget.trim() || 'Đà Nẵng & Huế';
+  const hasWhereSelected = Boolean(whereTarget.trim());
+  const destinationDisplay = hasWhereSelected ? whereTarget.trim() : 'Chưa chọn';
   
-  // Format chuỗi hiển thị cho mục "Khi" chuẩn Mindtrip
+  // Format chuỗi hiển thị cho mục "Khi"
   const getWhenDisplay = () => {
     if (whenTab === 'dates' && rangeStart && rangeEnd) {
       const sDay = rangeStart.getDate();
@@ -165,6 +226,7 @@ export default function CreateTripCopilotModal({
     if (selectedMonth) {
       return `${flexibleDays} ngày trong ${selectedMonth}`;
     }
+    if (!hasSelectedWhen) return 'Chưa chọn';
     if (extractedIntent && extractedIntent.cityLegs.length >= 2 && extractedIntent.days === flexibleDays) {
       return extractedIntent.whenDisplay;
     }
@@ -174,6 +236,7 @@ export default function CreateTripCopilotModal({
   const whenDisplay = getWhenDisplay();
 
   const getWhoDisplay = () => {
+    if (!hasSelectedWho) return 'Chưa chọn';
     if (
       extractedIntent &&
       extractedIntent.guests.adults === adults &&
@@ -193,23 +256,31 @@ export default function CreateTripCopilotModal({
   const whoDisplay = getWhoDisplay();
 
   const getBudgetDisplay = () => {
+    if (!budgetTier && !(customBudgetVnd && customBudgetVnd > 0)) {
+      return 'Chưa chọn';
+    }
     const tierText =
       budgetTier === 'budget'
         ? '$ Tiết kiệm'
         : budgetTier === 'luxury'
         ? '$$$ Cao cấp'
-        : '$$ Tiêu chuẩn';
+        : budgetTier === 'standard'
+        ? '$$ Tiêu chuẩn'
+        : null;
     if (customBudgetVnd && customBudgetVnd > 0) {
       const millions = customBudgetVnd / 1_000_000;
       const amountLabel =
         customBudgetVnd >= 1_000_000
           ? `${Number.isInteger(millions) ? millions : millions.toFixed(1).replace(/\.0$/, '').replace('.', ',')} triệu ₫`
           : `${Math.round(customBudgetVnd / 1_000)}k ₫`;
-      return `${amountLabel} (${tierText})`;
+      return tierText ? `${amountLabel} (${tierText})` : amountLabel;
     }
-    return tierText;
+    return tierText ?? 'Chưa chọn';
   };
   const budgetDisplay = getBudgetDisplay();
+  const hasWhenSelected = whenDisplay !== 'Chưa chọn';
+  const hasWhoSelected = whoDisplay !== 'Chưa chọn';
+  const hasBudgetSelected = budgetDisplay !== 'Chưa chọn';
 
   const getInterestDisplay = () => {
     if (selectedInterests.length === 0) {
@@ -273,11 +344,14 @@ export default function CreateTripCopilotModal({
       ? `${rangeStart.getFullYear()}-${String(rangeStart.getMonth() + 1).padStart(2, '0')}-${String(rangeStart.getDate()).padStart(2, '0')}`
       : null;
 
+    const resolvedBudgetTier = budgetTier ?? 'standard';
+    const resolvedStartDateLabel = hasWhenSelected ? whenDisplay : undefined;
+
     try {
       const backendResponse = await validateTripParameters({
         destination: normDest,
         days: validDays,
-        budget_tier: budgetTier,
+        budget_tier: resolvedBudgetTier,
         dining_tier: diningTier !== 'any' ? (diningTier === '$' ? 'budget' : diningTier === '$$$' ? 'luxury' : 'standard') : undefined,
         lodging_tier: lodgingTier !== 'any' ? (lodgingTier === '$' ? 'budget' : lodgingTier === '$$$' ? 'luxury' : 'standard') : undefined,
         activities_tier: activitiesTier !== 'any' ? (activitiesTier === '$' ? 'budget' : activitiesTier === '$$$' ? 'luxury' : 'standard') : undefined,
@@ -298,16 +372,18 @@ export default function CreateTripCopilotModal({
         id: 'trip_' + Date.now(),
         title,
         destination: normDest,
-        startDate: whenDisplay,
+        startDate: resolvedStartDateLabel,
         daysCount: validDays,
         peopleCount: Math.max(1, totalGuests),
+        hasExplicitWhen: hasWhenSelected,
+        hasExplicitWho: hasWhoSelected,
         coverImage,
         createdAt: new Date().toISOString(),
         status: 'upcoming',
         prompt: tripPrompt.trim(),
         preferences: selectedInterests,
         preferenceText: preferenceText.trim() || undefined,
-        budgetTier,
+        budgetTier: budgetTier ?? undefined,
         totalBudget: enteredTotalBudget,
         recommendationTripData: validatedData,
         // Only a selected package supplies an outline; normal new trips start empty.
@@ -349,16 +425,18 @@ export default function CreateTripCopilotModal({
         id: 'trip_' + Date.now(),
         title,
         destination: normDest,
-        startDate: whenDisplay,
+        startDate: resolvedStartDateLabel,
         daysCount: validDays,
         peopleCount: Math.max(1, totalGuests),
+        hasExplicitWhen: hasWhenSelected,
+        hasExplicitWho: hasWhoSelected,
         coverImage,
         createdAt: new Date().toISOString(),
         status: 'upcoming',
         prompt: tripPrompt.trim(),
         preferences: selectedInterests,
         preferenceText: preferenceText.trim() || undefined,
-        budgetTier,
+        budgetTier: budgetTier ?? undefined,
         totalBudget: enteredTotalBudget,
         pacingLevel: pacing.level,
         pacingLabel: pacing.label,
@@ -424,14 +502,8 @@ export default function CreateTripCopilotModal({
             onChange={(e) => handlePromptChange(e.target.value)}
             className="w-full rounded-[16px] border border-[#c8c8c8] px-[13px] py-[12px] text-[14px] text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all resize-none h-[106px] leading-relaxed"
           />
-          {/* Bộ đếm ký tự: nằm ngoài dưới ô, căn phải, cách đáy ô 14px (mt-[6px]) */}
-          <div className="flex items-center justify-between mt-[6px]">
-            {tripPrompt.trim().length > 6 && extractedIntent ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-semibold border border-emerald-100 animate-fadeIn max-w-[85%] truncate">
-                <Sparkles size={11} className="text-emerald-600 shrink-0" />
-                <span className="truncate">AI nhận diện: <strong>{extractedIntent.summaryPill}</strong></span>
-              </span>
-            ) : <span />}
+          {/* Bộ đếm ký tự: căn phải gọn gàng dưới ô nhập */}
+          <div className="flex items-center justify-end mt-[6px]">
             <span className="text-[11px] text-gray-400 font-mono shrink-0">
               {tripPrompt.length} / 2000
             </span>
@@ -455,7 +527,13 @@ export default function CreateTripCopilotModal({
               <span className="text-[13.5px] font-bold text-black">Ở đâu</span>
             </div>
             <div className="flex items-center">
-              <span className="text-[12.5px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
+              <span
+                className={`text-[12.5px] px-2.5 py-0.5 rounded-full border ${
+                  hasWhereSelected
+                    ? 'font-semibold text-emerald-800 bg-emerald-50 border-emerald-100'
+                    : 'font-medium text-neutral-600 bg-neutral-100 border-neutral-200'
+                }`}
+              >
                 {destinationDisplay}
               </span>
             </div>
@@ -471,7 +549,13 @@ export default function CreateTripCopilotModal({
               <span className="text-[13.5px] font-bold text-black">Khi</span>
             </div>
             <div className="flex items-center">
-              <span className="text-[12.5px] font-medium text-gray-600">
+              <span
+                className={`text-[12.5px] px-2.5 py-0.5 rounded-full border ${
+                  hasWhenSelected
+                    ? 'font-semibold text-emerald-800 bg-emerald-50 border-emerald-100'
+                    : 'font-medium text-neutral-600 bg-neutral-100 border-neutral-200'
+                }`}
+              >
                 {whenDisplay}
               </span>
             </div>
@@ -487,7 +571,13 @@ export default function CreateTripCopilotModal({
               <span className="text-[13.5px] font-bold text-black">Ai</span>
             </div>
             <div className="flex items-center">
-              <span className="text-[12.5px] font-medium text-gray-600">
+              <span
+                className={`text-[12.5px] px-2.5 py-0.5 rounded-full border ${
+                  hasWhoSelected
+                    ? 'font-semibold text-emerald-800 bg-emerald-50 border-emerald-100'
+                    : 'font-medium text-neutral-600 bg-neutral-100 border-neutral-200'
+                }`}
+              >
                 {whoDisplay}
               </span>
             </div>
@@ -503,7 +593,13 @@ export default function CreateTripCopilotModal({
               <span className="text-[13.5px] font-bold text-black">Ngân sách</span>
             </div>
             <div className="flex items-center">
-              <span className="text-[12.5px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
+              <span
+                className={`text-[12.5px] px-2.5 py-0.5 rounded-full border ${
+                  hasBudgetSelected
+                    ? 'font-semibold text-emerald-800 bg-emerald-50 border-emerald-100'
+                    : 'font-medium text-neutral-600 bg-neutral-100 border-neutral-200'
+                }`}
+              >
                 {budgetDisplay}
               </span>
             </div>
@@ -516,7 +612,13 @@ export default function CreateTripCopilotModal({
           className="mt-[9px] w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
         >
           <span className="text-[13.5px] font-bold text-black">Sở thích</span>
-          <span className="max-w-[65%] truncate text-[12.5px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
+          <span
+            className={`max-w-[65%] truncate text-[12.5px] px-2.5 py-0.5 rounded-full border ${
+              interestDisplay !== 'Chưa chọn'
+                ? 'font-semibold text-emerald-800 bg-emerald-50 border-emerald-100'
+                : 'font-medium text-neutral-600 bg-neutral-100 border-neutral-200'
+            }`}
+          >
             {interestDisplay}
           </span>
         </button>
@@ -540,9 +642,10 @@ export default function CreateTripCopilotModal({
           <button
             type="button"
             onClick={handleCreate}
-            disabled={(!tripPrompt.trim() && !whereTarget.trim()) || isSubmitting}
+            disabled={!whereTarget.trim() || isSubmitting}
+            title={!whereTarget.trim() ? 'Hãy nhập hoặc chọn điểm đến ở mục Ở đâu' : undefined}
             className={`min-w-[166px] h-[40px] px-5 rounded-full text-[14px] font-bold transition-all shadow-xs flex items-center justify-center gap-2 ${
-              (tripPrompt.trim() || whereTarget.trim()) && !isSubmitting
+              whereTarget.trim() && !isSubmitting
                 ? 'bg-black text-white hover:bg-neutral-800 active:scale-95 cursor-pointer'
                 : 'bg-[#E5E7EB] text-neutral-600 cursor-not-allowed'
             }`}
@@ -585,7 +688,11 @@ export default function CreateTripCopilotModal({
                 type="text"
                 placeholder="Vị trí"
                 value={whereTarget}
-                onChange={(e) => setWhereTarget(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  manualFieldsRef.current.where = Boolean(value.trim());
+                  setWhereTarget(value);
+                }}
                 className="w-full rounded-full border border-gray-200 px-5 py-3 pr-36 text-[14px] font-light text-gray-900 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
               />
               <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
@@ -604,7 +711,10 @@ export default function CreateTripCopilotModal({
             <div className="flex gap-2 mb-6 flex-wrap">
               <button 
                 type="button"
-                onClick={() => setWhereTarget('Huế')} 
+                onClick={() => {
+                  manualFieldsRef.current.where = true;
+                  setWhereTarget('Huế');
+                }} 
                 className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-all cursor-pointer ${
                   whereTarget === 'Huế' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
                 }`}
@@ -613,7 +723,10 @@ export default function CreateTripCopilotModal({
               </button>
               <button 
                 type="button"
-                onClick={() => setWhereTarget('Đà Nẵng')} 
+                onClick={() => {
+                  manualFieldsRef.current.where = true;
+                  setWhereTarget('Đà Nẵng');
+                }} 
                 className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-all cursor-pointer ${
                   whereTarget === 'Đà Nẵng' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
                 }`}
@@ -622,7 +735,10 @@ export default function CreateTripCopilotModal({
               </button>
               <button 
                 type="button"
-                onClick={() => setWhereTarget('Đà Nẵng & Huế')} 
+                onClick={() => {
+                  manualFieldsRef.current.where = true;
+                  setWhereTarget('Đà Nẵng & Huế');
+                }} 
                 className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-all cursor-pointer ${
                   whereTarget === 'Đà Nẵng & Huế' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
                 }`}
@@ -698,10 +814,14 @@ export default function CreateTripCopilotModal({
                   if (s && e) {
                     const diffDays = Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
                     setFlexibleDays(Math.min(14, Math.max(1, diffDays)));
+                    confirmWhenSelection();
                   }
                 }}
                 onClear={handleClearDates}
-                onApply={() => setShowWhenModal(false)}
+                onApply={() => {
+                  confirmWhenSelection();
+                  setShowWhenModal(false);
+                }}
                 applyLabel="Cập nhật"
               />
             )}
@@ -717,7 +837,10 @@ export default function CreateTripCopilotModal({
                   <div className="flex items-center justify-center gap-4">
                     <button 
                       type="button"
-                      onClick={() => setFlexibleDays(Math.max(1, flexibleDays - 1))} 
+                      onClick={() => {
+                        setFlexibleDays(Math.max(1, flexibleDays - 1));
+                        confirmWhenSelection();
+                      }} 
                       className="w-9 h-9 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition cursor-pointer text-gray-700"
                     >
                       <Minus size={15}/>
@@ -727,7 +850,10 @@ export default function CreateTripCopilotModal({
                     </div>
                     <button 
                       type="button"
-                      onClick={() => setFlexibleDays(Math.min(14, flexibleDays + 1))} 
+                      onClick={() => {
+                        setFlexibleDays(Math.min(14, flexibleDays + 1));
+                        confirmWhenSelection();
+                      }} 
                       className="w-9 h-9 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition cursor-pointer text-gray-700"
                     >
                       <Plus size={15}/>
@@ -747,7 +873,10 @@ export default function CreateTripCopilotModal({
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => setSelectedMonth(m.label)}
+                          onClick={() => {
+                            setSelectedMonth(m.label);
+                            confirmWhenSelection();
+                          }}
                           className={`w-[110px] h-[105px] border rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-all ${
                             isSelected
                               ? 'border-black bg-gray-50 ring-1 ring-black shadow-xs'
@@ -768,7 +897,10 @@ export default function CreateTripCopilotModal({
                 <div className="flex justify-end pt-2">
                   <button 
                     type="button"
-                    onClick={() => setShowWhenModal(false)} 
+                    onClick={() => {
+                      confirmWhenSelection();
+                      setShowWhenModal(false);
+                    }} 
                     className="px-8 py-3 bg-black text-white font-bold text-[14px] rounded-full hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-xs"
                   >
                     Cập nhật
@@ -814,7 +946,10 @@ export default function CreateTripCopilotModal({
                 <div className="flex items-center gap-3">
                   <button 
                     type="button"
-                    onClick={() => setAdults(Math.max(1, adults - 1))} 
+                    onClick={() => {
+                      setAdults(Math.max(1, adults - 1));
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Minus size={14}/>
@@ -822,7 +957,10 @@ export default function CreateTripCopilotModal({
                   <span className="w-5 text-center text-[14px] font-bold">{adults}</span>
                   <button 
                     type="button"
-                    onClick={() => setAdults(adults + 1)} 
+                    onClick={() => {
+                      setAdults(adults + 1);
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Plus size={14}/>
@@ -839,7 +977,10 @@ export default function CreateTripCopilotModal({
                 <div className="flex items-center gap-3">
                   <button 
                     type="button"
-                    onClick={() => setChildren(Math.max(0, children - 1))} 
+                    onClick={() => {
+                      setChildren(Math.max(0, children - 1));
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Minus size={14}/>
@@ -847,7 +988,10 @@ export default function CreateTripCopilotModal({
                   <span className="w-5 text-center text-[14px] font-bold">{children}</span>
                   <button 
                     type="button"
-                    onClick={() => setChildren(children + 1)} 
+                    onClick={() => {
+                      setChildren(children + 1);
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Plus size={14}/>
@@ -864,7 +1008,10 @@ export default function CreateTripCopilotModal({
                 <div className="flex items-center gap-3">
                   <button 
                     type="button"
-                    onClick={() => setInfants(Math.max(0, infants - 1))} 
+                    onClick={() => {
+                      setInfants(Math.max(0, infants - 1));
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Minus size={14}/>
@@ -872,7 +1019,10 @@ export default function CreateTripCopilotModal({
                   <span className="w-5 text-center text-[14px] font-bold">{infants}</span>
                   <button 
                     type="button"
-                    onClick={() => setInfants(infants + 1)} 
+                    onClick={() => {
+                      setInfants(infants + 1);
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Plus size={14}/>
@@ -889,7 +1039,10 @@ export default function CreateTripCopilotModal({
                 <div className="flex items-center gap-3">
                   <button 
                     type="button"
-                    onClick={() => setPets(Math.max(0, pets - 1))} 
+                    onClick={() => {
+                      setPets(Math.max(0, pets - 1));
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Minus size={14}/>
@@ -897,7 +1050,10 @@ export default function CreateTripCopilotModal({
                   <span className="w-5 text-center text-[14px] font-bold">{pets}</span>
                   <button 
                     type="button"
-                    onClick={() => setPets(pets + 1)} 
+                    onClick={() => {
+                      setPets(pets + 1);
+                      confirmWhoSelection();
+                    }} 
                     className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
                   >
                     <Plus size={14}/>
@@ -909,7 +1065,10 @@ export default function CreateTripCopilotModal({
             <div className="flex justify-end">
               <button 
                 type="button"
-                onClick={() => setShowWhoModal(false)} 
+                onClick={() => {
+                  confirmWhoSelection();
+                  setShowWhoModal(false);
+                }} 
                 className="w-full sm:w-32 bg-black text-white font-bold text-[14px] py-3 rounded-full hover:bg-neutral-800 transition-colors cursor-pointer"
               >
                 Cập nhật
@@ -952,7 +1111,10 @@ export default function CreateTripCopilotModal({
                 <button
                   key={tier.id}
                   type="button"
-                  onClick={() => setBudgetTier(tier.id)}
+                  onClick={() => {
+                    manualFieldsRef.current.budget = true;
+                    setBudgetTier(tier.id);
+                  }}
                   className={`w-full text-left px-4 py-3 rounded-2xl border transition-all cursor-pointer flex items-center justify-between ${
                     budgetTier === tier.id
                       ? 'border-black bg-gray-50 ring-1 ring-black'
@@ -984,7 +1146,9 @@ export default function CreateTripCopilotModal({
                 value={customBudgetVnd || ''}
                 onChange={(e) => {
                   const val = parseInt(e.target.value, 10);
-                  setCustomBudgetVnd(Number.isFinite(val) && val > 0 ? val : null);
+                  const nextAmount = Number.isFinite(val) && val > 0 ? val : null;
+                  manualFieldsRef.current.budget = nextAmount !== null || budgetTier !== null;
+                  setCustomBudgetVnd(nextAmount);
                 }}
                 className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-[13.5px] text-gray-900 focus:border-black focus:outline-none"
               />

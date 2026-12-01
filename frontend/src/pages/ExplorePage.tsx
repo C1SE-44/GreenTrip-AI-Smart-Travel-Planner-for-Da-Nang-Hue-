@@ -10,10 +10,17 @@ import IdeationChatView from '@/components/planner/IdeationChatView';
 import type { CopilotDayOutline, CopilotTripMessage } from '@/components/planner/copilotTripData';
 import type { PoiCategory, PoiCity, Poi } from '@/data/pois';
 import { normalizePois, isCuratedHighlight, evaluateLocalAuthentic } from '@/data/pois';
+import {
+  EXPERIENCE_GROUPS,
+  isExperienceGroupId,
+  matchesExperienceGroup,
+  type ExperienceGroupId,
+} from '@/data/experienceGroups';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import {
   CATEGORY_META,
   CITY_CENTERS,
+  formatTripBudgetLabel,
   getDistanceFromLatLonInKm,
   getTripCoverFallback,
   matchesTimeOfDay,
@@ -108,7 +115,7 @@ const TAB_DISPLAY_LABELS: Record<string, string> = {
   'luu-tru': 'Lưu trú',
 };
 
-const TABS: { id: ExploreTabId; label: string }[] = [
+export const TABS: { id: ExploreTabId; label: string }[] = [
   { id: 'for-you', label: 'Dành cho bạn' },
   { id: 'quan-an', label: 'Ẩm thực & Cafe' },
   { id: 'di-tich', label: 'Di tích & Lịch sử' },
@@ -116,6 +123,24 @@ const TABS: { id: ExploreTabId; label: string }[] = [
   { id: 'chua', label: 'Chùa & Tâm linh' },
   { id: 'luu-tru', label: 'Lưu trú xanh' },
 ];
+
+type UnifiedExploreNavId = 'for-you' | 'luu-tru' | `exp:${ExperienceGroupId}`;
+
+const UNIFIED_EXPLORE_TABS: Array<{ id: UnifiedExploreNavId; label: string }> = [
+  { id: 'for-you', label: TAB_DISPLAY_LABELS['for-you'] },
+  ...EXPERIENCE_GROUPS.map((group) => ({
+    id: `exp:${group.id}` as UnifiedExploreNavId,
+    label: group.id === 'spiritual-zen' ? 'Tâm linh' : group.shortLabel,
+  })),
+  { id: 'luu-tru', label: TAB_DISPLAY_LABELS['luu-tru'] },
+];
+
+const LEGACY_TAB_TO_EXPERIENCE: Partial<Record<ExploreTabId, ExperienceGroupId>> = {
+  'quan-an': 'food-cafe',
+  'di-tich': 'heritage-tombs',
+  'canh-quan': 'beach-lagoon',
+  'chua': 'spiritual-zen',
+};
 
 export default function ExplorePage({ initialView = 'explore' }: { initialView?: 'home' | 'explore' | 'trips' | 'saved' | 'chat' | 'profile' }) {
   const navigate = useNavigate();
@@ -176,6 +201,7 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
   const [cityFilter, setCityFilter] = useState<CityFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [activeTab, setActiveTab] = useState<ExploreTabId>('for-you');
+  const [selectedExperienceGroup, setSelectedExperienceGroup] = useState<ExperienceGroupId | null>(null);
   const [expandedSectionCount, setExpandedSectionCount] = useState<Record<string, number>>({});
   // 1. POI hiển thị ô cơ bản trên bản đồ khi người dùng bấm vào
   const [selectedMapPoiId, setSelectedMapPoiId] = useState<string | null>(null);
@@ -237,6 +263,22 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     media.addEventListener('change', updateSidebar);
     return () => media.removeEventListener('change', updateSidebar);
   }, [initialView]);
+
+  const isPlannerDetailActive =
+    viewMode === 'trips' &&
+    (activeTripSubTab === 'itinerary' || activeTripSubTab === 'ideas') &&
+    Boolean(selectedTripForDetails || activeOverviewTrip);
+  const wasPlannerDetailActiveRef = useRef(false);
+
+  useEffect(() => {
+    if (isPlannerDetailActive && !wasPlannerDetailActiveRef.current) {
+      setIsSidebarCollapsed(true);
+    } else if (!isPlannerDetailActive && wasPlannerDetailActiveRef.current) {
+      const isDesktop = window.matchMedia('(min-width: 1024px)').matches;
+      if (isDesktop) setIsSidebarCollapsed(false);
+    }
+    wasPlannerDetailActiveRef.current = isPlannerDetailActive;
+  }, [isPlannerDetailActive]);
 
   const toggleSidebar = () => {
     setIsSidebarCollapsed((prev) => !prev);
@@ -743,6 +785,7 @@ const guestTrips = loadGuestTrips(localStorage);
 
   const handleTabChange = (tabId: ExploreTabId) => {
     setActiveTab(tabId);
+    setSelectedExperienceGroup(null);
     if (tabId === 'for-you') {
       setCategoryFilter('all');
       setFilterValues((prev) => ({ ...prev, vibes: [], subCategories: [], features: [], minRating: null }));
@@ -753,11 +796,18 @@ const guestTrips = loadGuestTrips(localStorage);
 
   useEffect(() => {
     const validTabs = new Set<ExploreTabId>(['for-you', 'quan-an', 'di-tich', 'canh-quan', 'chua', 'luu-tru']);
-    const searchTab = new URLSearchParams(location.search).get('tab') as ExploreTabId | null;
+    const params = new URLSearchParams(location.search);
+    const searchTab = params.get('tab') as ExploreTabId | null;
+    const searchExp = params.get('exp');
     const stateTab = (location.state as { initialTab?: ExploreTabId } | null)?.initialTab ?? null;
     const requestedTab = searchTab || stateTab;
     if (requestedTab && validTabs.has(requestedTab)) {
       handleTabChange(requestedTab);
+    }
+    if (isExperienceGroupId(searchExp)) {
+      setActiveTab('for-you');
+      setCategoryFilter('all');
+      setSelectedExperienceGroup(searchExp);
     }
   }, [location.search, location.state]);
 
@@ -859,6 +909,11 @@ const guestTrips = loadGuestTrips(localStorage);
         }
       }
 
+      // Experience group filter (nhóm trải nghiệm)
+      if (selectedExperienceGroup && !matchesExperienceGroup(poi, selectedExperienceGroup)) {
+        return false;
+      }
+
       // Time of day filter (buổi sáng, chiều, tối)
       if (filterValues.timeOfDay && filterValues.timeOfDay.length > 0) {
         if (!matchesTimeOfDay(poi, filterValues.timeOfDay)) {
@@ -912,12 +967,13 @@ const guestTrips = loadGuestTrips(localStorage);
       }
       return a.name.localeCompare(b.name, 'vi');
     });
-  }, [allPois, search, cityFilter, categoryFilter, filterValues, activeTab, savedIds, mapAreaBounds]);
+  }, [allPois, search, cityFilter, categoryFilter, filterValues, activeTab, savedIds, mapAreaBounds, selectedExperienceGroup]);
 
   // Đếm số lượng filter đang active chuẩn Mindtrip
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (mapAreaBounds) count++;
+    if (selectedExperienceGroup) count++;
     if (filterValues.budget !== 'all') count++;
     if (filterValues.ecoPriority !== 'all') count++;
     if (filterValues.ecoCertifiedOnly) count++;
@@ -936,7 +992,7 @@ const guestTrips = loadGuestTrips(localStorage);
     if (filterValues.freeTicketOnly) count++;
     if (filterValues.greenWeight !== 50 || filterValues.budgetWeight !== 50) count++;
     return count;
-  }, [filterValues, mapAreaBounds]);
+  }, [filterValues, mapAreaBounds, selectedExperienceGroup, categoryFilter]);
 
   // Xác định chế độ xem tuyển chọn theo từng chuyên mục (Curated Sections Overview - Chuẩn Mindtrip):
   // Kích hoạt khi ở tab "Dành cho bạn", không tìm kiếm từ khóa, không ở mục 'đã lưu' và không chọn bộ lọc chuyên sâu
@@ -1315,7 +1371,10 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
                   {/* Tooltip khi thu gọn menu (Icon-only mode) */}
                   {isSidebarCollapsed && (
-                    <div className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 bg-black text-white text-[12px] font-medium px-2.5 py-1 rounded-md shadow-lg whitespace-nowrap pointer-events-none opacity-0 group-hover/item:opacity-100 transition-[transform,opacity] duration-200 -translate-x-1 group-hover/item:translate-x-0 z-50">
+                    <div
+                      aria-hidden="true"
+                      className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 bg-black text-white text-[12px] font-medium px-2.5 py-1 rounded-md shadow-lg whitespace-nowrap pointer-events-none opacity-0 group-hover/item:opacity-100 transition-[transform,opacity] duration-200 -translate-x-1 group-hover/item:translate-x-0 z-50"
+                    >
                       {item.label}
                     </div>
                   )}
@@ -1325,6 +1384,8 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               return (
                 <div key={item.label} className="w-full">
                   <button
+                    type="button"
+                    aria-label={item.label}
                     onClick={item.onClick}
                     className="w-full text-left bg-transparent border-0 cursor-pointer p-0 select-none"
                   >
@@ -1351,7 +1412,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                             : 'text-gray-600 hover:text-black hover:bg-gray-100 font-medium'
                         }`}
                       >
-                        <span className="text-emerald-400 text-xs">💡</span>
+                        <i className="ph ph-compass text-sm shrink-0" aria-hidden="true" />
                         <span className="truncate">Gợi ý địa điểm</span>
                       </button>
 
@@ -1374,7 +1435,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                             : 'text-gray-600 hover:text-black hover:bg-gray-100 font-medium'
                         }`}
                       >
-                        <span className="text-emerald-400 text-xs">🧭</span>
+                        <i className="ph ph-list-checks text-sm shrink-0" aria-hidden="true" />
                         <span className="truncate">Kế hoạch chi tiết</span>
                       </button>
 
@@ -1397,7 +1458,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                             : 'text-gray-600 hover:text-black hover:bg-gray-100 font-medium'
                         }`}
                       >
-                        <span className="text-blue-400 text-xs">📅</span>
+                        <i className="ph ph-calendar-blank text-sm shrink-0" aria-hidden="true" />
                         <span className="truncate">Lịch</span>
                       </button>
                     </div>
@@ -1556,11 +1617,16 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
       {viewMode === 'home' ? (
         <HomeDashboardView
-          onNavigateToExplore={(initialTab) => {
-            const targetTab = initialTab ?? 'for-you';
+          onNavigateToExplore={(initialTab, experienceGroup) => {
+            const targetTab = experienceGroup ? 'for-you' : (initialTab ?? 'for-you');
             handleTabChange(targetTab);
+            setSelectedExperienceGroup(experienceGroup ?? null);
             setViewMode('explore');
-            navigate(targetTab !== 'for-you' ? `/explore?tab=${targetTab}` : '/explore');
+            if (experienceGroup) {
+              navigate(`/explore?exp=${experienceGroup}`);
+            } else {
+              navigate(targetTab !== 'for-you' ? `/explore?tab=${targetTab}` : '/explore');
+            }
           }}
           onNavigateToTrips={() => {
             setViewMode('trips');
@@ -1656,6 +1722,27 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   setTripCopilotPlan(currentPlan);
                   setIsTripCopilotOpen(true);
                 }}
+                renderCopilotPanel={(currentPlan, closeInlineCopilot) => (
+                  <TripOverviewView
+                    key={`inline-${plannerTrip.id}`}
+                    trip={plannerTrip}
+                    allPois={allPois}
+                    currentUser={currentUser}
+                    isCopilotDrawer
+                    initialItineraryPlan={tripCopilotPlan?.trip_id === plannerTrip.id ? tripCopilotPlan : currentPlan}
+                    onCloseCopilot={closeInlineCopilot}
+                    onApplyItineraryPlan={(updatedPlan) => {
+                      setTripCopilotPlan(updatedPlan);
+                      setTripCopilotPlanUpdate({ version: Date.now(), tripId: plannerTrip.id, plan: updatedPlan });
+                    }}
+                    onBack={closeInlineCopilot}
+                    onUpdateTrip={(updatedTrip) => {
+                      setSelectedTripForDetails(updatedTrip);
+                      setActiveOverviewTrip(updatedTrip);
+                      setUserTrips((prev) => prev.map((item) => (item.id === updatedTrip.id ? updatedTrip : item)));
+                    }}
+                  />
+                )}
                 onBack={() => {
                   setIsTripCopilotOpen(false);
                   setActiveOverviewTrip(null);
@@ -2073,17 +2160,30 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                                 {featuredTrip.title}
                               </h2>
                               <p className="text-sm text-neutral-600 font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <span>{featuredTrip.startDate || 'Thời gian linh hoạt'}</span>
+                                {featuredTrip.hasExplicitWhen === false ? (
+                                  <span>Chưa chọn ngày</span>
+                                ) : (
+                                  <>
+                                    <span>{featuredTrip.startDate || 'Thời gian linh hoạt'}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{featuredTrip.daysCount || 3} ngày</span>
+                                  </>
+                                )}
                                 <span aria-hidden="true">·</span>
-                                <span>{featuredTrip.daysCount || 3} ngày</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{featuredTrip.peopleCount || 2} du khách</span>
+                                <span>
+                                  {featuredTrip.hasExplicitWho === false
+                                    ? 'Chưa chọn khách'
+                                    : `${featuredTrip.peopleCount || 2} du khách`}
+                                </span>
                               </p>
-                              {featuredTrip.budgetTier && (
-                                <p className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 inline-flex items-center rounded-full px-3 py-1 mt-1">
-                                  {featuredTrip.budgetTier}
-                                </p>
-                              )}
+                              {(() => {
+                                const featuredBudget = formatTripBudgetLabel(featuredTrip.budgetTier, featuredTrip.totalBudget);
+                                return featuredBudget ? (
+                                  <p className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 inline-flex items-center rounded-full px-3 py-1 mt-1">
+                                    {featuredBudget}
+                                  </p>
+                                ) : null;
+                              })()}
                             </div>
 
                             <div className="pt-4 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
@@ -2170,7 +2270,13 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                                     {trip.title}
                                   </h3>
                                   <p className="text-xs text-neutral-600 mt-1">
-                                    {trip.startDate || 'Linh hoạt'} · {trip.daysCount || 3} ngày · {trip.peopleCount || 2} khách
+                                    {trip.hasExplicitWhen === false
+                                      ? 'Chưa chọn ngày'
+                                      : `${trip.startDate || 'Linh hoạt'} · ${trip.daysCount || 3} ngày`}{' '}
+                                    ·{' '}
+                                    {trip.hasExplicitWho === false
+                                      ? 'Chưa chọn khách'
+                                      : `${trip.peopleCount || 2} khách`}
                                   </p>
                                 </div>
                                 <div className="pt-3 border-t border-neutral-100 flex items-center justify-between">
@@ -2486,17 +2592,41 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             </button>
           </div>
 
-          {/* Row 2: Smooth Underline Category Tabs + Quick Local Authentic Pill */}
+          {/* Row 2: Unified Experience & Lodging Tabs + Quick Local Authentic Pill */}
           <div className="flex items-center justify-between gap-3">
             <SmoothSegmentedTabs
               variant="underline"
-              ariaLabel="Danh mục địa điểm"
-              value={activeTab}
-              onChange={(nextTab) => handleTabChange(nextTab)}
-              options={TABS.map((tab) => ({
-                id: tab.id,
-                label: TAB_DISPLAY_LABELS[tab.id] || tab.label,
-              }))}
+              ariaLabel="Nhóm trải nghiệm và lưu trú"
+              className="min-w-0 flex-1"
+              value={
+                selectedExperienceGroup
+                  ? (`exp:${selectedExperienceGroup}` as UnifiedExploreNavId)
+                  : activeTab === 'luu-tru'
+                    ? 'luu-tru'
+                    : LEGACY_TAB_TO_EXPERIENCE[activeTab]
+                      ? (`exp:${LEGACY_TAB_TO_EXPERIENCE[activeTab]}` as UnifiedExploreNavId)
+                      : 'for-you'
+              }
+              onChange={(nextNav) => {
+                if (nextNav === 'for-you') {
+                  handleTabChange('for-you');
+                  navigate('/explore', { replace: true });
+                  return;
+                }
+                if (nextNav === 'luu-tru') {
+                  handleTabChange('luu-tru');
+                  navigate('/explore?tab=luu-tru', { replace: true });
+                  return;
+                }
+                const groupId = nextNav.slice(4);
+                if (isExperienceGroupId(groupId)) {
+                  setActiveTab('for-you');
+                  setCategoryFilter('all');
+                  setSelectedExperienceGroup(groupId);
+                  navigate(`/explore?exp=${groupId}`, { replace: true });
+                }
+              }}
+              options={UNIFIED_EXPLORE_TABS}
             />
 
             <button
@@ -2919,9 +3049,11 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               coverImage,
               tags: newTrip.tags || [
                 pendingPackageLaunch?.destination ?? newTrip.destination,
-                `${pendingPackageLaunch?.daysCount ?? newTrip.daysCount ?? 4} ngày`,
-                `${newTrip.peopleCount} du khách`,
-                'Ngân sách',
+                ...(newTrip.hasExplicitWhen !== false
+                  ? [`${pendingPackageLaunch?.daysCount ?? newTrip.daysCount ?? 4} ngày`]
+                  : []),
+                ...(newTrip.hasExplicitWho !== false ? [`${newTrip.peopleCount} du khách`] : []),
+                formatTripBudgetLabel(newTrip.budgetTier, newTrip.totalBudget) || 'Ngân sách',
               ],
             };
             const selectedIds = Array.from(new Set(ideas ?? savedPlaces ?? []));
@@ -2986,22 +3118,27 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               title: payload.title,
             };
             const firstPhoto = allPois.find((p) => payload.savedPoiIds.includes(p.id))?.image;
+            const resolvedStartDate = syncedItinerary.start_date || payload.startDate;
+            const hasExplicitWhen = payload.hasExplicitWhen ?? Boolean(resolvedStartDate);
+            const hasExplicitWho = payload.hasExplicitWho ?? false;
             const newTrip: UserTrip = {
               id: tripId,
               title: payload.title,
               destination: payload.destination,
-              startDate: syncedItinerary.start_date || payload.startDate,
+              startDate: resolvedStartDate,
               daysCount: payload.daysCount,
               peopleCount: payload.peopleCount,
+              hasExplicitWhen,
+              hasExplicitWho,
               pacingLevel: payload.pacing,
               createdAt: new Date().toISOString(),
               savedPlaces: payload.savedPoiIds,
               ideas: payload.savedPoiIds,
-image: resolveTripCoverImage(firstPhoto, payload.destination),
+              image: resolveTripCoverImage(firstPhoto, payload.destination),
               tags: [
                 payload.destination,
                 `${payload.daysCount} ngày`,
-                `${payload.peopleCount} du khách`,
+                ...(hasExplicitWho ? [`${payload.peopleCount} du khách`] : []),
                 'Từ Kho đã lưu',
               ],
             };

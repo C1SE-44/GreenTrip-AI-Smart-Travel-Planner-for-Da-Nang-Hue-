@@ -123,11 +123,10 @@ export async function validateTripParameters(
       body: JSON.stringify(payload),
     });
   } catch (err: unknown) {
-    throw new ValidationError(
-      IS_DEVELOPMENT
-        ? `Không thể kết nối đến Backend (${url}). Vui lòng kiểm tra máy chủ Backend FastAPI đang chạy trên cổng 8000.`
-        : 'Chưa kết nối được dịch vụ lập chuyến đi. Vui lòng thử lại sau.'
-    );
+    if (IS_DEVELOPMENT) {
+      console.warn(`validateTripParameters connection error (${url}):`, err);
+    }
+    throw new ValidationError('Chưa kết nối được dịch vụ lập chuyến đi. Vui lòng thử lại sau.');
   }
 
   const data = await response.json().catch(() => null);
@@ -137,9 +136,10 @@ export async function validateTripParameters(
     let generalMessage = 'Thông số chuyến đi chưa hợp lệ. Vui lòng kiểm tra lại.';
 
     if (response.status === 404) {
-      generalMessage = IS_DEVELOPMENT
-        ? `Không tìm thấy API xác thực tại ${url} (404 Not Found). Đang kết nối tới máy chủ chưa có tính năng này. Hãy đảm bảo bạn đang chạy Backend local tại http://localhost:8000.`
-        : 'Dịch vụ lập chuyến đi chưa sẵn sàng. Vui lòng thử lại sau.';
+      if (IS_DEVELOPMENT) {
+        console.warn(`validateTripParameters 404 Not Found at ${url}`);
+      }
+      generalMessage = 'Dịch vụ lập chuyến đi chưa sẵn sàng. Vui lòng thử lại sau.';
     } else if (data?.detail) {
       if (Array.isArray(data.detail)) {
         data.detail.forEach((err: { loc?: (string | number)[]; msg?: string }) => {

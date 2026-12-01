@@ -146,7 +146,7 @@ export default function LandingPage() {
                 greentrip
               </a>
               <p className="mt-4 max-w-sm text-sm text-[#575048] leading-relaxed">
-                Du lịch thông minh &amp; bền vững cho hành trình Đà Nẵng – Huế. Tối ưu cung đường xanh từ hơn 575 địa điểm chuẩn hóa.
+                Du lịch thông minh &amp; bền vững cho hành trình Đà Nẵng – Huế. Tối ưu cung đường xanh từ hơn 640 địa điểm chọn lọc.
               </p>
             </div>
 

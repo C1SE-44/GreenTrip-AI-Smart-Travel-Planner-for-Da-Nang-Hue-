@@ -1,0 +1,50 @@
+%% Source snapshot: develop @ 6c6b3e15c77d88b5d601c6d776adf434e45171ac
+%% Evidence: docker-compose.yml; docker-compose.prod.yml; deploy/Caddyfile; deploy/README.md; frontend/Dockerfile.prod; backend/Dockerfile.prod; .github/workflows/ci.yml
+%%{init: {"theme":"base","themeVariables":{"fontSize":"22px","fontFamily":"Arial"}}}%%
+flowchart LR
+  BROWSER["Traveler / Developer Browser"]
+
+  subgraph LOCAL["Local Development Machine<br/>Configured"]
+    direction TB
+    DEV_APP["Vite Frontend :5173<br/>FastAPI / Uvicorn :8000"]
+    DEV_SQLITE["Local SQLite<br/>Explicit development fallback"]
+    LOCAL_PG["Optional PostGIS Container<br/>Compose profile local-db :5433"]
+    DEV_APP --> |"SQLite file I/O when enabled"| DEV_SQLITE
+    DEV_APP -.-> |"Optional DATABASE_URL target"| LOCAL_PG
+  end
+
+  subgraph VPS["Production Demo VPS<br/>Compose configured; deployment unverified"]
+    direction TB
+    EDGE["Caddy :80 / :443<br/>Frontend Nginx :8080"]
+    BACKEND["Backend API Container<br/>FastAPI / Uvicorn :8000; one worker"]
+    PRIVATE["Redis + Named Private Volume<br/>Cache / rate limits / assistant SQLite"]
+    EDGE --> |"Reverse proxy /api,<br/>health and readiness"| BACKEND
+    BACKEND --> |"Redis / SQLite connections"| PRIVATE
+  end
+
+  subgraph EXTERNAL["External Services<br/>Configured or optional; runtime unverified"]
+    direction TB
+    DATA["PostgreSQL · Supabase Storage · Neo4j Aura<br/>DATABASE_URL, media, graph facts"]
+    GOOGLE["Google / Gmail Services<br/>Gemini · Identity · SMTP"]
+    OSRM["OSRM Public Routing API"]
+    MAPS["Google Maps Tiles / Directions"]
+  end
+
+  CI["GitHub Actions CI<br/>Backend pytest; frontend lint, typecheck,<br/>unit tests and build; no deploy job"]
+
+  BROWSER --> |"HTTP / dev proxy"| DEV_APP
+  BROWSER --> |"HTTPS requests"| EDGE
+  BROWSER <--> |"HTTPS map tiles / directions"| MAPS
+  BACKEND <--> |"PostgreSQL / Storage REST"| DATA
+  BACKEND --> |"Neo4j read-only facts"| DATA
+  BACKEND <--> |"REST generation, ID verification,<br/>SMTP email"| GOOGLE
+  BACKEND --> |"HTTP driving route request"| OSRM
+
+  classDef local fill:#edf5f7,stroke:#4f7480,stroke-width:1.5px,color:#18313a
+  classDef host fill:#eff6f1,stroke:#2e6547,stroke-width:1.6px,color:#183126
+  classDef external fill:#f5f7f6,stroke:#6b8276,stroke-width:1.3px,color:#26382f
+  classDef ci fill:#f2eff8,stroke:#756495,stroke-width:1.4px,color:#332b42
+  class BROWSER,DEV_APP,DEV_SQLITE,LOCAL_PG local
+  class EDGE,BACKEND,PRIVATE host
+  class DATA,GOOGLE,OSRM,MAPS external
+  class CI ci

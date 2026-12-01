@@ -1,0 +1,39 @@
+%% Source snapshot: develop @ 6c6b3e15c77d88b5d601c6d776adf434e45171ac
+%% Evidence: frontend/src/App.tsx; frontend/src/services; frontend/src/lib/api.ts; backend/app/main.py; backend/app domain packages
+%%{init: {"theme":"base","themeVariables":{"fontSize":"20px","fontFamily":"Arial"}}}%%
+flowchart LR
+  subgraph FRONTEND["Frontend Modules: frontend/src"]
+    direction LR
+    UI["App.tsx → pages/ → components/<br/>account · auth · explore · home · landing<br/>planner · poi · saved · admin · ui"]
+    SHARED["context/ · data/ · types/ · utils/<br/>Shared state, domain data, helpers"]
+    SERVICES["services/<br/>auth · POI · profile · saved places<br/>recommendations · trips · copilot · transport"]
+    API_CLIENT["lib/api.ts<br/>fetchJson + Bearer JWT"]
+    UI --> SHARED
+    UI --> SERVICES
+    SERVICES --> API_CLIENT
+  end
+
+  subgraph BACKEND["Backend Modules: backend/app"]
+    direction LR
+    MAIN["main.py<br/>FastAPI app and router mounting"]
+    DOMAINS["Domain packages<br/>auth · admin · pois · recommendations<br/>saved_places · trips · itineraries · transport<br/>accommodations · community_green · assistant"]
+    LAYERS["schemas.py · service.py · domain helpers<br/>Pydantic contracts and business logic"]
+    REPOSITORIES["repository.py modules<br/>Domain data access"]
+    DATA_ADAPTERS["db/postgres.py · db/neo4j.py<br/>PostgreSQL / SQLite and Neo4j drivers"]
+    SHARED_BE["Shared modules<br/>auth/dependencies.py · config.py<br/>rate_limit.py · cache.py"]
+    AI_SUPPORT["orchestrator/<br/>Uses rag/ and tools/<br/>AI orchestration and retrieval"]
+    MAIN --> DOMAINS
+    DOMAINS --> LAYERS
+    DOMAINS --> SHARED_BE
+    LAYERS --> REPOSITORIES
+    LAYERS --> AI_SUPPORT
+    REPOSITORIES --> DATA_ADAPTERS
+    LAYERS --> DATA_ADAPTERS
+  end
+
+  API_CLIENT --> |"HTTP JSON API<br/>Frontend depends on mounted routes"| MAIN
+
+  classDef frontend fill:#edf5f7,stroke:#4f7480,stroke-width:1.5px,color:#18313a
+  classDef backend fill:#eff6f1,stroke:#2e6547,stroke-width:1.5px,color:#183126
+  class UI,SHARED,SERVICES,API_CLIENT frontend
+  class MAIN,DOMAINS,LAYERS,REPOSITORIES,DATA_ADAPTERS,SHARED_BE,AI_SUPPORT backend

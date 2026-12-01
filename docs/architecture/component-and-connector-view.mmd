@@ -1,0 +1,48 @@
+%% Source snapshot: develop @ 6c6b3e15c77d88b5d601c6d776adf434e45171ac
+%% Evidence: frontend/src/lib/api.ts; backend/app/main.py; backend/app/db; backend/app/itineraries/routing_service.py; docker-compose.prod.yml; deploy/Caddyfile
+%%{init: {"theme":"base","themeVariables":{"fontSize":"22px","fontFamily":"Arial"}}}%%
+flowchart LR
+  CLIENT["Browser SPA<br/>React · Leaflet · browser storage<br/>JWT and guest drafts"]
+
+  subgraph HOST["Production Compose Runtime<br/>Configured in repository; deployment unverified"]
+    direction LR
+    CADDY["Caddy Reverse Proxy<br/>HTTPS :80 / :443"]
+    FRONTEND["Frontend Container<br/>Nginx static bundle :8080"]
+    API["Backend API Container :8000<br/>FastAPI routers, domain services,<br/>auth / RBAC and rate limiting"]
+    ROUTING["Routing Adapter<br/>OSRM + local Haversine fallback<br/>Inside FastAPI process"]
+    CADDY --> |"HTTP :8080 static web assets"| FRONTEND
+    CADDY --> |"Reverse proxy /api,<br/>health and readiness"| API
+  end
+
+  subgraph DATA["Data Services"]
+    direction TB
+    POSTGRES["PostgreSQL + Supabase Storage<br/>Relational records and media"]
+    NEO4J["Neo4j Aura<br/>Read-only POI facts"]
+    LOCAL_STORES["Redis + Private SQLite<br/>Cache / rate limits / assistant sessions"]
+  end
+
+  subgraph PROVIDERS["External Providers"]
+    direction TB
+    GOOGLE["Google / Gmail Services<br/>Gemini · Identity · SMTP"]
+    OSRM["OSRM Public Routing API<br/>HTTP driving route"]
+    MAPS["Google Maps<br/>Tiles and directions"]
+  end
+
+  CLIENT --> |"HTTPS requests"| CADDY
+  CLIENT <--> |"HTTPS map tiles / links"| MAPS
+  API <--> |"PostgreSQL connection / Storage REST"| POSTGRES
+  API --> |"Read facts;<br/>PostgreSQL fallback"| NEO4J
+  API <--> |"Redis protocol / SQLite file I/O"| LOCAL_STORES
+  API <--> |"Gemini REST prompt / response"| GOOGLE
+  API --> |"Google ID token verification"| GOOGLE
+  API --> |"SMTP OTP / verification mail"| GOOGLE
+  ROUTING --> |"HTTP GET route geometry"| OSRM
+
+  classDef client fill:#edf5f7,stroke:#4f7480,stroke-width:1.5px,color:#18313a
+  classDef runtime fill:#eff6f1,stroke:#2e6547,stroke-width:1.7px,color:#183126
+  classDef data fill:#f5f7f6,stroke:#6b8276,stroke-width:1.3px,color:#26382f
+  classDef provider fill:#f9f6ee,stroke:#958052,stroke-width:1.3px,color:#3a3423
+  class CLIENT client
+  class CADDY,FRONTEND,API,ROUTING runtime
+  class POSTGRES,NEO4J,LOCAL_STORES data
+  class GOOGLE,OSRM,MAPS provider

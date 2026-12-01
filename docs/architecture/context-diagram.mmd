@@ -1,0 +1,47 @@
+%% Source snapshot: develop @ 6c6b3e15c77d88b5d601c6d776adf434e45171ac
+%% Evidence: PRD.md; frontend/src/App.tsx; backend/app/main.py; backend/app/config.py
+%%{init: {"theme":"base","themeVariables":{"fontSize":"18px","fontFamily":"Arial"}}}%%
+flowchart LR
+  subgraph PEOPLE["People"]
+    direction TB
+    GUEST["Guest / Anonymous Traveler"]
+    TRAVELER["Authenticated Traveler"]
+    ADMIN["Administrator"]
+    MAINTAINER["Engineering Maintainer"]
+  end
+
+  subgraph GREEN["GreenTrip AI"]
+    direction TB
+    WEB["Web Client<br/>React + TypeScript + Vite"]
+    API["Backend API<br/>FastAPI"]
+    WEB <--> |"HTTPS JSON API<br/>Bearer JWT when signed in"| API
+  end
+
+  subgraph EXTERNAL["External Systems"]
+    direction TB
+    PG["PostgreSQL / Supabase<br/>DB records and Storage media"]
+    NEO["Neo4j Aura<br/>POI explanation facts"]
+    GOOGLE["Google / Gmail Services<br/>Gemini · Identity · SMTP"]
+    OSRM["OSRM Public Routing API<br/>Driving route geometry"]
+    MAPS["Google Maps Tiles / Directions<br/>Map imagery and outbound directions"]
+  end
+
+  GUEST --> |"Browse, explore POIs,<br/>use planner and keep guest drafts"| WEB
+  TRAVELER --> |"Manage profile, saved places,<br/>trips and exports"| WEB
+  ADMIN --> |"Use protected admin portal<br/>and manage POI records"| WEB
+  MAINTAINER --> |"Maintain POI data, migrations,<br/>and graph operations"| API
+
+  API <--> |"SQL reads and writes"| PG
+  API --> |"Read explanation facts;<br/>fallback to PostgreSQL when needed"| NEO
+  API <--> |"Gemini Copilot prompt / response<br/>(optional)"| GOOGLE
+  API --> |"Google ID token verification<br/>(optional)"| GOOGLE
+  API --> |"SMTP OTP and verification email<br/>(optional)"| GOOGLE
+  API --> |"Request driving route geometry"| OSRM
+  WEB <--> |"Fetch map tiles;<br/>open directions links"| MAPS
+
+  classDef person fill:#e8f3eb,stroke:#37634a,stroke-width:1.5px,color:#183126
+  classDef system fill:#eff6f1,stroke:#2e6547,stroke-width:2px,color:#183126
+  classDef external fill:#f5f7f6,stroke:#6b8276,stroke-width:1.3px,color:#26382f
+  class GUEST,TRAVELER,ADMIN,MAINTAINER person
+  class WEB,API system
+  class PG,NEO,GOOGLE,OSRM,MAPS external

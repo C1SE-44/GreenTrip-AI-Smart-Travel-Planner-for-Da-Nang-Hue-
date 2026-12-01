@@ -84,15 +84,15 @@ const BUDGET_PRESETS = [
 export default function TripParametersForm() {
   const formId = useId();
   // Form States
-  const [destination, setDestination] = useState<string>('Đà Nẵng');
+  const [destination, setDestination] = useState<string>('');
   const [days, setDays] = useState<number>(3);
   const [numPeople, setNumPeople] = useState<number>(2);
   const [totalBudget, setTotalBudget] = useState<number>(6000000);
   const [startDate, setStartDate] = useState<string>('');
-  const [preferences, setPreferences] = useState<string[]>(['culture', 'food', 'eco']);
+  const [preferences, setPreferences] = useState<string[]>([]);
   const [pacingOverride, setPacingOverride] = useState<'auto' | 'Relaxed' | 'Balanced' | 'Fast'>('auto');
-  const [greenWeight, setGreenWeight] = useState(60);
-  const [budgetWeight, setBudgetWeight] = useState(40);
+  const [greenWeight, setGreenWeight] = useState(50);
+  const [budgetWeight, setBudgetWeight] = useState(50);
   const [poiBudgetTier, setPoiBudgetTier] = useState<SliderBudgetTier>('all');
 
   // API Interaction States
@@ -148,14 +148,16 @@ export default function TripParametersForm() {
 
   const dailyBudgetPerPerson = Math.round(totalBudget / (days * numPeople));
   const interestsPerDay = preferences.length / days;
-  const pacing = interestsPerDay <= 3
-    ? { level: 'Relaxed', label: '🌿 Thong thả', description: 'Nhịp độ nghỉ dưỡng, phù hợp trải nghiệm sâu và thư giãn.', progress: Math.min(100, (interestsPerDay / 3) * 100), color: 'bg-emerald-500', text: 'text-emerald-800' }
-    : interestsPerDay <= 5
-      ? { level: 'Balanced', label: '⚖️ Cân bằng', description: 'Số lượng điểm đến lý tưởng, hài hòa giữa khám phá và nghỉ ngơi.', progress: 66 + ((interestsPerDay - 3) / 2) * 17, color: 'bg-amber-500', text: 'text-amber-800' }
-      : { level: 'Fast', label: '⚡ Dày đặc', description: 'Lịch trình di chuyển liên tục, phù hợp cho người thích check-in nhiều địa điểm.', progress: Math.min(100, 83 + ((interestsPerDay - 5) / 3) * 17), color: 'bg-orange-500', text: 'text-orange-800' };
+  const pacing = preferences.length === 0
+    ? { level: 'Balanced' as const, viLabel: 'Cân bằng', label: 'Chưa chọn sở thích', description: 'Chọn sở thích bên dưới để ước lượng nhịp độ phù hợp cho lịch trình.', progress: 0, color: 'bg-stone-300', text: 'text-stone-700' }
+    : interestsPerDay <= 3
+      ? { level: 'Relaxed' as const, viLabel: 'Thong thả', label: '🌿 Thong thả', description: 'Nhịp độ nghỉ dưỡng, phù hợp trải nghiệm sâu và thư giãn.', progress: Math.min(100, (interestsPerDay / 3) * 100), color: 'bg-emerald-500', text: 'text-emerald-800' }
+      : interestsPerDay <= 5
+        ? { level: 'Balanced' as const, viLabel: 'Cân bằng', label: '⚖️ Cân bằng', description: 'Số lượng điểm đến lý tưởng, hài hòa giữa khám phá và nghỉ ngơi.', progress: 66 + ((interestsPerDay - 3) / 2) * 17, color: 'bg-amber-500', text: 'text-amber-800' }
+        : { level: 'Fast' as const, viLabel: 'Dày đặc', label: '⚡ Dày đặc', description: 'Lịch trình di chuyển liên tục, phù hợp cho người thích check-in nhiều địa điểm.', progress: Math.min(100, 83 + ((interestsPerDay - 5) / 3) * 17), color: 'bg-orange-500', text: 'text-orange-800' };
   const minRecommendedBudget = days * numPeople * 400_000;
   const isBudgetBelowRecommendation = totalBudget < minRecommendedBudget;
-  const budgetWarning = `💡 Mẹo từ GreenTrip: Ngân sách tối thiểu đề xuất cho ${numPeople} người đi ${days} ngày tại ${destination} là khoảng ${minRecommendedBudget.toLocaleString('en-US')} VNĐ để có trải nghiệm cơ bản nhất.`;
+  const budgetWarning = `💡 Mẹo từ GreenTrip: Ngân sách tối thiểu đề xuất cho ${numPeople} người đi ${days} ngày${destination ? ` tại ${destination}` : ''} là khoảng ${formatCurrency(minRecommendedBudget)} để có trải nghiệm cơ bản nhất.`;
 
   const todayStr = new Date().toISOString().split('T')[0];
   const currentRecommendationInputKey = JSON.stringify([
@@ -190,16 +192,18 @@ export default function TripParametersForm() {
     e.preventDefault();
     if (loading) return; // Guard: prevent duplicate submissions when clicked rapidly
 
+    if (!destination) {
+      setFieldErrors({ destination: 'Vui lòng chọn một điểm đến cho chuyến đi.' });
+      setErrorMessage('Bạn chưa chọn điểm đến. Hãy chọn Đà Nẵng, Huế hoặc cả hai.');
+      return;
+    }
+
     setLoading(true);
     setErrorMessage(null);
     setFieldErrors({});
 
     try {
-      // Minimum delay (500ms) to ensure loading spinner feedback is visibly smooth
-      const [response] = await Promise.all([
-        validateTripParameters(createTripPayload()),
-        new Promise((resolve) => setTimeout(resolve, 500)),
-      ]);
+      const response = await validateTripParameters(createTripPayload());
       setResult(response);
       // Smooth scroll to result
       setTimeout(() => {
@@ -221,6 +225,11 @@ export default function TripParametersForm() {
 
   const handleGetRecommendations = async () => {
     if (recommendationLoading) return;
+    if (!destination) {
+      setFieldErrors((prev) => ({ ...prev, destination: 'Vui lòng chọn một điểm đến trước khi tìm gợi ý.' }));
+      setRecommendationError('Hãy chọn điểm đến trước khi tìm gợi ý.');
+      return;
+    }
     if (preferences.length === 0) {
       setRecommendationError('Hãy chọn ít nhất một sở thích trước khi tìm gợi ý.');
       return;
@@ -307,13 +316,13 @@ export default function TripParametersForm() {
         <div className="mb-8 border-b border-stone-100 pb-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-forest-50 px-3.5 py-1 text-xs font-semibold text-forest-700 mb-3">
             <Leaf size={14} className="text-forest-600" />
-            PB07 • Smart Trip Parameters Form
+            Lên kế hoạch Đà Nẵng &amp; Huế
           </div>
           <h2 className="font-heading text-2xl sm:text-3xl font-extrabold tracking-tight text-forest-900">
             Thiết Lập Thông Số Chuyến Đi
           </h2>
           <p className="mt-2 text-sm text-stone-600 leading-relaxed">
-            Nhập số ngày, ngân sách và địa điểm để thuật toán AI của GreenTrip tính toán phân bổ chi phí, 
+            Nhập số ngày, ngân sách và điểm đến để GreenTrip tính toán phân bổ chi phí,
             kiểm tra tính khả thi và cá nhân hóa lịch trình Đà Nẵng - Huế cho bạn.
           </p>
         </div>
@@ -326,7 +335,7 @@ export default function TripParametersForm() {
                 <MapPin size={17} className="text-forest-600" />
                 1. Chọn Điểm Đến Du Lịch
               </label>
-              <span className="text-xs text-stone-600">Đà Nẵng & Huế</span>
+              <span className="text-xs text-stone-600">{destination || 'Chưa chọn điểm đến'}</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -335,7 +344,14 @@ export default function TripParametersForm() {
                 return (
                   <div
                     key={dest.id}
-                    onClick={() => setDestination(dest.id)}
+                    onClick={() => {
+                      setDestination(dest.id);
+                      setFieldErrors((prev) => {
+                        if (!prev.destination) return prev;
+                        const { destination: _removed, ...rest } = prev;
+                        return rest;
+                      });
+                    }}
                     className={`
                       relative cursor-pointer overflow-hidden rounded-2xl border-2 p-4 transition-all duration-200
                       ${isSelected 
@@ -426,13 +442,13 @@ export default function TripParametersForm() {
             <div className="rounded-2xl border border-forest-100 bg-white/90 p-4 shadow-xs" aria-live="polite">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">Nhịp độ chuyến đi · {pacing.level}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">Nhịp độ chuyến đi · {pacing.viLabel}</p>
                   <p className={`mt-1 text-sm font-bold ${pacing.text}`}>{pacing.label}</p>
                   <p className="mt-1 text-xs leading-relaxed text-stone-600">{pacing.description}</p>
                 </div>
                 <span className="text-xs font-semibold text-stone-500">{preferences.length} sở thích / {days} ngày</span>
               </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-100" role="progressbar" aria-label={`Nhịp độ ${pacing.level}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pacing.progress)}>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-stone-100" role="progressbar" aria-label={`Nhịp độ ${pacing.viLabel}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pacing.progress)}>
                 <div className={`h-full rounded-full transition-all duration-500 ease-out ${pacing.color}`} style={{ width: `${pacing.progress}%` }} />
               </div>
             </div>
@@ -483,9 +499,11 @@ export default function TripParametersForm() {
                 <div className="w-full rounded-xl border border-stone-200/80 bg-stone-100/70 px-3.5 py-2.5 text-xs text-stone-600 font-medium">
                   {startDate ? (
                     (() => {
-                      const d = new Date(startDate);
-                      d.setDate(d.getDate() + (days - 1));
-                      return d.toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                      const [year, month, dayNum] = startDate.split('-').map(Number);
+                      const d = new Date(year, month - 1, dayNum + (days - 1));
+                      return Number.isNaN(d.getTime())
+                        ? `Sau ${days} ngày kể từ khi khởi hành`
+                        : d.toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
                     })()
                   ) : (
                     `Sau ${days} ngày kể từ khi khởi hành`
@@ -683,7 +701,7 @@ export default function TripParametersForm() {
             <div>
               <h3 className="text-sm font-bold text-forest-900">Ưu tiên gợi ý AI</h3>
               <p className="mt-1 text-xs leading-relaxed text-stone-600">
-                PB08 sẽ chuẩn hóa hai trọng số và áp dụng ngưỡng xanh, giới hạn chi phí mỗi người cho từng POI.
+                Điều chỉnh mức độ ưu tiên trải nghiệm xanh và giới hạn chi phí mỗi người cho từng địa điểm.
               </p>
             </div>
 
@@ -697,13 +715,13 @@ export default function TripParametersForm() {
                 onChange={(event) => setPacingOverride(event.target.value as typeof pacingOverride)}
                 className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-800 focus:border-forest-600 focus:outline-none focus:ring-1 focus:ring-forest-600"
               >
-                <option value="auto">Dùng nhịp độ PB07 tự tính ({pacing.level})</option>
-                <option value="Relaxed">Relaxed — thong thả</option>
-                <option value="Balanced">Balanced — cân bằng</option>
-                <option value="Fast">Fast — nhịp nhanh</option>
+                <option value="auto">Dùng nhịp độ tự động ({pacing.viLabel})</option>
+                <option value="Relaxed">Thong thả</option>
+                <option value="Balanced">Cân bằng</option>
+                <option value="Fast">Nhịp nhanh</option>
               </select>
               <p className="mt-1 text-[11px] text-stone-500">
-                Lựa chọn này chỉ áp dụng cho thời lượng chọn POI của PB09; PB07 vẫn giữ kết quả pacing đã tính.
+                Lựa chọn này điều chỉnh mật độ điểm dừng gợi ý; phân bổ chi phí dự kiến vẫn giữ nguyên.
               </p>
             </div>
 
@@ -711,7 +729,7 @@ export default function TripParametersForm() {
               <div>
                 <div className="mb-1.5 flex items-center justify-between text-xs">
                   <label htmlFor={`${formId}-green-weight`} className="font-semibold text-stone-700">
-                    Ưu tiên xanh / ngưỡng eco
+                    Ưu tiên trải nghiệm xanh
                   </label>
                   <span className="font-bold tabular-nums text-forest-700">{greenWeight}/100</span>
                 </div>
@@ -789,7 +807,7 @@ export default function TripParametersForm() {
               type="submit"
               disabled={loading}
               aria-busy={loading}
-              title="Confirm & Check Trip Parameters"
+              title="Xác nhận & kiểm tra thông số chuyến đi"
               className={`
                 w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-full px-8 py-3.5 
                 font-bold text-white shadow-md transition-all duration-200 select-none
@@ -874,10 +892,17 @@ export default function TripParametersForm() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-forest-900 flex items-center gap-1.5">
                     <Wallet size={15} className="text-forest-600" />
-                    Đề xuất phân bổ ngân sách AI (Dynamic Cost Allocation)
+                    Đề xuất phân bổ ngân sách AI
                   </h4>
                   <span className="text-[11px] text-stone-500 font-medium">
-                    Tối ưu theo phân khúc: <strong className="capitalize text-stone-800">{result.data.budget_tier}</strong>
+                    Tối ưu theo phân khúc:{' '}
+                    <strong className="text-stone-800">
+                      {result.data.budget_tier === 'budget'
+                        ? 'Tiết kiệm'
+                        : result.data.budget_tier === 'luxury'
+                          ? 'Cao cấp'
+                          : 'Cân bằng'}
+                    </strong>
                   </span>
                 </div>
 
@@ -967,7 +992,7 @@ export default function TripParametersForm() {
                   Gợi ý địa điểm & trải nghiệm nổi bật
                 </h4>
                 <p className="mt-0.5 text-[11px] text-stone-500">
-                  Gợi ý PB09 cho {result.data.destination} · {result.data.days} ngày · nhóm {result.data.num_people} người
+                  Gợi ý cho {result.data.destination} · {result.data.days} ngày · nhóm {result.data.num_people} người
                 </p>
               </div>
               {recommendationsAreCurrent && recommendationResponse && (
@@ -978,7 +1003,7 @@ export default function TripParametersForm() {
             </div>
 
             {recommendationLoading ? (
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2" aria-label="Đang tải gợi ý PB09">
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2" aria-label="Đang tải gợi ý địa điểm">
                 {Array.from({ length: 4 }, (_, index) => (
                   <RecommendationCardSkeleton key={`pb09-skeleton-${index}`} />
                 ))}
@@ -992,11 +1017,11 @@ export default function TripParametersForm() {
               <p className="rounded-xl border border-dashed border-forest-200 bg-white px-4 py-5 text-center text-xs leading-relaxed text-stone-600">
                 {recommendationResponse
                   ? 'Thông số chuyến đi đã thay đổi. Hãy xác nhận và lấy lại gợi ý để không dùng kết quả cũ.'
-                  : 'Xác nhận thông số chuyến đi, sau đó lấy gợi ý để xem các POI PB09 phù hợp.'}
+                  : 'Xác nhận thông số chuyến đi, sau đó bấm nút bên dưới để xem các địa điểm phù hợp.'}
               </p>
             ) : recommendationResponse?.data.length === 0 ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-5 text-center text-xs text-amber-900">
-                Chưa tìm được POI phù hợp với điểm đến, thời gian và ngân sách đã chọn.
+                Chưa tìm được địa điểm phù hợp với điểm đến, thời gian và ngân sách đã chọn.
               </p>
             ) : recommendationResponse && (
               <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
@@ -1004,9 +1029,6 @@ export default function TripParametersForm() {
                   const metadata = recommendationPoiMetadata[poi.poi_id];
                   const imageUrl = metadata?.image_url?.trim() || metadata?.gallery_urls?.find((url) => url?.trim());
                   const address = metadata?.address?.trim() || metadata?.city?.trim();
-                  const score = poi.green_score == null
-                    ? null
-                    : Math.round(poi.green_score <= 1 ? poi.green_score * 100 : poi.green_score);
                   const isAdded = addedRecommendationPoiIds.has(poi.poi_id);
                   const formattedCost = poi.estimated_cost == null
                     ? 'Chưa cập nhật giá'
@@ -1091,7 +1113,7 @@ export default function TripParametersForm() {
                           }`}
                         >
                           <i className={`ph ${isAdded ? 'ph-check' : 'ph-plus'} text-sm`} aria-hidden="true"></i>
-                          {isAdded ? 'Đã thêm vào chuyến đi' : '+ Thêm vào chuyến đi'}
+                          {isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}
                         </button>
                       </div>
                     </article>
@@ -1108,9 +1130,9 @@ export default function TripParametersForm() {
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-forest-700 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-forest-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {recommendationLoading ? (
-                <><Loader2 size={17} className="animate-spin" /> Đang lấy dữ liệu PB07, PB08 và tìm POI...</>
+                <><Loader2 size={17} className="animate-spin" /> Đang tìm địa điểm phù hợp...</>
               ) : (
-                <><Sparkles size={17} /> {recommendationsAreCurrent ? 'Cập nhật gợi ý AI' : 'Lấy gợi ý POI từ AI'} <ArrowRight size={16} /></>
+                <><Sparkles size={17} /> {recommendationsAreCurrent ? 'Cập nhật gợi ý AI' : 'Lấy gợi ý địa điểm từ AI'} <ArrowRight size={16} /></>
               )}
             </button>
           </section>

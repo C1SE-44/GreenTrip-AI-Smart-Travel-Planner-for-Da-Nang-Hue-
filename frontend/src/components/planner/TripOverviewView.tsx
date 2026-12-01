@@ -215,10 +215,10 @@ export default function TripOverviewView({
   // 2. Popup Khi
   const [showWhenModal, setShowWhenModal] = useState(false);
   const [whenTab, setWhenTab] = useState<'dates' | 'flex'>('dates');
-  const [rangeStart, setRangeStart] = useState<Date | null>(new Date(2026, 10, 2));
-  const [rangeEnd, setRangeEnd] = useState<Date | null>(new Date(2026, 10, 5));
+  const [rangeStart, setRangeStart] = useState<Date | null>(null);
+  const [rangeEnd, setRangeEnd] = useState<Date | null>(null);
   const [flexibleDays, setFlexibleDays] = useState(trip.daysCount || 4);
-  const [selectedMonth, setSelectedMonth] = useState('Tháng 11');
+  const [selectedMonth, setSelectedMonth] = useState(() => `Tháng ${new Date().getMonth() + 1}`);
 
   // 3. Popup Ai (Du khách)
   const [showWhoModal, setShowWhoModal] = useState(false);
@@ -1107,7 +1107,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     const updated: UserTrip = {
       ...trip,
       destination: norm,
-      title: `Chuyến đi ${norm}, ${trip.startDate || 'tháng 11 năm 2026'}`,
+      title: trip.startDate ? `Chuyến đi ${norm}, ${trip.startDate}` : `Chuyến đi ${norm}`,
     };
     onUpdateTrip?.(updated);
     setShowWhereModal(false);
@@ -1115,7 +1115,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
   // 2. Cập nhật Thời gian
   const handleSaveWhen = () => {
-    let newStartDate = trip.startDate || 'Tháng 11, 2026';
+    let newStartDate = trip.startDate || `${flexibleDays} ngày • ${selectedMonth}`;
     let newDays = flexibleDays;
 
     if (whenTab === 'dates' && rangeStart && rangeEnd) {
@@ -1133,6 +1133,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       ...trip,
       startDate: newStartDate,
       daysCount: newDays,
+      hasExplicitWhen: true,
       title: `Chuyến đi ${trip.destination}, ${newStartDate}`,
     };
     onUpdateTrip?.(updated);
@@ -1145,6 +1146,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     const updated: UserTrip = {
       ...trip,
       peopleCount: totalGuests,
+      hasExplicitWho: true,
     };
     onUpdateTrip?.(updated);
     setShowWhoModal(false);
@@ -1688,14 +1690,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b border-neutral-100 shrink-0">
             <h3 className="text-[15px] font-bold text-neutral-950 tracking-tight flex items-center gap-2">
               <span>{isCopilotDrawer ? 'Hỏi GreenTrip AI' : 'Trợ lý chuyến đi'}</span>
-              {!isCopilotDrawer && (
-                <>
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-neutral-100 text-neutral-700 font-semibold text-xs">
-                    1
-                  </span>
-                  <span className="sr-only">Đoạn chat (1)</span>
-                </>
-              )}
             </h3>
             {isCopilotDrawer ? (
               <button

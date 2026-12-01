@@ -149,7 +149,6 @@ export default function PoiCard({
 
   return (
     <article
-      onClick={onClick}
       onMouseEnter={() => {
         setIsCardHovered(true);
         onHover(poi.id);
@@ -158,7 +157,7 @@ export default function PoiCard({
         setIsCardHovered(false);
         onHover(null);
       }}
-      className="flex flex-col group cursor-pointer select-none"
+      className="flex flex-col group select-none"
     >
       {/* 1. Card Image Box */}
       <div className={`relative w-full ${compact ? 'aspect-[1.35/1] rounded-2xl' : 'aspect-[1.05/1] rounded-[20px]'} overflow-hidden bg-neutral-100 shadow-sm transition-all duration-200 isolate ${
@@ -168,6 +167,13 @@ export default function PoiCard({
             ? 'ring-2 ring-emerald-500/50 shadow-md'
             : ''
       }`}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Xem chi tiết ${poi.name}`}
+          onClick={onClick}
+          className="absolute inset-0 z-[1] cursor-pointer"
+        />
         <PoiImage
           src={gallery[imgIdx] || poi.image}
           alt={poi.name}
@@ -176,6 +182,7 @@ export default function PoiCard({
           category={poi.category}
           city={poi.city}
           fallbackSeed={`${poi.id}_${imgIdx}`}
+          fallbackMode="neutral"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
 
@@ -223,7 +230,7 @@ export default function PoiCard({
               e.stopPropagation();
               onToggleFavorite(poi.id, poi);
             }}
-            className="w-[32px] h-[32px] flex items-center justify-center cursor-pointer transition-transform active:scale-90 focus-visible:outline-none text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] bg-transparent border-0 shadow-none"
+            className="w-[32px] h-[32px] rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/40 text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.6)] bg-transparent border-0 shadow-none"
             title={favorite ? "Bỏ lưu khỏi danh sách Đã lưu" : "Lưu vào danh sách Đã lưu"}
           >
             <i className={`ph ${favorite ? 'ph-fill ph-heart text-[22px] text-rose-500' : 'ph-heart text-[22px] text-white'}`} aria-hidden="true"></i>
@@ -236,7 +243,7 @@ export default function PoiCard({
               e.stopPropagation();
               onToggleAddTrip?.(poi.id);
             }}
-            className={`${showAddToTrip ? '' : 'hidden'} w-[32px] h-[32px] rounded-full border border-white/40 flex items-center justify-center transition-all cursor-pointer active:scale-90 focus-visible:outline-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] ${
+            className={`${showAddToTrip ? '' : 'hidden'} w-[32px] h-[32px] rounded-full border border-white/40 flex items-center justify-center transition-all cursor-pointer active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/40 drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)] ${
               isAdded 
                 ? 'bg-white text-black' 
                 : 'bg-black/35 hover:bg-black/55 text-white backdrop-blur-xs'
@@ -298,8 +305,14 @@ export default function PoiCard({
       <div className={`${compact ? 'mt-2 space-y-0.5' : 'mt-[22px] space-y-1'}`}>
         {/* Dòng 1: Tên (cho phép 2 dòng, min-h-[2.5rem]) + rating nằm góc phải */}
         <div className="flex items-start justify-between gap-2 min-w-0">
-          <h3 className={`font-bold ${compact ? 'text-sm' : 'text-[15px]'} text-neutral-950 tracking-tight line-clamp-2 min-h-[2.5rem] leading-snug group-hover:text-emerald-900`} title={poi.name}>
-            {poi.cleanTitle || poi.cleanName || poi.name}
+          <h3 className={`min-w-0 flex-1 font-bold ${compact ? 'text-sm' : 'text-[15px]'} text-neutral-950 tracking-tight leading-snug group-hover:text-emerald-900`} title={poi.name}>
+            <button
+              type="button"
+              onClick={onClick}
+              className="w-full text-left line-clamp-2 min-h-[2.5rem] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+            >
+              {poi.cleanTitle || poi.cleanName || poi.name}
+            </button>
           </h3>
           {poi.rating > 0 && (
             <span className="text-xs font-semibold text-neutral-800 shrink-0 flex items-center gap-0.5 pt-0.5">
@@ -346,7 +359,7 @@ export default function PoiCard({
         )}
 
         {showExplanation && recommendation && (
-          <div className="pt-1.5" onClick={(event) => event.stopPropagation()}>
+          <div className="pt-1.5">
             <button
               type="button"
               onClick={() => onToggleAddTrip?.(poi.id)}

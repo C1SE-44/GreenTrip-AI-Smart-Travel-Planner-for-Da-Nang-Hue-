@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Sparkles, XCircle } from 'lucide-react';
+import { ArrowRight, CheckCircle2, XCircle } from 'lucide-react';
 import { useRevealOnScroll } from './useRevealOnScroll';
 
 interface ProblemComparisonSectionProps {
@@ -29,11 +29,11 @@ const GREENTRIP_SOLUTIONS = [
   },
   {
     title: 'Gom cụm theo cung đường gọn nhất',
-    detail: 'Giảm quãng đường chạy vòng mẫu đến 52%, tiết kiệm thời gian di chuyển và giảm phát thải CO₂.',
+    detail: 'Gom các điểm đến gần nhau theo từng cụm khu vực Đà Nẵng & Huế, tiết kiệm thời gian di chuyển và giảm phát thải CO₂.',
   },
   {
     title: 'Minh bạch Điểm xanh & địa điểm chuẩn hóa',
-    detail: 'Ưu tiên trải nghiệm bản địa, thiên nhiên, ít chen chúc từ hơn 575 địa điểm Đà Nẵng – Huế.',
+    detail: 'Ưu tiên trải nghiệm bản địa, thiên nhiên, ít chen chúc từ hơn 640 địa điểm Đà Nẵng – Huế.',
   },
 ] as const;
 
@@ -53,10 +53,9 @@ export function ProblemComparisonSection({ onOpenSample }: ProblemComparisonSect
         className="aui-reveal max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8"
       >
         <div className="max-w-3xl mb-10 sm:mb-12">
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-neutral-200/90 text-neutral-700 text-xs font-semibold tracking-wider uppercase mb-3.5 shadow-sm">
-            <Sparkles size={12} className="text-emerald-800" aria-hidden="true" />
-            VÌ SAO LÊN LỊCH THỦ CÔNG TỐN SỨC?
-          </div>
+          <p className="text-xs font-semibold text-emerald-800 mb-2.5">
+            Vì sao lên lịch thủ công tốn sức?
+          </p>
           <h2
             id="problem-heading"
             className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-[#111111] tracking-[-0.03em] leading-[1.15]"

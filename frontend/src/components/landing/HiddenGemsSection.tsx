@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, Leaf, MapPin, ArrowRight, BedDouble, Utensils, Landmark, Trees, Compass } from 'lucide-react';
+import { Leaf, MapPin, ArrowRight, BedDouble, Utensils, Landmark, Trees, Compass } from 'lucide-react';
 import { loadLandingCatalogue } from '@/services/landingCatalogue';
 import type { PlaceCatalogItem } from '@/data/landingSampleModel';
 import { Link } from 'react-router-dom';
@@ -96,10 +96,9 @@ export function HiddenGemsSection({ onOpenSampleForCity }: HiddenGemsSectionProp
         {/* Section Heading */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
           <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-neutral-200 text-neutral-700 text-xs font-semibold tracking-wider uppercase mb-3 shadow-sm">
-              <Sparkles size={12} className="text-neutral-900" aria-hidden="true" />
-              ĐỊA ĐIỂM TỪ GREENTRIP
-            </div>
+            <p className="text-xs font-semibold text-emerald-800 mb-2">
+              Địa điểm từ GreenTrip
+            </p>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#111111] tracking-[-0.03em] leading-tight">
               Chọn nơi bạn muốn ghé.
             </h2>
@@ -191,7 +190,7 @@ export function HiddenGemsSection({ onOpenSampleForCity }: HiddenGemsSectionProp
         {/* Proof Metrics Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-10">
           <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 py-4 sm:px-5 sm:py-5">
-            <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111111]">575+</p>
+            <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111111]">640+</p>
             <p className="mt-1 text-xs sm:text-[13px] text-neutral-600 leading-snug">
               Địa điểm Đà Nẵng &amp; Huế chuẩn hóa tọa độ, giờ mở cửa
             </p>
@@ -203,9 +202,9 @@ export function HiddenGemsSection({ onOpenSampleForCity }: HiddenGemsSectionProp
             </p>
           </div>
           <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 py-4 sm:px-5 sm:py-5">
-            <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-900">-52%</p>
+            <p className="text-2xl sm:text-3xl font-extrabold tracking-tight text-emerald-900">2 vùng</p>
             <p className="mt-1 text-xs sm:text-[13px] text-neutral-600 leading-snug">
-              Quãng đường chạy vòng giảm trên tuyến tham khảo
+              Tối ưu lộ trình theo cụm khu vực Đà Nẵng &amp; Huế
             </p>
           </div>
           <div className="rounded-2xl border border-neutral-200/80 bg-white px-4 py-4 sm:px-5 sm:py-5">

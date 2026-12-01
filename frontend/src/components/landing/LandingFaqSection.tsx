@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ChevronDown, HelpCircle } from 'lucide-react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { useRevealOnScroll } from './useRevealOnScroll';
 
 const FAQ_ITEMS = [
@@ -14,7 +14,7 @@ const FAQ_ITEMS = [
     id: 'faq-data',
     question: 'Các địa điểm gợi ý tại Đà Nẵng và Huế có dữ liệu thực tế không?',
     answer:
-      'Có. Hệ thống hiện quản lý hơn 575 địa điểm tại Đà Nẵng và Huế được chuẩn hóa tọa độ, phân loại, giờ mở cửa và mức chi phí tham khảo theo từng cụm khu vực.',
+      'Có. Hệ thống hiện có hơn 640 địa điểm tại Đà Nẵng và Huế với thông tin vị trí, phân loại, giờ mở cửa và mức chi phí tham khảo theo từng cụm khu vực.',
   },
   {
     id: 'faq-edit',
@@ -118,10 +118,9 @@ export function LandingFaqSection() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left intro */}
           <div className="lg:col-span-4 lg:sticky lg:top-24">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-neutral-200/90 text-neutral-700 text-xs font-semibold tracking-wider uppercase mb-3.5 shadow-sm">
-              <HelpCircle size={12} className="text-emerald-800" aria-hidden="true" />
-              RÕ RÀNG TRƯỚC KHI XUẤT PHÁT
-            </div>
+            <p className="text-xs font-semibold text-emerald-800 mb-2.5">
+              Rõ ràng trước khi xuất phát
+            </p>
             <h2
               id="faq-heading"
               className="text-3xl sm:text-4xl font-extrabold text-[#111111] tracking-[-0.03em] leading-[1.15]"

@@ -19,6 +19,8 @@ export interface BuildTripFromCollectionResultPayload {
   startDate: string;
   daysCount: number;
   peopleCount: number;
+  hasExplicitWhen?: boolean;
+  hasExplicitWho?: boolean;
   pacing: CollectionTripPacing;
   savedPoiIds: string[];
   itinerary: TripItinerary;
@@ -69,10 +71,10 @@ export default function BuildTripFromCollectionModal({
   const [reloadKey, setReloadKey] = useState(0);
 
   const [title, setTitle] = useState('');
-  const [startDate, setStartDate] = useState<string>(() => getVietnamTodayIso());
+  const [startDate, setStartDate] = useState<string>('');
   const [daysCount, setDaysCount] = useState(2);
   const [daysTouched, setDaysTouched] = useState(false);
-  const [peopleCount, setPeopleCount] = useState(2);
+  const [peopleCount, setPeopleCount] = useState<number | null>(null);
   const [pacing, setPacing] = useState<CollectionTripPacing>('Balanced');
   const [includeRestBreaks, setIncludeRestBreaks] = useState(true);
   const [preferLocalAuthentic, setPreferLocalAuthentic] = useState(true);
@@ -97,16 +99,16 @@ export default function BuildTripFromCollectionModal({
     submission.current = { busy: false, tripId: '' };
     const defaultId = initialCollectionId || collections[0]?.collection_id || '';
     setSelectedCollectionId(defaultId);
+    setStartDate('');
+    setPeopleCount(null);
     setDaysTouched(false);
     setAcceptedGapIds([]);
     setLoadError(null);
+    setTitle('');
     if (initialCollectionPois && initialCollectionPois.length > 0 && initialCollectionId === defaultId) {
       setCollectionPois(initialCollectionPois);
       const recDays = recommendDaysForSavedPois(initialCollectionPois);
       setDaysCount(recDays);
-      setTitle(`Hành trình ${initialCollectionName || activeCollection?.name || 'từ bộ sưu tập'}`);
-    } else {
-      setTitle('');
     }
   }, [isOpen, initialCollectionId, initialCollectionName, initialCollectionPois, collections, activeCollection?.name]);
 
@@ -236,7 +238,9 @@ export default function BuildTripFromCollectionModal({
         destination: builtPreview.destinationSummary,
         startDate,
         daysCount,
-        peopleCount,
+        peopleCount: peopleCount ?? 2,
+        hasExplicitWhen: Boolean(startDate),
+        hasExplicitWho: peopleCount !== null,
         pacing,
         savedPoiIds,
         itinerary: finalPlan,
@@ -344,17 +348,33 @@ export default function BuildTripFromCollectionModal({
                   />
                 </label>
 
-                <label className="block space-y-1">
-                  <span className="text-xs font-bold text-neutral-800 flex items-center gap-1">
-                    <Calendar size={13} aria-hidden="true" /> Ngày bắt đầu
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="build-collection-start-date"
+                      className="text-xs font-bold text-neutral-800 flex items-center gap-1"
+                    >
+                      <Calendar size={13} aria-hidden="true" /> Ngày bắt đầu (tùy chọn)
+                    </label>
+                    {startDate && (
+                      <button
+                        type="button"
+                        onClick={() => setStartDate('')}
+                        className="text-xs font-semibold text-neutral-600 hover:text-neutral-900 underline cursor-pointer"
+                      >
+                        Xóa ngày
+                      </button>
+                    )}
+                  </div>
                   <input
+                    id="build-collection-start-date"
                     type="date"
+                    min={getVietnamTodayIso()}
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     className="min-h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-950 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   />
-                </label>
+                </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
@@ -372,16 +392,22 @@ export default function BuildTripFromCollectionModal({
                     />
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-xs font-bold text-neutral-800">Số khách</span>
+                    <span className="text-xs font-bold text-neutral-800">Số khách (tùy chọn)</span>
                     <input
                       type="number"
                       min={1}
                       max={20}
-                      value={peopleCount}
-                      onChange={(e) =>
-                        setPeopleCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
-                      }
-                      className="min-h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-950 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      value={peopleCount ?? ''}
+                      placeholder="Chưa chọn"
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        if (!raw) {
+                          setPeopleCount(null);
+                          return;
+                        }
+                        setPeopleCount(Math.max(1, Math.min(20, Number(raw) || 1)));
+                      }}
+                      className="min-h-11 w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-950 placeholder:text-neutral-400 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     />
                   </label>
                 </div>

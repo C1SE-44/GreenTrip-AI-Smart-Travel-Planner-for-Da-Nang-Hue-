@@ -22,10 +22,15 @@ import type { ExploreTabId } from '@/components/explore/exploreUtils';
 import TripPackagesSection from './TripPackagesSection';
 import type { TripPackageLaunch } from './tripPackages';
 import type { Poi } from '@/data/pois';
+import {
+  EXPERIENCE_GROUPS,
+  matchesExperienceGroup,
+  type ExperienceGroupId,
+} from '@/data/experienceGroups';
 import type { AuthoritativeCatalogStatus } from '@/utils/samplePoiValidation';
 
 export interface HomeDashboardViewProps {
-  onNavigateToExplore: (initialTab?: ExploreTabId) => void;
+  onNavigateToExplore: (initialTab?: ExploreTabId, experienceGroup?: ExperienceGroupId) => void;
   onNavigateToTrips: () => void;
   onNavigateToSaved: () => void;
   onCreateTrip: (defaultDestination?: string, defaultTitle?: string, packageLaunch?: TripPackageLaunch) => void;
@@ -107,10 +112,16 @@ function HomePoiCard({
   const showFavouriteTag = poi.rating >= 4.7 || poi.ecoScore >= 88;
   return (
     <article
-      onClick={() => onSelect(poi)}
-      className="group flex flex-col cursor-pointer shrink-0 w-[220px] sm:w-[236px] lg:w-[calc((100%-64px)/5)] 2xl:w-[calc((100%-80px)/6)] snap-start"
+      className="group flex flex-col shrink-0 w-[220px] sm:w-[236px] lg:w-[calc((100%-64px)/5)] 2xl:w-[calc((100%-80px)/6)] snap-start"
     >
       <div className="relative aspect-square w-full rounded-[20px] overflow-hidden bg-neutral-100 border border-neutral-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.05)] group-hover:shadow-[0_14px_28px_-14px_rgba(15,23,42,0.2)] transition-shadow duration-300">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Xem chi tiết ${poi.cleanName || poi.name}`}
+          onClick={() => onSelect(poi)}
+          className="absolute inset-0 z-[1] cursor-pointer"
+        />
         <PoiImage
           src={poi.image}
           alt={poi.name}
@@ -141,8 +152,14 @@ function HomePoiCard({
 
       <div className="pt-2.5 space-y-0.5 px-0.5">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-[14px] font-semibold text-neutral-900 line-clamp-1 leading-snug">
-            {poi.cleanName || poi.name}
+          <h3 className="min-w-0 flex-1 text-[14px] font-semibold text-neutral-900 leading-snug">
+            <button
+              type="button"
+              onClick={() => onSelect(poi)}
+              className="block w-full truncate text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+            >
+              {poi.cleanName || poi.name}
+            </button>
           </h3>
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-900 shrink-0 pt-0.5">
             <Star size={12} className="fill-neutral-900 text-neutral-900" />
@@ -268,6 +285,13 @@ export default function HomeDashboardView({
   onSelectPoi,
 }: HomeDashboardViewProps) {
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
+  const [isOnboardingCompleted, setIsOnboardingCompleted] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('greentrip_onboarding_completed') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [chatPrompt, setChatPrompt] = useState('');
   const [isGeneratingIdea, setIsGeneratingIdea] = useState(false);
   const [generatedIdea, setGeneratedIdea] = useState<{
@@ -356,6 +380,15 @@ export default function HomeDashboardView({
 
   const daNangStays = useMemo(
     () => rankedPois.filter((p) => p.city === 'Đà Nẵng' && p.category === 'luu-tru').slice(0, 14),
+    [rankedPois]
+  );
+
+  const experienceGroupStats = useMemo(
+    () =>
+      EXPERIENCE_GROUPS.map((group) => ({
+        ...group,
+        count: rankedPois.filter((poi) => matchesExperienceGroup(poi, group.id)).length,
+      })),
     [rankedPois]
   );
   const hueStays = useMemo(
@@ -510,9 +543,13 @@ export default function HomeDashboardView({
             <button
               type="button"
               onClick={() => setIsOnboardingOpen(true)}
-              className="min-h-[40px] px-4 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className={`min-h-[40px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                isOnboardingCompleted
+                  ? 'bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-900'
+                  : 'bg-neutral-950 hover:bg-neutral-800 text-white'
+              }`}
             >
-              <span>Hoàn tất thiết lập trợ lý</span>
+              <span>{isOnboardingCompleted ? 'Cập nhật sở thích trợ lý' : 'Hoàn tất thiết lập trợ lý'}</span>
               <ArrowRight size={13} aria-hidden="true" />
             </button>
             <button
@@ -637,6 +674,57 @@ export default function HomeDashboardView({
           </section>
         ) : (
           <div className="space-y-9">
+            {/* Experience Groups Selector — chia theo 6 nhóm trải nghiệm Đà Nẵng & Huế */}
+            <section className="space-y-3" aria-labelledby="home-experience-groups-title">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 id="home-experience-groups-title" className="text-[17px] font-bold text-neutral-950">
+                    Chọn nhanh theo nhóm trải nghiệm
+                  </h2>
+                  <p className="text-xs text-neutral-600 mt-0.5">
+                    Lọc ngay điểm đến Đà Nẵng &amp; Huế theo đúng phong cách chuyến đi của bạn
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateToExplore('for-you')}
+                  className="min-h-[40px] px-3 rounded-full text-xs font-semibold text-emerald-800 hover:bg-emerald-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  Xem tất cả trên bản đồ
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {experienceGroupStats.map((group) => (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => onNavigateToExplore('for-you', group.id)}
+                    className="group text-left rounded-2xl border border-neutral-200 bg-white hover:border-emerald-700/40 hover:shadow-[0_10px_24px_-14px_rgba(6,78,59,0.28)] p-4 min-h-[88px] transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 cursor-pointer flex items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <span
+                      className={`shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center ${group.accentClass}`}
+                      aria-hidden="true"
+                    >
+                      <i className={`ph ${group.icon} text-lg`} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-neutral-950 group-hover:text-emerald-800 transition-colors truncate">
+                          {group.label}
+                        </h3>
+                        <span className="shrink-0 text-xs font-semibold text-neutral-600">
+                          {group.count} điểm
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-600 mt-1 line-clamp-2 leading-relaxed">
+                        {group.subtitle}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             <HomeCarouselSection
               title="Lưu trú xanh nổi bật tại Đà Nẵng"
               subtitle="Homestay, eco-lodge và khách sạn đã xác minh thông tin & ảnh thực tế"
@@ -682,23 +770,13 @@ export default function HomeDashboardView({
 
         {/* ─── 3. COMPACT GREENTRIP AI WORKSPACE STRIP ─── */}
         <section className="space-y-3 pt-2 border-t border-neutral-200/80">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[17px] font-bold text-neutral-950">
-                Xin chào, {displayName}. Trợ lý GreenTrip AI sẵn sàng hỗ trợ bạn
-              </h2>
-              <p className="text-xs text-neutral-600 mt-0.5">
-                Thiết lập gu du lịch, mở bản đồ chi tiết hoặc để AI dựng nhanh lịch trình Đà Nẵng – Huế.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsOnboardingOpen(true)}
-              className="min-h-[40px] px-4 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5"
-            >
-              <Sparkles size={13} />
-              <span>Hoàn tất thiết lập trợ lý</span>
-            </button>
+          <div>
+            <h2 className="text-[17px] font-bold text-neutral-950">
+              Xin chào, {displayName}. Trợ lý GreenTrip AI sẵn sàng hỗ trợ bạn
+            </h2>
+            <p className="text-xs text-neutral-600 mt-0.5">
+              Thiết lập gu du lịch, mở bản đồ chi tiết hoặc để AI dựng nhanh lịch trình Đà Nẵng – Huế.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -707,7 +785,6 @@ export default function HomeDashboardView({
               onClick={() => setIsOnboardingOpen(true)}
               className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#122e57] hover:bg-[#0f2648] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(18,46,87,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
-              <span className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-sky-400/15 blur-xl" aria-hidden="true" />
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-sky-200">Cá nhân hóa</span>
                 <ArrowRight size={14} className="text-sky-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -723,7 +800,6 @@ export default function HomeDashboardView({
               onClick={() => onNavigateToExplore('for-you')}
               className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#1b557a] hover:bg-[#154564] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(27,85,122,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
-              <span className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-cyan-300/15 blur-xl" aria-hidden="true" />
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-cyan-200">Bản đồ 575 điểm</span>
                 <ArrowRight size={14} className="text-cyan-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -739,7 +815,6 @@ export default function HomeDashboardView({
               onClick={() => onCreateTrip('Đà Nẵng', 'Chuyến đi của tôi')}
               className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#7d321c] hover:bg-[#692916] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(125,50,28,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
-              <span className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-amber-300/15 blur-xl" aria-hidden="true" />
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-amber-200">Lập kế hoạch</span>
                 <ArrowRight size={14} className="text-amber-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -755,7 +830,6 @@ export default function HomeDashboardView({
               onClick={() => document.getElementById('trip-packages')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
               className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#1d4c2b] hover:bg-[#173d22] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(29,76,43,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
-              <span className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-emerald-300/15 blur-xl" aria-hidden="true" />
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-emerald-200">MUST TRY</span>
                 <ArrowRight size={14} className="text-emerald-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -923,7 +997,14 @@ export default function HomeDashboardView({
       {/* ─── ONBOARDING MODAL ─── */}
       <OnboardingModal
         isOpen={isOnboardingOpen}
-        onClose={() => setIsOnboardingOpen(false)}
+        onClose={() => {
+          setIsOnboardingOpen(false);
+          try {
+            setIsOnboardingCompleted(window.localStorage.getItem('greentrip_onboarding_completed') === 'true');
+          } catch {
+            // ignore storage read error
+          }
+        }}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Leaf, X, MapPin, ChevronLeft, Minus, Plus, Calendar } from 'lucide-react';
+import DateRangeCalendar from '@/components/planner/DateRangeCalendar';
 import { DanangMiniMapCard } from '@/components/landing/studio/DanangMiniMapCard';
 import { DaNangHueFoodCard } from '@/components/landing/studio/DaNangHueFoodCard';
 import { TripPlannerCard } from '@/components/landing/studio/TripPlannerCard';
@@ -14,23 +15,7 @@ interface OnboardingModalProps {
 
 const MOCK_LOCATIONS = [
   { id: 1, name: 'Đà Nẵng', sub: 'Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp' },
-  { id: 2, name: 'Đà Lạt', sub: 'Lâm Đồng, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp' },
-  { id: 3, name: 'Dallas', sub: 'Texas, Hoa Kỳ', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp' },
-  { id: 4, name: 'Dakar', sub: 'Senegal', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp' },
-  { id: 5, name: 'Hà Nội', sub: 'Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/b3936724-967f-43d6-b7d5-b59e715e5e23.webp' },
-  { id: 6, name: 'Hồ Chí Minh', sub: 'Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/b266e90c-a842-499f-8588-d44176dcced0.webp' },
-  { id: 7, name: 'Hội An', sub: 'Quảng Nam, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/d5375048-89cc-4b39-b2bc-7686e3a82d42.webp' },
-  { id: 8, name: 'Huế', sub: 'Thừa Thiên Huế, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a13f5349-0b72-4196-9d6a-d9721dd99411.webp' },
-  { id: 9, name: 'Nha Trang', sub: 'Khánh Hòa, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/833b605a-8faf-4872-af4a-706abdae5754.webp' },
-  { id: 10, name: 'Phú Quốc', sub: 'Kiên Giang, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/d229571b-14fb-4357-aad6-af1547af7615.webp' },
-  { id: 11, name: 'Vũng Tàu', sub: 'Bà Rịa - Vũng Tàu, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp' },
-  { id: 12, name: 'Sapa', sub: 'Lào Cai, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52e23cf0-4463-433d-a135-7953a8a5ba07.webp' },
-  { id: 13, name: 'Quy Nhơn', sub: 'Bình Định, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/bd48c6e0-7288-479f-8ecf-ed14cb82b949.webp' },
-  { id: 14, name: 'Cần Thơ', sub: 'Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp' },
-  { id: 15, name: 'Đồng Hới', sub: 'Quảng Bình, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp' },
-  { id: 16, name: 'Mũi Né', sub: 'Bình Thuận, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp' },
-  { id: 17, name: 'Hạ Long', sub: 'Quảng Ninh, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp' },
-  { id: 18, name: 'Hải Phòng', sub: 'Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp' }
+  { id: 2, name: 'Huế', sub: 'Thừa Thiên Huế, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a13f5349-0b72-4196-9d6a-d9721dd99411.webp' },
 ];
 
 export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProps) {
@@ -68,9 +53,14 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
   const [children, setChildren] = useState(0);
   const [infants, setInfants] = useState(0);
   const [pets, setPets] = useState(0);
+  const [hasSelectedWho, setHasSelectedWho] = useState(false);
   const [showWhenModal, setShowWhenModal] = useState(false);
   const [whenTab, setWhenTab] = useState('dates');
+  const [rangeStart, setRangeStart] = useState<Date | null>(null);
+  const [rangeEnd, setRangeEnd] = useState<Date | null>(null);
   const [flexibleDays, setFlexibleDays] = useState(5);
+  const [selectedMonth, setSelectedMonth] = useState('');
+  const [hasSelectedWhen, setHasSelectedWhen] = useState(false);
   const [showWhereModal, setShowWhereModal] = useState(false);
   const [whereTarget, setWhereTarget] = useState('');
   const [byCar, setByCar] = useState(false);
@@ -85,14 +75,6 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
   const [activities, setActivities] = useState<string[]>([]);
   const [otherActivity, setOtherActivity] = useState('');
   const [finalNotes, setFinalNotes] = useState('');
-  const [isReady, setIsReady] = useState(false);
-  
-  useEffect(() => {
-    if (step === 7) {
-      const timer = setTimeout(() => setIsReady(true), 2500);
-      return () => clearTimeout(timer);
-    }
-  }, [step]);
 
   const handleSkip = () => {
     localStorage.setItem('greentrip_onboarding_completed', 'true');
@@ -226,18 +208,26 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                 </div>
 
                 <div>
-                  <label className="mb-3 block text-[13px] font-bold text-black">
+                  <p id="onboarding-name-heading" className="mb-3 block text-[13px] font-bold text-black">
                     Tên của bạn là gì?
-                  </label>
-                  <div className="flex gap-4">
+                  </p>
+                  <div className="flex gap-4" role="group" aria-labelledby="onboarding-name-heading">
+                    <label htmlFor="onboarding-first-name" className="sr-only">
+                      Tên
+                    </label>
                     <input
+                      id="onboarding-first-name"
                       type="text"
                       placeholder="Tên"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       className="w-full rounded-full border border-gray-200 px-5 py-3 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
                     />
+                    <label htmlFor="onboarding-last-name" className="sr-only">
+                      Họ
+                    </label>
                     <input
+                      id="onboarding-last-name"
                       type="text"
                       placeholder="Họ"
                       value={lastName}
@@ -277,11 +267,12 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     </div>
                   )}
 
-                  <label className="mb-3 block text-[13px] font-bold text-black">
+                  <label htmlFor="onboarding-city" className="mb-3 block text-[13px] font-bold text-black">
                     Bạn sống ở đâu?
                   </label>
                   <div className="relative">
                     <input
+                      id="onboarding-city"
                       type="text"
                       placeholder="Thành phố"
                       value={city}
@@ -304,7 +295,7 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                   </div>
                   {/* Quick City Suggestions */}
                   <div className="flex gap-2 mt-2.5 flex-wrap">
-                    {['Đà Nẵng', 'Huế', 'Hội An', 'Hà Nội', 'TP. Hồ Chí Minh'].map((c) => (
+                    {['Đà Nẵng', 'Huế'].map((c) => (
                       <button
                         key={c}
                         type="button"
@@ -422,8 +413,12 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                 {hasPlan === true && (
                   <div className="animate-fadeIn">
                     <div className="relative mb-6">
+                      <label htmlFor="onboarding-trip-details" className="sr-only">
+                        Chi tiết chuyến đi dự kiến
+                      </label>
                       <textarea
-                        placeholder="5-day Tokyo trip this Octob"
+                        id="onboarding-trip-details"
+                        placeholder="Ví dụ: Chuyến đi Đà Nẵng – Huế 4 ngày vào tháng 12"
                         value={tripDetails}
                         onChange={(e) => setTripDetails(e.target.value)}
                         className="w-full rounded-[16px] border border-gray-200 p-4 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all resize-none h-28"
@@ -436,17 +431,25 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     <p className="text-[13px] text-gray-500 mb-3">Bạn có thông tin chi tiết? Hãy chia sẻ những gì bạn biết.</p>
 
                     <div className="space-y-3">
-                      <button onClick={() => setShowWhereModal(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors bg-white">
+                      <button type="button" onClick={() => setShowWhereModal(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors bg-white cursor-pointer">
                         <span className="text-[13.5px] font-bold text-black">Ở đâu</span>
-                        <span className="text-[13px] font-light text-gray-500">{whereTarget || 'Chọn điểm đến'}</span>
+                        <span className="text-[13px] font-light text-gray-500">{whereTarget || 'Chưa chọn'}</span>
                       </button>
-                      <button onClick={() => setShowWhenModal(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors bg-white">
+                      <button type="button" onClick={() => setShowWhenModal(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors bg-white cursor-pointer">
                         <span className="text-[13.5px] font-bold text-black">Khi</span>
-                        <span className="text-[13px] font-light text-gray-500">Chọn ngày</span>
+                        <span className="text-[13px] font-light text-gray-500">
+                          {rangeStart && rangeEnd
+                            ? `${rangeStart.getDate()}/${rangeStart.getMonth() + 1} – ${rangeEnd.getDate()}/${rangeEnd.getMonth() + 1} (${flexibleDays} ngày)`
+                            : hasSelectedWhen
+                            ? `${flexibleDays} ngày${selectedMonth ? ` • ${selectedMonth}` : ''}`
+                            : 'Chưa chọn'}
+                        </span>
                       </button>
-                      <button onClick={() => setShowWhoModal(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors bg-white">
+                      <button type="button" onClick={() => setShowWhoModal(true)} className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 hover:border-gray-300 transition-colors bg-white cursor-pointer">
                         <span className="text-[13.5px] font-bold text-black">Ai</span>
-                        <span className="text-[13px] font-light text-gray-500">{adults + children + infants + pets > 0 ? `${adults + children + infants + pets} du khách` : 'Thêm người'}</span>
+                        <span className="text-[13px] font-light text-gray-500">
+                          {hasSelectedWho ? `${adults + children + infants + pets} du khách` : 'Chưa chọn'}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -548,13 +551,19 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                       })}
                     </div>
                     {splurges.includes('Khác') && (
-                      <input
-                        type="text"
-                        placeholder="Tell us more"
-                        value={otherSplurge}
-                        onChange={(e) => setOtherSplurge(e.target.value)}
-                        className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
-                      />
+                      <>
+                        <label htmlFor="onboarding-other-splurge" className="sr-only">
+                          Chi tiết trải nghiệm chi tiêu khác
+                        </label>
+                        <input
+                          id="onboarding-other-splurge"
+                          type="text"
+                          placeholder="Chia sẻ thêm..."
+                          value={otherSplurge}
+                          onChange={(e) => setOtherSplurge(e.target.value)}
+                          className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
+                        />
+                      </>
                     )}
                   </div>
                 </div>
@@ -610,13 +619,19 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                       })}
                     </div>
                     {restaurants.includes('Khác') && (
-                      <input
-                        type="text"
-                        placeholder="Tell us more"
-                        value={otherRestaurant}
-                        onChange={(e) => setOtherRestaurant(e.target.value)}
-                        className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
-                      />
+                      <>
+                        <label htmlFor="onboarding-other-restaurant" className="sr-only">
+                          Chi tiết loại nhà hàng khác
+                        </label>
+                        <input
+                          id="onboarding-other-restaurant"
+                          type="text"
+                          placeholder="Chia sẻ thêm..."
+                          value={otherRestaurant}
+                          onChange={(e) => setOtherRestaurant(e.target.value)}
+                          className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
+                        />
+                      </>
                     )}
                   </div>
 
@@ -642,13 +657,19 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                       })}
                     </div>
                     {diets.includes('Khác') && (
-                      <input
-                        type="text"
-                        placeholder="Tell us more"
-                        value={otherDiet}
-                        onChange={(e) => setOtherDiet(e.target.value)}
-                        className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
-                      />
+                      <>
+                        <label htmlFor="onboarding-other-diet" className="sr-only">
+                          Chi tiết hạn chế ăn uống khác
+                        </label>
+                        <input
+                          id="onboarding-other-diet"
+                          type="text"
+                          placeholder="Chia sẻ thêm..."
+                          value={otherDiet}
+                          onChange={(e) => setOtherDiet(e.target.value)}
+                          className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
+                        />
+                      </>
                     )}
                   </div>
                 </div>
@@ -690,21 +711,28 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                       onChange={setActivities}
                     />
                     {activities.includes('Khác') && (
-                      <input
-                        type="text"
-                        placeholder="Tell us more"
-                        value={otherActivity}
-                        onChange={(e) => setOtherActivity(e.target.value)}
-                        className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
-                      />
+                      <>
+                        <label htmlFor="onboarding-other-activity" className="sr-only">
+                          Chi tiết hoạt động cuối tuần khác
+                        </label>
+                        <input
+                          id="onboarding-other-activity"
+                          type="text"
+                          placeholder="Chia sẻ thêm..."
+                          value={otherActivity}
+                          onChange={(e) => setOtherActivity(e.target.value)}
+                          className="w-full rounded-full border border-gray-300 px-5 py-2.5 text-[14px] font-light text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
+                        />
+                      </>
                     )}
                   </div>
 
                   <div>
-                    <label className="mb-4 block text-[13.5px] font-bold text-black leading-[1.6]">
+                    <label htmlFor="onboarding-final-notes" className="mb-4 block text-[13.5px] font-bold text-black leading-[1.6]">
                       Còn điều gì cần làm rõ hoặc những điều cuối cùng mà tôi cần biết với tư cách là trợ lý du lịch cá nhân của bạn không?
                     </label>
                     <textarea
+                      id="onboarding-final-notes"
                       value={finalNotes}
                       onChange={(e) => setFinalNotes(e.target.value)}
                       className="w-full rounded-[16px] border border-gray-200 p-4 text-[14px] font-light text-gray-900 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all resize-none h-28"
@@ -744,20 +772,13 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                 </p>
 
                 <div className="min-h-[60px]">
-                  {!isReady ? (
-                    <div className="flex gap-2 items-center">
-                      <div className="w-2.5 h-2.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0ms' }}></div>
-                      <div className="w-2.5 h-2.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
-                      <div className="w-2.5 h-2.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={handleFinish}
-                      className="rounded-full px-8 py-3 text-[14px] font-bold text-white transition-all bg-black hover:bg-gray-900 animate-fadeIn cursor-pointer shadow-sm active:scale-[0.98]"
-                    >
-                      Let's go
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={handleFinish}
+                    className="rounded-full px-8 py-3 text-[14px] font-bold text-white transition-all bg-black hover:bg-gray-900 animate-fadeIn cursor-pointer shadow-sm active:scale-[0.98]"
+                  >
+                    Bắt đầu ngay
+                  </button>
                 </div>
               </div>
             )}
@@ -830,9 +851,9 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     <div className="text-[12px] text-gray-400 font-light">Từ 13 tuổi trở lên</div>
                   </div>
                   <div className="flex items-center gap-4">
-                    <button onClick={() => setAdults(Math.max(1, adults - 1))} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Minus size={14}/></button>
+                    <button type="button" onClick={() => { setAdults(Math.max(1, adults - 1)); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Minus size={14}/></button>
                     <span className="w-4 text-center text-[14px] font-bold">{adults}</span>
-                    <button onClick={() => setAdults(adults + 1)} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Plus size={14}/></button>
+                    <button type="button" onClick={() => { setAdults(adults + 1); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Plus size={14}/></button>
                   </div>
                 </div>
 
@@ -842,9 +863,9 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     <div className="text-[12px] text-gray-400 font-light">Độ tuổi 2–12</div>
                   </div>
                   <div className="flex items-center gap-4">
-                    <button onClick={() => setChildren(Math.max(0, children - 1))} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Minus size={14}/></button>
+                    <button type="button" onClick={() => { setChildren(Math.max(0, children - 1)); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Minus size={14}/></button>
                     <span className="w-4 text-center text-[14px] font-bold">{children}</span>
-                    <button onClick={() => setChildren(children + 1)} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Plus size={14}/></button>
+                    <button type="button" onClick={() => { setChildren(children + 1); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Plus size={14}/></button>
                   </div>
                 </div>
 
@@ -854,9 +875,9 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     <div className="text-[12px] text-gray-400 font-light">Dưới 2 tuổi</div>
                   </div>
                   <div className="flex items-center gap-4">
-                    <button onClick={() => setInfants(Math.max(0, infants - 1))} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Minus size={14}/></button>
+                    <button type="button" onClick={() => { setInfants(Math.max(0, infants - 1)); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Minus size={14}/></button>
                     <span className="w-4 text-center text-[14px] font-bold">{infants}</span>
-                    <button onClick={() => setInfants(infants + 1)} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Plus size={14}/></button>
+                    <button type="button" onClick={() => { setInfants(infants + 1); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Plus size={14}/></button>
                   </div>
                 </div>
 
@@ -866,15 +887,15 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     <div className="text-[12px] text-gray-400 font-light underline">Bạn có mang theo động vật hỗ trợ không?</div>
                   </div>
                   <div className="flex items-center gap-4">
-                    <button onClick={() => setPets(Math.max(0, pets - 1))} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Minus size={14}/></button>
+                    <button type="button" onClick={() => { setPets(Math.max(0, pets - 1)); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Minus size={14}/></button>
                     <span className="w-4 text-center text-[14px] font-bold">{pets}</span>
-                    <button onClick={() => setPets(pets + 1)} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Plus size={14}/></button>
+                    <button type="button" onClick={() => { setPets(pets + 1); setHasSelectedWho(true); }} className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Plus size={14}/></button>
                   </div>
                 </div>
              </div>
 
              <div className="mt-8 flex justify-end">
-               <button onClick={() => setShowWhoModal(false)} className="w-32 bg-black text-white font-bold text-[14px] py-3 rounded-full hover:bg-gray-900 transition-colors">Cập nhật</button>
+               <button type="button" onClick={() => { setHasSelectedWho(true); setShowWhoModal(false); }} className="w-32 bg-black text-white font-bold text-[14px] py-3 rounded-full hover:bg-gray-900 transition-colors cursor-pointer">Cập nhật</button>
              </div>
           </div>
         </div>
@@ -883,33 +904,51 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
       {/* WHEN MODAL POPUP */}
       {showWhenModal && (
         <div className="absolute inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-[500px] bg-white rounded-3xl p-6 shadow-2xl mx-4">
+          <div className="w-full max-w-[620px] bg-white rounded-3xl p-6 shadow-2xl mx-4">
              <div className="flex justify-between items-center mb-6">
-               <button onClick={() => setShowWhenModal(false)} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"><X size={18} /></button>
+               <button type="button" onClick={() => setShowWhenModal(false)} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer"><X size={18} /></button>
                <div className="text-[16px] font-bold text-black">Khi</div>
                <div className="w-8 h-8"></div>
              </div>
 
-             <div className="flex justify-center mb-8">
+             <div className="flex justify-center mb-6">
                <div className="bg-gray-100 p-1 rounded-full flex gap-1">
-                 <button onClick={() => setWhenTab('dates')} className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all ${whenTab === 'dates' ? 'bg-white shadow-sm' : 'text-gray-500 hover:text-black'}`}>Ngày tháng</button>
-                 <button onClick={() => setWhenTab('flex')} className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all ${whenTab === 'flex' ? 'bg-white shadow-sm' : 'text-gray-500 hover:text-black'}`}>Linh hoạt</button>
+                 <button type="button" onClick={() => setWhenTab('dates')} className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all cursor-pointer ${whenTab === 'dates' ? 'bg-white shadow-sm' : 'text-gray-500 hover:text-black'}`}>Ngày tháng</button>
+                 <button type="button" onClick={() => setWhenTab('flex')} className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-all cursor-pointer ${whenTab === 'flex' ? 'bg-white shadow-sm' : 'text-gray-500 hover:text-black'}`}>Linh hoạt</button>
                </div>
              </div>
 
              {whenTab === 'dates' ? (
-                <div className="text-center text-gray-500 py-16 bg-gray-50 rounded-2xl border border-gray-100">
-                  <Calendar size={48} className="mx-auto mb-4 opacity-20" />
-                  <p className="text-[14px]">Tính năng chọn ngày chuẩn trên lịch sẽ được tích hợp sau.</p>
-                </div>
+                <DateRangeCalendar
+                  rangeStart={rangeStart}
+                  rangeEnd={rangeEnd}
+                  onSelectRange={(s, e) => {
+                    setRangeStart(s);
+                    setRangeEnd(e);
+                    if (s && e) {
+                      const diffDays = Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
+                      setFlexibleDays(Math.min(14, Math.max(1, diffDays)));
+                      setHasSelectedWhen(true);
+                    }
+                  }}
+                  onClear={() => {
+                    setRangeStart(null);
+                    setRangeEnd(null);
+                  }}
+                  onApply={() => {
+                    setHasSelectedWhen(true);
+                    setShowWhenModal(false);
+                  }}
+                  applyLabel="Cập nhật"
+                />
              ) : (
                 <div className="px-4">
                   <div className="text-center mb-8">
                     <div className="text-[14px] font-bold text-black mb-4">Bao nhiêu ngày?</div>
                     <div className="flex items-center justify-center gap-6">
-                      <button onClick={() => setFlexibleDays(Math.max(1, flexibleDays - 1))} className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Minus size={16}/></button>
+                      <button type="button" onClick={() => { setFlexibleDays(Math.max(1, flexibleDays - 1)); setHasSelectedWhen(true); }} className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Minus size={16}/></button>
                       <div className="w-12 text-center text-[18px] font-bold px-4 py-1 border border-gray-200 rounded-2xl">{flexibleDays}</div>
-                      <button onClick={() => setFlexibleDays(flexibleDays + 1)} className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400"><Plus size={16}/></button>
+                      <button type="button" onClick={() => { setFlexibleDays(Math.min(14, flexibleDays + 1)); setHasSelectedWhen(true); }} className="w-10 h-10 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"><Plus size={16}/></button>
                     </div>
                   </div>
 
@@ -918,23 +957,37 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
                     <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-none justify-center px-2">
                       {[0, 1, 2, 3].map(offset => {
                         const d = new Date();
+                        d.setDate(1);
                         d.setMonth(d.getMonth() + offset);
                         const mText = "Tháng " + (d.getMonth() + 1);
+                        const isSelected = selectedMonth === mText;
                         return (
-                          <button key={offset} className="shrink-0 w-24 h-24 border border-gray-200 rounded-2xl flex flex-col items-center justify-center hover:border-black transition-colors bg-white">
-                            <Calendar size={20} className="mb-2 text-gray-400" />
+                          <button
+                            key={offset}
+                            type="button"
+                            onClick={() => {
+                              setSelectedMonth(mText);
+                              setHasSelectedWhen(true);
+                            }}
+                            className={`shrink-0 w-24 h-24 border rounded-2xl flex flex-col items-center justify-center transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'border-black bg-gray-50 ring-1 ring-black shadow-xs'
+                                : 'border-gray-200 hover:border-black bg-white'
+                            }`}
+                          >
+                            <Calendar size={20} className={`mb-2 ${isSelected ? 'text-black' : 'text-gray-400'}`} />
                             <span className="text-[13px] font-bold text-black">{mText}</span>
                           </button>
                         );
                       })}
                     </div>
                   </div>
+
+                  <div className="mt-8 flex justify-end">
+                    <button type="button" onClick={() => { setHasSelectedWhen(true); setShowWhenModal(false); }} className="w-32 bg-black text-white font-bold text-[14px] py-3 rounded-full hover:bg-gray-900 transition-colors cursor-pointer">Cập nhật</button>
+                  </div>
                 </div>
              )}
-
-             <div className="mt-8 flex justify-end">
-               <button onClick={() => setShowWhenModal(false)} className="w-32 bg-black text-white font-bold text-[14px] py-3 rounded-full hover:bg-gray-900 transition-colors">Cập nhật</button>
-             </div>
           </div>
         </div>
       )}
@@ -950,7 +1003,11 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
              </div>
 
              <div className="relative mb-6">
+               <label htmlFor="onboarding-where-target" className="sr-only">
+                 Vị trí điểm đến
+               </label>
                <input
+                 id="onboarding-where-target"
                  type="text"
                  placeholder="Vị trí"
                  value={whereTarget}
@@ -969,17 +1026,18 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
              </div>
              
              <div className="flex gap-2 mb-8 flex-wrap">
-               <button onClick={() => setWhereTarget('Huế')} className="px-4 py-1.5 rounded-full border border-gray-200 text-[13px] hover:border-black transition-all text-black">Huế</button>
-               <button onClick={() => setWhereTarget('Đà Nẵng')} className="px-4 py-1.5 rounded-full border border-gray-200 text-[13px] hover:border-black transition-all text-black">Đà Nẵng</button>
-               <button onClick={() => setWhereTarget('Huế & Đà Nẵng')} className="px-4 py-1.5 rounded-full border border-gray-200 text-[13px] hover:border-black transition-all text-black">Cả 2</button>
+               <button type="button" onClick={() => setWhereTarget('Huế')} className="px-4 py-1.5 rounded-full border border-gray-200 text-[13px] hover:border-black transition-all text-black">Huế</button>
+               <button type="button" onClick={() => setWhereTarget('Đà Nẵng')} className="px-4 py-1.5 rounded-full border border-gray-200 text-[13px] hover:border-black transition-all text-black">Đà Nẵng</button>
+               <button type="button" onClick={() => setWhereTarget('Đà Nẵng & Huế')} className="px-4 py-1.5 rounded-full border border-gray-200 text-[13px] hover:border-black transition-all text-black">Cả 2</button>
              </div>
 
              <div className="mt-auto flex justify-end">
-               <button 
-                 onClick={() => setShowWhereModal(false)} 
+               <button
+                 type="button"
+                 onClick={() => setShowWhereModal(false)}
                  className={`w-32 font-bold text-[14px] py-3 rounded-full transition-colors ${whereTarget ? 'bg-black text-white hover:bg-gray-900' : 'bg-gray-300 text-white'}`}
                >
-                 Cứu
+                 Lưu
                </button>
              </div>
           </div>

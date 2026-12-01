@@ -104,11 +104,12 @@ export function TripWhereModal({
   );
 }
 
-const THREE_MONTHS_LIST = [
-  { id: 'm1', label: 'Tháng 11' },
-  { id: 'm2', label: 'Tháng 12' },
-  { id: 'm3', label: 'Tháng 1' },
-];
+const THREE_MONTHS_LIST = [0, 1, 2].map((offset) => {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + offset);
+  return { id: `m${offset + 1}`, label: `Tháng ${d.getMonth() + 1}` };
+});
 
 interface TripWhenModalProps {
   whenTab: 'dates' | 'flex';

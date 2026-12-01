@@ -6,6 +6,12 @@
   html {
     scroll-behavior: smooth;
   }
+  section[id],
+  h1[id],
+  h2[id],
+  h3[id] {
+    scroll-margin-top: 5.5rem;
+  }
   body {
     @apply bg-cream text-charcoal font-body antialiased;
     font-feature-settings: 'liga' 1, 'kern' 1;
@@ -136,9 +142,24 @@
   font-size: 18px !important;
   transition: all 200ms;
 }
-.leaflet-control-zoom a:hover {
-  background: #EAF2EF !important;
-  color: #2F5D50 !important;
+@media (hover: hover) and (pointer: fine) {
+  .leaflet-control-zoom a:hover {
+    background: #EAF2EF !important;
+    color: #2F5D50 !important;
+  }
+  .gt-marker:hover {
+    transform: scale(1.25);
+    z-index: 1000 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-slideInRight {
+    animation-duration: 0.01ms !important;
+  }
 }
 .leaflet-popup-content-wrapper {
   background: transparent !important;
@@ -159,10 +180,6 @@
 /* Custom marker styles */
 .gt-marker {
   transition: transform 200ms ease-out;
-}
-.gt-marker:hover {
-  transform: scale(1.25);
-  z-index: 1000 !important;
 }
 .gt-marker-selected {
   z-index: 1000 !important;

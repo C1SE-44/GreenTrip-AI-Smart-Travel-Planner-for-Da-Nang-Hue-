@@ -22,6 +22,7 @@ export type AdminGuardState =
   | { status: 'loading' }
   | { status: 'unauthenticated' }
   | { status: 'forbidden'; email: string; role: UserRole }
+  | { status: 'error'; message: string }
   | { status: 'authorized'; user: AuthenticatedAdminUser };
 
 export function isUserRole(value: unknown): value is UserRole {
@@ -44,7 +45,7 @@ export function resolveAdminGuardState(
   if (!user) {
     return { status: 'unauthenticated' };
   }
-  if (user.role !== 'ADMIN') {
+  if (user.role !== 'ADMIN' || user.status.trim().toUpperCase() !== 'ACTIVE') {
     return { status: 'forbidden', email: user.email, role: user.role };
   }
   return {

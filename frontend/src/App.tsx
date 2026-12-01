@@ -3,7 +3,7 @@ import Navbar from '@/components/layout/Navbar';
 import VerifyEmailPage from '@/pages/VerifyEmailPage';
 import ExplorePage from '@/pages/ExplorePage';
 import LandingPage from '@/pages/LandingPage';
-import AdminDashboardPage from '@/pages/AdminDashboardPage';
+import AdminPortal from '@/pages/AdminPortal';
 import DemoQrPage from '@/pages/DemoQrPage';
 import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -68,10 +68,10 @@ function App() {
 
         {/* Protected RBAC Admin Portal */}
         <Route
-          path="/admin"
+          path="/admin/*"
           element={
             <AdminRouteGuard>
-              {(adminUser) => <AdminDashboardPage adminUser={adminUser} />}
+              {(adminUser) => <AdminPortal adminUser={adminUser} />}
             </AdminRouteGuard>
           }
         />

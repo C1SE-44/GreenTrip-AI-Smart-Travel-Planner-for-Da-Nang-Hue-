@@ -1,26 +1,32 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
+  Archive,
   CheckCircle2,
   ClipboardList,
-  Compass,
   Eye,
-  EyeOff,
   Pencil,
-  QrCode,
-  RefreshCw,
+  Plus,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
+import AdminPortalHeader from '@/components/admin/AdminPortalHeader';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import PoiImage from '@/components/ui/PoiImage';
 import { normalizeCategory, normalizeCity } from '@/data/pois';
 import {
   type AdminOverview,
+  type AdminPoiDetail,
+  type AdminPoiFormPayload,
   type AdminPoiItem,
+  type AdminPoiOptions,
   type AdminPoiStatusFilter,
+  createAdminPoi,
+  deleteAdminPoi,
+  getAdminPoi,
+  getAdminPoiOptions,
   getAdminOverview,
   getAdminPois,
   patchAdminPoi,
+  updateAdminPoi,
 } from '@/services/adminService';
 import type { AuthenticatedAdminUser } from '@/types/auth';
 
@@ -40,10 +46,49 @@ interface AdminDashboardPageProps {
   adminUser: AuthenticatedAdminUser;
 }
 
-interface EditingPoiState {
-  poi: AdminPoiItem;
-  costInput: string;
-  greenPercentInput: string;
+interface DestinationFormState {
+  name: string;
+  city_id: string;
+  category_id: string;
+  address: string;
+  description: string;
+  latitude: string;
+  longitude: string;
+  averageVisitMinutes: string;
+  estimated_cost: string;
+  greenPercent: string;
+  image_url: string;
+  is_active: boolean;
+}
+
+type DestinationModalMode = 'create' | 'view' | 'edit';
+
+interface DestinationModalState {
+  mode: DestinationModalMode;
+  poi: AdminPoiDetail | null;
+  form: DestinationFormState;
+}
+
+const EMPTY_DESTINATION_FORM: DestinationFormState = {
+  name: '', city_id: '', category_id: '', address: '', description: '',
+  latitude: '', longitude: '', averageVisitMinutes: '90', estimated_cost: '', greenPercent: '85', image_url: '', is_active: true,
+};
+
+function formFromPoi(poi: AdminPoiDetail): DestinationFormState {
+  return {
+    name: poi.name,
+    city_id: poi.city_id ?? '',
+    category_id: poi.category_id ?? '',
+    address: poi.address ?? '',
+    description: poi.description ?? '',
+    latitude: poi.latitude === null ? '' : String(poi.latitude),
+    longitude: poi.longitude === null ? '' : String(poi.longitude),
+    averageVisitMinutes: String(poi.average_visit_minutes),
+    estimated_cost: poi.estimated_cost === null ? '' : String(poi.estimated_cost),
+    greenPercent: poi.green_score === null ? '85' : String(Math.round((poi.green_score <= 1 ? poi.green_score : poi.green_score / 100) * 100)),
+    image_url: poi.image_url ?? '',
+    is_active: poi.is_active,
+  };
 }
 
 export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProps) {
@@ -61,14 +106,21 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busyPoiId, setBusyPoiId] = useState<string | null>(null);
+  const [savingDestination, setSavingDestination] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [editing, setEditing] = useState<EditingPoiState | null>(null);
+  const [destinationOptions, setDestinationOptions] = useState<AdminPoiOptions>({ cities: [], categories: [] });
+  const [destinationModal, setDestinationModal] = useState<DestinationModalState | null>(null);
+  const [loadingDestination, setLoadingDestination] = useState<boolean>(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminPoiItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingPoi, setDeletingPoi] = useState<boolean>(false);
 
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const [overviewRes, poiListRes] = await Promise.all([
+      const [overviewRes, poiListRes, optionsRes] = await Promise.all([
         getAdminOverview(),
         getAdminPois({
           q: appliedSearch,
@@ -77,11 +129,13 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           page,
           limit: 12,
         }),
+        getAdminPoiOptions(),
       ]);
       setOverview(overviewRes);
       setPois(poiListRes.items);
       setTotalPois(poiListRes.total);
       setTotalPages(Math.max(1, poiListRes.total_pages));
+      setDestinationOptions(optionsRes);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Không thể tải dữ liệu quản trị.');
     } finally {
@@ -100,60 +154,110 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
     }, 3500);
   };
 
-  const handleToggleActive = async (poi: AdminPoiItem) => {
+  const handleRestoreDestination = async (poi: AdminPoiItem) => {
     setBusyPoiId(poi.poi_id);
     setErrorMessage(null);
     try {
-      const updated = await patchAdminPoi(poi.poi_id, { is_active: !poi.is_active });
+      const updated = await patchAdminPoi(poi.poi_id, { is_active: true });
       showToast(`${updated.message} (Mã audit: ${updated.audit_id.slice(0, 8)})`);
       await loadDashboard();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái địa điểm.');
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể khôi phục địa điểm.');
     } finally {
       setBusyPoiId(null);
     }
   };
 
-  const openEditModal = (poi: AdminPoiItem) => {
-    setEditing({
-      poi,
-      costInput: poi.estimated_cost !== null ? String(Math.round(poi.estimated_cost)) : '0',
-      greenPercentInput:
-        poi.green_score !== null
-          ? String(Math.round(poi.green_score <= 1 ? poi.green_score * 100 : poi.green_score))
-          : '80',
-    });
+  const openCreateModal = () => {
+    setFormError(null);
+    setDestinationModal({ mode: 'create', poi: null, form: { ...EMPTY_DESTINATION_FORM } });
   };
 
-  const handleSaveEdit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!editing) return;
-
-    const cost = Number(editing.costInput);
-    const greenPercent = Number(editing.greenPercentInput);
-    if (!Number.isFinite(cost) || cost < 0) {
-      setErrorMessage('Chi phí ước tính phải là số không âm.');
-      return;
-    }
-    if (!Number.isFinite(greenPercent) || greenPercent < 0 || greenPercent > 100) {
-      setErrorMessage('Điểm xanh phải nằm trong khoảng 0 đến 100%.');
-      return;
-    }
-
-    setBusyPoiId(editing.poi.poi_id);
-    setErrorMessage(null);
+  const openDestinationModal = async (poi: AdminPoiItem, mode: 'view' | 'edit') => {
+    setFormError(null);
+    setLoadingDestination(true);
     try {
-      const res = await patchAdminPoi(editing.poi.poi_id, {
-        estimated_cost: cost,
-        green_score: Math.round(greenPercent) / 100,
-      });
-      setEditing(null);
+      const detail = await getAdminPoi(poi.poi_id);
+      setDestinationModal({ mode, poi: detail, form: formFromPoi(detail) });
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể tải chi tiết địa điểm.');
+    } finally {
+      setLoadingDestination(false);
+    }
+  };
+
+  const handleSaveDestination = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!destinationModal || destinationModal.mode === 'view') return;
+    const { form, mode, poi } = destinationModal;
+    const latitude = form.latitude.trim() ? Number(form.latitude) : null;
+    const longitude = form.longitude.trim() ? Number(form.longitude) : null;
+    const averageVisitMinutes = Number(form.averageVisitMinutes.trim());
+    const cost = form.estimated_cost.trim() ? Number(form.estimated_cost) : null;
+    const greenPercent = form.greenPercent.trim() ? Number(form.greenPercent) : null;
+    if (latitude === null || longitude === null) {
+      setFormError('Vui lòng nhập cả vĩ độ và kinh độ để lưu vị trí điểm đến.');
+      return;
+    }
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      setFormError('Tọa độ cần là số hợp lệ.');
+      return;
+    }
+    if (!Number.isInteger(averageVisitMinutes) || averageVisitMinutes < 1 || averageVisitMinutes > 1440) {
+      setFormError('Thời lượng tham quan cần là số nguyên từ 1 đến 1440 phút.');
+      return;
+    }
+    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
+      setFormError('Chi phí ước tính cần là số không âm.');
+      return;
+    }
+    if (greenPercent !== null && (!Number.isFinite(greenPercent) || greenPercent < 0 || greenPercent > 100)) {
+      setFormError('Điểm xanh cần nằm trong khoảng 0 đến 100%.');
+      return;
+    }
+    const payload: AdminPoiFormPayload = {
+      name: form.name.trim(),
+      city_id: form.city_id,
+      category_id: form.category_id,
+      address: form.address.trim() || null,
+      description: form.description.trim() || null,
+      latitude,
+      longitude,
+      average_visit_minutes: averageVisitMinutes,
+      estimated_cost: cost,
+      green_score: greenPercent === null ? null : greenPercent / 100,
+      image_url: form.image_url.trim() || null,
+      is_active: form.is_active,
+    };
+    setSavingDestination(true);
+    setFormError(null);
+    try {
+      const res = mode === 'create'
+        ? await createAdminPoi(payload)
+        : await updateAdminPoi(poi!.poi_id, payload);
+      setDestinationModal(null);
       showToast(`${res.message} (Mã audit: ${res.audit_id.slice(0, 8)})`);
       await loadDashboard();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Không thể lưu thay đổi địa điểm.');
+      setFormError(err instanceof Error ? err.message : 'Không thể lưu thay đổi địa điểm.');
     } finally {
-      setBusyPoiId(null);
+      setSavingDestination(false);
+    }
+  };
+
+  const handleDeleteDestination = async () => {
+    if (!deleteTarget) return;
+    setDeletingPoi(true);
+    setDeleteError(null);
+    try {
+      const result = await deleteAdminPoi(deleteTarget.poi_id);
+      setDeleteTarget(null);
+      showToast(`${result.message} (Mã audit: ${result.audit_id.slice(0, 8)})`);
+      await loadDashboard();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Không thể lưu trữ địa điểm.');
+    } finally {
+      setDeletingPoi(false);
     }
   };
 
@@ -165,49 +269,12 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
 
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold text-neutral-900">Cổng Quản Trị GreenTrip AI</h1>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                  RBAC: {adminUser.role}
-                </span>
-              </div>
-              <p className="text-xs text-neutral-600">Quản trị viên: {adminUser.email}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadDashboard()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Làm mới
-            </button>
-            <Link
-              to="/demo-qr"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            >
-              <QrCode className="h-4 w-4" aria-hidden="true" />
-              Mã QR Demo
-            </Link>
-            <Link
-              to="/explore"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
-            >
-              <Compass className="h-4 w-4" aria-hidden="true" />
-              Trang Khám phá
-            </Link>
-          </div>
-        </div>
-      </header>
+      <AdminPortalHeader
+        adminUser={adminUser}
+        activePage="destinations"
+        onRefresh={() => void loadDashboard()}
+        refreshing={isLoading}
+      />
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
         {toastMessage && (
@@ -219,6 +286,10 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
             <span>{toastMessage}</span>
           </div>
         )}
+
+        {loadingDestination ? (
+          <p role="status" className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-700">Đang tải chi tiết điểm đến…</p>
+        ) : null}
 
         {errorMessage && (
           <div
@@ -274,14 +345,24 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           <div className="flex flex-col gap-4 border-b border-neutral-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 id="admin-poi-heading" className="text-base font-bold text-neutral-900">
-                Quản lý Kho Địa điểm ({totalPois})
+                Điểm đến ({totalPois})
               </h2>
               <p className="text-xs text-neutral-600">
-                Mọi chỉnh sửa đều ghi vết vào bảng kiểm toán `admin_audit_logs` trong cùng một transaction.
+                Thêm, xem, chỉnh sửa hoặc lưu trữ điểm đến. Mọi thay đổi được ghi audit cùng transaction.
               </p>
             </div>
 
-            <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openCreateModal}
+                disabled={!destinationOptions.cities.length || !destinationOptions.categories.length}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Thêm điểm đến
+              </button>
+              <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 sm:min-w-[220px]">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
@@ -338,7 +419,8 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
               >
                 Tìm
               </button>
-            </form>
+              </form>
+            </div>
           </div>
 
           {isLoading ? (
@@ -413,35 +495,43 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        disabled={isBusy}
-                        onClick={() => openEditModal(poi)}
+                        disabled={isBusy || loadingDestination}
+                        onClick={() => void openDestinationModal(poi, 'view')}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+                      >
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        Xem
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || loadingDestination}
+                        onClick={() => void openDestinationModal(poi, 'edit')}
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         Chỉnh sửa
                       </button>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => void handleToggleActive(poi)}
-                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-50 ${
-                          poi.is_active
-                            ? 'bg-neutral-800 hover:bg-neutral-900'
-                            : 'bg-emerald-700 hover:bg-emerald-800'
-                        }`}
-                      >
-                        {poi.is_active ? (
-                          <>
-                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                            Tạm ẩn
-                          </>
-                        ) : (
-                          <>
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            Hiển thị lại
-                          </>
-                        )}
-                      </button>
+                      {poi.is_active ? (
+                        <button
+                          type="button"
+                          disabled={isBusy || deletingPoi}
+                          onClick={() => { setDeleteError(null); setDeleteTarget(poi); }}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                          Archive
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleRestoreDestination(poi)}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          Restore
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -510,65 +600,114 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
         </section>
       </main>
 
-      {editing && (
+      {destinationModal ? (
         <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-poi-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 px-4 py-6"
+          onMouseDown={(event) => { if (event.target === event.currentTarget && !savingDestination) setDestinationModal(null); }}
         >
           <form
-            onSubmit={handleSaveEdit}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onSubmit={handleSaveDestination}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="destination-modal-title"
+            className="my-auto max-h-[calc(100vh-3rem)] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl sm:p-6"
           >
-            <h3 id="edit-poi-title" className="text-base font-bold text-neutral-900">
-              Cập nhật địa điểm: {editing.poi.name}
-            </h3>
-            <div className="mt-4 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="destination-modal-title" className="text-lg font-bold text-neutral-900">
+                  {destinationModal.mode === 'create' ? 'Thêm điểm đến' : destinationModal.mode === 'view' ? 'Chi tiết điểm đến' : `Chỉnh sửa: ${destinationModal.poi?.name ?? ''}`}
+                </h2>
+                {destinationModal.mode === 'view' ? <p className="mt-1 text-sm text-neutral-600">Thông tin theo dữ liệu điểm đến hiện tại.</p> : null}
+              </div>
+              <button type="button" onClick={() => setDestinationModal(null)} disabled={savingDestination} aria-label="Đóng" className="min-h-[40px] rounded-lg px-3 text-sm font-semibold text-neutral-700 hover:bg-neutral-100 disabled:opacity-50">Đóng</button>
+            </div>
+
+            {formError ? <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{formError}</p> : null}
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-neutral-800 sm:col-span-2">
+                Tên điểm đến <span aria-hidden="true">*</span>
+                <input required maxLength={255} value={destinationModal.form.name} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, name: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="block text-sm font-medium text-neutral-800">
+                Thành phố <span aria-hidden="true">*</span>
+                <select required value={destinationModal.form.city_id} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, city_id: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm disabled:bg-neutral-50">
+                  <option value="" disabled>Chọn thành phố</option>
+                  {destinationOptions.cities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-neutral-800">
+                Danh mục <span aria-hidden="true">*</span>
+                <select required value={destinationModal.form.category_id} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, category_id: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 bg-white px-3 text-sm disabled:bg-neutral-50">
+                  <option value="" disabled>Chọn danh mục</option>
+                  {destinationOptions.categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-neutral-800 sm:col-span-2">
+                Địa chỉ
+                <input maxLength={1000} value={destinationModal.form.address} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, address: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="block text-sm font-medium text-neutral-800 sm:col-span-2">
+                Mô tả
+                <textarea rows={3} maxLength={10000} value={destinationModal.form.description} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, description: event.target.value } } : current)} className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="block text-sm font-medium text-neutral-800">
+                Vĩ độ
+                <input required type="number" min={-90} max={90} step="0.00000001" value={destinationModal.form.latitude} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, latitude: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="block text-sm font-medium text-neutral-800">
+                Kinh độ
+                <input required type="number" min={-180} max={180} step="0.00000001" value={destinationModal.form.longitude} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, longitude: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="block text-sm font-medium text-neutral-800">
+                Thời lượng tham quan (phút) <span aria-hidden="true">*</span>
+                <input required type="number" min={1} max={1440} step={1} value={destinationModal.form.averageVisitMinutes} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, averageVisitMinutes: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
               <label className="block text-sm font-medium text-neutral-800">
                 Chi phí ước tính (VNĐ)
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  value={editing.costInput}
-                  onChange={(e) => setEditing({ ...editing, costInput: e.target.value })}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-900"
-                />
+                <input type="number" min={0} step={1000} value={destinationModal.form.estimated_cost} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, estimated_cost: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
               </label>
-
               <label className="block text-sm font-medium text-neutral-800">
-                Điểm xanh (%) — từ 0 đến 100
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={editing.greenPercentInput}
-                  onChange={(e) => setEditing({ ...editing, greenPercentInput: e.target.value })}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-900"
-                />
+                Điểm xanh (0–100%)
+                <input type="number" min={0} max={100} step={1} value={destinationModal.form.greenPercent} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, greenPercent: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="block text-sm font-medium text-neutral-800 sm:col-span-2">
+                URL ảnh
+                <input type="url" maxLength={2000} value={destinationModal.form.image_url} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, image_url: event.target.value } } : current)} className="mt-1 min-h-[44px] w-full rounded-xl border border-neutral-300 px-3 text-sm disabled:bg-neutral-50" />
+              </label>
+              <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-neutral-800 sm:col-span-2">
+                <input type="checkbox" checked={destinationModal.form.is_active} disabled={destinationModal.mode === 'view' || savingDestination} onChange={(event) => setDestinationModal((current) => current ? { ...current, form: { ...current.form, is_active: event.target.checked } } : current)} className="h-4 w-4 accent-emerald-700" />
+                Hiển thị công khai
               </label>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="min-h-[40px] rounded-xl border border-neutral-300 px-4 text-sm font-medium text-neutral-800"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={busyPoiId === editing.poi.poi_id}
-                className="min-h-[40px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Lưu & Ghi Audit
-              </button>
+            <div className="mt-6 flex flex-wrap justify-end gap-2 border-t border-neutral-200 pt-4">
+              {destinationModal.mode === 'view' ? (
+                <button type="button" onClick={() => setDestinationModal((current) => current ? { ...current, mode: 'edit' } : current)} className="min-h-[44px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800">Chỉnh sửa</button>
+              ) : (
+                <>
+                  <button type="button" onClick={() => setDestinationModal(null)} disabled={savingDestination} className="min-h-[44px] rounded-xl border border-neutral-300 px-4 text-sm font-medium text-neutral-800 disabled:opacity-50">Hủy</button>
+                  <button type="submit" disabled={savingDestination} className="min-h-[44px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{savingDestination ? 'Đang lưu…' : destinationModal.mode === 'create' ? 'Thêm điểm đến' : 'Lưu thay đổi'}</button>
+                </>
+              )}
             </div>
           </form>
         </div>
-      )}
+      ) : null}
+
+      {deleteTarget ? (
+        <ConfirmDeleteModal
+          title="Lưu trữ điểm đến?"
+          description={`Bạn sắp lưu trữ “${deleteTarget.name}”. Điểm đến sẽ bị ẩn khỏi danh sách công khai; mục yêu thích và lịch trình đã lưu vẫn giữ liên kết.`}
+          confirmLabel="Archive"
+          confirmingLabel="Đang lưu trữ…"
+          role="alertdialog"
+          busy={deletingPoi}
+          error={deleteError}
+          onCancel={() => { if (!deletingPoi) setDeleteTarget(null); }}
+          onConfirm={handleDeleteDestination}
+        />
+      ) : null}
     </div>
   );
 }

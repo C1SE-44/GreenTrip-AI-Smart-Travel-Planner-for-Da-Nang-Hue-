@@ -35,6 +35,69 @@ export interface AdminPoiItem {
   image_url: string | null;
 }
 
+export interface AdminUserItem {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  status: string;
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  items: AdminUserItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface AdminUserDeleteResponse {
+  user_id: string;
+  message: string;
+  avatar_cleanup_pending: boolean;
+}
+
+export interface AdminLookupOption {
+  id: string;
+  name: string;
+}
+
+export interface AdminPoiOptions {
+  cities: AdminLookupOption[];
+  categories: AdminLookupOption[];
+}
+
+export interface AdminPoiDetail extends AdminPoiItem {
+  city_id: string | null;
+  category_id: string | null;
+  description: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  average_visit_minutes: number;
+}
+
+export interface AdminPoiFormPayload {
+  name: string;
+  city_id: string;
+  category_id: string;
+  address: string | null;
+  description: string | null;
+  latitude: number;
+  longitude: number;
+  average_visit_minutes: number;
+  estimated_cost: number | null;
+  green_score: number | null;
+  image_url: string | null;
+  is_active: boolean;
+}
+
+export interface AdminPoiMutationResponse {
+  poi: AdminPoiDetail;
+  audit_id: string;
+  message: string;
+}
+
 export interface AdminPoiListResponse {
   items: AdminPoiItem[];
   total: number;
@@ -96,6 +159,27 @@ function readNullableNumber(obj: Record<string, unknown>, key: string): number |
   return val;
 }
 
+function readNumberOrNull(obj: Record<string, unknown>, key: string): number | null {
+  return readNullableNumber(obj, key);
+}
+
+function parseAdminUser(raw: unknown): AdminUserItem {
+  if (!isRecord(raw)) throw new Error('Dữ liệu tài khoản quản trị không hợp lệ.');
+  return {
+    user_id: readString(raw, 'user_id'),
+    full_name: readString(raw, 'full_name'),
+    email: readString(raw, 'email'),
+    role: readString(raw, 'role'),
+    status: readString(raw, 'status'),
+    created_at: readString(raw, 'created_at'),
+  };
+}
+
+function parseAdminLookupOption(raw: unknown): AdminLookupOption {
+  if (!isRecord(raw)) throw new Error('Danh mục điểm đến không hợp lệ.');
+  return { id: readString(raw, 'id'), name: readString(raw, 'name') };
+}
+
 function parseAuditLogItem(raw: unknown): AdminAuditLogItem {
   if (!isRecord(raw)) {
     throw new Error('Dữ liệu nhật ký kiểm toán không hợp lệ.');
@@ -148,6 +232,28 @@ export function parseAdminPoiItem(raw: unknown): AdminPoiItem {
     green_score: readNullableNumber(raw, 'green_score'),
     is_active: rawActive,
     image_url: readNullableString(raw, 'image_url'),
+  };
+}
+
+export function parseAdminPoiDetail(raw: unknown): AdminPoiDetail {
+  if (!isRecord(raw)) throw new Error('Chi tiết điểm đến không hợp lệ.');
+  return {
+    ...parseAdminPoiItem(raw),
+    city_id: readNullableString(raw, 'city_id'),
+    category_id: readNullableString(raw, 'category_id'),
+    description: readNullableString(raw, 'description'),
+    latitude: readNumberOrNull(raw, 'latitude'),
+    longitude: readNumberOrNull(raw, 'longitude'),
+    average_visit_minutes: readInt(raw, 'average_visit_minutes'),
+  };
+}
+
+export function parseAdminPoiMutation(raw: unknown): AdminPoiMutationResponse {
+  if (!isRecord(raw)) throw new Error('Phản hồi lưu điểm đến không hợp lệ.');
+  return {
+    poi: parseAdminPoiDetail(raw['poi']),
+    audit_id: readString(raw, 'audit_id'),
+    message: readString(raw, 'message'),
   };
 }
 
@@ -206,4 +312,77 @@ export async function patchAdminPoi(
     body: JSON.stringify(payload),
   });
   return parseAdminPoiPatchResponse(raw);
+}
+
+export async function getAdminUsers(params: { q?: string; page?: number; limit?: number } = {}): Promise<AdminUserListResponse> {
+  const query = new URLSearchParams();
+  if (params.q?.trim()) query.set('q', params.q.trim());
+  if (params.page) query.set('page', String(params.page));
+  if (params.limit) query.set('limit', String(params.limit));
+  const suffix = query.size ? `?${query.toString()}` : '';
+  const raw: unknown = await fetchJson<unknown>(`/admin/users${suffix}`);
+  if (!isRecord(raw) || !Array.isArray(raw['items'])) throw new Error('Danh sách tài khoản không hợp lệ.');
+  return {
+    items: raw['items'].map(parseAdminUser),
+    total: readInt(raw, 'total'),
+    page: readInt(raw, 'page'),
+    limit: readInt(raw, 'limit'),
+    total_pages: readInt(raw, 'total_pages'),
+  };
+}
+
+export async function deleteAdminUser(userId: string): Promise<AdminUserDeleteResponse> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  });
+  if (!isRecord(raw)) throw new Error('Phản hồi xóa tài khoản không hợp lệ.');
+  return {
+    user_id: readString(raw, 'user_id'),
+    message: readString(raw, 'message'),
+    avatar_cleanup_pending: raw['avatar_cleanup_pending'] === true,
+  };
+}
+
+export async function getAdminPoiOptions(): Promise<AdminPoiOptions> {
+  const raw: unknown = await fetchJson<unknown>('/admin/destination-options');
+  if (!isRecord(raw) || !Array.isArray(raw['cities']) || !Array.isArray(raw['categories'])) {
+    throw new Error('Danh mục điểm đến không hợp lệ.');
+  }
+  return {
+    cities: raw['cities'].map(parseAdminLookupOption),
+    categories: raw['categories'].map(parseAdminLookupOption),
+  };
+}
+
+export async function getAdminPoi(poiId: string): Promise<AdminPoiDetail> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/pois/${encodeURIComponent(poiId)}`);
+  return parseAdminPoiDetail(raw);
+}
+
+export async function createAdminPoi(payload: AdminPoiFormPayload): Promise<AdminPoiMutationResponse> {
+  const raw: unknown = await fetchJson<unknown>('/admin/pois', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseAdminPoiMutation(raw);
+}
+
+export async function updateAdminPoi(
+  poiId: string,
+  payload: AdminPoiFormPayload,
+): Promise<AdminPoiMutationResponse> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/pois/${encodeURIComponent(poiId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseAdminPoiMutation(raw);
+}
+
+export async function deleteAdminPoi(poiId: string): Promise<AdminPoiMutationResponse> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/pois/${encodeURIComponent(poiId)}`, {
+    method: 'DELETE',
+  });
+  return parseAdminPoiMutation(raw);
 }

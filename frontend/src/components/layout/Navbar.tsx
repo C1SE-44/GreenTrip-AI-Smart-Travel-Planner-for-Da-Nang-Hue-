@@ -4,7 +4,7 @@ import { Menu, X, Compass, CalendarCheck, Heart, Sparkles, LogIn, LogOut } from 
 import Logo from '@/components/ui/Logo';
 import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
-import { clearAuthSession } from '@/services/auth';
+import { clearAuthSession, getMe } from '@/services/auth';
 import { cancelGuestSaveIntent, readGuestSaveIntent } from '@/services/guestSaveIntent';
 
 const navItems = [
@@ -22,9 +22,12 @@ export default function Navbar() {
 
   const getReturnTo = () => {
     const candidate = (location.state as { returnTo?: unknown } | null)?.returnTo;
-    return typeof candidate === 'string' && candidate.startsWith('/') && !candidate.startsWith('//')
-      ? candidate
-      : readGuestSaveIntent()?.returnTo || '/explore';
+    const isAdminPath = (path: string) => path === '/admin' || path.startsWith('/admin/');
+    if (typeof candidate === 'string' && candidate.startsWith('/') && !candidate.startsWith('//') && !isAdminPath(candidate)) {
+      return candidate;
+    }
+    const guestReturnTo = readGuestSaveIntent()?.returnTo;
+    return guestReturnTo && !isAdminPath(guestReturnTo) ? guestReturnTo : '/explore';
   };
 
   const [authModal, setAuthModal] = useState<{
@@ -99,16 +102,26 @@ export default function Navbar() {
     }
   };
 
+  const redirectAfterAuthentication = async () => {
+    try {
+      const user = await getMe();
+      const isActiveAdmin = user.role === 'ADMIN' && user.status.trim().toUpperCase() === 'ACTIVE';
+      navigate(isActiveAdmin ? '/admin' : getReturnTo());
+    } catch {
+      navigate(getReturnTo());
+    }
+  };
+
   const handleLoginSuccess = () => {
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
     localStorage.setItem('greentrip_onboarding_completed', 'true');
-    navigate(getReturnTo());
+    void redirectAfterAuthentication();
   };
 
   const handleRegisterSuccess = () => {
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
     localStorage.setItem('greentrip_onboarding_completed', 'true');
-    navigate(getReturnTo());
+    void redirectAfterAuthentication();
   };
 
   const handleCloseOnboarding = () => {

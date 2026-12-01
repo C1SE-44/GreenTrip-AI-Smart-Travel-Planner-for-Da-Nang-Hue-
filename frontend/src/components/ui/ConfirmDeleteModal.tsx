@@ -6,6 +6,7 @@ export interface ConfirmDeleteModalProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  confirmingLabel?: string;
   cancelLabel?: string;
   role?: 'dialog' | 'alertdialog';
   busy?: boolean;
@@ -18,6 +19,7 @@ export default function ConfirmDeleteModal({
   title,
   description,
   confirmLabel = 'Xóa',
+  confirmingLabel = 'Đang xóa…',
   cancelLabel = 'Hủy',
   role = 'dialog',
   busy = false,
@@ -59,7 +61,7 @@ export default function ConfirmDeleteModal({
   const handleConfirmClick = () => {
     if (locked) return;
     setIsDeletingAnim(true);
-    setLiveStatus('Đang xóa…');
+    setLiveStatus(confirmingLabel);
 
     const reducedMotion =
       typeof window !== 'undefined' &&

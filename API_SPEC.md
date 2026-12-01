@@ -142,6 +142,27 @@ Collection names are unique per account after trim + Unicode casefold. Duplicate
 
 ---
 
-## 10. Quy tắc bảo trì hợp đồng API
+## 10. Admin Portal (`/admin`)
+
+> Router: `backend/app/admin/router.py` · Repository: `backend/app/admin/repository.py` · Frontend: `frontend/src/pages/AdminDashboardPage.tsx`, `AdminUsersPage.tsx`.
+> Tất cả endpoint trong mục này dùng `Depends(require_admin)`: thiếu/sai JWT trả `401`; tài khoản không có role `ADMIN` hoặc không ở trạng thái `ACTIVE` trả `403`.
+
+| Method | Path | Query / Request | Response chính |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/admin/overview` | — | KPI địa điểm/tài khoản/lịch trình và 10 audit logs gần nhất |
+| `GET` | `/admin/users` | `q?`, `page` (mặc định 1), `limit` (mặc định 20, tối đa 100) | `{ items: [{ user_id, full_name, email, role, status, created_at }], total, page, limit, total_pages }`; không trả phone, avatar, hash mật khẩu, password hoặc token |
+| `DELETE` | `/admin/users/{user_id}` | UUID tài khoản | `{ user_id, message, avatar_cleanup_pending }`; xóa vĩnh viễn tài khoản `USER`, OTP gắn với email và dữ liệu sở hữu được cấu hình `ON DELETE CASCADE`; ghi `DELETE_USER` vào audit log trong cùng transaction. Trả `409` nếu tài khoản là Admin hoặc chính Admin đang gọi, `404` nếu không tồn tại. Nếu ảnh đại diện Supabase Storage chưa dọn được, tài khoản vẫn bị xóa và `avatar_cleanup_pending` là `true`. |
+| `GET` | `/admin/pois` | `q?`, `city?`, `status_filter?`, `page`, `limit` | Danh sách POI phân trang để quản trị |
+| `GET` | `/admin/destination-options` | — | `{ cities: [{ id, name }], categories: [{ id, name }] }` |
+| `GET` | `/admin/pois/{poi_id}` | `poi_id` UUID | POI chi tiết gồm tên, city/category IDs và nhãn, địa chỉ, mô tả, tọa độ, thời lượng tham quan, chi phí, điểm xanh, ảnh và trạng thái |
+| `POST` | `/admin/pois` | `{ name, city_id, category_id, latitude, longitude, average_visit_minutes (mặc định 90), address?, description?, estimated_cost?, green_score?, image_url?, is_active? }` | `201` `{ poi, audit_id, message }`; tọa độ bắt buộc và nằm trong phạm vi địa lý hợp lệ; thời lượng là số nguyên `1..1440`, green score trong khoảng `0..1`, chi phí không âm |
+| `PATCH` | `/admin/pois/{poi_id}` | Tập con của các trường tạo POI; có thể đặt `address`, `description`, chi phí, green score hoặc image URL thành `null`; nếu cập nhật tọa độ phải gửi cả vĩ độ và kinh độ, không thể xóa tọa độ | `{ poi, audit_id, message }`; tối thiểu một trường cần được gửi |
+| `DELETE` | `/admin/pois/{poi_id}` | `poi_id` UUID | `{ poi, audit_id, message }`; thao tác lưu trữ bằng `is_active = false`, không xóa bản ghi, nhờ đó giữ lịch sử favorites/lịch trình. POI inactive bị loại khỏi truy vấn công khai. |
+
+Thao tác tạo/sửa/lưu trữ và audit log dùng cùng transaction. Cache POI bị invalidate sau commit; Neo4j không được cập nhật từ request này và tiếp tục theo quy trình đồng bộ graph thủ công hiện có. API lấy danh sách người dùng chỉ select các cột cho phép hiển thị. API xóa user chỉ xóa tài khoản thường; ràng buộc cơ sở dữ liệu giữ liên kết lịch sử phù hợp, đồng thời endpoint chủ động xóa OTP. Avatar được xóa qua Supabase Storage sau khi transaction xóa tài khoản thành công.
+
+---
+
+## 11. Quy tắc bảo trì hợp đồng API
 - Khi thêm/sửa bất kỳ endpoint hoặc trường JSON nào ở `backend/app/*/schemas.py`, bắt buộc cập nhật đồng thời `frontend/src/services/*.ts` và file `API_SPEC.md` này trong cùng PR.
 - Kiểm thử tối thiểu 3 trường hợp cho mọi endpoint bảo vệ bằng JWT: **hợp lệ (`200`/`201`)**, **thiếu/sai token (`401`)**, và **truy cập tài nguyên của người khác (`403`/`404`)**.

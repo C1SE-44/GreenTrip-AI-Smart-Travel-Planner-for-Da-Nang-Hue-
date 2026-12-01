@@ -254,6 +254,7 @@ def _initialize_sqlite_tables_and_reference_data(
         address TEXT,
         description TEXT,
         estimated_cost REAL,
+        average_visit_minutes INTEGER NOT NULL DEFAULT 90,
         ai_metadata TEXT,
         is_active INTEGER DEFAULT 1,
         cuisine TEXT,
@@ -265,6 +266,10 @@ def _initialize_sqlite_tables_and_reference_data(
     """)
     try:
         conn.execute("ALTER TABLE pois ADD COLUMN opening_hours TEXT;")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        conn.execute("ALTER TABLE pois ADD COLUMN average_visit_minutes INTEGER NOT NULL DEFAULT 90;")
     except sqlite3.OperationalError:
         pass
     conn.execute("""

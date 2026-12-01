@@ -1,6 +1,7 @@
+import json
 from typing import Any
 
-from app.db.postgres import get_connection
+from app.db.postgres import SQLiteConnectionWrapper, get_connection
 from app.pois.explanation_repository import fetch_local_authentic_poi_ids
 from app.pois.model import POI
 from app.pois.price_normalizer import normalize_poi_price_display
@@ -96,6 +97,129 @@ def get_poi_identity(poi_id: str) -> dict[str, Any] | None:
     return {"is_active": is_active, "status": row[1]}
 
 
+def _parse_local_json(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _list_local_sqlite_pois(
+    connection: SQLiteConnectionWrapper,
+    *,
+    limit: int,
+    offset: int,
+    category: str | None,
+    city: str | None,
+    sub_category: str | None,
+    cuisine: str | None,
+    budget_tier: str | None,
+    weights: ParsedSliderWeights | None,
+) -> tuple[list[POI], int]:
+    """Serve the public catalogue from the intentionally smaller local SQLite schema."""
+    where = ["(p.is_active IS NULL OR p.is_active = 1)"]
+    params: list[Any] = []
+    if category and category.strip().casefold() not in {"", "all"}:
+        aliases = CATEGORY_ALIAS_MAP.get(category.strip().casefold())
+        if aliases:
+            where.append("c.name IN (" + ", ".join(["%s"] * len(aliases)) + ")")
+            params.extend(aliases)
+        else:
+            where.append("c.name ILIKE %s")
+            params.append(f"%{category.strip()}%")
+    if city and city.strip().casefold() not in {"", "all"}:
+        city_alias = CITY_ALIAS_MAP.get(city.strip().casefold())
+        city_names = {"DANANG": ("Da Nang", "Đà Nẵng"), "HUE": ("Hue", "Huế")}.get(city_alias or "")
+        if city_names:
+            where.append("(" + " OR ".join(["ci.name ILIKE %s"] * len(city_names)) + ")")
+            params.extend(f"%{name}%" for name in city_names)
+        else:
+            where.append("ci.name ILIKE %s")
+            params.append(f"%{city.strip()}%")
+    if sub_category and sub_category.strip().casefold() not in {"", "all"}:
+        where.append("p.sub_category = %s")
+        params.append(sub_category.strip())
+    if cuisine and cuisine.strip().casefold() not in {"", "all"}:
+        where.append("p.cuisine = %s")
+        params.append(cuisine.strip())
+    if budget_tier and budget_tier.strip().casefold() not in {"", "all"}:
+        # Local seed data has estimated_cost but no normalized budget_tier column.
+        cost_limits = {"$": (0, 100000), "$$": (100000, 400000), "$$$": (400000, 1000000), "$$$$": (1000000, float("inf"))}
+        limits = cost_limits.get(budget_tier.strip())
+        if limits:
+            where.append("p.estimated_cost >= %s AND p.estimated_cost < %s")
+            params.extend((limits[0], limits[1]))
+    if weights is not None and weights.is_filtering_active:
+        if weights.min_eco_score > 0:
+            where.append("(CASE WHEN p.green_score <= 1 THEN p.green_score * 100 ELSE p.green_score END) >= %s")
+            params.append(float(weights.min_eco_score))
+        if weights.max_budget is not None:
+            where.append("p.estimated_cost <= %s")
+            params.append(float(weights.max_budget))
+        if weights.eco_certified_only:
+            where.append("(CASE WHEN p.green_score <= 1 THEN p.green_score * 100 ELSE p.green_score END) >= 75")
+        if weights.local_authentic_only:
+            # The local schema carries no verified local-business flag; avoid inventing one.
+            where.append("1 = 0")
+    where_sql = " AND ".join(where)
+    saved_count_expression = "COALESCE(saved_counts.saved_count, 0)"
+    cursor = connection.cursor()
+    try:
+        cursor.execute(
+            """
+            SELECT p.poi_id, p.name, c.name, p.description, p.latitude, p.longitude,
+                   p.address, ci.name, p.estimated_cost, NULL, p.satisfaction_score,
+                   p.green_score, NULL, NULL, p.image_url, p.gallery_urls, p.sub_category,
+                   p.cuisine, NULL, NULL, NULL, NULL, p.ai_metadata, NULL, NULL, NULL,
+                   p.opening_hours, NULL, """ + saved_count_expression + """, p.popularity_score
+            FROM public.pois p
+            JOIN public.poi_categories c ON c.category_id = p.category_id
+            JOIN public.cities ci ON ci.city_id = p.city_id
+            LEFT JOIN (
+                SELECT poi_id, COUNT(DISTINCT user_id) AS saved_count
+                FROM public.saved_place_collection_items GROUP BY poi_id
+            ) AS saved_counts ON saved_counts.poi_id = p.poi_id
+            WHERE """ + where_sql + " ORDER BY p.name ASC, p.poi_id ASC LIMIT %s OFFSET %s",
+            tuple(params + [limit, offset]),
+        )
+        rows = cursor.fetchall()
+        cursor.execute(
+            """
+            SELECT COUNT(*)
+            FROM public.pois p
+            JOIN public.poi_categories c ON c.category_id = p.category_id
+            JOIN public.cities ci ON ci.city_id = p.city_id
+            WHERE """ + where_sql,
+            tuple(params),
+        )
+        total = int((cursor.fetchone() or (0,))[0] or 0)
+    finally:
+        cursor.close()
+
+    items: list[POI] = []
+    for row in rows:
+        values = list(row)
+        values[15] = _parse_local_json(values[15])
+        values[22] = _parse_local_json(values[22])
+        values[26] = _parse_local_json(values[26])
+        poi = POI(*values)
+        metadata = poi.ai_metadata
+        if isinstance(metadata, dict) and metadata.get("price_range_display"):
+            price = normalize_poi_price_display(
+                poi_name=poi.name,
+                category=poi.category,
+                sub_category=poi.sub_category,
+                raw_price_display=str(metadata["price_range_display"]),
+                estimated_cost=poi.estimated_cost,
+            )
+            if price != metadata.get("price_range_display"):
+                poi = POI(**{**poi.__dict__, "ai_metadata": {**metadata, "price_range_display": price}})
+        items.append(poi)
+    return items, total
+
+
 def list_pois(
     limit: int,
     offset: int,
@@ -107,6 +231,18 @@ def list_pois(
     weights: ParsedSliderWeights | None = None,
 ) -> tuple[list[POI], int]:
     with get_connection() as connection:
+        if isinstance(connection, SQLiteConnectionWrapper):
+            return _list_local_sqlite_pois(
+                connection,
+                limit=limit,
+                offset=offset,
+                category=category,
+                city=city,
+                sub_category=sub_category,
+                cuisine=cuisine,
+                budget_tier=budget_tier,
+                weights=weights,
+            )
         where_clauses: list[str] = []
         params: list[Any] = []
 

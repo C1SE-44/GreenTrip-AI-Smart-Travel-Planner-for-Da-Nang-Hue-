@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Lock, ShieldAlert } from 'lucide-react';
-import { getMe } from '@/services/auth';
+import { ApiError, getMe } from '@/services/auth';
 import {
   type AdminGuardState,
   type AuthenticatedAdminUser,
@@ -19,6 +19,7 @@ function assertNever(value: never): never {
 export default function AdminRouteGuard({ children }: AdminRouteGuardProps) {
   const navigate = useNavigate();
   const [guardState, setGuardState] = useState<AdminGuardState>({ status: 'loading' });
+  const [retryAttempt, setRetryAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -29,9 +30,13 @@ export default function AdminRouteGuard({ children }: AdminRouteGuardProps) {
         const user = await getMe();
         if (!active) return;
         setGuardState(resolveAdminGuardState(user));
-      } catch {
+      } catch (error: unknown) {
         if (!active) return;
-        setGuardState({ status: 'unauthenticated' });
+        setGuardState(
+          error instanceof ApiError && (error.status === 401 || error.status === 404)
+            ? { status: 'unauthenticated' }
+            : { status: 'error', message: 'Không thể xác minh phiên đăng nhập lúc này.' },
+        );
       }
     }
 
@@ -45,7 +50,7 @@ export default function AdminRouteGuard({ children }: AdminRouteGuardProps) {
       active = false;
       window.removeEventListener('auth-change', handleAuthChange);
     };
-  }, []);
+  }, [retryAttempt]);
 
   switch (guardState.status) {
     case 'loading':
@@ -142,6 +147,38 @@ export default function AdminRouteGuard({ children }: AdminRouteGuardProps) {
               >
                 Trang chủ
               </Link>
+            </div>
+          </section>
+        </main>
+      );
+
+    case 'error':
+      return (
+        <main className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 py-10">
+          <section
+            role="alert"
+            aria-labelledby="admin-error-title"
+            className="w-full max-w-md rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm sm:p-8"
+          >
+            <h1 id="admin-error-title" className="text-xl font-bold text-neutral-900">
+              Chưa thể xác minh quyền Admin
+            </h1>
+            <p className="mt-2 text-sm text-neutral-700">{guardState.message}</p>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={() => setRetryAttempt((attempt) => attempt + 1)}
+                className="min-h-[44px] rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                Thử lại
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/login', { state: { returnTo: '/admin' } })}
+                className="min-h-[44px] rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-800"
+              >
+                Đăng nhập lại
+              </button>
             </div>
           </section>
         </main>

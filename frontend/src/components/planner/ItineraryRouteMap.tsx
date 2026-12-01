@@ -1186,12 +1186,9 @@ export default function ItineraryRouteMap({
                           {isFirst ? 'Điểm xuất phát' : (isLast ? 'Điểm kết thúc' : `Điểm dừng #${stop.order}`)}
                         </span>
                       </div>
-                      <h5 className="font-heading text-sm font-bold text-stone-900 mb-1 leading-snug">
+                      <h5 className="font-heading text-sm font-bold text-stone-900 mb-2 leading-snug">
                         {stop.name}
                       </h5>
-                      <p className="text-[11px] text-stone-500 mb-2">
-                        Tọa độ: {stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}
-                      </p>
                       <button
                         type="button"
                         onClick={() => handleSelectStop(stop)}
@@ -1321,9 +1318,6 @@ export default function ItineraryRouteMap({
                             <h6 className="font-heading text-sm font-bold text-stone-900 truncate">
                               {stop.name}
                             </h6>
-                            <span className="text-[11px] text-stone-500">
-                              {stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)}
-                            </span>
                           </div>
 
                           <ChevronRight size={16} className={`shrink-0 transition-colors ${isSelected ? 'text-[#1a73e8]' : 'text-stone-400'}`} />

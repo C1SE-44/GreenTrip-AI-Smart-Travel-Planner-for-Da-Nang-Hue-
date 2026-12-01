@@ -89,6 +89,7 @@ export default function LoginModal({
 
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [otpSessionToken, setOtpSessionToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,6 +142,7 @@ export default function LoginModal({
         setOtpDigits(['', '', '', '', '', '']);
         setCountdown(0);
         setError('');
+        setEmailTouched(false);
         setAttemptedSubmit(false);
         setOtpSessionToken(null);
         setLoading(false);
@@ -368,6 +370,7 @@ export default function LoginModal({
           setOtpSessionToken(res.otp_session_token);
         }
         setError('');
+        setEmailTouched(false);
         setAttemptedSubmit(false);
         setCountdown(60);
         setOtpDigits(['', '', '', '', '', '']);
@@ -529,34 +532,55 @@ export default function LoginModal({
           {/* Form Body */}
           <div>
             {/* 1. Email Step */}
-            {isEmailStep && (
-              <div className="mb-4">
-                <label
-                  htmlFor="greentrip-auth-email"
-                  className="block text-xs font-semibold text-neutral-700 mb-1.5"
-                >
-                  Địa chỉ email
-                </label>
-                <input
-                  id="greentrip-auth-email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  spellCheck={false}
-                  placeholder="ten@gmail.com"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (error) setError('');
-                  }}
-                  onKeyDown={(e) => e.key === 'Enter' && void handleContinue()}
-                  className="w-full min-h-12 rounded-xl border border-neutral-400 bg-white px-4 py-3 text-[15px] text-neutral-950 placeholder:text-neutral-500 focus:border-neutral-950 focus:outline-none focus:ring-2 focus:ring-neutral-950/15 transition-colors"
-                />
-                <p className="mt-2 text-xs text-neutral-600 leading-relaxed">
-                  Chúng tôi sẽ tự động nhận diện email để đăng nhập hoặc tạo tài khoản mới.
-                </p>
-              </div>
-            )}
+            {isEmailStep && (() => {
+              const trimmedEmail = email.trim();
+              const emailBlurError =
+                emailTouched && trimmedEmail.length > 0 && !CLIENT_EMAIL_RE.test(trimmedEmail)
+                  ? 'Email chưa đúng định dạng (ví dụ: ten@gmail.com).'
+                  : '';
+              const hasEmailError = Boolean(emailBlurError || error);
+              return (
+                <div className="mb-4">
+                  <label
+                    htmlFor="greentrip-auth-email"
+                    className="block text-xs font-semibold text-neutral-700 mb-1.5"
+                  >
+                    Địa chỉ email
+                  </label>
+                  <input
+                    id="greentrip-auth-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                    placeholder="ten@gmail.com"
+                    value={email}
+                    aria-invalid={hasEmailError}
+                    aria-describedby={emailBlurError ? 'greentrip-auth-email-error' : 'greentrip-auth-email-hint'}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError('');
+                    }}
+                    onBlur={() => setEmailTouched(true)}
+                    onKeyDown={(e) => e.key === 'Enter' && void handleContinue()}
+                    className={`w-full min-h-12 rounded-xl border bg-white px-4 py-3 text-[15px] text-neutral-950 placeholder:text-neutral-500 focus:outline-none focus:ring-2 transition-colors ${
+                      hasEmailError
+                        ? 'border-rose-500 focus:border-rose-600 focus:ring-rose-500/20'
+                        : 'border-neutral-400 focus:border-neutral-950 focus:ring-neutral-950/15'
+                    }`}
+                  />
+                  {emailBlurError ? (
+                    <p id="greentrip-auth-email-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-700">
+                      {emailBlurError}
+                    </p>
+                  ) : (
+                    <p id="greentrip-auth-email-hint" className="mt-2 text-xs text-neutral-600 leading-relaxed">
+                      Chúng tôi sẽ tự động nhận diện email để đăng nhập hoặc tạo tài khoản mới.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* 2. Email summary bar ở bước Login / Register */}
             {(isLogin || isRegister) && (

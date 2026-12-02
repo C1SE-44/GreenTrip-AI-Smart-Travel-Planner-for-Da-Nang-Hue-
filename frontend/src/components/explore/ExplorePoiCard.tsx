@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Leaf, Plus, Star } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Leaf, Plus, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   computeGreenScoreBreakdown,
@@ -8,6 +8,7 @@ import {
   SUB_CATEGORY_LABELS,
   type Poi,
 } from '@/data/pois';
+import { formatQuickVisitSummary } from '@/data/experienceGroups';
 import { CATEGORY_META } from '@/components/explore/exploreUtils';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import PoiImage from '@/components/ui/PoiImage';
@@ -91,10 +92,10 @@ export default function ExplorePoiCard({
     ? `${poi.ai_metadata.area.trim()}, ${poi.city}`
     : poi.city;
   const priceLabel = formatCardPrice(poi);
+  const quickVisitSummary = useMemo(() => formatQuickVisitSummary(poi), [poi]);
 
   return (
     <article
-      onClick={onClick}
       onMouseEnter={() => {
         setIsCardHovered(true);
         onHover(poi.id);
@@ -103,7 +104,7 @@ export default function ExplorePoiCard({
         setIsCardHovered(false);
         onHover(null);
       }}
-      className="flex flex-col group cursor-pointer"
+      className="flex flex-col group"
     >
       {/* 1:1 Airbnb-style Image Frame */}
       <div
@@ -111,6 +112,13 @@ export default function ExplorePoiCard({
           active ? 'ring-2 ring-neutral-950 ring-offset-2' : ''
         }`}
       >
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Xem chi tiết ${poi.name}`}
+          onClick={onClick}
+          className="absolute inset-0 z-[1] cursor-pointer"
+        />
         <PoiImage
           src={gallery[imgIdx] || poi.image}
           alt={poi.name}
@@ -119,6 +127,7 @@ export default function ExplorePoiCard({
           category={poi.category}
           city={poi.city}
           fallbackSeed={`${poi.id}_${imgIdx}`}
+          fallbackMode="neutral"
           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
         />
 
@@ -222,8 +231,14 @@ export default function ExplorePoiCard({
       <div className="mt-2.5 space-y-1">
         {/* Tier 1: Name + Rating */}
         <div className="flex items-baseline justify-between gap-2 min-w-0">
-          <h3 className="font-semibold text-[15px] text-neutral-950 tracking-tight truncate leading-snug group-hover:text-emerald-800 transition-colors">
-            {poi.name}
+          <h3 className="min-w-0 flex-1 font-semibold text-[15px] text-neutral-950 tracking-tight leading-snug group-hover:text-emerald-800 transition-colors">
+            <button
+              type="button"
+              onClick={onClick}
+              className="block w-full truncate text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+            >
+              {poi.name}
+            </button>
           </h3>
           {Number(poi.rating) > 0 && (
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-neutral-900 shrink-0">
@@ -269,6 +284,13 @@ export default function ExplorePoiCard({
             Vì sao chọn?
           </button>
         </div>
+
+        {quickVisitSummary && (
+          <p className="flex items-center gap-1 text-xs text-neutral-600 truncate" title={`Thời điểm lý tưởng & thời lượng gợi ý: ${quickVisitSummary}`}>
+            <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-800" aria-hidden="true" />
+            <span className="truncate">{quickVisitSummary}</span>
+          </p>
+        )}
 
         <p className="text-xs text-neutral-600 line-clamp-1" title={greenBreakdown.summaryReason}>
           {greenBreakdown.summaryReason}

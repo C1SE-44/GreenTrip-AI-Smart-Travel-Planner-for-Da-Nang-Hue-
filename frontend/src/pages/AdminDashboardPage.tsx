@@ -62,6 +62,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busyPoiId, setBusyPoiId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isToastPaused, setIsToastPaused] = useState<boolean>(false);
   const [editing, setEditing] = useState<EditingPoiState | null>(null);
 
   const loadDashboard = useCallback(async () => {
@@ -93,11 +94,17 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
     void loadDashboard();
   }, [loadDashboard]);
 
-  const showToast = (message: string) => {
-    setToastMessage(message);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === message ? null : prev));
+  useEffect(() => {
+    if (!toastMessage || isToastPaused) return;
+    const timer = window.setTimeout(() => {
+      setToastMessage((prev) => (prev === toastMessage ? null : prev));
     }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage, isToastPaused]);
+
+  const showToast = (message: string) => {
+    setIsToastPaused(false);
+    setToastMessage(message);
   };
 
   const handleToggleActive = async (poi: AdminPoiItem) => {
@@ -213,10 +220,24 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
         {toastMessage && (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
+            onMouseEnter={() => setIsToastPaused(true)}
+            onMouseLeave={() => setIsToastPaused(false)}
+            onFocus={() => setIsToastPaused(true)}
+            onBlur={() => setIsToastPaused(false)}
+            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
           >
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-            <span>{toastMessage}</span>
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <span>{toastMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToastMessage(null)}
+              aria-label="Đóng thông báo"
+              className="min-h-8 min-w-8 rounded-lg px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            >
+              Đóng
+            </button>
           </div>
         )}
 

@@ -1376,15 +1376,6 @@ export default function PoiDetailSection({
                   {plusCode && <p className="text-xs text-neutral-600 mt-1">Mã Plus: {plusCode}</p>}
                 </div>
 
-                <div>
-                  <p className="text-xs font-semibold text-neutral-600">Tọa độ địa lý (WGS84)</p>
-                  <p className="text-neutral-800 font-mono text-xs mt-1">
-                    {hasDetailCoordinates
-                      ? `${poi.lat.toFixed(6)}, ${poi.lng.toFixed(6)}`
-                      : 'Chưa có tọa độ chính xác'}
-                  </p>
-                </div>
-
                 <div className="flex flex-wrap gap-2.5 pt-1">
                   <button
                     type="button"

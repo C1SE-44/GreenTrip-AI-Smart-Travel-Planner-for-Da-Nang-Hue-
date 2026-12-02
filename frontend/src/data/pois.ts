@@ -585,13 +585,8 @@ export function normalizePoi(item: NormalizablePoiInput | null | undefined, allo
   }
 
   const sourceImage = item.image_url?.trim() || item.image?.trim() || '';
-  let image = sourceImage || getDeterministicImage(cleanName, item.id ?? item.poi_id ?? cleanName, category, city);
-  let imageSourceAvailable = Boolean(sourceImage);
-  // Đảm bảo Cầu Rồng luôn hiển thị ảnh thực tế cầu rồng phun lửa Đà Nẵng, không dùng ảnh Cầu Vàng Bà Nà
-  if (cleanName.includes('Cầu Rồng') || String(item.id).includes('cau-rong')) {
-    image = 'https://images.unsplash.com/photo-1507034589631-9433cc6bc453?auto=format&fit=crop&w=1280&q=80';
-    imageSourceAvailable = true;
-  }
+  const image = sourceImage || getDeterministicImage(cleanName, item.id ?? item.poi_id ?? cleanName, category, city);
+  const imageSourceAvailable = Boolean(sourceImage);
   const gallery = Array.isArray(item.gallery_urls) && item.gallery_urls.length > 0 ? item.gallery_urls : undefined;
 
   const rawRating = Number(item.ai_metadata?.raw_rating);

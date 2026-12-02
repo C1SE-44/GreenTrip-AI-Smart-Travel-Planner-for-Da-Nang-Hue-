@@ -7,6 +7,7 @@ import type { ItineraryDay } from '@/services/itineraryService';
 
 interface ItineraryMapPanelProps {
   mapPurpose?: 'ideas' | 'itinerary';
+  embeddedInRightColumn?: boolean;
   isDetailOpen?: boolean;
   detailPanel?: ReactNode;
   tripId?: string;
@@ -32,6 +33,7 @@ interface ItineraryMapPanelProps {
 
 export default function ItineraryMapPanel({
   mapPurpose = 'itinerary',
+  embeddedInRightColumn = false,
   isDetailOpen = false,
   detailPanel,
   tripId,
@@ -59,51 +61,53 @@ export default function ItineraryMapPanel({
 
   return (
     <section
-      className={`${isDetailOpen ? 'fixed inset-0 z-[80] block md:relative md:inset-auto md:z-auto' : isMapExpanded ? 'block' : 'hidden md:block'} flex-1 h-full relative bg-white overflow-hidden`}
+      className={`${isDetailOpen ? 'fixed inset-0 z-[80] block md:relative md:inset-auto md:z-auto' : isMapExpanded ? 'block' : embeddedInRightColumn ? 'block' : 'hidden md:block'} flex-1 h-full relative bg-white overflow-hidden`}
       data-purpose="right-panel-container"
     >
-      <div className="w-full h-full p-2 md:pl-3 md:pr-6 lg:pr-[36px] md:py-4 md:pb-6">
-        <div className="w-full h-full rounded-[22px] overflow-hidden border border-neutral-200/80 shadow-[0_6px_24px_rgba(28,25,23,0.06)] relative [transform:translateZ(0)]">
+      <div className={embeddedInRightColumn ? 'w-full h-full p-2.5 sm:p-3' : 'w-full h-full p-2 md:pl-3 md:pr-6 lg:pr-[36px] md:py-4 md:pb-6'}>
+        <div className="w-full h-full rounded-[20px] overflow-hidden border border-neutral-200/80 shadow-[0_6px_24px_rgba(28,25,23,0.06)] relative flex flex-col [transform:translateZ(0)]">
           {/* Recommendation view uses the POI map without itinerary filters. */}
           {mapPurpose === 'ideas' ? (
             <div className="absolute right-3.5 top-3.5 z-[400] rounded-full border border-neutral-200 bg-white/95 px-3.5 py-2 text-xs font-semibold text-neutral-900 shadow-md">
               Địa điểm đã chọn và gợi ý
             </div>
           ) : (
-            <div className="absolute left-3.5 top-3.5 z-[500] flex items-center rounded-full border border-neutral-200/90 bg-white/95 p-1 shadow-[0_4px_16px_rgba(28,25,23,0.12)] backdrop-blur-md">
-              <button
-                type="button"
-                aria-pressed={panelViewMode === 'route'}
-                onClick={() => setPanelViewMode('route')}
-                className={`flex items-center min-h-10 gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  panelViewMode === 'route'
-                    ? 'bg-emerald-800 text-white shadow-xs'
-                    : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
-                }`}
-                title="Xem lộ trình tối ưu và đề xuất phương tiện di chuyển"
-              >
-                <Navigation size={13} className={panelViewMode === 'route' ? 'text-emerald-300' : 'text-emerald-700'} />
-                <span>Lộ trình &amp; Phương tiện</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={panelViewMode === 'pois'}
-                onClick={() => setPanelViewMode('pois')}
-                className={`flex items-center min-h-10 gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  panelViewMode === 'pois'
-                    ? 'bg-emerald-800 text-white shadow-xs'
-                    : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
-                }`}
-                title="Xem toàn bộ các điểm tham quan trên bản đồ"
-              >
-                <MapPin size={13} className={panelViewMode === 'pois' ? 'text-emerald-300' : 'text-neutral-600'} />
-                <span>Điểm tham quan ({pois.length})</span>
-              </button>
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200/80 bg-[#FCFAF5] px-3 py-2">
+              <div className="flex items-center rounded-full border border-neutral-200/90 bg-white p-0.5 shadow-2xs">
+                <button
+                  type="button"
+                  aria-pressed={panelViewMode === 'route'}
+                  onClick={() => setPanelViewMode('route')}
+                  className={`flex items-center min-h-9 gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    panelViewMode === 'route'
+                      ? 'bg-emerald-800 text-white shadow-xs'
+                      : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
+                  }`}
+                  title="Xem lộ trình tối ưu theo ngày trên bản đồ"
+                >
+                  <Navigation size={13} className={panelViewMode === 'route' ? 'text-emerald-300' : 'text-emerald-700'} aria-hidden="true" />
+                  <span>Lộ trình ngày</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={panelViewMode === 'pois'}
+                  onClick={() => setPanelViewMode('pois')}
+                  className={`flex items-center min-h-9 gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    panelViewMode === 'pois'
+                      ? 'bg-emerald-800 text-white shadow-xs'
+                      : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
+                  }`}
+                  title="Xem toàn bộ các điểm tham quan trên bản đồ"
+                >
+                  <MapPin size={13} className={panelViewMode === 'pois' ? 'text-emerald-300' : 'text-neutral-600'} aria-hidden="true" />
+                  <span>Điểm tham quan ({pois.length})</span>
+                </button>
+              </div>
             </div>
           )}
 
           {mapPurpose === 'ideas' || panelViewMode === 'pois' ? (
-            <>
+            <div className="relative min-h-0 flex-1 w-full">
               {mapPurpose === 'itinerary' && (
                 <div className="absolute right-3.5 top-3.5 z-[400] flex flex-col items-end gap-1.5">
                   {days.length > 0 && days.length <= 6 ? (
@@ -257,9 +261,9 @@ export default function ItineraryMapPanel({
                   routeDurationText={routeDurationText}
                 />
               </div>
-            </>
+            </div>
           ) : (
-            <div className="h-full w-full pt-12 md:pt-0">
+            <div className="min-h-0 flex-1 w-full">
               <ItineraryRouteMap
                 itineraryId={tripId}
                 days={days}
@@ -269,8 +273,8 @@ export default function ItineraryMapPanel({
                 selectedStopId={selectedMapPoiId}
                 onSelectStop={(stop) => onSelectPoi(stop?.poi_id || null)}
                 onDayChange={(day) => onChangeMapDayFilter(day)}
-                showStopsList
-                className="h-full w-full rounded-[22px] border-0 shadow-none"
+                showStopsList={false}
+                className="h-full w-full rounded-none border-0 shadow-none"
               />
             </div>
           )}

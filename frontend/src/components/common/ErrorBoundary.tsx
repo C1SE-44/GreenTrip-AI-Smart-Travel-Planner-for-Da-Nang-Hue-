@@ -29,39 +29,48 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: 32, fontFamily: 'sans-serif', maxWidth: 800, margin: '40px auto', background: '#fff', border: '1px solid #fee2e2', borderRadius: 16, boxShadow: '0 10px 25px rgba(0,0,0,0.05)' }}>
-          <h2 style={{ color: '#dc2626', fontSize: 22, fontWeight: 'bold', marginBottom: 12 }}>
-            ⚠️ Đã xảy ra lỗi giao diện (Runtime Error)
+        <div style={{ padding: 32, fontFamily: 'sans-serif', maxWidth: 640, margin: '48px auto', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 20, boxShadow: '0 10px 25px rgba(0,0,0,0.06)' }}>
+          <h2 style={{ color: '#111827', fontSize: 20, fontWeight: 700, marginBottom: 10 }}>
+            Đã xảy ra sự cố hiển thị
           </h2>
-          <p style={{ color: '#4b5563', fontSize: 14, marginBottom: 16 }}>
-            {this.state.error?.message || 'Lỗi không xác định'}
+          <p style={{ color: '#4b5563', fontSize: 14, lineHeight: 1.6, marginBottom: 20 }}>
+            Rất tiếc, trang vừa gặp trục trặc tạm thời khi tải nội dung. Bạn hãy tải lại trang để tiếp tục chuyến đi của mình.
           </p>
-          <pre style={{ background: '#f8fafc', padding: 16, borderRadius: 8, fontSize: 12, overflowX: 'auto', color: '#1e293b', border: '1px solid #e2e8f0', marginBottom: 20 }}>
-            {this.state.error?.stack}
-          </pre>
-          {this.state.errorInfo && (
-            <details style={{ marginBottom: 20 }}>
-              <summary style={{ cursor: 'pointer', color: '#6b7280', fontSize: 13, fontWeight: 600 }}>Chi tiết Component Stack</summary>
-              <pre style={{ background: '#f1f5f9', padding: 12, borderRadius: 8, fontSize: 11, overflowX: 'auto', marginTop: 8 }}>
-                {this.state.errorInfo.componentStack}
+          {import.meta.env.DEV && (
+            <>
+              <p style={{ color: '#b91c1c', fontSize: 13, marginBottom: 8 }}>
+                {this.state.error?.message || 'Lỗi không xác định'}
+              </p>
+              <pre style={{ background: '#f8fafc', padding: 14, borderRadius: 8, fontSize: 12, overflowX: 'auto', color: '#1e293b', border: '1px solid #e2e8f0', marginBottom: 16 }}>
+                {this.state.error?.stack}
               </pre>
-            </details>
+              {this.state.errorInfo && (
+                <details style={{ marginBottom: 18 }}>
+                  <summary style={{ cursor: 'pointer', color: '#6b7280', fontSize: 13, fontWeight: 600 }}>Chi tiết Component Stack</summary>
+                  <pre style={{ background: '#f1f5f9', padding: 12, borderRadius: 8, fontSize: 11, overflowX: 'auto', marginTop: 8 }}>
+                    {this.state.errorInfo.componentStack}
+                  </pre>
+                </details>
+              )}
+            </>
           )}
-          <div style={{ display: 'flex', gap: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
             <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{ padding: '10px 20px', background: '#065f46', color: '#fff', border: 'none', borderRadius: 9999, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+            >
+              Tải lại trang
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 localStorage.clear();
                 window.location.reload();
               }}
-              style={{ padding: '8px 18px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 9999, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+              style={{ padding: '10px 18px', background: '#f3f4f6', color: '#111827', border: '1px solid #d1d5db', borderRadius: 9999, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
             >
-              Xóa LocalStorage & Tải lại
-            </button>
-            <button
-              onClick={() => window.location.reload()}
-              style={{ padding: '8px 18px', background: '#111827', color: '#fff', border: 'none', borderRadius: 9999, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
-            >
-              Tải lại trang
+              Đặt lại dữ liệu tạm &amp; Tải lại
             </button>
           </div>
         </div>

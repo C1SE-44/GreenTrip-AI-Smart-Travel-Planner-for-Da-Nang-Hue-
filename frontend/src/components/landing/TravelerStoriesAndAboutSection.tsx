@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Compass, Leaf, Quote, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Compass, Leaf, Quote, Users } from 'lucide-react';
 import { useRevealOnScroll } from './useRevealOnScroll';
 
 type City = 'danang' | 'hue' | 'danang_hue';
@@ -58,7 +58,7 @@ const ABOUT_PILLARS = [
   {
     icon: Compass,
     title: 'Dữ liệu chuẩn hóa địa phương',
-    desc: '575+ địa điểm tại Đà Nẵng và Huế có tọa độ, giờ mở cửa và chi phí tham khảo được kiểm chứng.',
+    desc: '640+ địa điểm tại Đà Nẵng và Huế có vị trí bản đồ, giờ mở cửa và chi phí tham khảo được kiểm chứng.',
   },
   {
     icon: Users,
@@ -86,10 +86,9 @@ export function TravelerStoriesAndAboutSection({ onOpenSample }: TravelerStories
           className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8"
         >
           <div className="max-w-3xl mb-10 sm:mb-12">
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white border border-neutral-200/90 text-neutral-700 text-xs font-semibold tracking-wider uppercase mb-3.5 shadow-sm">
-              <Sparkles size={12} className="text-emerald-800" aria-hidden="true" />
-              TRẢI NGHIỆM THỰC TẾ
-            </div>
+            <p className="text-xs font-semibold text-emerald-800 mb-2.5">
+              Trải nghiệm thực tế
+            </p>
             <h2
               id="stories-heading"
               className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-[#111111] tracking-[-0.03em] leading-[1.15]"
@@ -209,10 +208,9 @@ export function TravelerStoriesAndAboutSection({ onOpenSample }: TravelerStories
 
               {/* Right narrative */}
               <div className="lg:col-span-6">
-                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-emerald-50 border border-emerald-900/15 text-emerald-900 text-xs font-semibold tracking-wider uppercase mb-3.5">
-                  <Leaf size={12} aria-hidden="true" />
-                  VỀ GREENTRIP AI
-                </div>
+                <p className="text-xs font-semibold text-emerald-800 mb-2.5">
+                  Về GreenTrip AI
+                </p>
                 <h2
                   id="about-heading"
                   className="text-3xl sm:text-4xl font-extrabold text-[#111111] tracking-[-0.03em] leading-[1.15]"
@@ -249,7 +247,7 @@ export function TravelerStoriesAndAboutSection({ onOpenSample }: TravelerStories
                     to="/explore"
                     className="aui-press inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-neutral-900 hover:bg-emerald-950 px-5 py-2.5 text-xs sm:text-sm font-semibold !text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    <span>Khám phá 575+ điểm đến</span>
+                    <span>Khám phá 640+ điểm đến</span>
                     <ArrowRight size={15} aria-hidden="true" />
                   </Link>
                   <Link

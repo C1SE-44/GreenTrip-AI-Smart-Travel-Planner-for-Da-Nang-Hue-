@@ -1,9 +1,12 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+import logging
+import re
+from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from app.config import Settings, get_settings
 from app.db import neo4j
@@ -23,6 +26,24 @@ from app.saved_places.router import router as saved_places_router
 from app.itineraries.router import router as itineraries_router
 from app.transport.router import router as transport_router
 
+logger = logging.getLogger(__name__)
+
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+SECURITY_RESPONSE_HEADERS: dict[str, str] = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(self)",
+}
+
+
+def _resolve_request_id(header_value: str | None) -> str:
+    candidate = (header_value or "").strip()
+    if candidate and _SAFE_REQUEST_ID_RE.fullmatch(candidate):
+        return candidate
+    return uuid4().hex
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -35,16 +56,56 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="GreenTrip AI API", lifespan=lifespan)
 
+
 def configure_cors(target: FastAPI, settings: Settings) -> None:
     target.add_middleware(
         CORSMiddleware, allow_origins=settings.cors_allowed_origins, allow_credentials=True,
         allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "Accept"],
-        expose_headers=["X-Cache", "Retry-After"],
+        allow_headers=["Content-Type", "Authorization", "Accept", "X-Request-ID", "X-Idempotency-Key"],
+        expose_headers=["X-Cache", "Retry-After", "X-Request-ID"],
     )
 
 
+def configure_security_and_error_hygiene(target: FastAPI) -> None:
+    @target.middleware("http")
+    async def attach_request_id_and_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request_id = _resolve_request_id(request.headers.get("X-Request-ID"))
+        request.state.request_id = request_id
+        response = await call_next(request)
+        response.headers.setdefault("X-Request-ID", request_id)
+        for header_name, header_value in SECURITY_RESPONSE_HEADERS.items():
+            response.headers.setdefault(header_name, header_value)
+        return response
+
+    @target.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", None) or _resolve_request_id(
+            request.headers.get("X-Request-ID")
+        )
+        # Keep stack traces and internal exception details in server logs only (never in client responses).
+        logger.exception(
+            "Unhandled API error request_id=%s method=%s path=%s",
+            request_id,
+            request.method,
+            request.url.path,
+            exc_info=exc,
+        )
+        headers = {"X-Request-ID": request_id, **SECURITY_RESPONSE_HEADERS}
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.",
+                "request_id": request_id,
+            },
+            headers=headers,
+        )
+
+
 configure_cors(app, get_settings())
+configure_security_and_error_hygiene(app)
 
 app.include_router(auth_router)
 app.include_router(admin_router)

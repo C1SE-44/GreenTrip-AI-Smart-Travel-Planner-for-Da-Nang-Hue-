@@ -313,7 +313,7 @@ export function HeroSearchPill({
               e.preventDefault();
               handleOpenChat();
             }}
-            className="aui-popover-in relative flex w-full flex-col rounded-[28px] border border-[#1C2520]/10 bg-white/95 p-2 shadow-[0_16px_40px_rgba(28,37,32,0.08)] backdrop-blur-xl sm:flex-row sm:items-center sm:rounded-[9999px]"
+            className="aui-popover-in relative flex w-full flex-col rounded-[28px] border border-[#1C2520]/10 bg-white/95 p-2 shadow-[0_16px_40px_rgba(28,37,32,0.08)] backdrop-blur-xl focus-within:border-[#286247] focus-within:ring-2 focus-within:ring-[#286247]/25 sm:flex-row sm:items-center sm:rounded-[9999px]"
           >
             <label htmlFor="hero-ai-prompt" className="sr-only">
               Mô tả gu du lịch của bạn để hỏi Trợ lý AI

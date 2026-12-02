@@ -9,6 +9,8 @@ export interface UserTrip {
   destination: string;
   startDate?: string;
   peopleCount: number;
+  hasExplicitWhen?: boolean;
+  hasExplicitWho?: boolean;
   tags?: string[];
   budgetTier?: string;
   flexibleDays?: number;
@@ -61,6 +63,24 @@ const KNOWN_MISMATCHED_TRIP_COVERS = [
 ];
 
 export type ExploreTabId = 'for-you' | 'quan-an' | 'di-tich' | 'canh-quan' | 'chua' | 'luu-tru';
+
+export function formatTripBudgetLabel(
+  budgetTier?: string | null,
+  totalBudget?: number | null,
+): string | null {
+  if (typeof totalBudget === 'number' && Number.isFinite(totalBudget) && totalBudget > 0) {
+    return `${new Intl.NumberFormat('vi-VN').format(totalBudget)} ₫`;
+  }
+  const raw = budgetTier?.trim();
+  if (!raw) return null;
+  const normalized = raw.toLowerCase();
+  if (normalized === 'budget' || normalized === '$') return '$ Tiết kiệm';
+  if (normalized === 'standard' || normalized === '$$') return '$$ Tiêu chuẩn';
+  if (normalized === 'luxury' || normalized === '$$$' || normalized === 'upgrade') return '$$$ Cao cấp';
+  if (normalized === '$$$$') return '$$$$ Sang trọng';
+  if (normalized.includes('dining:')) return 'Ngân sách tùy chỉnh';
+  return raw;
+}
 
 export const CATEGORY_META: Record<PoiCategory, { icon: string; label: string }> = {
   'quan-an': { icon: 'ph-fork-knife', label: 'Quán ăn' },

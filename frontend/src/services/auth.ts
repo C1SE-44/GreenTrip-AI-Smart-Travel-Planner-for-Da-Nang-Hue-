@@ -1,4 +1,12 @@
 import { API_BASE_URL } from '../lib/api';
+import { bindGuestSaveIntent, cancelGuestSaveIntent } from './guestSaveIntent';
+import {
+  type AuthenticatedUserProfile,
+  type UserRole,
+  normalizeUserRole,
+} from '../types/auth';
+
+export type { UserRole };
 export class ApiError extends Error {
   status: number;
   detail?: string;
@@ -9,6 +17,59 @@ export class ApiError extends Error {
     this.status = status;
     this.detail = detail;
   }
+}
+
+function translateBackendAuthDetail(raw: string): string {
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('invalid email or password')) {
+    return 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.';
+  }
+  if (lower.includes('email is already registered')) {
+    return 'Email này đã được đăng ký. Vui lòng chuyển sang đăng nhập.';
+  }
+  if (lower.includes('invalid email format')) {
+    return 'Định dạng email không hợp lệ (ví dụ: ten@gmail.com).';
+  }
+  if (lower.includes('at least 8 characters')) {
+    return 'Mật khẩu phải có ít nhất 8 ký tự.';
+  }
+  if (lower.includes('full name cannot be empty')) {
+    return 'Vui lòng nhập họ và tên của bạn.';
+  }
+  if (lower.includes('invalid phone number format')) {
+    return 'Số điện thoại không hợp lệ (gồm 9–15 chữ số).';
+  }
+  if (lower.includes('current password is incorrect')) {
+    return 'Mật khẩu hiện tại không chính xác.';
+  }
+  return trimmed;
+}
+
+export function extractApiErrorMessage(errorData: unknown, fallback: string): string {
+  if (!errorData || typeof errorData !== 'object') {
+    return fallback;
+  }
+  const detail = (errorData as { detail?: unknown }).detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return translateBackendAuthDetail(detail);
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0];
+    if (first && typeof first === 'object' && 'msg' in first && typeof (first as { msg?: unknown }).msg === 'string') {
+      return translateBackendAuthDetail((first as { msg: string }).msg);
+    }
+  }
+  return fallback;
+}
+
+export function saveAuthSession(token: string): void {
+  const previousToken = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  if (!previousToken) bindGuestSaveIntent(token);
+  else cancelGuestSaveIntent();
+  localStorage.setItem('access_token', token);
+  sessionStorage.setItem('access_token', token);
+  window.dispatchEvent(new Event('auth-change'));
 }
 
 export interface SignupPayload {
@@ -53,13 +114,11 @@ export async function checkEmail(email: string): Promise<CheckEmailResponse> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Kiểm tra email thất bại. Vui lòng thử lại.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Kiểm tra email thất bại. Vui lòng thử lại.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
   return response.json();
@@ -91,19 +150,16 @@ export async function signup(payload: SignupPayload): Promise<SignupResponse> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Đăng ký tài khoản thất bại. Vui lòng thử lại.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Đăng ký tài khoản thất bại. Vui lòng thử lại.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
   const data: SignupResponse = await response.json();
   if (data.access_token) {
-    localStorage.setItem('access_token', data.access_token);
-    sessionStorage.setItem('access_token', data.access_token);
+    saveAuthSession(data.access_token);
   }
   return data;
 }
@@ -119,13 +175,11 @@ export async function verifyEmail(token: string): Promise<VerifyEmailResponse> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Liên kết xác nhận không hợp lệ hoặc đã hết hạn.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Liên kết xác nhận không hợp lệ hoặc đã hết hạn.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
   return response.json();
@@ -142,13 +196,11 @@ export async function resendVerification(email: string): Promise<VerifyEmailResp
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Không thể gửi lại email xác nhận.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Không thể gửi lại email xác nhận.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
   return response.json();
@@ -165,16 +217,18 @@ export async function login(payload: LoginPayload): Promise<TokenResponse> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
-  return response.json();
+  const data: TokenResponse = await response.json();
+  if (data.access_token) {
+    saveAuthSession(data.access_token);
+  }
+  return data;
 }
 
 export interface GoogleLoginResponse {
@@ -214,19 +268,16 @@ export async function googleLogin(credential: string): Promise<GoogleLoginRespon
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Đăng nhập với Google thất bại. Vui lòng thử lại.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Đăng nhập với Google thất bại. Vui lòng thử lại.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
   const data: GoogleLoginResponse = await response.json();
   if (data.access_token) {
-    localStorage.setItem('access_token', data.access_token);
-    sessionStorage.setItem('access_token', data.access_token);
+    saveAuthSession(data.access_token);
   }
   return data;
 }
@@ -242,16 +293,18 @@ export async function verifyOtp(payload: VerifyOtpPayload): Promise<TokenRespons
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Xác thực mã OTP thất bại. Vui lòng thử lại.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Xác thực mã OTP thất bại. Vui lòng thử lại.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
-  return response.json();
+  const data: TokenResponse = await response.json();
+  if (data.access_token) {
+    saveAuthSession(data.access_token);
+  }
+  return data;
 }
 
 export async function resendOtp(payload: ResendOtpPayload): Promise<ResendOtpResponse> {
@@ -265,31 +318,52 @@ export async function resendOtp(payload: ResendOtpPayload): Promise<ResendOtpRes
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    let errorMessage = 'Không thể gửi lại mã OTP lúc này.';
-
-    if (errorData && typeof errorData.detail === 'string') {
-      errorMessage = errorData.detail;
-    }
-
-    throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
+    const errorMessage = extractApiErrorMessage(
+      errorData,
+      'Không thể gửi lại mã OTP lúc này.'
+    );
+    throw new ApiError(errorMessage, response.status, errorMessage);
   }
 
   return response.json();
 }
 
-export interface UserProfile {
-  user_id: string;
-  full_name: string;
-  email: string;
-  phone?: string | null;
-  role: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
+export type UserProfile = AuthenticatedUserProfile;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function parseUserProfile(raw: unknown): UserProfile {
+  if (!isRecord(raw) || typeof raw['user_id'] !== 'string' || typeof raw['email'] !== 'string') {
+    throw new Error('Dữ liệu hồ sơ người dùng không hợp lệ.');
+  }
+  return {
+    user_id: raw['user_id'],
+    full_name: typeof raw['full_name'] === 'string' ? raw['full_name'] : raw['email'],
+    email: raw['email'],
+    phone: typeof raw['phone'] === 'string' ? raw['phone'] : null,
+    role: normalizeUserRole(raw['role']),
+    status: typeof raw['status'] === 'string' ? raw['status'] : 'ACTIVE',
+    created_at: typeof raw['created_at'] === 'string' ? raw['created_at'] : '',
+    updated_at: typeof raw['updated_at'] === 'string' ? raw['updated_at'] : '',
+    avatar_url: typeof raw['avatar_url'] === 'string' ? raw['avatar_url'] : null,
+    has_password: typeof raw['has_password'] === 'boolean' ? raw['has_password'] : null,
+  };
+}
+
+export function getAccessToken(): string | null {
+  return localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+}
+
+export function clearAuthSession(): void {
+  localStorage.removeItem('access_token');
+  sessionStorage.removeItem('access_token');
+  window.dispatchEvent(new Event('auth-change'));
 }
 
 export async function getMe(): Promise<UserProfile> {
-  const token = localStorage.getItem('access_token') || sessionStorage.getItem('access_token');
+  const token = getAccessToken();
   if (!token) {
     throw new ApiError('Chưa đăng nhập', 401);
   }
@@ -311,7 +385,8 @@ export async function getMe(): Promise<UserProfile> {
     throw new ApiError(errorMessage, response.status, typeof errorData?.detail === 'string' ? errorData.detail : undefined);
   }
 
-  return response.json();
+  const payload: unknown = await response.json();
+  return parseUserProfile(payload);
 }
 
 

@@ -1,8 +1,25 @@
 import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, ArrowLeft, RefreshCw, Mail } from 'lucide-react';
-import { login, signup, googleLogin, checkEmail, verifyOtp, resendOtp, ApiError } from '@/services/auth';
+import {
+  ArrowLeft,
+  RefreshCw,
+  Mail,
+  Check,
+  X,
+} from 'lucide-react';
+import GoogleSignInButton from './GoogleSignInButton';
+import PasswordStrengthField from './PasswordStrengthField';
+import {
+  login,
+  signup,
+  googleLogin,
+  checkEmail,
+  verifyOtp,
+  resendOtp,
+  saveAuthSession,
+  ApiError,
+} from '@/services/auth';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -12,15 +29,46 @@ interface LoginModalProps {
   onRegisterSuccess?: () => void;
 }
 
-// Mock "database" mẫu dự phòng
-const MOCK_USERS: Record<string, string> = {
-  'admin@gmail.com': '1111',
-};
-
 type Step = 'email' | 'login' | 'register' | 'otp';
+
+const CLIENT_EMAIL_RE = /^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/;
 
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function suggestDisplayNameFromEmail(rawEmail: string): string {
+  const localPart = (rawEmail.split('@')[0] || '').trim();
+  if (!localPart) return '';
+  const cleaned = localPart.replace(/[._-]+/g, ' ').replace(/\d+$/g, '').trim();
+  if (!cleaned) return localPart;
+  return cleaned
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function syncOnboardingNameToStorage(fullName: string): void {
+  const trimmed = fullName.trim();
+  if (!trimmed) return;
+  try {
+    const parts = trimmed.split(/\s+/);
+    const firstName = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+    const lastName = parts.length > 1 ? parts.slice(0, -1).join(' ') : '';
+    const existingRaw = localStorage.getItem('greentrip_onboarding_profile');
+    const existing = existingRaw ? (JSON.parse(existingRaw) as Record<string, unknown>) : {};
+    localStorage.setItem(
+      'greentrip_onboarding_profile',
+      JSON.stringify({
+        ...existing,
+        firstName: existing.firstName || firstName,
+        lastName: existing.lastName || lastName,
+      })
+    );
+  } catch {
+    // Ignore browser storage errors cleanly
+  }
 }
 
 export default function LoginModal({
@@ -34,9 +82,6 @@ export default function LoginModal({
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // 6 ô OTP rời
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
@@ -44,9 +89,13 @@ export default function LoginModal({
 
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState('');
+  const [emailTouched, setEmailTouched] = useState(false);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [otpSessionToken, setOtpSessionToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleSuccess, setGoogleSuccess] = useState(false);
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   const navigate = useNavigate();
 
@@ -54,7 +103,6 @@ export default function LoginModal({
     setMounted(true);
   }, []);
 
-  // Đếm ngược 60s cho mã OTP
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (countdown > 0) {
@@ -65,31 +113,36 @@ export default function LoginModal({
     };
   }, [countdown]);
 
-  // Khóa cuộn trang khi modal mở
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
+    if (!isOpen) {
       document.body.style.overflow = 'unset';
+      return;
     }
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loading) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = 'unset';
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, loading, onClose]);
 
-  // Reset form khi đóng modal
   useEffect(() => {
     if (!isOpen) {
       const timer = setTimeout(() => {
         setStep('email');
         setEmail('');
         setPassword('');
-        setConfirmPassword('');
-        setShowPassword(false);
-        setShowConfirmPassword(false);
+        setGoogleBusy(false);
+        setGoogleSuccess(false);
         setOtpDigits(['', '', '', '', '', '']);
         setCountdown(0);
         setError('');
+        setEmailTouched(false);
         setAttemptedSubmit(false);
         setOtpSessionToken(null);
         setLoading(false);
@@ -98,7 +151,6 @@ export default function LoginModal({
     }
   }, [isOpen]);
 
-  // Focus ô OTP đầu tiên khi vào step 'otp'
   useEffect(() => {
     if (step === 'otp') {
       const timer = setTimeout(() => {
@@ -108,14 +160,11 @@ export default function LoginModal({
     }
   }, [step]);
 
-  const hasUppercase = /[A-Z]/.test(password);
-  const hasNumber = /[0-9]/.test(password);
-  const hasSymbol = /[^A-Za-z0-9]/.test(password);
+  const hasMinLength = password.length >= 8;
 
   const handleOtpChange = (index: number, value: string) => {
     const cleanVal = value.replace(/\D/g, '');
 
-    // Nếu paste cả chuỗi (vd paste 6 số)
     if (cleanVal.length > 1) {
       const pasted = cleanVal.slice(0, 6).split('');
       const newDigits = [...otpDigits];
@@ -133,7 +182,6 @@ export default function LoginModal({
     setOtpDigits(newDigits);
     setError('');
 
-    // Tự động nhảy sang ô tiếp theo
     if (cleanVal && index < 5) {
       otpInputsRef.current[index + 1]?.focus();
     }
@@ -145,20 +193,22 @@ export default function LoginModal({
         otpInputsRef.current[index - 1]?.focus();
       }
     } else if (e.key === 'Enter') {
-      handleContinue();
+      void handleContinue();
     }
   };
 
   const handleResendOtp = async () => {
     if (!email) return;
     setError('');
+    if (!otpSessionToken) {
+      setError('Phiên xác thực OTP không hợp lệ. Vui lòng đăng nhập lại.');
+      return;
+    }
     try {
-      if (otpSessionToken) {
-        await resendOtp({
-          email: email.trim().toLowerCase(),
-          otp_session_token: otpSessionToken,
-        });
-      }
+      await resendOtp({
+        email: email.trim().toLowerCase(),
+        otp_session_token: otpSessionToken,
+      });
       setCountdown(60);
       setOtpDigits(['', '', '', '', '', '']);
       otpInputsRef.current[0]?.focus();
@@ -170,20 +220,28 @@ export default function LoginModal({
   const handleGoogleClick = async () => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId || !window.google?.accounts?.id) {
-      setError('Đang chuẩn bị xác thực Google...');
+      setError('Xác thực Google chưa sẵn sàng. Bạn có thể dùng email ở trên.');
       return;
     }
 
     try {
+      setGoogleBusy(true);
       window.google.accounts.id.initialize({
         client_id: clientId,
         callback: async (response: { credential?: string }) => {
-          if (!response.credential) return;
+          if (!response.credential) {
+            setGoogleBusy(false);
+            return;
+          }
           try {
             setLoading(true);
             const res = await googleLogin(response.credential);
+            setGoogleBusy(false);
+            setGoogleSuccess(true);
             if (res.access_token || !res.require_otp) {
-              window.dispatchEvent(new Event('auth-change'));
+              if (res.access_token) {
+                saveAuthSession(res.access_token);
+              }
               onClose();
               if (onLoginSuccess) onLoginSuccess();
               else navigate('/explore');
@@ -194,6 +252,8 @@ export default function LoginModal({
               setCountdown(60);
             }
           } catch (err: unknown) {
+            setGoogleBusy(false);
+            setGoogleSuccess(false);
             setError(getErrorMessage(err, 'Đăng nhập Google thất bại. Vui lòng thử lại.'));
           } finally {
             setLoading(false);
@@ -203,48 +263,64 @@ export default function LoginModal({
 
       window.google.accounts.id.prompt();
     } catch (err: unknown) {
+      setGoogleBusy(false);
       setError(getErrorMessage(err, 'Không thể mở xác thực Google.'));
     }
+  };
+
+  const switchToRegisterStep = () => {
+    setStep('register');
+    setError('');
+    setAttemptedSubmit(false);
+  };
+
+  const switchToLoginStep = () => {
+    setStep('login');
+    setError('');
+    setAttemptedSubmit(false);
   };
 
   const handleContinue = async () => {
     setError('');
     setAttemptedSubmit(true);
 
-    // BƯỚC 1: Nhập email (Tự động kiểm tra tài khoản đã tồn tại hay chưa)
+    // BƯỚC 1: Nhập email -> Tự nhận diện tài khoản cũ hoặc mới
     if (step === 'email') {
       const cleanEmail = email.trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes('@')) {
-        setError('Vui lòng nhập email hợp lệ.');
+      if (!cleanEmail || !CLIENT_EMAIL_RE.test(cleanEmail)) {
+        setError('Vui lòng nhập địa chỉ email hợp lệ (ví dụ: ten@gmail.com).');
         return;
       }
       setLoading(true);
       try {
         const check = await checkEmail(cleanEmail);
+        setEmail(cleanEmail);
         setAttemptedSubmit(false);
         if (check.exists) {
-          setStep('login');
+          switchToLoginStep();
         } else {
-          setStep('register');
+          switchToRegisterStep();
         }
-      } catch {
-        // Fallback kiểm tra mock nếu offline hoặc kiểm tra ban đầu
-        if (MOCK_USERS[cleanEmail] || initialMode === 'login') {
-          setStep('login');
-        } else {
-          setStep('register');
+      } catch (err: unknown) {
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          setError(err.message);
+          return;
         }
+        setError(getErrorMessage(err, 'Không thể kết nối máy chủ. Vui lòng thử lại.'));
       } finally {
         setLoading(false);
       }
     }
-    // BƯỚC 2A: Đăng nhập (tài khoản đã tồn tại)
+    // BƯỚC 2A: Đăng nhập (1 ô mật khẩu duy nhất)
     else if (step === 'login') {
+      if (!password) {
+        setError('Vui lòng nhập mật khẩu của bạn.');
+        return;
+      }
       setLoading(true);
       try {
         const res = await login({ email: email.trim().toLowerCase(), password });
-        localStorage.setItem('access_token', res.access_token);
-        window.dispatchEvent(new Event('auth-change'));
+        saveAuthSession(res.access_token);
         onClose();
         if (onLoginSuccess) {
           onLoginSuccess();
@@ -252,45 +328,33 @@ export default function LoginModal({
           navigate('/explore');
         }
       } catch (err: unknown) {
-        // Fallback kiểm tra mock nếu offline hoặc tài khoản mẫu
-        const correctPass = MOCK_USERS[email.toLowerCase()];
-        if (correctPass && password === correctPass) {
-          localStorage.setItem('access_token', 'mock-user-token');
-          window.dispatchEvent(new Event('auth-change'));
-          onClose();
-          if (onLoginSuccess) onLoginSuccess();
-          else navigate('/explore');
-          return;
-        }
-        setError(getErrorMessage(err, 'Mật khẩu không đúng, vui lòng thử lại.'));
+        setError(getErrorMessage(err, 'Email hoặc mật khẩu không chính xác.'));
       } finally {
         setLoading(false);
       }
     }
-    // BƯỚC 2B: Thiết lập mật khẩu đăng ký
+    // BƯỚC 2B: Đăng ký tối giản (chỉ Email + 1 ô Mật khẩu >= 8 ký tự, tự động tạo tên từ email)
     else if (step === 'register') {
-      if (!hasUppercase || !hasNumber || !hasSymbol) {
-        return;
-      }
-      if (!confirmPassword) {
-        setError('Vui lòng nhập lại mật khẩu.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Mật khẩu nhập lại không khớp.');
+      const cleanName = suggestDisplayNameFromEmail(email) || email.split('@')[0] || 'Du khách';
+      if (!hasMinLength) {
+        setError('Mật khẩu cần có ít nhất 8 ký tự.');
         return;
       }
 
       setLoading(true);
       try {
         const res = await signup({
-          full_name: email.split('@')[0],
+          full_name: cleanName,
           email: email.trim().toLowerCase(),
           password,
         });
 
+        syncOnboardingNameToStorage(cleanName);
+
         if (res.access_token || !res.require_otp) {
-          window.dispatchEvent(new Event('auth-change'));
+          if (res.access_token) {
+            saveAuthSession(res.access_token);
+          }
           onClose();
           if (onRegisterSuccess) {
             onRegisterSuccess();
@@ -306,6 +370,7 @@ export default function LoginModal({
           setOtpSessionToken(res.otp_session_token);
         }
         setError('');
+        setEmailTouched(false);
         setAttemptedSubmit(false);
         setCountdown(60);
         setOtpDigits(['', '', '', '', '', '']);
@@ -313,7 +378,7 @@ export default function LoginModal({
       } catch (err: unknown) {
         if (err instanceof ApiError && err.status === 409) {
           setStep('login');
-          setError('Email đã được đăng ký. Vui lòng nhập mật khẩu để đăng nhập.');
+          setError('Email này đã có tài khoản. Vui lòng nhập mật khẩu để đăng nhập.');
           return;
         }
         setError(getErrorMessage(err, 'Đăng ký thất bại. Vui lòng thử lại.'));
@@ -321,28 +386,27 @@ export default function LoginModal({
         setLoading(false);
       }
     }
-    // BƯỚC 3: Xác thực mã OTP qua Gmail
+    // BƯỚC 3: Xác thực OTP (nếu bật 2FA)
     else if (step === 'otp') {
       const fullOtp = otpDigits.join('');
       if (fullOtp.length < 6) {
-        setError('Vui lòng nhập đầy đủ 6 chữ số mã xác thực.');
+        setError('Vui lòng nhập đủ 6 chữ số mã xác thực.');
+        return;
+      }
+      if (!otpSessionToken) {
+        setError('Phiên xác thực đã hết hạn. Vui lòng thử lại.');
         return;
       }
 
       setLoading(true);
       try {
-        if (otpSessionToken) {
-          const res = await verifyOtp({
-            email: email.trim().toLowerCase(),
-            otp_code: fullOtp,
-            otp_session_token: otpSessionToken,
-          });
-          localStorage.setItem('access_token', res.access_token);
-        } else {
-          localStorage.setItem('access_token', 'mock-user-token');
-        }
+        const res = await verifyOtp({
+          email: email.trim().toLowerCase(),
+          otp_code: fullOtp,
+          otp_session_token: otpSessionToken,
+        });
+        saveAuthSession(res.access_token);
 
-        window.dispatchEvent(new Event('auth-change'));
         onClose();
         if (onRegisterSuccess) {
           onRegisterSuccess();
@@ -365,301 +429,349 @@ export default function LoginModal({
   const isRegister = step === 'register';
   const isEmailStep = step === 'email';
   const isOtpStep = step === 'otp';
-  const showPasswordErrors = isRegister && attemptedSubmit && (!hasUppercase || !hasNumber || !hasSymbol);
-  const fullOtp = otpDigits.join('');
+  const showPasswordErrors = isRegister && attemptedSubmit && !hasMinLength;
+
+  const headerTitle = isEmailStep
+    ? initialMode === 'register'
+      ? 'Tạo tài khoản'
+      : 'Đăng nhập hoặc đăng ký'
+    : isLogin
+      ? 'Đăng nhập'
+      : isRegister
+        ? 'Hoàn tất đăng ký'
+        : 'Xác thực email';
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center px-4">
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="greentrip-auth-modal-title"
+    >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-[4px] animate-fadeIn"
+        className="absolute inset-0 bg-neutral-950/50 backdrop-blur-[2px] animate-fadeIn"
         onClick={onClose}
       />
 
-      {/* Modal Card */}
-      <div className="relative w-full max-w-[480px] max-h-[92vh] overflow-y-auto rounded-[28px] bg-white px-9 pt-9 pb-8 shadow-2xl animate-fadeInScale border border-gray-100/80">
-        {/* Navigation Top Bar: Back & Close Buttons */}
-        <div className="flex items-center justify-between mb-5">
-          {isOtpStep ? (
-            <button
-              onClick={() => {
-                setStep('register');
-                setError('');
-              }}
-              className="w-9 h-9 rounded-full flex items-center justify-center text-gray-500 hover:text-black hover:bg-gray-100 transition-colors cursor-pointer"
-              aria-label="Quay lại"
-            >
-              <ArrowLeft size={18} />
-            </button>
-          ) : (
-            <div className="w-9 h-9" />
-          )}
-
-          <button
-            onClick={onClose}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-gray-400 hover:text-black hover:bg-gray-100 transition-colors text-base cursor-pointer"
-            aria-label="Đóng"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Header Icon & Brand Badge */}
-        <div className="flex items-center gap-2 mb-2">
-          {isOtpStep ? (
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shadow-xs">
-              <Mail size={20} />
-            </div>
-          ) : (
-            <span className="text-3xl leading-none">👋</span>
-          )}
-        </div>
-
-        {/* Title */}
-        <h2 className="font-heading text-[1.65rem] font-extrabold tracking-tight text-gray-950 leading-tight">
-          {isEmailStep && 'Welcome to GreenTrip'}
-          {isLogin && 'Chào mừng trở lại!'}
-          {isRegister && 'Tạo tài khoản'}
-          {isOtpStep && 'Xác thực tài khoản'}
-        </h2>
-
-        {/* Subtitle */}
-        {isLogin && (
-          <p className="mt-1.5 mb-6 text-[14px] font-normal text-gray-500">
-            Nhập mật khẩu để tiếp tục.
-          </p>
-        )}
-        {isRegister && (
-          <p className="mt-1.5 mb-6 text-[14px] font-normal text-gray-500">
-            Đăng ký GreenTrip nhanh chóng và miễn phí.
-          </p>
-        )}
-        {isOtpStep && (
-          <p className="mt-1.5 mb-6 text-[14px] font-normal text-gray-500 leading-relaxed">
-            Mã xác thực 6 chữ số đã được gửi tới Gmail:
-            <br />
-            <span className="font-semibold text-gray-900 inline-flex items-center gap-1.5 mt-0.5">
-              {email}
-            </span>
-          </p>
-        )}
-
-        {/* Form Body */}
-        <div className={isEmailStep ? 'mt-4' : 'mt-0'}>
-          {/* 1. Email Step */}
-          {isEmailStep && (
-            <input
-              type="email"
-              placeholder="Email của bạn"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleContinue()}
-              autoFocus
-              className="w-full rounded-full border border-gray-300 px-5 py-3.5 text-[15px] font-normal text-gray-900 placeholder:text-gray-400 placeholder:font-light focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all mb-3"
-            />
-          )}
-
-          {/* 2. Email preview pill (khi ở bước Login hoặc Register) */}
-          {(isLogin || isRegister) && (
-            <div className="flex items-center justify-between rounded-full border border-gray-200 bg-gray-50/80 px-5 py-3 mb-3">
-              <span className="text-[14px] font-normal text-gray-700 truncate mr-2">{email}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('email');
-                  setPassword('');
-                  setConfirmPassword('');
-                  setError('');
-                }}
-                className="text-[13px] font-bold text-gray-600 hover:text-black transition-colors shrink-0 cursor-pointer"
-              >
-                Đổi
-              </button>
-            </div>
-          )}
-
-          {/* 3. Password input (Login hoặc Register) */}
-          {(isLogin || isRegister) && (
-            <div className="relative mb-2">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Mật khẩu"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleContinue()}
-                autoFocus
-                className={`w-full rounded-full border px-5 py-3.5 pr-12 text-[15px] font-normal text-gray-900 placeholder:text-gray-400 placeholder:font-light focus:outline-none transition-all ${
-                  showPasswordErrors
-                    ? 'border-[#E25C43] focus:border-[#E25C43] focus:ring-1 focus:ring-[#E25C43]'
-                    : 'border-gray-300 focus:border-black focus:ring-1 focus:ring-black'
-                }`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black transition-colors cursor-pointer"
-                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          )}
-
-          {/* Registration Password Requirements Checklist */}
-          {showPasswordErrors && (
-            <div className="mb-3 px-2 text-[13px] text-[#E25C43] flex flex-col gap-1 font-normal">
-              {!hasUppercase && <span>• Phải chứa ít nhất một chữ cái viết hoa.</span>}
-              {!hasNumber && <span>• Phải chứa ít nhất một số</span>}
-              {!hasSymbol && <span>• Phải chứa ít nhất một ký hiệu</span>}
-            </div>
-          )}
-
-          {/* Confirm Password input (chỉ ở bước Đăng ký) */}
-          {isRegister && (
-            <div className="relative mb-3">
-              <input
-                type={showConfirmPassword ? 'text' : 'password'}
-                placeholder="Nhập lại mật khẩu"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleContinue()}
-                className={`w-full rounded-full border px-5 py-3.5 pr-12 text-[15px] font-normal text-gray-900 placeholder:text-gray-400 placeholder:font-light focus:outline-none transition-all ${
-                  attemptedSubmit && confirmPassword && password !== confirmPassword
-                    ? 'border-[#E25C43] focus:border-[#E25C43] focus:ring-1 focus:ring-[#E25C43]'
-                    : 'border-gray-300 focus:border-black focus:ring-1 focus:ring-black'
-                }`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirmPassword((v) => !v)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black transition-colors cursor-pointer"
-                aria-label={showConfirmPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-              >
-                {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          )}
-
-          {/* 4. OTP Step (Giao diện 6 ô chuẩn Mindtrip / FinTech hiện đại) */}
-          {isOtpStep && (
-            <div className="py-2 mb-6">
-              <div className="flex items-center justify-between gap-2.5 max-w-[360px] mx-auto">
-                {otpDigits.map((digit, idx) => (
-                  <input
-                    key={idx}
-                    ref={(el) => {
-                      otpInputsRef.current[idx] = el;
-                    }}
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => handleOtpChange(idx, e.target.value)}
-                    onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                    className={`w-12 h-14 text-center text-xl font-bold rounded-2xl border transition-all outline-none ${
-                      digit
-                        ? 'border-black bg-gray-50/50 text-black shadow-xs'
-                        : 'border-gray-200 bg-white text-gray-900 hover:border-gray-300 focus:border-black focus:ring-2 focus:ring-black/10'
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {/* Hàng đếm ngược gửi lại mã */}
-              <div className="mt-5 text-center text-[13px] text-gray-500 flex items-center justify-center gap-1.5">
-                <span>Bạn chưa nhận được mã?</span>
-                {countdown > 0 ? (
-                  <span className="font-medium text-gray-400">
-                    Gửi lại ({countdown}s)
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleResendOtp}
-                    className="inline-flex items-center gap-1 font-bold text-black hover:underline cursor-pointer"
-                  >
-                    <RefreshCw size={12} />
-                    <span>Gửi lại ngay</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Error Message */}
-          {error && (
-            <p className="mb-3.5 text-[13.5px] font-normal text-[#E25C43] px-2 text-center animate-fadeIn">
-              {error}
-            </p>
-          )}
-
-          {/* CTA Button */}
-          <button
-            onClick={handleContinue}
-            disabled={loading}
-            className={`w-full rounded-full py-3.5 text-[15px] font-bold text-white transition-all cursor-pointer shadow-sm active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2 ${
-              isOtpStep && fullOtp.length < 6
-                ? 'bg-black/90 hover:bg-black'
-                : 'bg-black hover:bg-gray-900'
-            }`}
-          >
-            {loading && <RefreshCw className="h-4 w-4 animate-spin text-white" />}
-            {isEmailStep && 'Tiếp tục'}
-            {isLogin && 'Đăng nhập'}
-            {isRegister && 'Tiếp tục'}
-            {isOtpStep && 'Xác nhận & Hoàn tất'}
-          </button>
-        </div>
-
-        {/* Divider & Google (chỉ hiển thị ở bước Email và Login/Register) */}
-        {!isOtpStep && (
-          <>
-            <div className="flex items-center gap-4 my-5">
-              <div className="h-px flex-1 bg-gray-200" />
-              <span className="text-sm font-light text-gray-500">hoặc</span>
-              <div className="h-px flex-1 bg-gray-200" />
-            </div>
-
+      {/* Modal Card — Chuẩn Airbnb Web Logging in (header phân tách + body thoáng) */}
+      <div className="relative w-full max-w-[480px] max-h-[92vh] flex flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_18px_50px_rgba(28,25,23,0.22)] animate-fadeInScale border border-neutral-200/80">
+        {/* Top Header Bar */}
+        <div className="flex items-center justify-between px-4 sm:px-5 min-h-[60px] border-b border-neutral-200 shrink-0">
+          {!isEmailStep ? (
             <button
               type="button"
-              onClick={handleGoogleClick}
-              className="flex items-center justify-center gap-3 w-full rounded-full border border-gray-300 bg-white px-6 py-3.5 text-[14px] font-bold text-black hover:bg-gray-50 transition-colors mb-5 cursor-pointer shadow-xs active:scale-[0.99]"
+              onClick={() => {
+                setStep(isOtpStep ? 'register' : 'email');
+                setError('');
+                setAttemptedSubmit(false);
+              }}
+              className="h-10 w-10 rounded-full flex items-center justify-center text-neutral-800 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              aria-label="Quay lại"
             >
-              <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24">
-                <path
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  fill="#4285F4"
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-10 w-10 rounded-full flex items-center justify-center text-neutral-800 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              aria-label="Đóng"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          )}
+
+          <span className="text-[15px] font-bold text-neutral-950 tracking-tight">
+            {headerTitle}
+          </span>
+
+          {!isEmailStep ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-10 w-10 rounded-full flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              aria-label="Đóng"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          ) : (
+            <div className="h-10 w-10" aria-hidden="true" />
+          )}
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="overflow-y-auto overscroll-contain px-6 sm:px-7 py-6">
+          {isOtpStep && (
+            <div className="mb-3">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center">
+                <Mail size={20} aria-hidden="true" />
+              </div>
+            </div>
+          )}
+
+          {/* Welcome Heading — Ấm áp chuẩn Airbnb Style 3 */}
+          <h2
+            id="greentrip-auth-modal-title"
+            className={`font-heading text-[22px] font-semibold tracking-tight text-neutral-950 leading-snug ${
+              isOtpStep ? 'mb-1.5' : 'mb-5'
+            }`}
+          >
+            {isEmailStep && 'Chào mừng đến với GreenTrip'}
+            {isLogin && 'Chào mừng trở lại'}
+            {isRegister && 'Tạo mật khẩu cho tài khoản'}
+            {isOtpStep && 'Nhập mã xác thực'}
+          </h2>
+
+          {isOtpStep && (
+            <p className="mb-5 text-sm text-neutral-600 leading-relaxed">
+              Mã 6 chữ số đã được gửi tới <strong className="font-semibold text-neutral-900">{email}</strong>
+            </p>
+          )}
+
+          {/* Form Body */}
+          <div>
+            {/* 1. Email Step */}
+            {isEmailStep && (() => {
+              const trimmedEmail = email.trim();
+              const emailBlurError =
+                emailTouched && trimmedEmail.length > 0 && !CLIENT_EMAIL_RE.test(trimmedEmail)
+                  ? 'Email chưa đúng định dạng (ví dụ: ten@gmail.com).'
+                  : '';
+              const hasEmailError = Boolean(emailBlurError || error);
+              return (
+                <div className="mb-4">
+                  <label
+                    htmlFor="greentrip-auth-email"
+                    className="block text-xs font-semibold text-neutral-700 mb-1.5"
+                  >
+                    Địa chỉ email
+                  </label>
+                  <input
+                    id="greentrip-auth-email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                    placeholder="ten@gmail.com"
+                    value={email}
+                    aria-invalid={hasEmailError}
+                    aria-describedby={emailBlurError ? 'greentrip-auth-email-error' : 'greentrip-auth-email-hint'}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (error) setError('');
+                    }}
+                    onBlur={() => setEmailTouched(true)}
+                    onKeyDown={(e) => e.key === 'Enter' && void handleContinue()}
+                    className={`w-full min-h-12 rounded-xl border bg-white px-4 py-3 text-[15px] text-neutral-950 placeholder:text-neutral-500 focus:outline-none focus:ring-2 transition-colors ${
+                      hasEmailError
+                        ? 'border-rose-500 focus:border-rose-600 focus:ring-rose-500/20'
+                        : 'border-neutral-400 focus:border-neutral-950 focus:ring-neutral-950/15'
+                    }`}
+                  />
+                  {emailBlurError ? (
+                    <p id="greentrip-auth-email-error" role="alert" className="mt-1.5 text-xs font-medium text-rose-700">
+                      {emailBlurError}
+                    </p>
+                  ) : (
+                    <p id="greentrip-auth-email-hint" className="mt-2 text-xs text-neutral-600 leading-relaxed">
+                      Chúng tôi sẽ tự động nhận diện email để đăng nhập hoặc tạo tài khoản mới.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* 2. Email summary bar ở bước Login / Register */}
+            {(isLogin || isRegister) && (
+              <div className="flex items-center justify-between rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-2.5 mb-4">
+                <span className="text-sm font-medium text-neutral-900 truncate mr-2">{email}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('email');
+                    setPassword('');
+                    setError('');
+                    setAttemptedSubmit(false);
+                    setShowForgotHelp(false);
+                  }}
+                  className="min-h-8 px-2 text-xs font-semibold text-emerald-800 hover:text-neutral-950 underline underline-offset-2 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                >
+                  Đổi email
+                </button>
+              </div>
+            )}
+
+            {/* 3. Ô mật khẩu duy nhất */}
+            {(isLogin || isRegister) && (
+              <div className="mb-4">
+                <PasswordStrengthField
+                  id="greentrip-auth-password"
+                  name="password"
+                  label="Mật khẩu"
+                  value={password}
+                  autoComplete={isLogin ? 'current-password' : 'new-password'}
+                  placeholder={isLogin ? 'Nhập mật khẩu của bạn' : 'Nhập mật khẩu (từ 8 ký tự)'}
+                  hasError={showPasswordErrors}
+                  showStrength={isRegister}
+                  onChange={(nextVal) => {
+                    setPassword(nextVal);
+                    if (error) setError('');
+                  }}
+                  onEnter={() => void handleContinue()}
+                  headerRight={
+                    isRegister ? (
+                      <span
+                        className={`inline-flex items-center gap-1 text-xs font-medium ${
+                          hasMinLength
+                            ? 'text-emerald-800'
+                            : showPasswordErrors
+                              ? 'text-rose-700'
+                              : 'text-neutral-600'
+                        }`}
+                      >
+                        {hasMinLength && <Check size={13} strokeWidth={2.5} aria-hidden="true" />}
+                        <span>{hasMinLength ? 'Đủ 8+ ký tự' : 'Tối thiểu 8 ký tự'}</span>
+                      </span>
+                    ) : null
+                  }
                 />
-                <path
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  fill="#34A853"
-                />
-                <path
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                  fill="#FBBC05"
-                />
-                <path
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                  fill="#EA4335"
-                />
-              </svg>
-              <span>Continue with Google</span>
+              </div>
+            )}
+
+            {/* 4. OTP Step */}
+            {isOtpStep && (
+              <div className="py-2 mb-5">
+                <div className="flex items-center justify-between gap-2 max-w-[356px] mx-auto">
+                  {otpDigits.map((digit, idx) => (
+                    <input
+                      key={idx}
+                      ref={(el) => {
+                        otpInputsRef.current[idx] = el;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      spellCheck={false}
+                      autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                      pattern="[0-9]*"
+                      maxLength={1}
+                      value={digit}
+                      aria-label={`Chữ số OTP thứ ${idx + 1}`}
+                      onChange={(e) => handleOtpChange(idx, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                      className={`w-11 h-12 sm:w-12 sm:h-13 text-center text-xl font-bold rounded-xl border transition-colors outline-none focus:ring-2 focus:ring-neutral-950/15 ${
+                        digit
+                          ? 'border-neutral-950 bg-neutral-50 text-neutral-950'
+                          : 'border-neutral-300 bg-white text-neutral-950 focus:border-neutral-950'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <div className="mt-4 text-center text-xs text-neutral-600 flex items-center justify-center gap-1.5">
+                  <span>Chưa nhận được mã?</span>
+                  {countdown > 0 ? (
+                    <span className="font-medium text-neutral-700 tabular-nums">Gửi lại ({countdown}s)</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleResendOtp()}
+                      className="inline-flex items-center gap-1 font-semibold text-neutral-950 underline underline-offset-2 hover:text-emerald-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                    >
+                      <RefreshCw size={12} aria-hidden="true" />
+                      <span>Gửi lại</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Error Message */}
+            {error && (
+              <p
+                role="alert"
+                className="mb-4 rounded-xl bg-rose-50 border border-rose-200 py-2.5 px-3.5 text-xs font-medium text-rose-800 text-center animate-fadeIn"
+              >
+                {error}
+              </p>
+            )}
+
+            {/* Primary CTA — Eco Accent chuẩn 60-30-10 & Airbnb Logging in */}
+            <button
+              type="button"
+              onClick={() => void handleContinue()}
+              disabled={loading}
+              className="w-full min-h-12 rounded-xl py-3.5 text-[15px] font-semibold text-white bg-emerald-800 hover:bg-emerald-900 transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+            >
+              {loading && <RefreshCw className="h-4 w-4 animate-spin text-white" aria-hidden="true" />}
+              {isEmailStep && 'Tiếp tục'}
+              {isLogin && 'Đăng nhập'}
+              {isRegister && 'Tạo tài khoản'}
+              {isOtpStep && 'Xác nhận'}
             </button>
 
-            <p className="text-center text-[11px] font-light leading-relaxed text-gray-400">
-              Bằng cách tiếp tục, bạn đồng ý với{' '}
-              <a href="#" className="underline hover:text-black">
-                Điều khoản dịch vụ
-              </a>{' '}
-              của GreenTrip và xác nhận rằng bạn đã đọc{' '}
-              <a href="#" className="underline hover:text-black">
-                Chính sách bảo mật
-              </a>{' '}
-              của chúng tôi.
-            </p>
-          </>
-        )}
+            {/* Quên mật khẩu & Chuyển nhanh 1 chạm */}
+            {isLogin && (
+              <div className="mt-4 space-y-2.5 text-center text-xs text-neutral-600">
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowForgotHelp((prev) => !prev)}
+                    className="min-h-8 px-1 font-medium text-neutral-700 underline underline-offset-2 hover:text-emerald-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                  >
+                    Quên mật khẩu?
+                  </button>
+                  <span aria-hidden="true" className="text-neutral-300">•</span>
+                  <div>
+                    <span>Chưa có tài khoản? </span>
+                    <button
+                      type="button"
+                      onClick={switchToRegisterStep}
+                      className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-neutral-950 cursor-pointer"
+                    >
+                      Tạo tài khoản mới
+                    </button>
+                  </div>
+                </div>
+                {showForgotHelp && (
+                  <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950 leading-relaxed text-left">
+                    Mẹo: Nếu bạn từng đăng nhập bằng Google với email <span className="font-semibold">{email}</span>, hãy quay lại bước trước và chọn <strong>Tiếp tục với Google</strong> để vào ngay không cần mật khẩu.
+                  </p>
+                )}
+              </div>
+            )}
+            {isRegister && (
+              <div className="mt-4 text-center text-xs text-neutral-600">
+                <span>Đã có tài khoản? </span>
+                <button
+                  type="button"
+                  onClick={switchToLoginStep}
+                  className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-neutral-950 cursor-pointer"
+                >
+                  Đăng nhập
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Google Login — Outlined full-width chuẩn Airbnb Logging in */}
+          {isEmailStep && (
+            <>
+              <div className="flex items-center gap-3 my-5">
+                <div className="h-px flex-1 bg-neutral-200" />
+                <span className="text-xs font-medium text-neutral-600">hoặc</span>
+                <div className="h-px flex-1 bg-neutral-200" />
+              </div>
+
+              <GoogleSignInButton
+                busy={googleBusy}
+                success={googleSuccess}
+                disabled={loading}
+                onClick={() => void handleGoogleClick()}
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>,
     document.body

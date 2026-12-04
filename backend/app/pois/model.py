@@ -2,6 +2,12 @@ from dataclasses import dataclass
 from typing import Any
 
 
+INACTIVE_POI_STATUSES = frozenset({
+    "INACTIVE", "CLOSED", "CLOSED_PERMANENTLY", "DELETED", "ARCHIVED",
+    "DISABLED", "UNPUBLISHED", "DRAFT", "PENDING", "SUSPENDED", "REMOVED",
+})
+
+
 @dataclass(frozen=True)
 class POI:
     id: str | int
@@ -31,4 +37,6 @@ class POI:
     website_url: str | None = None
     social_links: dict[str, Any] | None = None
     opening_hours: dict[str, Any] | None = None
-    email: str | None = None
+    email: str | None = None
+    saved_count: int = 0
+    popularity_score: float | None = None

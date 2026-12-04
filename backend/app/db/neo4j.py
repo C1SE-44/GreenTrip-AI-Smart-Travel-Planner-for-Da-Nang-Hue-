@@ -1,14 +1,33 @@
 from __future__ import annotations
 
+import sys
+import time
 from typing import Any
 from urllib.parse import urlparse
 
-from neo4j import GraphDatabase
+import certifi
+from neo4j import GraphDatabase, TrustCustomCAs
 from neo4j.exceptions import Neo4jError
 
 from app.config import get_settings
 
 _driver: Any = None
+_NEO4J_RETRY_AFTER: float = 0.0
+NEO4J_COOLDOWN_SECONDS: float = 60.0
+
+
+def is_neo4j_in_cooldown() -> bool:
+    return time.monotonic() < _NEO4J_RETRY_AFTER
+
+
+def mark_neo4j_unavailable(cooldown_seconds: float = NEO4J_COOLDOWN_SECONDS) -> None:
+    global _NEO4J_RETRY_AFTER
+    _NEO4J_RETRY_AFTER = time.monotonic() + max(0.0, cooldown_seconds)
+
+
+def reset_neo4j_cooldown() -> None:
+    global _NEO4J_RETRY_AFTER
+    _NEO4J_RETRY_AFTER = 0.0
 
 
 def initialize_driver() -> Any:
@@ -22,10 +41,28 @@ def initialize_driver() -> Any:
     if _driver is not None:
         return _driver
 
+    driver_uri = settings.NEO4J_URI
+    driver_options: dict[str, Any] = {}
+    parsed_uri = urlparse(driver_uri)
+    if (
+        sys.platform == "win32"
+        and settings.APP_ENV == "development"
+        and parsed_uri.scheme == "neo4j+s"
+    ):
+        # The Aura URI normally trusts the OS CA store; local Windows Python
+        # can instead use certifi without weakening certificate verification.
+        driver_uri = parsed_uri._replace(scheme="neo4j").geturl()
+        driver_options = {
+            "encrypted": True,
+            "trusted_certificates": TrustCustomCAs(certifi.where()),
+        }
+
     _driver = GraphDatabase.driver(
-        settings.NEO4J_URI,
+        driver_uri,
         auth=(settings.NEO4J_USERNAME, settings.NEO4J_PASSWORD),
         database=settings.NEO4J_DATABASE,
+        connection_timeout=2.0,
+        **driver_options,
     )
     return _driver
 

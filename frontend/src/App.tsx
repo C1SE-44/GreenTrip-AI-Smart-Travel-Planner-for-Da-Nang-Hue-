@@ -3,11 +3,16 @@ import Navbar from '@/components/layout/Navbar';
 import VerifyEmailPage from '@/pages/VerifyEmailPage';
 import ExplorePage from '@/pages/ExplorePage';
 import LandingPage from '@/pages/LandingPage';
-import PlannerPage from '@/pages/PlannerPage';
+import AdminDashboardPage from '@/pages/AdminDashboardPage';
+import DemoQrPage from '@/pages/DemoQrPage';
+import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
+import NotFoundPage from '@/pages/NotFoundPage';
+import { SavedPlacesProvider } from '@/context/SavedPlacesContext';
 
 function App() {
   return (
     <BrowserRouter>
+      <SavedPlacesProvider>
       <Routes>
         {/* Landing Page & Auth Modal Overlay Routes */}
         <Route
@@ -50,25 +55,34 @@ function App() {
 
 
         {/* Explore page - Now has its own Sidebar layout */}
+        <Route path="/home" element={<ExplorePage initialView="home" />} />
         <Route path="/explore" element={<ExplorePage initialView="explore" />} />
+        <Route path="/saved" element={<ExplorePage initialView="saved" />} />
+        <Route path="/chat" element={<ExplorePage initialView="chat" />} />
+        <Route path="/profile" element={<ExplorePage initialView="profile" />} />
 
-        {/* Trip Planner page */}
+        {/* Trip Planner page (canonical route /planner; redirect legacy /my-trips and /trips) */}
         <Route path="/planner" element={<ExplorePage initialView="trips" />} />
-        <Route path="/my-trips" element={<ExplorePage initialView="trips" />} />
-        <Route path="/trips" element={<ExplorePage initialView="trips" />} />
+        <Route path="/my-trips" element={<Navigate to="/planner" replace />} />
+        <Route path="/trips" element={<Navigate to="/planner" replace />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* Protected RBAC Admin Portal */}
+        <Route
+          path="/admin"
+          element={
+            <AdminRouteGuard>
+              {(adminUser) => <AdminDashboardPage adminUser={adminUser} />}
+            </AdminRouteGuard>
+          }
+        />
+
+        {/* Committee Live Demo QR Code Page */}
+        <Route path="/demo-qr" element={<DemoQrPage />} />
+
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      </SavedPlacesProvider>
     </BrowserRouter>
-  );
-}
-
-function ComingSoon({ title }: { title: string }) {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50 pt-16">
-      <h2 className="text-2xl font-semibold text-gray-900">{title}</h2>
-      <p className="mt-2 text-sm text-gray-500">Tính năng này sẽ có trong sprint tiếp theo</p>
-    </div>
   );
 }
 

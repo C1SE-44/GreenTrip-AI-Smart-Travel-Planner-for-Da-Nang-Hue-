@@ -1,12 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from app.cache import poi_cache
+from app.config import get_settings
 from app.pois.explanation_service import (
     ExplanationServiceUnavailable,
     get_poi_explanation_facts,
 )
 from app.pois.schemas import PaginatedPOIResponse, POIExplanationFactsResponse
 from app.pois.service import POIServiceUnavailable, get_poi_page
-from app.pois.weights import ParsedSliderWeights, parse_slider_weights
+from app.pois.weights import BudgetTierEnum, ParsedSliderWeights, parse_budget_tier, parse_slider_weights
 
 
 router = APIRouter(prefix="/pois", tags=["POIs"])
@@ -22,17 +24,41 @@ def get_parsed_weights(
 
 @router.get("", response_model=PaginatedPOIResponse)
 def get_pois(
+    response: Response,
     page: int = Query(default=1, ge=1, description="1-based page number"),
     limit: int = Query(default=10, ge=1, le=100, description="Items per page (maximum 100)"),
     category: str | None = Query(default=None, description="Filter by category name"),
     city: str | None = Query(default=None, description="Filter by city name"),
     sub_category: str | None = Query(default=None, description="Filter by sub_category (e.g. western_international, traditional_noodles)"),
     cuisine: str | None = Query(default=None, description="Filter by cuisine (e.g. italian_pizza, japanese_sushi)"),
-    budget_tier: str | None = Query(default=None, description="Filter by budget tier ($, $$, $$$, free)"),
+    budget_tier: BudgetTierEnum | None = Depends(parse_budget_tier),
     weights: ParsedSliderWeights = Depends(parse_slider_weights),
 ) -> PaginatedPOIResponse:
+    cache_key = poi_cache.build_pois_cache_key(
+        "list",
+        {
+            "page": page,
+            "limit": limit,
+            "category": category,
+            "city": city,
+            "sub_category": sub_category,
+            "cuisine": cuisine,
+            "budget_tier": budget_tier,
+            "weights": weights.model_dump(mode="json"),
+        },
+    )
+    cached_payload = poi_cache.get_json(cache_key)
+    if cached_payload is not None:
+        try:
+            cached_model = PaginatedPOIResponse.model_validate(cached_payload)
+            response.headers["X-Cache"] = "HIT"
+            response.headers["Cache-Control"] = "no-store"
+            return cached_model
+        except Exception:
+            pass
+
     try:
-        return get_poi_page(
+        result = get_poi_page(
             page=page,
             limit=limit,
             category=category,
@@ -46,7 +72,17 @@ def get_pois(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Unable to fetch POIs.",
+            headers={"Cache-Control": "no-store"},
         ) from exc
+
+    poi_cache.set_json(
+        cache_key,
+        result.model_dump(mode="json"),
+        ttl_seconds=get_settings().POI_CACHE_TTL_SECONDS,
+    )
+    response.headers["X-Cache"] = "MISS"
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @router.get(
@@ -55,19 +91,24 @@ def get_pois(
     summary="Return POI explanation facts",
     description="Return Knowledge Graph facts supporting a Why-this-place explanation.",
 )
-def get_explanation_facts(poi_id: str) -> POIExplanationFactsResponse:
+def get_explanation_facts(poi_id: str, response: Response) -> POIExplanationFactsResponse:
+    # Verify PostgreSQL status on every request; a cached graph cannot authorize visibility.
+    response.headers["Cache-Control"] = "no-store"
     try:
-        response = get_poi_explanation_facts(poi_id)
+        result = get_poi_explanation_facts(poi_id)
     except ExplanationServiceUnavailable as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Knowledge Graph service is unavailable",
+            detail="Explanation data is temporarily unavailable",
+            headers={"Cache-Control": "no-store"},
         ) from exc
 
-    if response is None:
+    if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="POI not found",
+            headers={"Cache-Control": "no-store"},
         )
 
-    return response
+    response.headers["X-Cache"] = "BYPASS"
+    return result

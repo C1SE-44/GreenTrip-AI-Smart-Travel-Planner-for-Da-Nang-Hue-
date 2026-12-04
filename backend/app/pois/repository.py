@@ -1,8 +1,14 @@
 from typing import Any
 
 from app.db.postgres import get_connection
+from app.pois.explanation_repository import fetch_local_authentic_poi_ids
 from app.pois.model import POI
-from app.pois.weights import ParsedSliderWeights
+from app.pois.price_normalizer import normalize_poi_price_display
+from app.pois.weights import (
+    HAN_RIVER_WEST_MAX_LNG,
+    LOCAL_AUTHENTIC_MAX_POPULARITY,
+    ParsedSliderWeights,
+)
 
 
 CITY_ALIAS_MAP: dict[str, str] = {
@@ -30,6 +36,14 @@ CATEGORY_ALIAS_MAP: dict[str, list[str]] = {
     "cà phê": ["Quán cafe giải khát"],
     "giai-tri": ["Cảnh quan và thiên nhiên"],
     "bao-tang": ["Di tích lịch sử và văn hóa"],
+    "luu-tru": ["Lưu trú và nghỉ dưỡng"],
+    "lưu trú": ["Lưu trú và nghỉ dưỡng"],
+    "luu tru": ["Lưu trú và nghỉ dưỡng"],
+    "stays": ["Lưu trú và nghỉ dưỡng"],
+    "stay": ["Lưu trú và nghỉ dưỡng"],
+    "homestay": ["Lưu trú và nghỉ dưỡng"],
+    "khach-san": ["Lưu trú và nghỉ dưỡng"],
+    "khách sạn": ["Lưu trú và nghỉ dưỡng"],
 }
 
 
@@ -37,6 +51,49 @@ GREEN_TRANSIT_SQL_PATTERN: str = (
     r"(transit|bus|bike|bicycle|walk|pedestrian|electric|\yev\y|"
     r"xe buýt|xe đạp|đi bộ|xe điện|giao thông xanh)"
 )
+
+
+def get_poi_identity(poi_id: str) -> dict[str, Any] | None:
+    """Read only a POI identifier and its available active-status fields."""
+    with get_connection() as connection:
+        is_sqlite = hasattr(connection, "_conn") or type(connection).__name__ == "SQLiteConnectionWrapper"
+        with connection.cursor() as cursor:
+            if is_sqlite:
+                cursor.execute("PRAGMA table_info(pois)")
+                columns = {str(row[1]) for row in cursor.fetchall()}
+            else:
+                cursor.execute(
+                    """SELECT column_name FROM information_schema.columns
+                       WHERE table_schema = 'public' AND table_name = %s""",
+                    ("pois",),
+                )
+                columns = {str(row[0]) for row in cursor.fetchall()}
+
+        id_column = "poi_id" if "poi_id" in columns else "id" if "id" in columns else None
+        if id_column is None:
+            raise RuntimeError("public.pois has no supported identifier column")
+        active_expression = "p.is_active" if "is_active" in columns else "NULL"
+        status_expression = "p.status" if is_sqlite else "p.status::text"
+        if "status" not in columns:
+            status_expression = "NULL" if is_sqlite else "NULL::text"
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""SELECT {active_expression} AS is_active, {status_expression} AS status
+                    FROM public.pois AS p
+                    WHERE CAST(p.{id_column} AS TEXT) = %s
+                    LIMIT 1""",
+                (str(poi_id),),
+            )
+            row = cursor.fetchone()
+
+    if row is None:
+        return None
+    is_active = row[0]
+    if isinstance(is_active, (int, float)) and is_active in (0, 1):
+        is_active = bool(is_active)
+    elif isinstance(is_active, str) and is_active.strip().casefold() in {"true", "false", "1", "0"}:
+        is_active = is_active.strip().casefold() in {"true", "1"}
+    return {"is_active": is_active, "status": row[1]}
 
 
 def list_pois(
@@ -121,7 +178,7 @@ def list_pois(
                 where_clauses.append(
                     "("
                     "array_to_string(COALESCE(p.eco_features, ARRAY[]::text[]), ' ') ~* %s "
-                    "OR (p.ai_metadata->>'green_transit') = 'true' "
+                    "OR (p.ai_metadata->'green_transit') = 'true'::jsonb "
                     "OR ("
                     "jsonb_typeof(p.ai_metadata->'carbon_footprint_score') = 'number' "
                     "AND (p.ai_metadata->>'carbon_footprint_score')::float >= 75.0"
@@ -130,7 +187,47 @@ def list_pois(
                 )
                 params.append(GREEN_TRANSIT_SQL_PATTERN)
 
+            if weights.local_authentic_only:
+                where_clauses.append("COALESCE(p.is_local_business, FALSE) = TRUE")
+                neo4j_local_ids = sorted(fetch_local_authentic_poi_ids())
+                quality_expr = (
+                    "(CASE WHEN p.green_score IS NULL THEN 0.0 "
+                    "WHEN p.green_score <= 1.0 THEN p.green_score::float * 100.0 "
+                    "ELSE p.green_score::float END) >= 70.0 "
+                    "OR p.local_business_type IN ('craft_workshop', 'eco_lodge', 'homestay')"
+                )
+                if neo4j_local_ids:
+                    where_clauses.append(f"({quality_expr} OR p.poi_id::text = ANY(%s))")
+                    params.append(neo4j_local_ids)
+                else:
+                    where_clauses.append(f"({quality_expr})")
+
+                where_clauses.append(
+                    "("
+                    "CASE "
+                    "WHEN ci.code = 'DANANG' AND c.name IN ('Ẩm thực và quán ăn', 'Quán cafe giải khát') THEN "
+                    "(ST_X(p.geom::geometry) < %s AND COALESCE(p.popularity_score::float, 3.0) <= %s) "
+                    "ELSE "
+                    "(p.local_business_type = 'craft_workshop' OR COALESCE(p.popularity_score::float, 3.0) <= %s) "
+                    "END"
+                    ")"
+                )
+                params.extend(
+                    [
+                        float(HAN_RIVER_WEST_MAX_LNG),
+                        float(LOCAL_AUTHENTIC_MAX_POPULARITY),
+                        float(LOCAL_AUTHENTIC_MAX_POPULARITY),
+                    ]
+                )
+
         where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+        craft_first_sql = "CASE WHEN p.local_business_type = 'craft_workshop' THEN 0 ELSE 1 END ASC"
+        han_west_first_sql = (
+            f"CASE WHEN ci.code = 'DANANG' AND ST_X(p.geom::geometry) < {float(HAN_RIVER_WEST_MAX_LNG)} "
+            "THEN 0 ELSE 1 END ASC"
+        )
+        low_crowd_sql = "COALESCE(p.popularity_score::float, 3.0) ASC"
 
         if weights is not None and weights.is_ranking_active:
             green_norm_sql = (
@@ -151,8 +248,26 @@ def list_pois(
             )
             w_g = float(weights.normalized_green_weight)
             w_b = float(weights.normalized_budget_weight)
+            if weights.local_authentic_only:
+                order_by_sql = (
+                    f"ORDER BY {craft_first_sql}, {han_west_first_sql}, "
+                    f"({w_g} * {green_norm_sql} + {w_b} * {budget_norm_sql}) DESC, "
+                    f"{low_crowd_sql}, p.name ASC, p.poi_id ASC"
+                )
+            else:
+                order_by_sql = (
+                    f"ORDER BY ({w_g} * {green_norm_sql} + {w_b} * {budget_norm_sql}) DESC, p.name ASC, p.poi_id ASC"
+                )
+        elif weights is not None and weights.local_authentic_only:
+            green_norm_sql = (
+                "(CASE WHEN p.green_score IS NULL THEN 0.5 "
+                "WHEN p.green_score < 0 THEN 0.0 "
+                "WHEN p.green_score <= 1.0 THEN p.green_score::float "
+                "ELSE LEAST(1.0, p.green_score::float / 100.0) END)"
+            )
             order_by_sql = (
-                f"ORDER BY ({w_g} * {green_norm_sql} + {w_b} * {budget_norm_sql}) DESC, p.name ASC, p.poi_id ASC"
+                f"ORDER BY {craft_first_sql}, {han_west_first_sql}, {green_norm_sql} DESC, "
+                f"{low_crowd_sql}, p.name ASC, p.poi_id ASC"
             )
         else:
             order_by_sql = "ORDER BY p.name ASC, p.poi_id ASC"
@@ -187,10 +302,22 @@ def list_pois(
                     p.website_url AS website_url,
                     p.social_links AS social_links,
                     p.opening_hours AS opening_hours,
-                    p.email AS email
+                    p.email AS email,
+                    COALESCE(saved_counts.saved_count, 0) AS saved_count,
+                    p.popularity_score::float AS popularity_score
                 FROM public.pois p
                 JOIN public.poi_categories c ON p.category_id = c.category_id
-                JOIN public.cities ci ON p.city_id = ci.city_id
+                JOIN public.cities ci ON p.city_id = ci.city_id AND p.is_active IS TRUE
+                LEFT JOIN (
+                    SELECT
+                        i.poi_id,
+                        COUNT(DISTINCT c.user_id)::int AS saved_count
+                    FROM public.saved_place_collection_items AS i
+                    JOIN public.saved_place_collections AS c
+                      ON c.collection_id = i.collection_id
+                     AND c.user_id = i.user_id
+                    GROUP BY i.poi_id
+                ) AS saved_counts ON saved_counts.poi_id = p.poi_id
                 {where_sql}
                 {order_by_sql}
                 LIMIT %s OFFSET %s
@@ -203,7 +330,7 @@ def list_pois(
                 SELECT COUNT(*)
                 FROM public.pois p
                 JOIN public.poi_categories c ON p.category_id = c.category_id
-                JOIN public.cities ci ON p.city_id = ci.city_id
+                JOIN public.cities ci ON p.city_id = ci.city_id AND p.is_active IS TRUE
                 {where_sql}
             """
             cursor.execute(count_query, tuple(params))
@@ -212,5 +339,24 @@ def list_pois(
     if count_row is None:
         raise RuntimeError("POI count query returned no result.")
 
-    items = [POI(*row) for row in rows]
+    items: list[POI] = []
+    for row in rows:
+        poi = POI(*row)
+        raw_meta = poi.ai_metadata
+        if isinstance(raw_meta, dict) and raw_meta.get("price_range_display"):
+            normalized_price = normalize_poi_price_display(
+                poi_name=poi.name,
+                category=poi.category,
+                sub_category=poi.sub_category,
+                raw_price_display=str(raw_meta["price_range_display"]),
+                estimated_cost=poi.estimated_cost,
+            )
+            if normalized_price != raw_meta.get("price_range_display"):
+                poi = POI(
+                    **{
+                        **poi.__dict__,
+                        "ai_metadata": {**raw_meta, "price_range_display": normalized_price},
+                    }
+                )
+        items.append(poi)
     return items, int(count_row[0])

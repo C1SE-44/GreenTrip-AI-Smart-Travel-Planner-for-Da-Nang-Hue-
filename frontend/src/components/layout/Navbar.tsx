@@ -1,14 +1,17 @@
 import { useState, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Compass, CalendarCheck, MapPinned, LogIn, UserPlus, LogOut } from 'lucide-react';
+import { Menu, X, Compass, CalendarCheck, Heart, Sparkles, LogIn, LogOut } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
 import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
+import { clearAuthSession } from '@/services/auth';
+import { cancelGuestSaveIntent, readGuestSaveIntent } from '@/services/guestSaveIntent';
 
 const navItems = [
   { to: '/explore', label: 'Khám Phá', icon: Compass },
-  { to: '/planner', label: 'Lập Lịch Trình', icon: CalendarCheck },
-  { to: '/my-trips', label: 'Chuyến Đi Của Tôi', icon: MapPinned },
+  { to: '/chat', label: 'Trợ Lý AI', icon: Sparkles },
+  { to: '/planner', label: 'Lịch Trình', icon: CalendarCheck },
+  { to: '/saved', label: 'Đã Lưu', icon: Heart },
 ];
 
 export default function Navbar() {
@@ -16,6 +19,13 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const getReturnTo = () => {
+    const candidate = (location.state as { returnTo?: unknown } | null)?.returnTo;
+    return typeof candidate === 'string' && candidate.startsWith('/') && !candidate.startsWith('//')
+      ? candidate
+      : readGuestSaveIntent()?.returnTo || '/explore';
+  };
 
   const [authModal, setAuthModal] = useState<{
     isOpen: boolean;
@@ -76,14 +86,13 @@ export default function Navbar() {
   }, [location.pathname]);
 
   const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    sessionStorage.removeItem('access_token');
-    window.dispatchEvent(new Event('auth-change'));
+    clearAuthSession();
     setIsAuthenticated(false);
     navigate('/');
   };
 
   const handleCloseModal = () => {
+    cancelGuestSaveIntent();
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
     if (location.pathname === '/login' || location.pathname === '/register') {
       navigate('/', { replace: true });
@@ -92,24 +101,21 @@ export default function Navbar() {
 
   const handleLoginSuccess = () => {
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
-    const hasCompleted = localStorage.getItem('greentrip_onboarding_completed') === 'true';
-    if (!hasCompleted) {
-      setIsOnboardingOpen(true);
-    } else {
-      navigate('/explore');
-    }
+    localStorage.setItem('greentrip_onboarding_completed', 'true');
+    navigate(getReturnTo());
   };
 
   const handleRegisterSuccess = () => {
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
-    setIsOnboardingOpen(true);
+    localStorage.setItem('greentrip_onboarding_completed', 'true');
+    navigate(getReturnTo());
   };
 
   const handleCloseOnboarding = () => {
     setIsOnboardingOpen(false);
     localStorage.setItem('greentrip_onboarding_completed', 'true');
     if (location.pathname === '/onboarding' || location.pathname === '/register' || location.pathname === '/login') {
-      navigate('/explore');
+      navigate(getReturnTo());
     }
   };
 
@@ -126,7 +132,7 @@ export default function Navbar() {
           `}
         >
           <nav className={`mx-auto w-full max-w-[1400px] flex items-center justify-between transition-all duration-500 ${scrolled ? 'h-[50px]' : 'h-[60px]'} px-6 lg:px-8`}>
-            <Link to="/" className="flex items-center outline-none focus:outline-none">
+            <Link to="/" className="flex items-center min-h-[40px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
               <Logo size="md" />
             </Link>
 
@@ -137,7 +143,7 @@ export default function Navbar() {
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `rounded-full px-4 py-1.5 text-[14px] transition-all duration-300 outline-none focus:outline-none ${
+                    `rounded-full px-4 min-h-[40px] inline-flex items-center text-[14px] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                       isActive
                         ? 'text-black bg-black/5 font-medium'
                         : 'text-black hover:bg-black/5 font-normal'
@@ -152,42 +158,26 @@ export default function Navbar() {
             {/* Right side - Wanderlog style pill buttons */}
             <div className="hidden items-center gap-2.5 md:flex">
               {isAuthenticated ? (
-                <>
-                  <NavLink
-                    to="/my-trips"
-                    className="px-4 py-1.5 text-[14px] text-charcoal/80 hover:text-black hover:bg-black/5 font-medium rounded-full transition-all"
-                  >
-                    Chuyến đi của tôi
-                  </NavLink>
-                  <button
-                    onClick={handleLogout}
-                    className="px-4 py-1.5 text-[14px] text-charcoal/60 hover:text-red-600 hover:bg-red-50 font-medium rounded-full transition-all cursor-pointer"
-                  >
-                    Đăng xuất
-                  </button>
-                </>
+                <button
+                  onClick={handleLogout}
+                  className="px-4 min-h-[40px] inline-flex items-center text-[14px] text-charcoal/60 hover:text-red-600 hover:bg-red-50 font-medium rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  Đăng xuất
+                </button>
               ) : (
-                <>
-                  <Link
-                    to="/login"
-                    className="px-4 py-1.5 text-[14px] border border-black/20 hover:border-black/50 text-black hover:bg-black/5 font-medium rounded-full transition-all duration-300 outline-none focus:outline-none cursor-pointer"
-                  >
-                    Đăng nhập
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="px-4 py-1.5 text-[14px] border border-black/20 hover:border-black/50 text-black hover:bg-black/5 font-medium rounded-full transition-all duration-300 outline-none focus:outline-none cursor-pointer"
-                  >
-                    Đăng ký
-                  </Link>
-                </>
+                <Link
+                  to="/login"
+                  className="px-4 min-h-[40px] inline-flex items-center text-[14px] border border-black/20 hover:border-black/50 text-black hover:bg-black/5 font-medium rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
+                >
+                  Đăng nhập
+                </Link>
               )}
             </div>
 
             {/* Mobile toggle */}
             <button
               onClick={() => setMobileOpen((o) => !o)}
-              className="flex items-center justify-center rounded-full p-2 text-charcoal hover:bg-black/5 md:hidden"
+              className="flex items-center justify-center min-w-[40px] min-h-[40px] rounded-full p-2 text-charcoal hover:bg-black/5 md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
               aria-expanded={mobileOpen}
             >
@@ -237,14 +227,6 @@ export default function Navbar() {
                 >
                   <LogIn size={18} strokeWidth={2.5} />
                   Đăng nhập
-                </Link>
-                <Link
-                  to="/register"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-black/20 text-black hover:bg-black/5 px-4 py-2.5 text-[15px] font-medium transition-colors cursor-pointer"
-                >
-                  <UserPlus size={18} strokeWidth={2.5} />
-                  Đăng ký
                 </Link>
               </div>
             )}

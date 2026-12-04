@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import math
 from decimal import Decimal, InvalidOperation
@@ -13,10 +15,58 @@ from app.recommendations.poi_feature_extractor import POIFeatureExtractor
 from app.recommendations.recommender_engine import ContentBasedRecommender
 from app.recommendations.repository import list_recommendation_pois
 from app.recommendations.schemas import RecommendationRequest, RecommendationResponse
-from app.trips.schemas import ValidatedTripData
+from app.pois.model import POI
+from app.pois.weights import is_poi_local_authentic, matches_slider_filters
+from app.pois.explanation_repository import fetch_local_authentic_poi_ids
 
 
 logger = logging.getLogger(__name__)
+
+
+class RecommendationSnapshotMismatch(ValueError):
+    """Raised when the eligible ranked POIs changed during pagination."""
+
+
+def _page_recommendation_data(
+    records: list[dict[str, Any]], request: RecommendationRequest
+) -> RecommendationResponse:
+    """Sort by the score exposed to clients, then return one stable page."""
+    ordered = sorted(
+        records,
+        key=lambda item: (-float(item["match_score"]), str(item["poi_id"])),
+    )
+    unique_records: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for record in ordered:
+        poi_id = str(record["poi_id"])
+        if poi_id in seen_ids:
+            continue
+        seen_ids.add(poi_id)
+        unique_records.append(record)
+
+    snapshot_content = [
+        [str(record["poi_id"]), float(record["match_score"])]
+        for record in unique_records
+    ]
+    snapshot_id = hashlib.sha256(
+        json.dumps(snapshot_content, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+    if request.snapshot_id is not None and request.snapshot_id != snapshot_id:
+        raise RecommendationSnapshotMismatch(
+            "Recommendation results changed. Restart pagination from the first page."
+        )
+
+    total = len(unique_records)
+    page = unique_records[request.offset:request.offset + request.top_k]
+    next_offset = request.offset + len(page)
+    has_more = next_offset < total
+    return RecommendationResponse(
+        total=total,
+        data=page,
+        has_more=has_more,
+        next_offset=next_offset if has_more else None,
+        snapshot_id=snapshot_id,
+    )
 
 COST_FALLBACK_BY_TIER: dict[str, Decimal] = {
     "free": Decimal(0),
@@ -27,19 +77,6 @@ COST_FALLBACK_BY_TIER: dict[str, Decimal] = {
     "unknown": Decimal(80_000),
 }
 
-# Visit-only planning capacity after allowing time for transport, meals, and
-# breaks. These are heuristics; PB09 does not create a day-by-day itinerary.
-DAILY_VISIT_MINUTES_BY_PACING: dict[str, int] = {
-    "relaxed": 210,
-    "balanced": 270,
-    # PB07 currently calls its intensive pacing option "Fast".
-    "fast": 330,
-    "intensive": 330,
-}
-DEFAULT_DAILY_VISIT_MINUTES = 270
-DEFAULT_POI_VISIT_MINUTES = Decimal(90)
-
-
 def _decimal_value(value: Any) -> Decimal | None:
     """Convert psycopg/Pydantic numeric values without float summation drift."""
     if value is None or isinstance(value, bool):
@@ -49,20 +86,6 @@ def _decimal_value(value: Any) -> Decimal | None:
     except (InvalidOperation, TypeError, ValueError):
         return None
     return number if number.is_finite() else None
-
-
-def _legacy_band_allows(poi: dict[str, Any], budget_band: int) -> bool:
-    """Retain the original per-POI bands for older frontend requests."""
-    cost = _decimal_value(
-        poi.get("effective_estimated_cost", poi.get("estimated_cost"))
-    )
-    if cost is None or cost < 0:
-        return False
-    if budget_band == 1:
-        return cost <= Decimal(100_000)
-    if budget_band == 2:
-        return cost <= Decimal(500_000)
-    return cost > Decimal(500_000)
 
 
 def _with_effective_cost(poi: dict[str, Any]) -> dict[str, Any] | None:
@@ -148,6 +171,17 @@ def _effective_visit_minutes(poi: dict[str, Any]) -> Decimal:
     return duration
 
 
+def _resolved_cost_vnd(poi: dict[str, Any], default: float = 0.0) -> float:
+    """Return numeric per-person cost while preserving explicit 0 VND (free) POIs."""
+    for key in ("effective_estimated_cost", "estimated_cost"):
+        val = poi.get(key)
+        if val is not None and not isinstance(val, bool):
+            parsed = _decimal_value(val)
+            if parsed is not None and parsed >= 0:
+                return float(parsed)
+    return default
+
+
 def _resolved_green_score(poi: dict[str, Any]) -> float:
     """Return the normalized green score used by the engine."""
     raw = poi.get("resolved_green_score", poi.get("green_score"))
@@ -160,103 +194,46 @@ def _resolved_green_score(poi: dict[str, Any]) -> float:
 
 
 def _explanation(poi: dict[str, Any], interests: list[str]) -> str:
-    """Create a concise explanation from a matching category or description."""
+    """Summarize only PB09 signals present in this recommendation's score."""
     category = str(poi.get("category_name") or poi.get("category") or "địa điểm này")
-    matching_interest = next(
-        (interest for interest in interests if interest.casefold() in category.casefold()),
+    score_breakdown = poi.get("score_breakdown") or {}
+    factors = score_breakdown.get("factors") or []
+    preference_factor = next(
+        (factor for factor in factors if factor.get("key") == "preference_similarity"),
         None,
     )
-    if matching_interest:
-        return f"Phù hợp với sở thích {matching_interest} và thuộc nhóm {category}."
+    matched_interests = score_breakdown.get("matched_interests") or poi.get("matched_interests") or []
+    if (
+        interests
+        and matched_interests
+        and preference_factor
+        and (preference_factor.get("normalized_value") or 0) > 0
+    ):
+        labels = ", ".join(f"“{interest}”" for interest in matched_interests)
+        return f"PB09 ghi nhận tín hiệu nội dung phù hợp với sở thích {labels}."
+
+    budget_factor = next(
+        (factor for factor in factors if factor.get("key") == "budget_alignment"),
+        None,
+    )
+    if budget_factor:
+        return "PB09 đã tính mức phù hợp với ngân sách tham khảo trong điểm gợi ý."
 
     description = poi.get("description")
     if isinstance(description, str) and description.strip():
         snippet = " ".join(description.split())
         if len(snippet) > 145:
             snippet = snippet[:142].rstrip() + "..."
-        return f"Được gợi ý theo sở thích của bạn. {snippet}"
-    return f"Được gợi ý theo sở thích của bạn; thuộc nhóm {category}."
-
-
-def _select_with_trip_budget(
-    ranked: list[dict[str, Any]],
-    request: RecommendationRequest,
-) -> list[dict[str, Any]]:
-    """Select ranked POIs within PB07 group-budget and per-day time limits.
-
-    POIs are assigned internally to the first day with sufficient remaining
-    capacity. This deterministic first-fit allocation enforces both the total
-    visit-time budget and each day's limit without generating an itinerary.
-    The available budget remains PB07 food plus activities; meal POIs are not
-    classified reliably enough here to apply further meal-budget deductions.
-    """
-    trip_data = request.trip_data
-    if trip_data is None:
-        return []
-
-    target_count = request.top_k
-    remaining_budget = _trip_activity_budget(request)
-    num_people = _trip_num_people(request)
-    daily_capacity = Decimal(_daily_visit_capacity(trip_data))
-    total_remaining_minutes = daily_capacity * trip_data.days
-    daily_remaining = [daily_capacity for _ in range(trip_data.days)]
-    selected: list[dict[str, Any]] = []
-    selected_ids: set[str] = set()
-
-    for poi in ranked:
-        if len(selected) >= target_count:
-            break
-
-        poi_id = str(poi.get("poi_id") or "").strip()
-        if not poi_id or poi_id in selected_ids:
-            continue
-
-        per_person_cost = _decimal_value(
-            poi.get("effective_estimated_cost", poi.get("estimated_cost"))
-        )
-        # The engine normally filters this already; repeat the guard at the
-        # budget boundary so malformed repository data cannot bypass it.
-        if per_person_cost is None or per_person_cost < 0:
-            continue
-        group_cost = per_person_cost * num_people
-        if group_cost > remaining_budget:
-            continue
-
-        visit_minutes = _effective_visit_minutes(poi)
-        if visit_minutes > total_remaining_minutes:
-            continue
-        # First-fit by trip day is deterministic and ensures an individual
-        # visit never exceeds one day's allowance, even if total time remains.
-        assigned_day = next(
-            (day for day, remaining in enumerate(daily_remaining)
-             if visit_minutes <= remaining),
-            None,
-        )
-        if assigned_day is None:
-            continue
-
-        selected.append(poi)
-        selected_ids.add(poi_id)
-        remaining_budget -= group_cost
-        total_remaining_minutes -= visit_minutes
-        daily_remaining[assigned_day] -= visit_minutes
-
-    if not selected and ranked:
-        logger.info(
-            "No POIs fit PB07 group budget/time limits (budget=%s VND, people=%s, days=%d).",
-            _trip_activity_budget(request),
-            _trip_num_people(request),
-            trip_data.days,
-        )
-    return selected
+        return f"Thông tin địa điểm: {snippet}"
+    return f"PB09 xếp hạng theo dữ liệu hiện có; địa điểm thuộc nhóm {category}."
 
 
 def _rank_and_format(
     poi_list: list[dict[str, Any]], request: RecommendationRequest
 ) -> RecommendationResponse:
-    """Apply PB07/PB08 context, rank candidates, then enforce the global budget."""
+    """Rank PB09 candidates using trip context and only explicit PB08 hard limits."""
     if not poi_list:
-        return RecommendationResponse(total=0, data=[])
+        return _page_recommendation_data([], request)
 
     trip_data = request.trip_data
     interests = list(dict.fromkeys(
@@ -264,7 +241,7 @@ def _rank_and_format(
     ))
     candidates = poi_list
     if not candidates:
-        return RecommendationResponse(total=0, data=[])
+        return _page_recommendation_data([], request)
 
     slider = request.slider_weights
     green_weight = (
@@ -272,6 +249,10 @@ def _rank_and_format(
     )
     min_eco_score = slider.min_eco_score if slider is not None else 0
     max_budget = slider.max_budget if slider is not None else None
+    daily_budget_per_person = (
+        _decimal_value(trip_data.daily_budget_per_person) if trip_data else None
+    )
+    trip_budget_tier = getattr(trip_data.budget_tier, "value", trip_data.budget_tier) if trip_data else None
 
     extractor = POIFeatureExtractor()
     feature_matrix, _, vectorizer, _ = extractor.fit_transform(candidates)
@@ -282,27 +263,32 @@ def _rank_and_format(
         top_k=None,
         min_eco_score=min_eco_score,
         max_budget=max_budget,
+        budget_target_per_person=(
+            float(daily_budget_per_person)
+            if daily_budget_per_person is not None and daily_budget_per_person > 0
+            else None
+        ),
+        budget_tier_preference=request.budget_tier or trip_budget_tier,
     )
-
-    if trip_data is not None:
-        selected = _select_with_trip_budget(ranked, request)
-    else:
-        # Compatibility path for the current UI until it submits PB07 data.
-        eligible = ranked if slider is not None else [
-            poi for poi in ranked
-            if _legacy_band_allows(poi, request.budget_band)
-        ]
-        if not eligible and ranked:
-            eligible = ranked
-        selected = eligible[: request.top_k]
-
+    selected_candidates = [
+        (
+            float(poi.get("match_score") or 0.0),
+            _explanation(poi, interests),
+            poi,
+        )
+        for poi in ranked
+    ]
     data = [
         {
             "poi_id": str(poi.get("poi_id", "")),
             "name": str(poi.get("name") or ""),
             "category_name": poi.get("category_name") or poi.get("category"),
+            "sub_category": poi.get("sub_category"),
+            "average_visit_minutes": _decimal_value(poi.get("average_visit_minutes")),
+            "best_time": poi.get("best_time"),
+            "opening_hours": poi.get("opening_hours"),
             "match_score": round(score, 1),
-            "estimated_cost": float(poi.get("effective_estimated_cost") or poi.get("estimated_cost") or 50000),
+            "estimated_cost": _resolved_cost_vnd(poi, default=50000.0),
             "satisfaction_score": poi.get("satisfaction_score"),
             "is_local_business": poi.get("is_local_business") is True,
             "green_score": _resolved_green_score(poi),
@@ -312,10 +298,18 @@ def _rank_and_format(
             "gallery": poi.get("gallery_urls") or poi.get("gallery") or [],
             "city": poi.get("city_name") or poi.get("city") or "Đà Nẵng",
             "explanation_snippet": snippet,
+            "score_breakdown": (
+                {
+                    **poi["score_breakdown"],
+                    "budget_time_filter_applied": False,
+                }
+                if poi.get("score_breakdown")
+                else None
+            ),
         }
         for score, snippet, poi in selected_candidates
     ]
-    return RecommendationResponse(total=len(data), data=data)
+    return _page_recommendation_data(data, request)
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -455,13 +449,42 @@ def _build_smart_recommendation_snippet(
     return f"{loc_str}. {hook}"
 
 
+_STAY_RECOMMENDATION_TOKENS = (
+    "lưu trú",
+    "luu-tru",
+    "luu tru",
+    "nghỉ dưỡng",
+    "accommodation",
+    "stay",
+    "homestay",
+    "resort",
+    "hotel",
+    "glamping",
+    "farmstay",
+    "eco_lodge",
+    "villa",
+)
+
+
+def _is_stay_poi(poi: dict[str, Any]) -> bool:
+    """Return True when a POI record represents lodging rather than a visit/dining stop."""
+    raw = " ".join(
+        str(poi.get(key) or "")
+        for key in ("category_name", "category", "sub_category", "business_type")
+    ).casefold()
+    return any(token in raw for token in _STAY_RECOMMENDATION_TOKENS)
+
+
 def _recommend_by_ideas_and_taxonomy(
     poi_list: list[dict[str, Any]],
     request: RecommendationRequest,
 ) -> RecommendationResponse:
-    candidates = [dict(p) for p in poi_list]
+    candidates = [
+        dict(p)
+        for p in poi_list
+        if not (request.exclude_lodging and _is_stay_poi(p))
+    ]
     ideas = [str(i).strip().lower() for i in (request.ideas or []) if str(i).strip()]
-    top_k = request.top_k or 10
 
     # Match liked POIs from ideas
     liked_pois = [
@@ -470,6 +493,12 @@ def _recommend_by_ideas_and_taxonomy(
         or str(p.get("name", "")).strip().lower() in ideas
         or any(i in str(p.get("name", "")).strip().lower() for i in ideas)
     ]
+
+    # New-trip recommendations have no saved ideas yet. Use PB09's content
+    # ranking for those requests so submitted interests and PB07 budget context
+    # affect the result from the first screen.
+    if request.trip_data is not None or (not liked_pois and request.interests):
+        return _rank_and_format(candidates, request)
 
     # STAGE 2: If user has selected ideas, use Multi-Signal Intersection with Dynamic Quota
     if liked_pois:
@@ -576,7 +605,7 @@ def _recommend_by_ideas_and_taxonomy(
             quality_score = sat * 15.0
 
             # Budget alignment
-            cost = float(poi.get("effective_estimated_cost") or poi.get("estimated_cost") or 50000)
+            cost = _resolved_cost_vnd(poi, default=50000.0)
             b_tier = str(poi.get("budget_tier") or "$$").lower()
             budget_adj = 0.0
             if request.budget_tier == "budget":
@@ -600,9 +629,27 @@ def _recommend_by_ideas_and_taxonomy(
             else:
                 vibe_score = 5.0
 
+            # Multi-objective green, anti-overtourism, and local community signals
+            g_score = _resolved_green_score(poi)
+            is_local = poi.get("is_local_business") is True
+            raw_pop = float(poi.get("popularity_score") or 3.0)
+            low_crowd = max(0.0, min(1.0, 1.0 - (raw_pop / 5.0)))
+            opt_mode = getattr(request, "optimization_mode", "balanced") or "balanced"
+            if request.slider_weights and request.slider_weights.local_authentic_only:
+                opt_mode = "green_local"
+
+            if opt_mode == "green_local":
+                eco_local_bonus = (g_score * 20.0) + (low_crowd * 14.0) + (12.0 if is_local else -4.0)
+            elif opt_mode == "budget":
+                eco_local_bonus = (g_score * 8.0) + (8.0 if cost <= 50000 else 0.0) + (6.0 if is_local else 0.0)
+            elif opt_mode == "fast":
+                eco_local_bonus = (dist_score * 0.35) + (g_score * 6.0)
+            else:
+                eco_local_bonus = (g_score * 12.0) + (low_crowd * 6.0) + (6.0 if is_local else 0.0)
+
             total_score = min(
                 99.0,
-                max(50.0, dist_score + bucket_score + behavior_score + quality_score + budget_adj + vibe_score),
+                max(50.0, dist_score + bucket_score + behavior_score + quality_score + budget_adj + vibe_score + eco_local_bonus),
             )
 
             # --- LỜI VĂN GIẢI THÍCH CHỮ KÝ ĐẶC TRƯNG (Point b & Point d) ---
@@ -614,52 +661,94 @@ def _recommend_by_ideas_and_taxonomy(
                 p_bucket=p_bucket,
                 c_bucket=c_bucket,
             )
+            if is_local and "cộng đồng" not in snippet.lower() and "bản địa" not in snippet.lower():
+                snippet = f"{snippet} Hỗ trợ cơ sở cộng đồng địa phương."
 
-            ranked_list.append((total_score, snippet, poi))
+            ranked_list.append((total_score, snippet, poi, {
+                "algorithm": "selected_ideas_context",
+                "factors": [
+                    {"key": "geographic_proximity", "label": "Khoảng cách tới địa điểm đã chọn", "contribution_points": dist_score},
+                    {"key": "experience_balance", "label": "Cân bằng nhóm trải nghiệm", "contribution_points": bucket_score},
+                    {"key": "subcategory_behavior", "label": "Danh mục phụ đã chọn", "contribution_points": behavior_score},
+                    {"key": "satisfaction", "label": "Điểm hài lòng", "contribution_points": quality_score},
+                    {"key": "budget_alignment", "label": "Điều chỉnh theo mức ngân sách", "contribution_points": budget_adj},
+                    {"key": "vibe_harmony", "label": "Độ tương đồng sắc thái trải nghiệm", "contribution_points": vibe_score},
+                ],
+            }))
 
-        ranked_list.sort(key=lambda x: -x[0])
-        selected_candidates = ranked_list[:top_k]
+        ranked_list.sort(key=lambda item: (-item[0], str(item[2].get("poi_id", ""))))
+        selected_candidates = ranked_list
 
-    # STAGE 1: No ideas yet - Focus on Budget Tier + Rating & Distinct POI Hook (0 Eco)
+    # STAGE 1: Multi-objective ranking (Experience + Green + Low-Crowd + Local Community + Budget)
     else:
         ranked_list = []
         b_req = (request.budget_tier or "standard").lower()
+        opt_mode = getattr(request, "optimization_mode", "balanced") or "balanced"
+        if request.slider_weights and request.slider_weights.local_authentic_only:
+            opt_mode = "green_local"
 
         for poi in candidates:
-            cost = float(poi.get("effective_estimated_cost") or poi.get("estimated_cost") or 50000)
+            cost = _resolved_cost_vnd(poi, default=50000.0)
             b_tier = str(poi.get("budget_tier") or "$$").lower()
             sat = float(poi.get("satisfaction_score") or 4.5) / 5.0
-            pop = min(1.0, math.log1p(float(poi.get("popularity_score") or 10)) / 4.0)
+            green_val = _resolved_green_score(poi)
+            is_local = poi.get("is_local_business") is True
+            raw_pop = float(poi.get("popularity_score") or 3.0)
+            pop = max(0.0, min(1.0, raw_pop / 5.0))
+            low_crowd = max(0.0, min(1.0, 1.0 - pop))
 
             if b_req == "budget":
-                budget_affinity = 0.35 if (cost <= 80000 or b_tier in ("$", "free")) else (-0.35 if cost > 150000 else 0.0)
-                tier_label = "tiết kiệm & kinh tế"
+                budget_affinity = 1.0 if (cost <= 80000 or b_tier in ("$", "free")) else (0.2 if cost > 150000 else 0.6)
             elif b_req in ("upgrade", "luxury"):
-                budget_affinity = 0.35 if (cost >= 200000 or b_tier in ("$$$", "luxury")) else (-0.25 if cost < 80000 else 0.0)
-                tier_label = "sang trọng & cao cấp"
+                budget_affinity = 1.0 if (cost >= 200000 or b_tier in ("$$$", "luxury")) else (0.4 if cost < 80000 else 0.7)
             else:
-                budget_affinity = 0.25 if (50000 <= cost <= 250000 or b_tier == "$$") else 0.0
-                tier_label = "tiêu chuẩn hợp lý"
+                budget_affinity = 0.9 if (cost <= 250000 or b_tier in ("free", "$", "$$")) else 0.5
 
-            raw_score = (sat * 0.70) + (pop * 0.30) + budget_affinity
-            match_score = min(99.0, max(60.0, raw_score * 85.0))
+            local_score = 1.0 if is_local else 0.25
+            if opt_mode == "green_local":
+                raw_score = (0.20 * sat) + (0.35 * green_val) + (0.20 * low_crowd) + (0.20 * local_score) + (0.05 * budget_affinity)
+            elif opt_mode == "budget":
+                raw_score = (0.25 * sat) + (0.15 * green_val) + (0.10 * low_crowd) + (0.15 * local_score) + (0.35 * budget_affinity)
+            elif opt_mode == "fast":
+                raw_score = (0.45 * sat) + (0.20 * green_val) + (0.10 * low_crowd) + (0.10 * local_score) + (0.15 * budget_affinity)
+            else:
+                raw_score = (0.30 * sat) + (0.25 * green_val) + (0.15 * low_crowd) + (0.15 * local_score) + (0.15 * budget_affinity)
 
-            city_display = poi.get("city_name") or poi.get("city") or "Đà Nẵng & Huế"
+            match_score = min(99.0, max(55.0, raw_score * 100.0))
+
             usp_hook = _generate_poi_signature_hook(poi)
-            snippet = usp_hook
+            tags: list[str] = []
+            if is_local:
+                tags.append("Cơ sở bản địa")
+            if low_crowd >= 0.35:
+                tags.append("Ít đông")
+            if green_val >= 0.85:
+                tags.append(f"Điểm xanh {int(round(green_val * 100))}/100")
+            snippet = f"{' · '.join(tags)}. {usp_hook}" if tags else usp_hook
 
-            ranked_list.append((match_score, snippet, poi))
+            ranked_list.append((match_score, snippet, poi, {
+                "algorithm": "legacy_budget_quality",
+                "factors": [
+                    {"key": "satisfaction", "label": "Điểm hài lòng", "contribution_points": sat * 0.70 * 85.0, "normalized_value": sat},
+                    {"key": "relative_popularity", "label": "Mức phổ biến", "contribution_points": pop * 0.30 * 85.0, "normalized_value": pop},
+                    {"key": "budget_alignment", "label": "Điều chỉnh theo phân khúc ngân sách", "contribution_points": budget_affinity * 85.0},
+                ],
+            }))
 
-        ranked_list.sort(key=lambda x: -x[0])
-        selected_candidates = ranked_list[:top_k]
+        ranked_list.sort(key=lambda item: (-item[0], str(item[2].get("poi_id", ""))))
+        selected_candidates = ranked_list
 
     data = [
         {
             "poi_id": str(poi.get("poi_id", "")),
             "name": str(poi.get("name") or ""),
             "category_name": poi.get("category_name") or poi.get("category"),
+            "sub_category": poi.get("sub_category"),
+            "average_visit_minutes": _decimal_value(poi.get("average_visit_minutes")),
+            "best_time": poi.get("best_time"),
+            "opening_hours": poi.get("opening_hours"),
             "match_score": round(score, 1),
-            "estimated_cost": float(poi.get("effective_estimated_cost") or poi.get("estimated_cost") or 50000),
+            "estimated_cost": _resolved_cost_vnd(poi, default=50000.0),
             "satisfaction_score": poi.get("satisfaction_score"),
             "is_local_business": poi.get("is_local_business") is True,
             "green_score": _resolved_green_score(poi),
@@ -669,10 +758,37 @@ def _recommend_by_ideas_and_taxonomy(
             "gallery": poi.get("gallery_urls") or poi.get("gallery") or [],
             "city": poi.get("city_name") or poi.get("city") or "Đà Nẵng",
             "explanation_snippet": snippet,
+            "score_breakdown": breakdown,
         }
-        for score, snippet, poi in selected_candidates
+        for score, snippet, poi, breakdown in selected_candidates
     ]
-    return RecommendationResponse(total=len(data), data=data)
+    return _page_recommendation_data(data, request)
+
+
+def _filter_slider_candidates(pois: list[dict[str, Any]], request: RecommendationRequest) -> list[dict[str, Any]]:
+    """Apply PB08 hard limits to raw DB values before PB09 soft price estimates/ranking."""
+    weights = request.slider_weights
+    if weights is None:
+        return pois
+    local_ids = fetch_local_authentic_poi_ids() if weights.local_authentic_only else set()
+    other_weights = weights.model_copy(update={"local_authentic_only": False})
+    result = []
+    for row in pois:
+        poi = POI(
+            id=str(row.get("poi_id", "")), name=str(row.get("name") or ""),
+            category=row.get("category_name") or row.get("category"), description=row.get("description"),
+            latitude=row.get("lat"), longitude=row.get("lng"), address=row.get("address"),
+            city=row.get("city_name") or row.get("city"), estimated_cost=row.get("estimated_cost"),
+            budget_tier=row.get("budget_tier"), green_score=row.get("green_score"),
+            eco_features=row.get("eco_features"), ai_metadata=row.get("ai_metadata"),
+            is_local_business=row.get("is_local_business"), local_business_type=row.get("local_business_type"),
+            popularity_score=row.get("popularity_score"),
+        )
+        if weights.local_authentic_only and not is_poi_local_authentic(poi, local_ids):
+            continue
+        if matches_slider_filters(poi, other_weights):
+            result.append(row)
+    return result
 
 
 def get_poi_recommendations(
@@ -688,4 +804,4 @@ def get_poi_recommendations(
     poi_list = list_recommendation_pois(connection, destination=destination)
     logger.info("Retrieved %d active POIs for PB09.", len(poi_list))
 
-    return _recommend_by_ideas_and_taxonomy(_with_effective_costs(poi_list), request)
+    return _recommend_by_ideas_and_taxonomy(_with_effective_costs(_filter_slider_candidates(poi_list, request)), request)

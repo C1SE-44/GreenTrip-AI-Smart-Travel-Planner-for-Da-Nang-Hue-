@@ -12,6 +12,7 @@ from app.trips.schemas import (
     DailyItineraryOutline,
     DestinationType,
     MatchedPOI,
+    RestPeriod,
     TripParametersRequest,
     ValidatedTripData,
 )
@@ -279,6 +280,7 @@ def generate_daily_itinerary_outline(
     destination: str,
     days: int,
     preferences: list[str],
+    pacing_level: str = "Balanced",
 ) -> list[DailyItineraryOutline]:
     """Generates day-by-day outline matching user's exact duration and destination."""
     outlines: list[DailyItineraryOutline] = []
@@ -334,11 +336,46 @@ def generate_daily_itinerary_outline(
                 "Thu xếp hành lý, check-out và di chuyển ra sân bay / ga tàu.",
             ]
 
+        rest_periods = [
+            RestPeriod(
+                time_range="12:00–14:00",
+                activity="Ăn trưa chậm rãi và nghỉ tại nơi lưu trú hoặc quán cà phê yên tĩnh.",
+                duration_minutes=90,
+            )
+        ]
+        if pacing_level == "Fast":
+            rest_periods.insert(
+                0,
+                RestPeriod(
+                    time_range="09:30–10:00",
+                    activity="Dừng chân uống nước, tránh di chuyển liên tục giữa các điểm.",
+                    duration_minutes=30,
+                ),
+            )
+            assistant_tip = (
+                "Lịch trình của bạn có nhịp độ dày; hãy giữ khoảng nghỉ trưa và bỏ bớt một điểm nếu "
+                "thời gian di chuyển kéo dài."
+            )
+        elif pacing_level == "Relaxed" or "relaxation" in preferences:
+            assistant_tip = (
+                "Giữ buổi chiều linh hoạt để nghỉ tại nơi lưu trú hoặc thư giãn gần điểm tham quan; "
+                "không cần cố hoàn thành mọi gợi ý."
+            )
+        else:
+            assistant_tip = (
+                "Sau buổi sáng khám phá, dành thời gian nghỉ trưa trước khi tiếp tục hoạt động buổi chiều."
+            )
+
+        if d == days:
+            assistant_tip += " Ưu tiên thời gian thu xếp hành lý và ra ga hoặc sân bay đúng giờ."
+
         outlines.append(DailyItineraryOutline(
             day=d,
             theme=theme,
             focus_city=city,
             suggested_activities=activities,
+            rest_periods=rest_periods,
+            assistant_tip=assistant_tip,
         ))
 
     return outlines
@@ -349,6 +386,7 @@ def generate_smart_recommendations(
     days: int,
     budget_tier: BudgetTier,
     preferences: list[str],
+    pacing_level: str = "Balanced",
 ) -> list[str]:
     recs: list[str] = []
 
@@ -367,6 +405,22 @@ def generate_smart_recommendations(
         recs.append(f"Hành trình {days} ngày: Thời lượng lý tưởng để cân bằng giữa khám phá di sản và thư giãn.")
     else:
         recs.append(f"Hành trình {days} ngày: Rất thích hợp để kết hợp khám phá chiều sâu các làng nghề truyền thống và danh thắng sinh thái.")
+
+    if pacing_level == "Fast":
+        recs.append(
+            "Trợ lý GreenTrip khuyên bạn giữ ít nhất 90 phút nghỉ trưa mỗi ngày và để một khoảng đệm "
+            "giữa các điểm; có thể bỏ bớt điểm nếu thời gian di chuyển phát sinh."
+        )
+    elif pacing_level == "Relaxed" or "relaxation" in preferences:
+        recs.append(
+            "GreenTrip ưu tiên nhịp đi chậm: nghỉ trưa khoảng 90 phút và chừa buổi chiều linh hoạt "
+            "để thư giãn hoặc trải nghiệm sâu tại một khu vực."
+        )
+    else:
+        recs.append(
+            "GreenTrip gợi ý nghỉ trưa khoảng 90 phút mỗi ngày và dành thời gian di chuyển giữa các điểm "
+            "để lịch trình cân bằng hơn."
+        )
 
     # Budget tier advice
     if budget_tier == BudgetTier.BUDGET:
@@ -387,7 +441,10 @@ def generate_smart_recommendations(
 
 def validate_and_process_trip_parameters(params: TripParametersRequest) -> ValidatedTripData:
     daily_budget = round(params.total_budget / (params.days * params.num_people), 2)
-    budget_tier = determine_budget_tier(daily_budget)
+    budget_tier = params.budget_tier if params.budget_tier is not None else determine_budget_tier(daily_budget)
+    dining_tier = params.dining_tier or budget_tier
+    lodging_tier = params.lodging_tier or budget_tier
+    activities_tier = params.activities_tier or budget_tier
 
     points_per_day = len(params.preferences) / params.days
     if points_per_day <= 3:
@@ -429,6 +486,7 @@ def validate_and_process_trip_parameters(params: TripParametersRequest) -> Valid
         days=params.days,
         budget_tier=budget_tier,
         preferences=params.preferences,
+        pacing_level=pacing_level,
     )
 
     matched_pois = match_real_pois_from_db(
@@ -441,6 +499,7 @@ def validate_and_process_trip_parameters(params: TripParametersRequest) -> Valid
         destination=params.destination,
         days=params.days,
         preferences=params.preferences,
+        pacing_level=pacing_level,
     )
 
     return ValidatedTripData(
@@ -450,6 +509,9 @@ def validate_and_process_trip_parameters(params: TripParametersRequest) -> Valid
         total_budget=params.total_budget,
         daily_budget_per_person=daily_budget,
         budget_tier=budget_tier,
+        dining_tier=dining_tier,
+        lodging_tier=lodging_tier,
+        activities_tier=activities_tier,
         pacing_level=pacing_level,
         pacing_label=pacing_label,
         pacing_desc=pacing_desc,
@@ -464,3 +526,365 @@ def validate_and_process_trip_parameters(params: TripParametersRequest) -> Valid
         matched_pois=matched_pois,
         itinerary_outline=itinerary_outline,
     )
+
+
+# ============================================================================
+# PB14: In-Planner AI Travel Copilot Service
+# ============================================================================
+
+from psycopg import Connection
+from app.trips.schemas import CopilotChatRequest, CopilotChatResponse, TripContextPayload
+from app.trips.handlers.swap_meal_handler import handle_swap_meal
+from app.trips.handlers.rainy_day_handler import handle_rainy_day
+from app.trips.handlers.night_eco_handler import handle_night_eco
+from app.trips.handlers.late_adjust_handler import handle_late_adjust
+from app.trips.handlers.poi_advice_handler import handle_poi_advice
+from app.trips.handlers.culinary_guide_handler import handle_culinary_guide
+from app.trips.handlers.cafe_culture_handler import handle_cafe_culture
+from app.trips.handlers.travel_tips_handler import handle_travel_tips
+from app.trips.handlers.smart_concierge_handler import handle_smart_concierge
+from app.trips.copilot_consultant import (
+    classify_copilot_request,
+    handle_city_comparison_consultative,
+    handle_city_mismatch_and_mutation,
+    handle_elderly_constraints_consultation,
+    handle_external_link_guidance,
+    handle_itinerary_mutation_request,
+    handle_out_of_scope_request,
+    handle_over_scheduling_guardrail,
+    finalize_copilot_response,
+    normalize_vietnamese_query,
+    upgrade_handler_response_to_mindtrip_standard,
+)
+from app.trips.copilot_hybrid_nlu import classify_copilot_request_hybrid
+
+
+def detect_copilot_intent(message: str, trip_context: TripContextPayload | None = None) -> str:
+    ctx = trip_context or TripContextPayload()
+    _, sub_intent, _ = classify_copilot_request(message, ctx)
+    return sub_intent
+
+
+def _attach_nlu_trace(response: CopilotChatResponse, nlu_meta: dict[str, Any]) -> CopilotChatResponse:
+    existing = (response.reasoning_trace or "").strip()
+    if not existing:
+        return response
+    trace_line = (
+        f"NLU Router: {nlu_meta.get('source', 'regex')} "
+        f"(conf={float(nlu_meta.get('confidence', 0.0)):.2f}, "
+        f"action={nlu_meta.get('mutation_action', 'none')})"
+    )
+    response.reasoning_trace = f"{existing}\n{trace_line}"
+    return response
+
+
+def _dispatch_copilot_intent(
+    request: CopilotChatRequest,
+    effective_ctx: TripContextPayload,
+    intent_category: str,
+    intent: str,
+    fact_check: dict[str, Any] | None,
+    constraints: list[str],
+    connection: Connection,
+) -> CopilotChatResponse:
+    effective_req = (
+        request.model_copy(update={"trip_context": effective_ctx})
+        if effective_ctx is not request.trip_context
+        else request
+    )
+
+    # 1. OUT_OF_SCOPE branch (Rule 5)
+    if intent_category == "OUT_OF_SCOPE":
+        oos_target = fact_check.get("oos_target") if fact_check else None
+        return finalize_copilot_response(
+            handle_out_of_scope_request(request.message, oos_target, effective_ctx, constraints),
+            effective_ctx,
+            constraints,
+            connection=connection,
+        )
+
+    # 2. Fact-Check & Feasibility Guardrails (Rule 2) & External Social Link Guidance
+    if fact_check:
+        if fact_check.get("type") == "external_social_link":
+            return finalize_copilot_response(
+                handle_external_link_guidance(request.message, fact_check, effective_ctx, constraints),
+                effective_ctx,
+                constraints,
+                connection=connection,
+            )
+        if fact_check.get("type") == "over_scheduling":
+            return finalize_copilot_response(
+                handle_over_scheduling_guardrail(request.message, fact_check, effective_ctx, constraints),
+                effective_ctx,
+                constraints,
+                connection=connection,
+            )
+        if fact_check.get("type") == "city_mismatch":
+            return finalize_copilot_response(
+                handle_city_mismatch_and_mutation(
+                    request.message, fact_check, effective_ctx, connection, constraints
+                ),
+                effective_ctx,
+                constraints,
+                connection=connection,
+                protected_keywords=[
+                    str(fact_check.get("canonical_name") or ""),
+                    str(fact_check.get("landmark_key") or ""),
+                ],
+            )
+
+    # 3. Consultative City Comparison ('Đà Nẵng hay Huế?') (Rule 1, 2, 4, 6)
+    if intent == "qa_compare":
+        return finalize_copilot_response(
+            handle_city_comparison_consultative(request.message, effective_ctx, connection, constraints),
+            effective_ctx,
+            constraints,
+            connection=connection,
+        )
+
+    # 4. Direct Itinerary State Mutation
+    if intent == "itinerary_mutation":
+        return finalize_copilot_response(
+            handle_itinerary_mutation_request(request.message, effective_ctx, connection, constraints),
+            effective_ctx,
+            constraints,
+            connection=connection,
+        )
+
+    # 5. Elderly / Senior Family Persistent Constraint Consultation
+    norm_msg = normalize_vietnamese_query(request.message)
+    if intent == "travel_tips_budget" and any(
+        k in norm_msg for k in ["bố mẹ", "ba mẹ", "người lớn tuổi", "người già", "ông bà"]
+    ):
+        return finalize_copilot_response(
+            handle_elderly_constraints_consultation(request.message, effective_ctx, connection, constraints),
+            effective_ctx,
+            constraints,
+            connection=connection,
+        )
+
+    # 6. Delegate to domain handlers and upgrade output to Mindtrip 6-Rule Standard
+    standard_handlers = {
+        "culinary_guide": (handle_culinary_guide, "lunch"),
+        "cafe_culture": (handle_cafe_culture, "afternoon"),
+        "travel_tips_budget": (handle_travel_tips, "morning"),
+        "poi_advice": (handle_poi_advice, "morning"),
+    }
+    # Let explicit itinerary creation prompts reach Orchestrator 2.0 (Tool Calling + RAG preview)
+    is_explicit_itinerary_gen = any(
+        k in norm_msg
+        for k in (
+            "tao lich trinh",
+            "lap lich trinh",
+            "len lich trinh",
+            "thiet ke lich trinh",
+            "ke hoach du lich",
+        )
+    )
+    if intent in standard_handlers and not is_explicit_itinerary_gen:
+        handler_fn, default_slot = standard_handlers[intent]
+        (
+            reply_text,
+            suggested_pois,
+            action_type,
+            next_prompts,
+            avoid_notice,
+            green_impact,
+            budget_impact,
+        ) = handler_fn(request.message, effective_ctx, connection)
+        raw_resp = CopilotChatResponse(
+            reply_text=reply_text,
+            intent=intent,
+            target_slot=effective_ctx.current_slot or default_slot,
+            suggested_pois=suggested_pois,
+            action_type=action_type,
+            next_suggested_prompts=next_prompts,
+            avoid_notice=avoid_notice,
+            green_impact_summary=green_impact,
+            budget_impact_summary=budget_impact,
+        )
+        return upgrade_handler_response_to_mindtrip_standard(
+            effective_req, raw_resp, intent_category, constraints, connection=connection
+        )
+
+    if intent == "late_schedule_adjust":
+        reply_text, suggested_pois = handle_late_adjust(effective_ctx, connection)
+        raw_resp = CopilotChatResponse(
+            reply_text=reply_text,
+            intent=intent,
+            target_slot=effective_ctx.current_slot or "afternoon",
+            suggested_pois=suggested_pois,
+            action_type="replace_stop",
+            next_suggested_prompts=[
+                "Cách di chuyển nhanh bằng xe buýt hoặc đi bộ?",
+                "Quán ăn tối chuẩn xanh gần khu vực này?",
+                "Thời gian mở cửa của điểm dừng này?",
+            ],
+            budget_impact_summary="Lựa chọn điểm dừng gần trung tâm giúp tiết kiệm chi phí taxi ~50.000 ₫ và tránh kẹt xe giờ cao điểm.",
+            green_impact_summary="Giảm khoảng cách di chuyển giúp giảm phát thải phương tiện, khuyến khích tản bộ thư thái.",
+        )
+        return upgrade_handler_response_to_mindtrip_standard(
+            effective_req, raw_resp, intent_category, constraints, connection=connection
+        )
+
+    if intent == "swap_meal_vegetarian":
+        reply_text, suggested_pois = handle_swap_meal(effective_ctx, connection)
+        raw_resp = CopilotChatResponse(
+            reply_text=reply_text,
+            intent=intent,
+            target_slot=effective_ctx.current_slot or "lunch",
+            suggested_pois=suggested_pois,
+            action_type="replace_stop",
+            next_suggested_prompts=[
+                "Gợi ý quán cafe yên tĩnh gần quán chay này?",
+                "Phương tiện di chuyển xanh đến quán?",
+                "Món ăn thực dưỡng nổi bật nhất tại quán?",
+            ],
+            budget_impact_summary="Bữa ăn thanh đạm tại quán địa phương tiết kiệm ~35.000 ₫/người so với nhà hàng thông thường.",
+            green_impact_summary="Bữa ăn thuần chay giúp giảm ~60% lượng phát thải carbon so với bữa ăn thông thường, bảo vệ nguồn nước và sức khỏe.",
+        )
+        return upgrade_handler_response_to_mindtrip_standard(
+            effective_req, raw_resp, intent_category, constraints, connection=connection
+        )
+
+    if intent == "rainy_day_alternatives":
+        reply_text, suggested_pois = handle_rainy_day(effective_ctx, connection)
+        raw_resp = CopilotChatResponse(
+            reply_text=reply_text,
+            intent=intent,
+            target_slot=effective_ctx.current_slot or "afternoon",
+            suggested_pois=suggested_pois,
+            action_type="replace_stop",
+            avoid_notice="Lưu ý an toàn: Tạm hoãn tham quan Bãi biển Mỹ Khê, Bán đảo Sơn Trà và Đèo Hải Vân khi trời mưa to do nguy cơ trơn trượt và hạn chế tầm nhìn.",
+            next_suggested_prompts=[
+                "Cách di chuyển an toàn trong nhà khi trời mưa?",
+                "Tìm quán cafe hoặc workshop ấm cúng gần đây?",
+                "Thời gian mở cửa và giá vé của các điểm này?",
+            ],
+        )
+        return upgrade_handler_response_to_mindtrip_standard(
+            effective_req, raw_resp, intent_category, constraints, connection=connection
+        )
+
+    if intent == "night_eco_activities":
+        reply_text, suggested_pois = handle_night_eco(effective_ctx, connection)
+        raw_resp = CopilotChatResponse(
+            reply_text=reply_text,
+            intent=intent,
+            target_slot="dinner",
+            suggested_pois=suggested_pois,
+            action_type="replace_stop",
+            next_suggested_prompts=[
+                "Mấy giờ Cầu Rồng phun lửa vào cuối tuần?",
+                "Tuyến xe buýt công cộng đến điểm này?",
+                "Các điểm đi bộ ngắm cảnh đêm gần đây?",
+            ],
+            green_impact_summary="Khám phá phố đi bộ và phương tiện công cộng về đêm giúp giảm phát thải, tận hưởng không khí trong lành của thành phố.",
+        )
+        return upgrade_handler_response_to_mindtrip_standard(
+            effective_req, raw_resp, intent_category, constraints, connection=connection
+        )
+
+    # Sprint 2.2: Advanced Orchestrator for RAG, Tool Calling and Knowledge Graph
+    from app.orchestrator.orchestrator import get_chatbot_orchestrator
+    from app.orchestrator.policy import decide_orchestration_plan
+
+    plan = decide_orchestration_plan(request.message, effective_ctx)
+    if plan.case_type in [
+        "knowledge_rag",
+        "explanation",
+        "itinerary_cost_route",
+        "poi_details_price",
+        "multi_turn_itinerary_mutation",
+        "recommendation",
+    ]:
+        orch = get_chatbot_orchestrator()
+        orch_resp = orch.orchestrate(effective_req, connection)
+        return finalize_copilot_response(
+            orch_resp,
+            effective_ctx,
+            constraints,
+            connection=connection,
+        )
+
+    # Universal Smart Concierge
+    (
+        reply_text,
+        suggested_pois,
+        action_type,
+        next_prompts,
+        avoid_notice,
+        green_impact,
+        budget_impact,
+    ) = handle_smart_concierge(request.message, effective_ctx, connection)
+
+    raw_resp = CopilotChatResponse(
+        reply_text=reply_text,
+        intent="general_chat",
+        target_slot=None,
+        suggested_pois=suggested_pois,
+        action_type=action_type,
+        next_suggested_prompts=next_prompts,
+        avoid_notice=avoid_notice,
+        green_impact_summary=green_impact,
+        budget_impact_summary=budget_impact,
+    )
+    return upgrade_handler_response_to_mindtrip_standard(
+        effective_req, raw_resp, intent_category, constraints, connection=connection
+    )
+
+
+def process_copilot_chat(
+    request: CopilotChatRequest,
+    connection: Connection,
+) -> CopilotChatResponse:
+    """Run the Copilot pipeline, then verify every POI reference before it reaches the client (T079)."""
+    from app.trips.copilot_poi_guard import sanitize_copilot_poi_references
+
+    response = _process_copilot_chat_unchecked(request, connection)
+    return sanitize_copilot_poi_references(response, request.trip_context, connection)
+
+
+def _process_copilot_chat_unchecked(
+    request: CopilotChatRequest,
+    connection: Connection,
+) -> CopilotChatResponse:
+    """
+    Main entrypoint for In-Planner Copilot Chat (PB14 - MindTrip-grade Eco-Travel Consultant).
+    Uses Hybrid NLU (Gemini Structured JSON + Regex Fallback), Multimodal Attachments, and Corrective Grounding.
+    """
+    if request.attachment is not None:
+        from app.trips.copilot_attachments import process_copilot_attachment
+
+        return process_copilot_attachment(request, connection)
+
+    from app.trips.copilot_attachments import (
+        answer_attached_source_followup,
+        extract_inline_link_attachment,
+        is_attached_source_followup,
+        process_copilot_attachment,
+    )
+
+    inline_link = extract_inline_link_attachment(request.message)
+    if inline_link is not None:
+        return process_copilot_attachment(
+            request.model_copy(update={"attachment": inline_link}),
+            connection,
+        )
+
+    if is_attached_source_followup(request):
+        return answer_attached_source_followup(request, connection)
+
+    intent_category, intent, fact_check, constraints, effective_ctx, nlu_meta = (
+        classify_copilot_request_hybrid(request.message, request.trip_context)
+    )
+    response = _dispatch_copilot_intent(
+        request=request,
+        effective_ctx=effective_ctx,
+        intent_category=intent_category,
+        intent=intent,
+        fact_check=fact_check,
+        constraints=constraints,
+        connection=connection,
+    )
+    return _attach_nlu_trace(response, nlu_meta)

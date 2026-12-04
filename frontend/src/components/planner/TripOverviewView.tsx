@@ -1,18 +1,19 @@
 // TripOverviewView - Updated with Ideas & 2-Stage PB09 Recommendations
-import React, { useState, useMemo, useEffect } from 'react';
-import { 
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import {
   ChevronLeft, 
-  ChevronRight, 
+  ChevronRight,
+  Clock,
+  Utensils,
+  Landmark, 
   Sparkles, 
   Lightbulb, 
   Calendar as CalendarIcon, 
   MapPin, 
   Info,
   Heart, 
-
+  Leaf,
   Plus, 
-  Minus,
-  Send, 
   Car, 
   Mic, 
   X,
@@ -22,132 +23,173 @@ import {
   SlidersHorizontal,
   Trash2,
   Star,
-  ChevronDown,
   MessageSquare,
+  ReceiptText,
 } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
+import type { UserProfile } from '@/services/auth';
 import { 
   pois as defaultAllPois, 
-  normalizePois, 
+  normalizePois,
+  normalizePoi, 
   normalizeCategory, 
   normalizeCity, 
   getDeterministicImage,
   type Poi,
-  type PoiCity
+  type PoiCity,
+  type PoiCategory
 } from '@/data/pois';
-import { getPois } from '@/services/poi';
+import { getPois, getAllPois } from '@/services/poi';
+import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copilotPoiGuard';
+import { applyCopilotProposalSafely } from '@/utils/copilotApplyGuard';
+import {
+  evaluateTripFeasibility,
+  feasibilityWarningSignature,
+  hasSignificantRiskIncrease,
+  requiresFeasibilityConfirmation,
+  unavailableFeasibilityResult,
+  type FeasibilityResult,
+} from '@/utils/tripFeasibility';
+import FeasibilityWarningDialog, { FeasibilitySummary } from './FeasibilityWarningDialog';
 import { fetchJson } from '@/lib/api';
+import AiThinkingDisclosure from '@/components/planner/AiThinkingDisclosure';
+import AiStreamingShell from '@/components/planner/AiStreamingShell';
+import AiPromptComposer from './AiPromptComposer';
 import PoiMap from '@/components/poi/PoiMap';
 import PoiCard from '@/components/poi/PoiCard';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import ExplanationModal from '@/components/poi/ExplanationModal';
+import TripItineraryView, { type PlannerRecommendationPoi } from './TripItineraryView';
+import type { RecommendationScoreBreakdown } from '@/services/recommendations';
+import CentralVietnamAdvisoryBanner from './CentralVietnamAdvisoryBanner';
+import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
+import { useSavedPlaces } from '@/context/SavedPlacesContext';
+import { createCopilotRequestScope, streamCopilotChat, type CopilotSuggestedPoi } from '@/services/copilotService';
+import {
+  createEmptyItinerary,
+  getTripItinerary,
+  saveTripItinerary,
+  stopFromPoi,
+  type TripItinerary,
+  type ItineraryDay,
+  type ItineraryStop,
+} from '@/services/itineraryService';
+import {
+  FormattedCopilotMessage,
+  sanitizeCopilotReplyText,
+  type CopilotAttachmentSummary,
+  type CopilotChatMessageItem,
+  type CopilotEntityLookupItem,
+} from './copilotMessageMarkdown';
+import ChatAttachmentMenu, { AttachmentThumbnail, StagedAttachmentChip } from './ChatAttachmentMenu';
+import {
+  fileToReadyAttachment,
+  getAttachmentPlaceholder,
+  getDefaultAttachmentPrompt,
+  getPoiGreenScoreExplanation,
+  sanitizeQuickReplyChips,
+  toAttachmentSummary,
+  type ReadyAttachment,
+} from './chatAttachmentUtils';
+import {
+  MODAL_CATEGORY_TABS,
+  parseCategoryBudgets,
+  type CategoryBudgets,
+} from './tripOverviewConstants';
+import { TripWhereModal, TripWhenModal, TripWhoModal } from './TripParameterModals';
+import TripBudgetModal from './TripBudgetModal';
+import PlannerAddIdeasModal from './PlannerAddIdeasModal';
+import TripLearnDrawer from './TripLearnDrawer';
+import ExpiredTripBanner from './ExpiredTripBanner';
+import TripHeader from './TripHeader';
+import PoiImage from '@/components/ui/PoiImage';
+import RagSourceList from './RagSourceList';
+
+export { FormattedCopilotMessage, type CopilotAttachmentSummary, type CopilotChatMessageItem };
+export { parseCategoryBudgets, type CategoryBudgets };
 
 export interface TripOverviewViewProps {
   trip: UserTrip;
   allPois?: Poi[];
+  currentUser?: UserProfile | null;
   onBack: () => void;
-  onOpenItineraryDetails: () => void;
+  onOpenItineraryDetails?: () => void;
+  onNavigateToTab?: (tab: 'ideas' | 'itinerary' | 'calendar') => void;
   onUpdateTrip?: (updatedTrip: UserTrip) => void;
+  isCopilotDrawer?: boolean;
+  onCloseCopilot?: () => void;
+  initialItineraryPlan?: TripItinerary;
+  onApplyItineraryPlan?: (plan: TripItinerary) => Promise<void> | void;
 }
 
-// 5 lựa chọn ngân sách chuẩn Mindtrip theo ảnh người dùng gửi
-const BUDGET_OPTIONS = [
-  { id: 'any', label: 'Bất kỳ ngân sách nào', pillLabel: 'Ngân sách' },
-  { id: 'budget', label: '$  Với ngân sách hạn chế', pillLabel: '$ Ngân sách hạn chế' },
-  { id: 'standard', label: '$$  Giá cả hợp lý', pillLabel: '$$ Giá cả hợp lý' },
-  { id: 'upgrade', label: '$$$  Nâng cấp', pillLabel: '$$$ Nâng cấp' },
-  { id: 'luxury', label: '$$$$  Sang trọng', pillLabel: '$$$$ Sang trọng' },
-];
+type RecommendedPoi = PlannerRecommendationPoi & {
+  matchScore?: number;
+  recommendationScoreBreakdown?: RecommendationScoreBreakdown | null;
+};
 
-// Danh mục bộ lọc trong Modal Thêm vào chuyến đi chuẩn Mindtrip theo ảnh
-// Danh mục bộ lọc trong Modal chuẩn Explore & Mindtrip
-export type ModalCategoryType = 'for-you' | 'experiences' | 'restaurants' | 'scenic' | 'all' | 'di-tich' | 'canh-quan' | 'chua' | 'quan-an';
-
-const MODAL_CATEGORY_TABS: { id: ModalCategoryType; label: string }[] = [
-  { id: 'for-you', label: 'Dành cho bạn' },
-  { id: 'all', label: 'Tất cả' },
-  { id: 'di-tich', label: 'Di tích' },
-  { id: 'canh-quan', label: 'Cảnh quan' },
-  { id: 'chua', label: 'Chùa' },
-  { id: 'quan-an', label: 'Quán ăn' },
-];
-
-const MINDTRIP_MODAL_TABS: { id: 'for-you' | 'experiences' | 'restaurants' | 'scenic' | 'all'; label: string }[] = [
-  { id: 'for-you', label: 'Dành cho bạn' },
-  { id: 'experiences', label: 'Trải nghiệm' },
-  { id: 'restaurants', label: 'Quán ăn' },
-  { id: 'scenic', label: 'Địa điểm' },
-  { id: 'all', label: 'Tất cả' },
-];
-
-export interface CategoryBudgets {
-  dining: string;
-  lodging: string;
-  activities: string;
+interface PendingCopilotProposal {
+  plan: TripItinerary | null;
+  destination?: string;
+  daysCount?: number;
+  summary: string[];
 }
 
-export function parseCategoryBudgets(raw?: string): CategoryBudgets {
-  const def: CategoryBudgets = { dining: 'any', lodging: 'any', activities: 'any' };
-  if (!raw) return def;
-  if (raw.includes('dining:') || raw.includes('lodging:') || raw.includes('activities:')) {
-    const parts = raw.split(';');
-    for (const p of parts) {
-      const [k, v] = p.split(':');
-      if (k === 'dining') def.dining = v || 'any';
-      if (k === 'lodging') def.lodging = v || 'any';
-      if (k === 'activities') def.activities = v || 'any';
-    }
-    return def;
-  }
-  if (raw === '$' || raw === 'budget') {
-    return { dining: '$', lodging: '$', activities: '$' };
-  }
-  if (raw === '$$$' || raw === 'luxury' || raw === 'upgrade') {
-    return { dining: '$$$', lodging: '$$$', activities: '$$$' };
-  }
-  if (raw === '$$' || raw === 'standard') {
-    return { dining: '$$', lodging: '$$', activities: '$$' };
-  }
-  return def;
+// Backend always reports deltas; hide the badge when the schedule barely changed.
+function hasVisibleGreenImpact(text?: string | null): boolean {
+  return Boolean(text) && !/Chênh lệch phát thải:\s*\+?0(?:\.00)?\s*kg CO2e/i.test(text as string);
 }
 
-const DINING_BUDGET_OPTIONS = [
-  { id: 'any', label: 'Tất cả', desc: 'Mọi mức giá' },
-  { id: '$', label: '$', desc: '< 100k', sub: 'Bình dân / chợ đêm' },
-  { id: '$$', label: '$$', desc: '150k – 300k', sub: 'Tiêu chuẩn / nhà hàng' },
-  { id: '$$$', label: '$$$', desc: '> 500k', sub: 'Cao cấp / Michelin' },
-];
+function hasVisibleBudgetImpact(text?: string | null): boolean {
+  return Boolean(text) && !/Chênh lệch chi phí:\s*\+?0\s*₫/i.test(text as string);
+}
 
-const LODGING_BUDGET_OPTIONS = [
-  { id: 'any', label: 'Tất cả', desc: 'Mọi loại phòng' },
-  { id: '$', label: '$', desc: '< 400k/đêm', sub: 'Homestay / Hostel' },
-  { id: '$$', label: '$$', desc: '500k – 1tr/đêm', sub: 'Khách sạn 3 sao' },
-  { id: '$$$', label: '$$$', desc: '> 1.5tr/đêm', sub: 'Resort / 4–5 sao' },
-];
-
-const ACTIVITIES_BUDGET_OPTIONS = [
-  { id: 'any', label: 'Tất cả', desc: 'Mọi hoạt động' },
-  { id: '$', label: '$', desc: '< 100k/vé', sub: 'Miễn phí / vé rẻ' },
-  { id: '$$', label: '$$', desc: '150k – 400k/vé', sub: 'Tour / Vé phổ thông' },
-  { id: '$$$', label: '$$$', desc: '> 500k/vé', sub: 'Trải nghiệm cao cấp' },
-];
+function persistTripChatTranscript(tripId: string, messages: CopilotChatMessageItem[]) {
+  try {
+    const key = `greentrip_trip_copilot_${tripId}`;
+    const raw = localStorage.getItem(key);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    const stored = Array.isArray(parsed) ? parsed as CopilotChatMessageItem[] : [];
+    const byId = new Map(stored.map((message) => [message.id, message]));
+    messages.forEach((message) => byId.set(message.id, message));
+    const ordered = Array.from(byId.values()).sort((left, right) => {
+      const leftTime = Number(left.id.match(/(\d+)$/)?.[1] || 0);
+      const rightTime = Number(right.id.match(/(\d+)$/)?.[1] || 0);
+      return leftTime - rightTime;
+    });
+    localStorage.setItem(key, JSON.stringify(ordered));
+  } catch {
+    // Keep the in-memory transcript available when browser storage is unavailable.
+  }
+}
 
 export default function TripOverviewView({
   trip,
   allPois: allPoisProp,
+  currentUser,
   onBack,
   onOpenItineraryDetails,
+  onNavigateToTab,
   onUpdateTrip,
+  isCopilotDrawer = false,
+  onCloseCopilot,
+  initialItineraryPlan,
+  onApplyItineraryPlan,
 }: TripOverviewViewProps) {
+  const { savedIds, pendingIds, openCollectionPicker, places } = useSavedPlaces();
+  const handleOpenSavedCollections = (_poiId: string, poi?: Poi) => {
+    if (poi) openCollectionPicker(poi);
+  };
   // Bộ dữ liệu POI hoàn chỉnh từ Explore / backend
   const [loadedPois, setLoadedPois] = useState<Poi[]>([]);
 
   useEffect(() => {
-    if (allPoisProp && allPoisProp.length > 0) {
-      setLoadedPois(allPoisProp);
+    if (allPoisProp !== undefined) {
+      if (allPoisProp.length > 0) {
+        setLoadedPois(allPoisProp);
+      }
       return;
     }
-    getPois({ limit: 100 })
+    getAllPois()
       .then((res) => {
         const normalized = normalizePois(res.items);
         if (normalized.length > 0) {
@@ -173,11 +215,10 @@ export default function TripOverviewView({
   // 2. Popup Khi
   const [showWhenModal, setShowWhenModal] = useState(false);
   const [whenTab, setWhenTab] = useState<'dates' | 'flex'>('dates');
-  const [calendarBaseMonth, setCalendarBaseMonth] = useState<Date>(new Date(2026, 10, 1));
-  const [rangeStart, setRangeStart] = useState<Date | null>(new Date(2026, 10, 2));
-  const [rangeEnd, setRangeEnd] = useState<Date | null>(new Date(2026, 10, 5));
+  const [rangeStart, setRangeStart] = useState<Date | null>(null);
+  const [rangeEnd, setRangeEnd] = useState<Date | null>(null);
   const [flexibleDays, setFlexibleDays] = useState(trip.daysCount || 4);
-  const [selectedMonth, setSelectedMonth] = useState('Tháng 11');
+  const [selectedMonth, setSelectedMonth] = useState(() => `Tháng ${new Date().getMonth() + 1}`);
 
   // 3. Popup Ai (Du khách)
   const [showWhoModal, setShowWhoModal] = useState(false);
@@ -188,6 +229,7 @@ export default function TripOverviewView({
 
   // 4. Popup Ngân sách 3 dòng độc lập (Ăn uống, Lưu trú, Hoạt động)
   const [showBudgetModal, setShowBudgetModal] = useState(false);
+  const [showCustomSettings, setShowCustomSettings] = useState(false);
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudgets>(() => parseCategoryBudgets(trip.budgetTier));
 
   // Đồng bộ khi trip prop thay đổi
@@ -198,54 +240,464 @@ export default function TripOverviewView({
     setAdults(trip.peopleCount || 2);
   }, [trip]);
 
-  // Slide pagination cho khối AI Insight (1 trong 2)
-  const [currentSlide, setCurrentSlide] = useState(1);
-  const totalSlides = 2;
-
-  // Active quick action popover (Thời tiết, Đóng gói, Sân bay, Miễn nhiệm)
-  const [activeQuickTip, setActiveQuickTip] = useState<string | null>(null);
-
-  // Chat message state
+  // Chat message state (PB14: In-Planner AI Travel Copilot)
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [chatInput, setChatInput] = useState('');
-  const [chatMessages, setChatMessages] = useState<Array<{ sender: 'user' | 'ai'; text: string }>>([
-    {
+  const [isAiThinking, setIsAiThinking] = useState(false);
+  const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
+  const [pendingAttachment, setPendingAttachment] = useState<ReadyAttachment | null>(null);
+  const [isPlannerDesktopViewport, setIsPlannerDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const syncViewport = () => setIsPlannerDesktopViewport(media.matches);
+    syncViewport();
+    media.addEventListener('change', syncViewport);
+    return () => media.removeEventListener('change', syncViewport);
+  }, []);
+  const [streamingText, setStreamingText] = useState('');
+  const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
+  const [activeConstraints, setActiveConstraints] = useState<string[]>([]);
+  const [tripMemory, setTripMemory] = useState<Record<string, string>>({});
+  const [openEcoTipPoiId, setOpenEcoTipPoiId] = useState<string | null>(null);
+  const [quickPrompts, setQuickPrompts] = useState<string[]>(() => {
+    const dest = (trip.destination || '').toLowerCase();
+    if (dest.includes('huế') && !dest.includes('đà nẵng')) {
+      return [
+        'Quán cafe ngắm hoàng hôn sông Hương?',
+        'Đặc sản Cố đô Huế chuẩn vị bản địa?',
+        'Lịch trình Huế nhẹ nhàng cho gia đình',
+      ];
+    }
+    if (dest.includes('đà nẵng') && !dest.includes('huế')) {
+      return [
+        'Quán cafe yên tĩnh nhiều cây xanh ở Đà Nẵng?',
+        'Ăn hải sản & đặc sản Đà Nẵng ở đâu ngon?',
+        'Phương án đi Bán đảo Sơn Trà & Ngũ Hành Sơn',
+      ];
+    }
+    return [
+      'So sánh nhịp độ Đà Nẵng hay Huế hợp gu hơn?',
+      'Gợi ý quán cafe chill yên tĩnh không ồn ào',
+      'Chia lịch trình Đà Nẵng & Huế theo cụm gần nhau',
+    ];
+  });
+  const requestScope = useRef(createCopilotRequestScope());
+  const currentTripId = useRef(trip.id);
+  currentTripId.current = trip.id;
+  useEffect(() => {
+    const scope = requestScope.current;
+    setIsAiThinking(false);
+    setStreamingText('');
+    setStreamingStatus(null);
+    return () => scope.cancel();
+  }, [trip.id]);
+
+  const [chatMessages, setChatMessages] = useState<CopilotChatMessageItem[]>(() => {
+    try {
+      const raw = localStorage.getItem(`greentrip_trip_copilot_${trip.id}`);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      return Array.isArray(parsed) ? parsed as CopilotChatMessageItem[] : [];
+    } catch {
+      return [];
+    }
+  });
+  const [pendingCopilotProposal, setPendingCopilotProposal] = useState<PendingCopilotProposal | null>(() => {
+    try {
+      const raw = localStorage.getItem(`greentrip_trip_copilot_proposal_${trip.id}`);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object' && 'summary' in parsed && Array.isArray(parsed.summary)) {
+        return parsed as PendingCopilotProposal;
+      }
+    } catch {
+      // Ignore an unavailable or invalid saved proposal.
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    persistTripChatTranscript(trip.id, chatMessages);
+  }, [chatMessages, trip.id]);
+
+  useEffect(() => {
+    try {
+      const key = `greentrip_trip_copilot_proposal_${trip.id}`;
+      if (pendingCopilotProposal) {
+        localStorage.setItem(key, JSON.stringify(pendingCopilotProposal));
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // The proposal remains available in memory when browser storage is unavailable.
+    }
+  }, [pendingCopilotProposal, trip.id]);
+
+  useEffect(() => {
+    if (!isCopilotDrawer) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') (onCloseCopilot || onBack)();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isCopilotDrawer, onBack, onCloseCopilot]);
+
+  const handleRemoveMemoryConstraint = (constraintKey: string) => {
+    setActiveConstraints((prev) => prev.filter((c) => c !== constraintKey));
+    setTripMemory((prev) => {
+      const next = { ...prev };
+      delete next[constraintKey];
+      return next;
+    });
+  };
+
+  const [actionCardIdx, setActionCardIdx] = useState<0 | 1>(0);
+  const [showActionCards, setShowActionCards] = useState<boolean>(false);
+  const [showLearnDrawer, setShowLearnDrawer] = useState<boolean>(false);
+
+  // ─── TAB ĐIỀU HƯỚNG CỘT GIỮA CHUẨN EXPLORE (CHAT / LỊCH TRÌNH / Ý TƯỞNG) ───
+  const [activeMainTab, setActiveMainTab] = useState<'chat' | 'itinerary' | 'ideas'>('chat');
+  const [itineraryPlan, setItineraryPlan] = useState<TripItinerary>(() => initialItineraryPlan || createEmptyItinerary(trip));
+  const [selectedItineraryDay, setSelectedItineraryDay] = useState<number | 'all'>('all');
+  const [dayTargetForAdd, setDayTargetForAdd] = useState<number>(1);
+
+  // Tải lịch trình chi tiết của chuyến đi
+  useEffect(() => {
+    let active = true;
+    if (initialItineraryPlan?.trip_id === trip.id) {
+      setItineraryPlan(initialItineraryPlan);
+      return () => {
+        active = false;
+      };
+    }
+    getTripItinerary(trip.id).then((p) => {
+      if (active && p) {
+        setItineraryPlan(p);
+      }
+    }).catch((err) => {
+      if ((err as { status?: number })?.status !== 404) {
+        console.warn('Could not load trip itinerary:', err);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialItineraryPlan, trip.id]);
+
+  const handleAddPoiToItinerary = (poi: Poi, dayNum: number = 1) => {
+    const newStop = stopFromPoi(poi);
+    const updatedDays = itineraryPlan.days.map((d) => {
+      if (d.day_number === dayNum) {
+        const stops = [...d.stops, newStop].map((s, idx) => ({ ...s, sequence: idx }));
+        return {
+          ...d,
+          stops,
+        };
+      }
+      return d;
+    });
+    const nextPlan = { ...itineraryPlan, days: updatedDays };
+    setPendingCopilotProposal({
+      plan: nextPlan,
+      summary: [`Thêm ${poi.name} vào Ngày ${dayNum}.`],
+    });
+    setToastMessage('Đã tạo đề xuất; lịch chỉ thay đổi sau khi bạn xác nhận.');
+  };
+
+  const handleRemoveStopFromDay = (stopId: string, dayNum: number) => {
+    const updatedDays = itineraryPlan.days.map((d) => {
+      if (d.day_number === dayNum) {
+        return {
+          ...d,
+          stops: d.stops.filter((s) => s.stop_id !== stopId),
+        };
+      }
+      return d;
+    });
+    const nextPlan = { ...itineraryPlan, days: updatedDays };
+    setPendingCopilotProposal({
+      plan: nextPlan,
+      summary: [`Xóa một điểm dừng khỏi Ngày ${dayNum}.`],
+    });
+  };
+
+  const recordCopilotProposalStatus = (text: string) => {
+    const message: CopilotChatMessageItem = {
+      id: `ai-${Date.now()}`,
       sender: 'ai',
-      text: `Chào bạn! Tôi đã chuẩn bị xong kế hoạch hành trình ${trip.destination} ${trip.daysCount} ngày. Bạn cần hỏi thêm về ăn uống, đi lại hay điều chỉnh hoạt động nào không?`,
+      text,
+      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+    };
+    persistTripChatTranscript(trip.id, [...chatMessages, message]);
+    setChatMessages((previous) => [...previous, message]);
+  };
+
+  const [tripIdeas, setTripIdeas] = useState<string[]>(() => trip.ideas || []);
+  const [isApplyingProposal, setIsApplyingProposal] = useState(false);
+  const [pendingFeasibilityAction, setPendingFeasibilityAction] = useState<
+    | { kind: 'assistant' | 'manual'; result: FeasibilityResult }
+    | { kind: 'add-ideas'; ideas: string[]; addedPois: Poi[]; result: FeasibilityResult }
+    | null
+  >(null);
+  const lastFeasibilitySignatureRef = useRef<string>('');
+  const proposalApplyInFlightRef = useRef(false);
+  const activeProposalContextRef = useRef({ tripId: trip.id, mounted: true });
+
+  const evaluateIdeas = useCallback((ideaIds: string[], extraPois: Poi[] = []): FeasibilityResult => {
+    try {
+      const selectedPoiIds = Array.from(new Set(ideaIds));
+      const mergedCatalog = [...allPois, ...extraPois];
+      const byId = new Map<string, Poi>();
+      mergedCatalog.forEach((poi) => {
+        if (!byId.has(poi.id)) byId.set(poi.id, poi);
+      });
+      const confirmedStops = itineraryPlan.days.flatMap((day) =>
+        day.stops
+          .filter((stop) => stop.stop_type !== 'rest')
+          .map((stop) => ({
+            poi_id: stop.poi_id,
+            stop_id: stop.stop_id,
+            title: stop.title,
+            day_number: day.day_number,
+            duration_minutes: stop.duration_minutes,
+            latitude: stop.latitude,
+            longitude: stop.longitude,
+            city: stop.city,
+          })),
+      );
+      return evaluateTripFeasibility(trip, selectedPoiIds, Array.from(byId.values()), confirmedStops);
+    } catch {
+      return unavailableFeasibilityResult();
+    }
+  }, [trip, allPois, itineraryPlan]);
+
+  const showFeasibilityUnavailableNotice = useCallback((result: FeasibilityResult): boolean => {
+    if (result.status === 'INSUFFICIENT_DATA' && result.warnings.some((w) => w.code === 'FEASIBILITY_CHECK_UNAVAILABLE')) {
+      setToastMessage('Chưa thể hoàn tất đánh giá khả thi; bạn vẫn có thể tiếp tục.');
+      return true;
+    }
+    return false;
+  }, []);
+
+  const itineraryFeasibilityResult = useMemo(
+    () => evaluateIdeas(tripIdeas),
+    [evaluateIdeas, tripIdeas],
+  );
+
+  const continueScheduleEntry = useCallback(
+    (_kind: 'assistant' | 'manual', result?: FeasibilityResult) => {
+      if (result) {
+        showFeasibilityUnavailableNotice(result);
+      }
+      if (onOpenItineraryDetails) {
+        onOpenItineraryDetails();
+      } else {
+        setShowItineraryDrawer(true);
+      }
     },
-  ]);
+    [onOpenItineraryDetails, showFeasibilityUnavailableNotice],
+  );
+
+  const requestScheduleEntry = useCallback(
+    (kind: 'assistant' | 'manual') => {
+      const result = evaluateIdeas(tripIdeas);
+      if (showFeasibilityUnavailableNotice(result)) {
+        continueScheduleEntry(kind, result);
+        return;
+      }
+      if (requiresFeasibilityConfirmation(result)) {
+        setPendingFeasibilityAction({ kind, result });
+        return;
+      }
+      continueScheduleEntry(kind, result);
+    },
+    [evaluateIdeas, tripIdeas, showFeasibilityUnavailableNotice, continueScheduleEntry],
+  );
+
+  const requestIdeaAddition = useCallback(
+    (nextIdeas: string[], extraPois: Poi[] = []): boolean => {
+      const before = evaluateIdeas(tripIdeas);
+      const after = evaluateIdeas(nextIdeas, extraPois);
+      if (showFeasibilityUnavailableNotice(after)) {
+        return false;
+      }
+      const signature = feasibilityWarningSignature(after);
+      if (hasSignificantRiskIncrease(before, after) && signature !== lastFeasibilitySignatureRef.current) {
+        lastFeasibilitySignatureRef.current = signature;
+        setPendingFeasibilityAction({ kind: 'add-ideas', ideas: nextIdeas, addedPois: extraPois, result: after });
+        return true;
+      }
+      return false;
+    },
+    [evaluateIdeas, tripIdeas, showFeasibilityUnavailableNotice],
+  );
+
+  const confirmPendingFeasibilityAction = () => {
+    if (!pendingFeasibilityAction) return;
+    const action = pendingFeasibilityAction;
+    setPendingFeasibilityAction(null);
+    if (action.kind === 'add-ideas') {
+      setTripIdeas(action.ideas);
+      onUpdateTrip?.({ ...trip, ideas: action.ideas });
+      return;
+    }
+    continueScheduleEntry(action.kind, action.result);
+  };
+
+  useEffect(() => {
+    activeProposalContextRef.current = { tripId: trip.id, mounted: true };
+    proposalApplyInFlightRef.current = false;
+    setIsApplyingProposal(false);
+    return () => {
+      activeProposalContextRef.current.mounted = false;
+    };
+  }, [trip.id]);
+
+  const rejectCopilotProposal = () => {
+    if (proposalApplyInFlightRef.current) return;
+    setPendingCopilotProposal(null);
+    recordCopilotProposalStatus('Bạn đã từ chối đề xuất. Lịch trình hiện tại được giữ nguyên.');
+  };
+
+  const confirmCopilotProposal = async () => {
+    if (!pendingCopilotProposal) return;
+    const proposal = pendingCopilotProposal;
+    const targetTripId = trip.id;
+    const tokenAtStart =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null)
+        : null;
+    const destination = proposal.destination || trip.destination;
+    const daysCount = proposal.daysCount || proposal.plan?.days_count || trip.daysCount || 4;
+    const isCurrentContext = () => {
+      const currentToken =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem('access_token') || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('access_token') : null)
+          : null;
+      return (
+        activeProposalContextRef.current.mounted &&
+        activeProposalContextRef.current.tripId === targetTripId &&
+        currentToken === tokenAtStart
+      );
+    };
+
+    await applyCopilotProposalSafely({
+      proposal,
+      inFlightRef: proposalApplyInFlightRef,
+      isCurrent: isCurrentContext,
+      validatePlan: (plan) =>
+        findInvalidProposalStops(
+          plan,
+          itineraryPlan,
+          allPois,
+          proposal.destination || plan.destination || trip.destination,
+        ),
+      onApplyItineraryPlan,
+      saveTripItinerary,
+      onPendingChange: (pending) => {
+        if (activeProposalContextRef.current.mounted && activeProposalContextRef.current.tripId === targetTripId) {
+          setIsApplyingProposal(pending);
+        }
+      },
+      onInvalidPlan: (invalidStops) => {
+        setPendingCopilotProposal(null);
+        const notice = proposalRejectionMessage(invalidStops);
+        recordCopilotProposalStatus(notice);
+        setToastMessage(notice);
+      },
+      onCommitted: () => {
+        if (proposal.plan) {
+          setItineraryPlan(proposal.plan);
+        }
+        if (proposal.destination || proposal.daysCount) {
+          const updatedTrip: UserTrip = {
+            ...trip,
+            destination,
+            daysCount,
+            ...(proposal.daysCount ? { startDate: `${proposal.daysCount} ngày • ${selectedMonth}` } : {}),
+            title: `Chuyến đi ${destination} (${daysCount} ngày)`,
+          };
+          setFlexibleDays(daysCount);
+          setWhereTarget(destination);
+          onUpdateTrip?.(updatedTrip);
+        }
+        setPendingCopilotProposal(null);
+        recordCopilotProposalStatus('Bạn đã xác nhận áp dụng đề xuất này.');
+        setToastMessage('Đã áp dụng đề xuất của GreenTrip AI.');
+        setTimeout(() => setToastMessage(null), 3500);
+      },
+      onError: (message, error) => {
+        const errMsg = error instanceof Error ? error.message : '';
+        setToastMessage(
+          errMsg.includes('quá khứ')
+            ? 'Lịch trình đang ở ngày quá khứ — hãy bấm "Dời sang hôm nay" để lưu thay đổi.'
+            : message
+        );
+      },
+    });
+  };
+
+  // Tự động cuộn xuống khi có tin nhắn mới hoặc AI đang suy nghĩ
+  useEffect(() => {
+    if (chatMessages.length > 0 || isAiThinking) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [chatMessages, isAiThinking]);
 
   // Tab con kích hoạt khi bấm vào Ý tưởng hoặc Lịch
   const [activeRightDrawer, setActiveRightDrawer] = useState<'ideas' | 'calendar' | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // ─── DANH SÁCH Ý TƯỞNG (IDEAS / WISHLIST) CỦA CHUYẾN ĐI ───
-  const [tripIdeas, setTripIdeas] = useState<string[]>(() => trip.ideas || []);
+  // tripIdeas state is hoisted above feasibility hooks so evaluateIdeas/useMemo can reference it safely.
 
   // ─── STATE CHO GỢI Ý ĐỊA ĐIỂM (TOP 10 TỐI ƯU THEO BACKEND PB09) ───
-  const [recommendedPois, setRecommendedPois] = useState<Poi[]>([]);
+const [recommendedPois, setRecommendedPois] = useState<RecommendedPoi[]>([]);
+  const [recCategoryFilter, setRecCategoryFilter] = useState<'all' | 'quan-an' | 'di-tich' | 'canh-quan'>('all');
   const [isLoadingRecommendations, setIsLoadingRecommendations] = useState(false);
   const [recommendationTitle, setRecommendationTitle] = useState('Gợi ý cho bạn');
   const [recommendationSubtitle, setRecommendationSubtitle] = useState('Theo gu và hành trình của bạn.');
   const [explanationPoi, setExplanationPoi] = useState<{ id: string; name: string; snippet?: string } | null>(null);
 
-  // State điều khiển hiển thị panel Ý tưởng ở cột phải (thay thế 4 ô + bản đồ)
+  // State điều khiển Drawer Ý tưởng đã lưu (giữ nguyên gốc)
   const [showIdeasView, setShowIdeasView] = useState(false);
+
+  // State điều khiển Drawer Lịch trình theo ngày (nhét phần lịch trình vào card chứa y hệt khi mở idea)
+  const [showItineraryDrawer, setShowItineraryDrawer] = useState(false);
 
   // State điều khiển Modal "Thêm vào chuyến đi" (Add to trip)
   const [showAddIdeasModal, setShowAddIdeasModal] = useState(false);
   const [modalTab, setModalTab] = useState<'search' | 'saved' | 'custom'>('search');
-  const [showModalCityDropdown, setShowModalCityDropdown] = useState(false);
   const [modalCity, setModalCity] = useState<'all' | 'Đà Nẵng' | 'Huế'>('all');
   const [modalSearch, setModalSearch] = useState('');
-  const [modalCategory, setModalCategory] = useState<ModalCategoryType>('for-you');
+const [modalCategory, setModalCategory] = useState<string>('for-you');
   const [customIdeaInput, setCustomIdeaInput] = useState('');
 
   // State bản đồ & chọn POI chi tiết
   const [selectedMapPoiId, setSelectedMapPoiId] = useState<string | null>(null);
   const [hoveredMapPoiId, setHoveredMapPoiId] = useState<string | null>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleDebouncedHover = useCallback((id: string | null) => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (!id) {
+      hoverTimerRef.current = setTimeout(() => {
+        setHoveredMapPoiId(null);
+      }, 120);
+      return;
+    }
+    hoverTimerRef.current = setTimeout(() => {
+        setHoveredMapPoiId(id);
+      }, 180);
+  }, []);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
 
   useEffect(() => {
-    if (trip.ideas) {
+    if (Array.isArray(trip.ideas)) {
       setTripIdeas(trip.ideas);
     }
   }, [trip.ideas]);
@@ -264,25 +716,74 @@ export default function TripOverviewView({
   const isDaNang = (c?: string) => /da\s*nang|đà\s*nẵng/i.test(c || '');
   const isHue = (c?: string) => /hue|huế/i.test(c || '');
 
-  // Lọc POIs trên bản đồ Planner: CHỈ HIỂN THỊ CÁC ĐỊA ĐIỂM GỢI Ý & Ý TƯỞNG CỦA CHUYẾN ĐI (KHÔNG HIỆN TRÀN LAN)
+  // Lọc POIs trên bản đồ Planner: Đồng bộ theo Copilot AI, Ý tưởng đã lưu & Lộ trình
+  
+  // 3 địa điểm khởi đầu tiêu biểu cho điểm đến
+  const starterPois = useMemo(() => {
+    const destCity = isHue(trip.destination) ? 'Huế' : 'Đà Nẵng';
+    return allPois.filter((p) => normalizeCity(p.city) === destCity).slice(0, 3);
+  }, [allPois, trip.destination]);
+  const singleDestinationCity = useMemo<PoiCity | null>(() => {
+    const lower = (trip.destination || '').toLowerCase();
+    const hasHue = lower.includes('huế') || lower.includes('hue');
+    const hasDn = lower.includes('đà nẵng') || lower.includes('da nang');
+    if (hasHue && !hasDn) return 'Huế';
+    if (hasDn && !hasHue) return 'Đà Nẵng';
+    return null;
+  }, [trip.destination]);
+
   const relevantPois = useMemo(() => {
     const map = new Map<string, Poi>();
+    const matchesTripCity = (city?: string) =>
+      !singleDestinationCity || !city || normalizeCity(city) === singleDestinationCity;
 
-    // 1. Đưa toàn bộ các địa điểm gợi ý vào bản đồ để khớp chính xác 1:1 với danh sách thẻ bên trái
+    // 1. POIs do AI Copilot gợi ý trong cuộc hội thoại
     recommendedPois.forEach((p) => {
-      if (p.lat && p.lng) map.set(p.id, p);
+      if (p.lat && p.lng && matchesTripCity(p.city)) map.set(p.id, p);
     });
 
-    // 2. Thêm các POIs đã được lưu trong ý tưởng (tripIdeas)
+    // 2. POIs trong Ý tưởng chuyến đi
     tripIdeas.forEach((id) => {
-      if (!map.has(id)) {
-        const found = allPois.find((p) => p.id === id);
-        if (found && found.lat && found.lng) map.set(found.id, found);
+      const found = allPois.find((p) => p.id === id || p.name.toLowerCase() === id.toLowerCase());
+      if (found && found.lat && found.lng && matchesTripCity(found.city)) map.set(found.id, found);
+    });
+
+    // 3. POIs trong Lịch trình chuyến đi (nếu có)
+    itineraryPlan.days.flatMap((d) => d.stops).forEach((s) => {
+      const found = allPois.find((p) => p.id === s.poi_id || p.name.toLowerCase() === s.title.toLowerCase());
+      if (found && found.lat && found.lng) {
+        map.set(found.id, found);
+      } else if (s.latitude && s.longitude) {
+        map.set(s.stop_id, {
+          id: s.stop_id,
+          name: s.title,
+          city: (s.city || trip.destination) as PoiCity,
+          category: (s.category || 'quan-an') as PoiCategory,
+          address: s.address || '',
+          lat: s.latitude,
+          lng: s.longitude,
+          rating: 4.8,
+          isGreen: true,
+        } as Poi);
       }
     });
 
+    // 4. Nếu chưa có tin nhắn / ý tưởng nào, hiển thị các địa điểm xanh nổi bật của điểm đến
+    if (map.size === 0) {
+      const destCity = isHue(trip.destination) ? 'Huế' : 'Đà Nẵng';
+      allPois.filter((p) => normalizeCity(p.city) === destCity).slice(0, 10).forEach((p) => {
+        if (p.lat && p.lng) map.set(p.id, p);
+      });
+    }
+
     return Array.from(map.values());
-  }, [allPois, recommendedPois, tripIdeas]);
+  }, [allPois, tripIdeas, recommendedPois, itineraryPlan, trip.destination, singleDestinationCity]);
+
+  // Bộ lọc danh mục địa điểm gợi ý hiển thị ở cột giữa
+  const displayedRecommendedPois = useMemo(() => {
+    if (recCategoryFilter === 'all') return recommendedPois;
+    return recommendedPois.filter((p) => p.category === recCategoryFilter);
+  }, [recommendedPois, recCategoryFilter]);
 
   // Danh sách các địa điểm trong Ý tưởng chuyến đi (tripIdeas)
   const ideaPois = useMemo(() => {
@@ -301,17 +802,19 @@ export default function TripOverviewView({
 
       // 3. Fallback cho custom idea hoặc POI thêm từ bên ngoài
       const cleanName = id.startsWith('custom-') ? id.replace(/^custom-\d+-?/, '') || id : id;
+      const hueTrip = isHue(trip.destination);
       return {
         id,
         name: cleanName,
         category: 'canh-quan' as const,
-        city: (isHue(trip.destination) ? 'Huế' : 'Đà Nẵng') as PoiCity,
-        lat: 16.0544,
-        lng: 108.2022,
-        image: 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?auto=format&fit=crop&w=800&q=80',
+        city: (hueTrip ? 'Huế' : 'Đà Nẵng') as PoiCity,
+        lat: hueTrip ? 16.4637 : 16.0544,
+        lng: hueTrip ? 107.5909 : 108.2022,
+        image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
         description: 'Địa điểm bạn đã thêm vào ý tưởng chuyến đi.',
         rating: 4.8,
         visitDuration: '1–2 giờ',
+        isGreen: false,
         ecoScore: 85,
       };
     });
@@ -331,14 +834,14 @@ export default function TripOverviewView({
     if (fullPoi) {
       return {
         ...fullPoi,
-        matchScore: recPoi?.matchScore ?? fullPoi.matchScore,
+        matchScore: recPoi?.matchScore ?? (fullPoi as RecommendedPoi).matchScore,
       };
     }
     const ideaPoi = ideaPois.find((p) => p.id === selectedMapPoiId || p.name.toLowerCase() === selectedMapPoiId.toLowerCase());
     return recPoi || ideaPoi || relevantPois.find((p) => p.id === selectedMapPoiId) || null;
   }, [allPois, relevantPois, recommendedPois, ideaPois, selectedMapPoiId]);
 
-  // Gọi trực tiếp Backend API (/api/v1/recommendations/poi) khi Điểm đến, Ngân sách hoặc Ý tưởng thay đổi
+  // Gọi trực tiếp Backend API (/v1/recommendations/poi) khi Điểm đến, Ngân sách hoặc Ý tưởng thay đổi
   useEffect(() => {
     let isCancelled = false;
 
@@ -347,18 +850,40 @@ export default function TripOverviewView({
       try {
         const payload = {
           destination: trip.destination || 'Đà Nẵng & Huế',
+          interests: Array.from(new Set([
+            ...(trip.recommendationTripData?.preferences ?? trip.preferences ?? []),
+            ...(trip.preferenceText?.trim() ? [trip.preferenceText.trim()] : []),
+          ])),
           budget_tier: categoryBudgets.activities !== 'any' ? categoryBudgets.activities : (categoryBudgets.dining !== 'any' ? categoryBudgets.dining : 'any'),
           trip_days: trip.daysCount || 4,
           ideas: tripIdeas.map((id) => {
             const found = allPois.find((p) => p.id === id);
             return found ? found.name : id;
           }),
+          exclude_lodging: true,
           top_k: 10,
+          ...(trip.recommendationTripData ? { trip_data: trip.recommendationTripData } : {}),
         };
 
-        const res = await // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        fetchJson<{ status: string; total: number; data: any[] }>(
-          '/api/v1/recommendations/poi',
+        interface RecommendedPoiApiItem {
+          poi_id?: string;
+          name: string;
+          category_name?: string | null;
+          city?: string | null;
+          lat?: number | null;
+          lng?: number | null;
+          image?: string | null;
+          explanation_snippet?: string | null;
+          satisfaction_score?: number | null;
+          is_green?: boolean | null;
+          green_score?: number | null;
+          estimated_cost?: number | null;
+          match_score?: number | null;
+          score_breakdown?: RecommendationScoreBreakdown | null;
+        }
+
+        const res = await fetchJson<{ status: string; total: number; data: RecommendedPoiApiItem[] }>(
+          '/v1/recommendations/poi',
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -369,7 +894,7 @@ export default function TripOverviewView({
         if (isCancelled) return;
 
         if (res && res.data && res.data.length > 0) {
-          const mapped: Poi[] = res.data.map((item, idx) => {
+          const mapped: RecommendedPoi[] = res.data.map((item, idx) => {
             const foundLocal = allPois.find(
               (p) => p.id === item.poi_id || p.name.toLowerCase() === item.name.toLowerCase()
             );
@@ -384,12 +909,21 @@ export default function TripOverviewView({
               lat: item.lat || foundLocal?.lat || 16.0,
               lng: item.lng || foundLocal?.lng || 108.0,
               image: item.image || foundLocal?.image || getDeterministicImage(item.name, item.poi_id || idx, category, city),
+              imageSourceAvailable: Boolean(item.image?.trim()) || foundLocal?.imageSourceAvailable === true,
               description: foundLocal?.description || item.explanation_snippet || 'Địa điểm hấp dẫn cho chuyến đi của bạn.',
               rating: item.satisfaction_score || foundLocal?.rating || 4.6,
               visitDuration: foundLocal?.visitDuration || '1–2 giờ',
-              ecoScore: Math.round((item.green_score || 0.85) <= 1 ? (item.green_score || 0.85) * 100 : item.green_score),
+              isGreen: typeof item.is_green === 'boolean'
+                ? item.is_green
+                : (foundLocal?.isGreen ?? (item.green_score ? (item.green_score > 1 ? item.green_score >= 75 : item.green_score >= 0.75) : false)),
+              ecoScore: (() => {
+                const rawGreen = item.green_score ?? 0.85;
+                return Math.round(rawGreen <= 1 ? rawGreen * 100 : rawGreen);
+              })(),
               estimatedCost: item.estimated_cost || foundLocal?.estimatedCost || 50000,
               matchScore: typeof item.match_score === 'number' ? Math.round(item.match_score) : undefined,
+              recommendationScoreBreakdown: item.score_breakdown,
+              recommendationEstimatedCost: item.estimated_cost,
             };
           });
 
@@ -417,8 +951,9 @@ export default function TripOverviewView({
       else if (hasDn) destinationPois = rawPois.filter((p) => isDaNang(p.city));
       if (destinationPois.length === 0) destinationPois = rawPois;
 
-      // Lọc theo ngân sách riêng từng danh mục: Ăn uống -> Ngân sách Ăn; Điểm đến -> Ngân sách Hoạt động
+      // Lọc theo ngân sách riêng từng danh mục (loại lưu trú khỏi gợi ý tham quan/ăn uống)
       const ranked = [...destinationPois].filter((p) => {
+        if (p.category === 'luu-tru') return false;
         const cost = p.estimatedCost ?? 0;
         if (p.category === 'quan-an') {
           if (categoryBudgets.dining === '$') return cost <= 120000;
@@ -445,7 +980,17 @@ export default function TripOverviewView({
     return () => {
       isCancelled = true;
     };
-  }, [trip.destination, categoryBudgets.dining, categoryBudgets.lodging, categoryBudgets.activities, tripIdeas]);
+  }, [
+    trip.destination,
+    trip.daysCount,
+    trip.preferences,
+    trip.preferenceText,
+    trip.recommendationTripData,
+    categoryBudgets.dining,
+    categoryBudgets.lodging,
+    categoryBudgets.activities,
+    tripIdeas,
+  ]);
 
   const getRecommendationReason = (poi: Poi) => {
     let text = poi.description || 'Địa điểm hấp dẫn cho hành trình của bạn.';
@@ -470,7 +1015,28 @@ export default function TripOverviewView({
 
   // ─── LỌC POIS CHO MODAL "THÊM VÀO CHUYẾN ĐI" (ADD TO TRIP MODAL) ───
   const modalFilteredPois = useMemo(() => {
-    let list = allPois;
+    let list: Poi[] = [];
+
+    // Tab "Đã thích" (Favorites từ Thiện's SavedPlacesContext & trip.savedPlaces)
+    if (modalTab === 'saved') {
+      let favSet = new Set<string>();
+      try {
+        const rawFav = localStorage.getItem('greentrip_favorites');
+        if (rawFav) favSet = new Set<string>(JSON.parse(rawFav));
+      } catch (e) {
+        console.error(e);
+      }
+      const tripSavedSet = new Set<string>(trip.savedPlaces || []);
+      const poisFromAll = allPois.filter(
+        (p) => savedIds.has(String(p.id)) || savedIds.has(p.name) || favSet.has(String(p.id)) || favSet.has(p.name) || tripSavedSet.has(String(p.id))
+      );
+      const normalizedBackendPlaces = (places || [])
+        .map((item) => normalizePoi(item, true))
+        .filter((p): p is Poi => p !== null && !poisFromAll.some((ap) => String(ap.id) === String(p.id)));
+      list = [...poisFromAll, ...normalizedBackendPlaces];
+    } else {
+      list = allPois;
+    }
 
     // 1. Lọc theo Thành phố
     if (modalCity === 'Đà Nẵng') {
@@ -490,6 +1056,8 @@ export default function TripOverviewView({
       list = list.filter((p) => p.category === 'chua');
     } else if (modalCategory === 'quan-an' || modalCategory === 'restaurants') {
       list = list.filter((p) => p.category === 'quan-an');
+    } else if (modalCategory === 'luu-tru') {
+      list = list.filter((p) => p.category === 'luu-tru');
     } else if (modalCategory === 'experiences') {
       list = list.filter((p) => p.category === 'di-tich' || p.category === 'chua');
     }
@@ -505,19 +1073,16 @@ export default function TripOverviewView({
       );
     }
 
-    // 4. Tab "Đã lưu" (Saved)
-    if (modalTab === 'saved') {
-      list = list.filter((p) => tripIdeas.includes(p.id) || tripIdeas.some((id) => id.toLowerCase() === p.name.toLowerCase()));
-    }
-
     return list;
-  }, [allPois, modalCity, modalCategory, modalSearch, modalTab, tripIdeas]);
+  }, [allPois, places, savedIds, modalCity, modalCategory, modalSearch, modalTab, tripIdeas, isDaNang, isHue, trip.savedPlaces]);
 
-  // Tiêu đề lớn hiển thị (1 dòng rút gọn chuẩn Mindtrip)
-  const displayTitle = `Chuyến đi ${trip.destination || 'Đà Nẵng & Huế'}`;
+  // Tiêu đề lớn hiển thị (ưu tiên tên riêng người dùng đặt, nếu không fallback theo điểm đến)
+  const cleanTitle = trip.title?.trim();
+  const isGibberish = !cleanTitle || cleanTitle.length < 3 || cleanTitle.toLowerCase() === 'ư' || cleanTitle.toLowerCase() === 'a';
+  const _displayTitle = isGibberish ? `Chuyến đi ${trip.destination || 'Đà Nẵng & Huế'}` : cleanTitle;
 
   // Rút gọn ngày bắt đầu cho viên thuốc metadata (ví dụ: "Từ 2 thg 11")
-  const formatDateBrief = (dateStr?: string) => {
+  const _formatDateBrief = (dateStr?: string) => {
     if (!dateStr) return 'Từ 2 thg 11';
     const match = dateStr.match(/^(\d+)\s*-\s*\d+\s+thg\s+(\d+)/i);
     if (match) return `Từ ${match[1]} thg ${match[2]}`;
@@ -533,7 +1098,7 @@ export default function TripOverviewView({
     if (activeTiers.length === 0) return 'Ngân sách';
     return Array.from(new Set(activeTiers)).join('/');
   };
-  const budgetBriefText = getBudgetBrief();
+  const _budgetBriefText = getBudgetBrief();
 
   // ─── CÁC HÀM CẬP NHẬT THÔNG SỐ KHI BẤM NÚT "CẬP NHẬT" ───
   // 1. Cập nhật Điểm đến
@@ -542,7 +1107,7 @@ export default function TripOverviewView({
     const updated: UserTrip = {
       ...trip,
       destination: norm,
-      title: `Chuyến đi ${norm}, ${trip.startDate || 'tháng 11 năm 2026'}`,
+      title: trip.startDate ? `Chuyến đi ${norm}, ${trip.startDate}` : `Chuyến đi ${norm}`,
     };
     onUpdateTrip?.(updated);
     setShowWhereModal(false);
@@ -550,7 +1115,7 @@ export default function TripOverviewView({
 
   // 2. Cập nhật Thời gian
   const handleSaveWhen = () => {
-    let newStartDate = trip.startDate || 'Tháng 11, 2026';
+    let newStartDate = trip.startDate || `${flexibleDays} ngày • ${selectedMonth}`;
     let newDays = flexibleDays;
 
     if (whenTab === 'dates' && rangeStart && rangeEnd) {
@@ -568,6 +1133,7 @@ export default function TripOverviewView({
       ...trip,
       startDate: newStartDate,
       daysCount: newDays,
+      hasExplicitWhen: true,
       title: `Chuyến đi ${trip.destination}, ${newStartDate}`,
     };
     onUpdateTrip?.(updated);
@@ -580,6 +1146,7 @@ export default function TripOverviewView({
     const updated: UserTrip = {
       ...trip,
       peopleCount: totalGuests,
+      hasExplicitWho: true,
     };
     onUpdateTrip?.(updated);
     setShowWhoModal(false);
@@ -596,558 +1163,1257 @@ export default function TripOverviewView({
     setShowBudgetModal(false);
   };
 
-  // ─── HELPER CHO LỊCH 2 THÁNG LIỀN KỀ BÊN TAB "NGÀY THÁNG" ───
-  const month1Year = calendarBaseMonth.getFullYear();
-  const month1Index = calendarBaseMonth.getMonth();
-  const nextMonthDate = new Date(month1Year, month1Index + 1, 1);
-  const month2Year = nextMonthDate.getFullYear();
-  const month2Index = nextMonthDate.getMonth();
+  // Kiểm tra địa điểm Copilot đề xuất đã được lưu trong Ý tưởng hay chưa
+  const isPoiSavedInIdeas = useCallback(
+    (poi: CopilotSuggestedPoi | Poi | { id: string; name: string }) => {
+      return tripIdeas.some(
+        (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
+      );
+    },
+    [tripIdeas]
+  );
 
-  const getMonthMeta = (year: number, month: number) => {
-    const firstDay = new Date(year, month, 1).getDay();
-    const totalDays = new Date(year, month + 1, 0).getDate();
-    return { firstDay, totalDays };
-  };
-
-  const meta1 = getMonthMeta(month1Year, month1Index);
-  const meta2 = getMonthMeta(month2Year, month2Index);
-
-  const isSameDay = (d1: Date | null, d2: Date | null) => {
-    if (!d1 || !d2) return false;
-    return (
-      d1.getFullYear() === d2.getFullYear() &&
-      d1.getMonth() === d2.getMonth() &&
-      d1.getDate() === d2.getDate()
+  // Thêm địa điểm được gợi ý vào danh sách Ý tưởng chuyến đi (không tự tạo stop lịch trình)
+  const handleAddRecommendedPoi = (poi: Poi) => {
+    const alreadySaved = tripIdeas.some(
+      (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
     );
+    if (alreadySaved) return;
+    const next = [...tripIdeas, poi.id || poi.name];
+    if (requestIdeaAddition(next, [poi])) return;
+    setTripIdeas(next);
+    onUpdateTrip?.({ ...trip, ideas: next });
+    setHoveredMapPoiId(poi.id);
+    setToastMessage(`Đã thêm "${poi.name}" vào danh sách Ý tưởng!`);
+    setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const isDayInRange = (date: Date) => {
-    if (!rangeStart || !rangeEnd) return false;
-    const t = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-    const s = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate()).getTime();
-    const e = new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), rangeEnd.getDate()).getTime();
-    return t > s && t < e;
+  // Thêm địa điểm do Copilot gợi ý trực tiếp vào Ý tưởng chuyến đi
+  const handleSaveCopilotPoiToIdeas = (poi: CopilotSuggestedPoi | Poi) => {
+    const matched = allPois.find((p) => p.id === poi.id);
+    if (matched) {
+      handleAddRecommendedPoi(matched);
+      return;
+    }
+    const alreadySaved = tripIdeas.some(
+      (id) => id === poi.id || id.toLowerCase() === poi.name.toLowerCase()
+    );
+    if (alreadySaved) return;
+
+    const nextIdeas = [...tripIdeas, poi.id || poi.name];
+    setTripIdeas(nextIdeas);
+    if (onUpdateTrip) {
+      onUpdateTrip({
+        ...trip,
+        ideas: nextIdeas,
+      });
+    }
+    setHoveredMapPoiId(poi.id);
+    setToastMessage(`Đã thêm "${poi.name}" vào danh sách Ý tưởng!`);
+    setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleSelectDate = (year: number, month: number, day: number) => {
-    const clicked = new Date(year, month, day);
-    if (!rangeStart || (rangeStart && rangeEnd)) {
-      setRangeStart(clicked);
-      setRangeEnd(null);
-    } else if (rangeStart && !rangeEnd) {
-      if (clicked.getTime() < rangeStart.getTime()) {
-        setRangeStart(clicked);
-        setRangeEnd(null);
-      } else {
-        setRangeEnd(clicked);
-        const diffMs = clicked.getTime() - rangeStart.getTime();
-        const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1;
-        setFlexibleDays(Math.min(14, Math.max(1, diffDays)));
+  // Thêm trực tiếp địa điểm từ thẻ Copilot vào Ngày X trong Kế hoạch chi tiết
+  const handleAddCopilotPoiToDay = (p: CopilotSuggestedPoi, targetDayNum: number = 1) => {
+    const matchedFullPoi = allPois.find(
+      (ap) => ap.id === p.id || ap.name.toLowerCase() === p.name.toLowerCase()
+    );
+    const poiForStop: Poi = matchedFullPoi || {
+      id: p.id,
+      name: p.name,
+      category: normalizeCategory(p.category),
+      city: normalizeCity(p.city || trip.destination),
+      lat: p.lat || 16.0615,
+      lng: p.lng || 108.2235,
+      image: p.image_url || getDeterministicImage(p.name, p.id, normalizeCategory(p.category), trip.destination),
+      description: p.kg_explanation || p.swap_reason || p.address,
+      address: p.address,
+      rating: p.rating || 4.8,
+      visitDuration: '1–2 giờ',
+      isGreen: (p.green_score || 90) >= 80,
+      ecoScore: p.green_score || 90,
+      estimatedCost: p.estimated_cost ?? 0,
+    };
+    handleAddPoiToItinerary(poiForStop, targetDayNum);
+    setSelectedMapPoiId(poiForStop.id);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // Bảng tra cứu thực thể cho Inline Entity Linking trong tin nhắn Copilot (khóa theo tỉnh khi đi 1 thành phố)
+  const chatEntityLookup = useMemo(() => {
+    const map = new Map<string, CopilotEntityLookupItem>();
+    const matchesCity = (city?: string) =>
+      !singleDestinationCity || !city || normalizeCity(city) === singleDestinationCity;
+
+    allPois.forEach((p) => {
+      if (matchesCity(p.city)) map.set(p.id, { id: p.id, name: p.name, city: p.city });
+    });
+    recommendedPois.forEach((p) => {
+      if (matchesCity(p.city)) map.set(p.id, { id: p.id, name: p.name, city: p.city });
+    });
+    chatMessages.forEach((m) => {
+      (m.suggestedPois || []).forEach((sp) => {
+        const found = allPois.find(
+          (ap) => ap.id === sp.id || ap.name.toLowerCase() === sp.name.toLowerCase()
+        );
+        const cityVal = sp.city || found?.city;
+        if (!matchesCity(cityVal)) return;
+        const targetId = found ? found.id : sp.id;
+        map.set(targetId, { id: targetId, name: sp.name, city: cityVal });
+      });
+    });
+    return Array.from(map.values());
+  }, [allPois, recommendedPois, chatMessages, singleDestinationCity]);
+
+  // Đường nối thứ tự điểm dừng (1 -> 2 -> 3) trên PoiMap khi Copilot trả về gợi ý
+  const { copilotRouteCoordinates, copilotNumberedOrderMap } = useMemo(() => {
+    const lastAiWithPois = [...chatMessages]
+      .reverse()
+      .find((m) => m.sender === 'ai' && m.suggestedPois && m.suggestedPois.length >= 2);
+    const coords: [number, number][] = [];
+    const orderMap = new Map<string, number>();
+    if (lastAiWithPois && lastAiWithPois.suggestedPois) {
+      lastAiWithPois.suggestedPois.forEach((sp, idx) => {
+        const matched = relevantPois.find(
+          (rp) => rp.id === sp.id || rp.name.toLowerCase() === sp.name.toLowerCase()
+        );
+        const lat = matched?.lat || sp.lat;
+        const lng = matched?.lng || sp.lng;
+        const keyId = matched?.id || sp.id;
+        if (lat && lng) {
+          coords.push([lat, lng]);
+          orderMap.set(keyId, idx + 1);
+        }
+      });
+    }
+    return { copilotRouteCoordinates: coords, copilotNumberedOrderMap: orderMap };
+  }, [chatMessages, relevantPois]);
+
+  // Xử lý gửi tin nhắn trò chuyện với Trợ lý AI Copilot (PB14 + Multimodal Attachments)
+  const handleSendChatMessage = async (overridePrompt?: string, readyAttachment?: ReadyAttachment) => {
+    const activeAttachment = readyAttachment ?? pendingAttachment ?? undefined;
+    const typedPrompt = (overridePrompt ?? chatInput).trim();
+    const promptToSend = typedPrompt || (activeAttachment ? getDefaultAttachmentPrompt(activeAttachment) : '');
+    if ((!promptToSend && !activeAttachment) || isAiThinking) return;
+
+    const activeRequest = requestScope.current.start();
+    const requestTripId = trip.id;
+    const isCurrent = () => activeRequest.isCurrent() && currentTripId.current === requestTripId;
+    const userMsgId = `user-${Date.now()}`;
+    const newUserMsg: CopilotChatMessageItem = {
+      id: userMsgId,
+      sender: 'user',
+      text: promptToSend,
+      timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+      attachment: activeAttachment ? toAttachmentSummary(activeAttachment) : undefined,
+    };
+
+    const historyForRequest = chatMessages.slice(-8).map((m) => ({
+      role: m.sender === 'user' ? 'user' : 'assistant',
+      content: m.text,
+    }));
+
+    persistTripChatTranscript(trip.id, [...chatMessages, newUserMsg]);
+    const suggestedPlacesHistory = Array.from(
+      new Set(
+        chatMessages
+          .filter((m) => m.sender === 'ai')
+          .flatMap((m) => (m.suggestedPois || []).map((p) => p.name?.trim() || ''))
+          .filter(Boolean)
+      )
+    ).slice(-30);
+
+    const resolvedBudgetTier: 'budget' | 'standard' | 'luxury' | undefined =
+      trip.budgetTier === 'budget' || trip.budgetTier === 'standard' || trip.budgetTier === 'luxury'
+        ? trip.budgetTier
+        : categoryBudgets.activities === '$$$' || categoryBudgets.dining === '$$$'
+          ? 'luxury'
+          : categoryBudgets.activities === '$' || categoryBudgets.dining === '$'
+            ? 'budget'
+            : categoryBudgets.activities === '$$' || categoryBudgets.dining === '$$'
+              ? 'standard'
+              : undefined;
+
+    setChatMessages((prev) => [...prev, newUserMsg]);
+    setChatInput('');
+    setPendingAttachment(null);
+    setStreamingText('');
+    setStreamingStatus(null);
+    setIsAiThinking(true);
+
+    try {
+      const res = await streamCopilotChat(
+        {
+          message: promptToSend,
+          attachment: activeAttachment?.payload,
+          trip_context: {
+            destination: trip.destination || 'Đà Nẵng & Huế',
+            days_count: trip.daysCount || 4,
+            current_day: dayTargetForAdd || 1,
+            traveler_name: currentUser?.full_name?.trim() || undefined,
+            companions:
+              children + infants > 0
+                ? 'Gia đình có trẻ nhỏ'
+                : (trip.peopleCount || adults) > 2
+                  ? `Nhóm ${trip.peopleCount || adults} người`
+                  : undefined,
+            saved_ideas: tripIdeas,
+            suggested_places: suggestedPlacesHistory,
+            total_budget: trip.totalBudget && trip.totalBudget > 0 ? trip.totalBudget : undefined,
+            num_people: trip.peopleCount || 2,
+            budget_tier: resolvedBudgetTier,
+            active_constraints: activeConstraints,
+            trip_memory: tripMemory,
+            conversation_history: historyForRequest,
+            current_itinerary_state: itineraryPlan.days as unknown as Array<Record<string, unknown>>,
+          },
+        },
+        {
+          signal: activeRequest.signal,
+          onStatus: (statusMsg) => { if (isCurrent()) setStreamingStatus(statusMsg); },
+          onDelta: (chunk) => { if (isCurrent()) setStreamingText((prev) => prev + chunk); },
+        }
+      );
+
+      if (!isCurrent()) return;
+      // 1. Đồng bộ Multi-turn Session Memory & Active Constraints (MVP #3)
+      if (res.detected_constraints) {
+        setActiveConstraints(res.detected_constraints);
+      }
+      if (res.trip_memory) {
+        setTripMemory(res.trip_memory);
+      }
+
+      // 2. Đồng bộ gợi ý địa điểm của Copilot lên Bản đồ PoiMap ngay lập tức (MVP #2 & #4)
+      if (res.suggested_pois && res.suggested_pois.length > 0) {
+        // T079: only catalog-verified POIs reach the map; never synthesize a POI with substitute coordinates.
+        const verifiedSuggestions = res.suggested_pois.filter((sp) => allPois.some((ap) => ap.id === sp.id));
+        const mappedCopilotPois: Poi[] = verifiedSuggestions.map((sp) => {
+          const foundInAll = allPois.find((ap) => ap.id === sp.id)!;
+          return {
+            ...foundInAll,
+            lat: foundInAll.lat ?? sp.lat ?? 0,
+            lng: foundInAll.lng ?? sp.lng ?? 0,
+            description: sp.kg_explanation || sp.swap_reason || foundInAll.description || sp.address,
+            address: sp.address || foundInAll.address || '',
+            isGreen: (sp.green_score || foundInAll.ecoScore || 90) >= 80,
+            ecoScore: sp.green_score || foundInAll.ecoScore || 90,
+            estimatedCost: sp.estimated_cost ?? foundInAll.estimatedCost ?? 0,
+          };
+        });
+        setRecommendedPois(mappedCopilotPois);
+      }
+
+      // 3. Đồng bộ Conversational Trip Mutation: cập nhật Header + lưu Itinerary (MVP #1)
+      let hasMutated = false;
+      let proposalRejectionNotice: string | null = null;
+      let proposedPlan: TripItinerary | null = null;
+      let proposedDestination: string | undefined;
+      let proposedDaysCount: number | undefined;
+      if (res.updated_itinerary_state && res.updated_itinerary_state.length > 0) {
+        hasMutated = true;
+        const seenStopIds = new Set<string>();
+        const toHHMM = (raw: unknown): string | null => {
+          if (typeof raw !== 'string') return null;
+          const m = raw.trim().match(/^(\d{1,2}):(\d{2})$/);
+          if (!m) return null;
+          const hh = Number(m[1]);
+          const mm = Number(m[2]);
+          if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+          return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+        };
+
+        const sortedRawDays = [...res.updated_itinerary_state].sort(
+          (a, b) => Number(a.day_number || a.day || 0) - Number(b.day_number || b.day || 0)
+        );
+        const nextDays: ItineraryDay[] = sortedRawDays.map((rawDay, idx) => {
+          const dayNum = idx + 1;
+          const existingDay = itineraryPlan.days.find((d) => d.day_number === dayNum);
+          const rawStops = Array.isArray(rawDay.stops)
+            ? (rawDay.stops as Array<Record<string, unknown>>)
+            : [];
+          const scheduledRanges: Array<[string, string]> = [];
+          const normalizedStops: ItineraryStop[] = rawStops.map((st, sIdx) => {
+            let stopId = String(st.stop_id || st.poi_id || `mut-d${dayNum}-s${sIdx}`);
+            if (seenStopIds.has(stopId)) stopId = `${stopId}-d${dayNum}-s${sIdx}`;
+            seenStopIds.add(stopId);
+
+            let startTime = toHHMM(st.start_time);
+            let endTime = toHHMM(st.end_time);
+            if (!startTime || !endTime || endTime <= startTime) {
+              startTime = null;
+              endTime = null;
+            } else if (scheduledRanges.some(([rs, re]) => startTime! < re && rs < endTime!)) {
+              // Avoid 422 overlap rejection when prepending mutated stops into existing day
+              startTime = null;
+              endTime = null;
+            } else {
+              scheduledRanges.push([startTime, endTime]);
+            }
+
+            const rawDur = Number(st.duration_minutes ?? st.duration_mins);
+            const durationMinutes = Number.isFinite(rawDur) && rawDur > 0 && rawDur <= 1440 ? Math.round(rawDur) : 120;
+            const rawType = st.stop_type;
+            const stopType = rawType === 'rest' || rawType === 'custom' ? rawType : 'poi';
+            const rawSource = st.source;
+            const source = rawSource === 'idea' || rawSource === 'manual' ? rawSource : 'assistant';
+
+            return {
+              stop_id: stopId,
+              poi_id: st.poi_id ? String(st.poi_id) : null,
+              title: String(st.title || st.name || 'Điểm dừng lịch trình').slice(0, 200),
+              city: st.city ? String(st.city) : rawDay.focus_city ? String(rawDay.focus_city) : trip.destination,
+              address: st.address ? String(st.address) : null,
+              category: st.category ? String(st.category) : 'Điểm tham quan',
+              stop_type: stopType,
+              source,
+              sequence: sIdx,
+              duration_minutes: durationMinutes,
+              start_time: startTime,
+              end_time: endTime,
+              comment: st.comment ? String(st.comment) : st.notes ? String(st.notes) : null,
+              latitude: typeof st.latitude === 'number' && Number.isFinite(st.latitude) ? st.latitude : null,
+              longitude: typeof st.longitude === 'number' && Number.isFinite(st.longitude) ? st.longitude : null,
+            };
+          });
+          return {
+            day_id: String(rawDay.day_id || existingDay?.day_id || `${trip.id}-day-${dayNum}`),
+            day_number: dayNum,
+            date: existingDay?.date ?? null,
+            title: String(rawDay.title || `Ngày ${dayNum}: ${rawDay.focus_city || trip.destination}`),
+            note: String(rawDay.note || existingDay?.note || ''),
+            stops: normalizedStops,
+          };
+        });
+        const nextPlan: TripItinerary = {
+          ...itineraryPlan,
+          destination: res.updated_destination || trip.destination,
+          days_count: nextDays.length,
+          days: nextDays,
+        };
+        const invalidStops = findInvalidProposalStops(nextPlan, itineraryPlan, allPois, nextPlan.destination || trip.destination);
+        if (invalidStops.length > 0) {
+          proposalRejectionNotice = proposalRejectionMessage(invalidStops);
+          hasMutated = false;
+        } else {
+          proposedPlan = nextPlan;
+        }
+      }
+
+      if (!proposalRejectionNotice && (res.updated_days_count || res.updated_destination)) {
+        hasMutated = true;
+        proposedDaysCount = res.updated_days_count || undefined;
+        proposedDestination = res.updated_destination || undefined;
+      }
+
+      if (hasMutated) {
+        const summary = [...(res.mutation_summary || [])];
+        if (proposedDestination) summary.push(`Đổi điểm đến thành ${proposedDestination}.`);
+        if (proposedDaysCount) summary.push(`Điều chỉnh chuyến đi thành ${proposedDaysCount} ngày.`);
+        if (proposedPlan && summary.length === 0) {
+          const currentStops = itineraryPlan.days.flatMap((day) => day.stops
+            .filter((stop) => stop.stop_type !== 'rest')
+            .map((stop) => ({ day: day.day_number, stop, key: stop.poi_id || stop.title.toLocaleLowerCase('vi-VN') })));
+          const nextStops = proposedPlan.days.flatMap((day) => day.stops
+            .filter((stop) => stop.stop_type !== 'rest')
+            .map((stop) => ({ day: day.day_number, stop, key: stop.poi_id || stop.title.toLocaleLowerCase('vi-VN') })));
+          const currentKeys = new Set(currentStops.map((item) => item.key));
+          const nextKeys = new Set(nextStops.map((item) => item.key));
+          const addedStops = nextStops.filter((item) => !currentKeys.has(item.key));
+          const removedStops = currentStops.filter((item) => !nextKeys.has(item.key));
+          const retimedStops = nextStops.filter((item) => {
+            const previous = currentStops.find((candidate) => candidate.key === item.key);
+            return previous && (previous.stop.start_time !== item.stop.start_time || previous.day !== item.day);
+          });
+          if (addedStops.length) summary.push(`Thêm ${addedStops.length} điểm dừng: ${addedStops.slice(0, 3).map(({ stop }) => stop.title).join(', ')}.`);
+          if (removedStops.length) summary.push(`Bỏ ${removedStops.length} điểm dừng: ${removedStops.slice(0, 3).map(({ stop }) => stop.title).join(', ')}.`);
+          if (retimedStops.length) summary.push(`Đổi ngày hoặc giờ cho ${retimedStops.length} điểm dừng.`);
+          if (summary.length === 0) summary.push('Điều chỉnh thứ tự hoặc thông tin các điểm dừng trong lịch trình.');
+        }
+        setPendingCopilotProposal({
+          plan: proposedPlan,
+          destination: proposedDestination,
+          daysCount: proposedDaysCount,
+          summary,
+        });
+      }
+
+      const rawResolvedTitle = res.trip_memory?.attached_source_title?.trim();
+      const titleMatchesCurrentAttachment =
+        Boolean(rawResolvedTitle) &&
+        Boolean(activeAttachment) &&
+        (activeAttachment?.payload.type !== 'link' ||
+          res.trip_memory?.attached_source_url === activeAttachment?.payload.url);
+
+      const aiMsgId = `ai-${Date.now()}`;
+      const newAiMsg: CopilotChatMessageItem = {
+        id: aiMsgId,
+        sender: 'ai',
+        text: `${sanitizeCopilotReplyText(res.reply_text, promptToSend)}${proposalRejectionNotice ? `\n\n⚠️ ${proposalRejectionNotice}` : ''}`,
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        suggestedPois: res.suggested_pois || [],
+        extractedPlaces: res.extracted_places || [],
+        receiptBooking: res.receipt_booking ?? null,
+        avoidNotice: res.avoid_notice || null,
+        greenImpact: res.green_impact_summary || null,
+        budgetImpact: res.budget_impact_summary || null,
+        sources: res.sources || [],
+        actionType: res.action_type,
+        factCheckWarning: res.fact_check_warning || null,
+        mutationSummary: res.mutation_summary || [],
+        updatedDaysCount: res.updated_days_count || null,
+        updatedDestination: res.updated_destination || null,
+        hasMutatedItinerary: hasMutated,
+        reasoningTrace: res.reasoning_trace,
+      };
+
+      setChatMessages((prev) => {
+        const enriched =
+          titleMatchesCurrentAttachment && rawResolvedTitle
+            ? prev.map((m) =>
+                m.id === userMsgId && m.attachment
+                  ? { ...m, attachment: { ...m.attachment, displayTitle: rawResolvedTitle } }
+                  : m
+              )
+            : prev;
+        return [...enriched, newAiMsg];
+      });
+
+      if (res.next_suggested_prompts && res.next_suggested_prompts.length > 0) {
+        setQuickPrompts(res.next_suggested_prompts);
+      }
+    } catch (err) {
+      if (!isCurrent()) return;
+      const failedMessage: CopilotChatMessageItem = {
+        id: `ai-error-${Date.now()}`,
+        sender: 'ai',
+        text: err instanceof Error ? err.message : 'Không thể xử lý yêu cầu AI. Lịch trình hiện tại được giữ nguyên.',
+        timestamp: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        suggestedPois: [],
+      };
+      setChatMessages((prev) => [...prev, failedMessage]);
+    } finally {
+      if (isCurrent()) {
+        activeRequest.finish();
+        setStreamingText('');
+        setStreamingStatus(null);
+        setIsAiThinking(false);
       }
     }
   };
 
-  const handlePrevMonth = () => {
-    setCalendarBaseMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
-  };
-
-  const handleNextMonth = () => {
-    setCalendarBaseMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
-  };
-
-  const handleClearDates = () => {
-    setRangeStart(null);
-    setRangeEnd(null);
-  };
-
-  // 3 tháng giới hạn chuẩn
-  const threeMonthsList = [
-    { id: 'm1', label: 'Tháng 11' },
-    { id: 'm2', label: 'Tháng 12' },
-    { id: 'm3', label: 'Tháng 1' },
-  ];
-
-  // Xử lý gửi tin nhắn trò chuyện cho chuyến đi này
-  const handleSendChatMessage = () => {
-    if (!chatInput.trim()) return;
-    const userText = chatInput.trim();
-    setChatMessages((prev) => [...prev, { sender: 'user', text: userText }]);
-    setChatInput('');
-
-    setTimeout(() => {
-      let aiReply = `Tôi đã ghi nhận câu hỏi về "${userText}". Dựa trên dữ liệu chuyến đi ${trip.destination}, các điểm đến như Cầu Rồng, Đại Nội và các quán ẩm thực xanh đều đang sẵn sàng cho ngày tham quan của bạn!`;
-      if (userText.toLowerCase().includes('ăn') || userText.toLowerCase().includes('uống')) {
-        aiReply = `Tại ${trip.destination}, bạn nhất định nên thử mì Quảng, bún bò, bánh bèo chén và ghé các quán ăn địa phương đạt tiêu chuẩn xanh nhé!`;
-      } else if (userText.toLowerCase().includes('xe') || userText.toLowerCase().includes('đi lại')) {
-        aiReply = `Hệ thống đề xuất bạn sử dụng taxi điện hoặc xe đạp công cộng để giảm phát thải carbon cho chuyến đi ${trip.destination}.`;
-      }
-      setChatMessages((prev) => [...prev, { sender: 'ai', text: aiReply }]);
-    }, 700);
-  };
-
   return (
-    <div className="flex-1 h-full bg-white overflow-y-auto auto-hide-scrollbar select-none animate-fadeIn flex flex-col">
-      <div className="max-w-[1360px] w-full mx-auto px-5 sm:px-8 pt-4.5 sm:pt-5 pb-10 flex flex-col">
-        {/* ─── TOP ROW: NÚT BACK CHUẨN MINDTRIP (KHOẢNG CÁCH GIẢM 20%, THOÁNG ĐÃNG) ─── */}
-        <div className="flex items-center mb-4 sm:mb-4.5 shrink-0">
-          <button
-            onClick={onBack}
-            className="w-9 h-9 rounded-full border border-gray-200/90 hover:border-black flex items-center justify-center text-gray-700 hover:text-black hover:bg-gray-50 transition cursor-pointer shadow-2xs"
-            title="Quay lại danh sách chuyến đi"
-          >
-            <ChevronLeft size={18} />
-          </button>
-        </div>
+    <div className="flex-1 min-w-0 w-full h-full bg-white overflow-hidden select-none animate-fadeIn flex flex-col">
+      {/* ─── THANH HEADER 3 TAB CHUẨN EXPLORE & MOCKUP (TRIPHEADER) ─── */}
+      {!isCopilotDrawer && <TripHeader
+        trip={trip}
+        activeTab="ideas"
+        onNavigateToTab={(tab) => {
+          if (tab === 'itinerary') {
+            requestScheduleEntry('manual');
+          } else {
+            onNavigateToTab?.(tab);
+          }
+        }}
+        onBack={onBack}
+        showCustomSettings={showCustomSettings}
+        setShowCustomSettings={setShowCustomSettings}
+        onOpenWhere={() => setShowWhereModal(true)}
+        onOpenWhen={() => setShowWhenModal(true)}
+        onOpenWho={() => setShowWhoModal(true)}
+        onOpenBudget={() => setShowBudgetModal(true)}
+        rightActions={
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setShowItineraryDrawer(false);
+                setShowIdeasView(true);
+              }}
+              className="min-h-10 px-3.5 rounded-full border border-neutral-300 hover:border-neutral-950 bg-white hover:bg-neutral-50 text-neutral-900 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer active:scale-95 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title="Xem danh sách địa điểm đã lưu trong ý tưởng của chuyến đi"
+            >
+              <Lightbulb size={14} className="text-amber-600 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Ý tưởng</span>
+              <span
+                className={`min-w-[20px] h-[20px] px-1.5 rounded-full text-xs font-bold flex items-center justify-center ${
+                  tripIdeas.length > 0 ? 'bg-neutral-950 text-white' : 'bg-neutral-200 text-neutral-700'
+                }`}
+              >
+                {tripIdeas.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddIdeasModal(true)}
+              aria-label="Thêm địa điểm vào ý tưởng"
+              className="w-10 h-10 rounded-full border border-neutral-300 hover:border-neutral-950 flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title="Thêm địa điểm vào ý tưởng"
+            >
+              <Plus size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => requestScheduleEntry('manual')}
+              className="sr-only"
+            >
+              Xem lịch theo ngày
+            </button>
+          </div>
+        }
+      />}
 
-        {/* ─── NỘI DUNG CHÍNH: 2 CỘT CHUẨN MINDTRIP (GIẢM 20% KHOẢNG CÁCH, NHÍCH LÊN HỢP LÝ) ─── */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {!isCopilotDrawer && <ExpiredTripBanner
+        trip={trip}
+        plan={itineraryPlan}
+        onUpdateTrip={onUpdateTrip}
+        onPlanUpdated={(next) => setItineraryPlan(next)}
+        onOpenWhen={() => setShowWhenModal(true)}
+      />}
+
+      {!isCopilotDrawer && <CentralVietnamAdvisoryBanner
+        advisories={evaluateCentralVietnamAdvisories(trip, itineraryPlan, allPois)}
+        className="px-4 sm:px-6 py-2 bg-white border-b border-gray-100 shrink-0"
+      />}
+
+      {/* ─── NỘI DUNG CHÍNH: BỐ CỤC CHUẨN TRANG EXPLORE (CỘT GIỮA + BẢN ĐỒ FLEX-1) ─── */}
+      <div className={`flex-1 min-w-0 w-full min-h-0 overflow-hidden ${isCopilotDrawer ? 'flex flex-col' : 'flex items-stretch'}`}>
         
-        {/* ────── CỘT TRÁI (LEFT COLUMN - 6 COLS, THU GỌN BỀ NGANG CARD) ────── */}
-        <div className="lg:col-span-6 flex flex-col space-y-4">
-          {/* 1. Tiêu đề lớn & Khung Metadata (Gộp 1 khung viền mảnh chuẩn Mindtrip) */}
-          <div>
-            <h1 className="text-[26px] sm:text-[28px] font-extrabold text-gray-950 tracking-tight leading-tight mb-2.5">
-              {displayTitle}
-            </h1>
-
-            {/* Khung thông tin tóm tắt: Gộp 1 khung viền mảnh, ngăn vạch dọc chuẩn Mindtrip */}
-            <div className="inline-flex items-center rounded-full border border-gray-200/90 divide-x divide-gray-200 bg-white shadow-2xs h-[36px] overflow-hidden">
-              {/* 1. Điểm đến */}
+        {/* ────── CỘT GIỮA: AI COPILOT CHAT WORKSPACE (CHIỀU RỘNG CHUẨN EXPLORE) ────── */}
+        <div
+          className={`${isCopilotDrawer
+            ? 'w-full min-w-0 flex-1'
+            : isMapExpanded ? 'hidden' : 'w-full min-w-0 md:w-[560px] lg:w-[620px] xl:w-[660px] shrink-0'
+          } h-full bg-white flex flex-col justify-between px-4 md:pl-6 lg:pl-[36px] md:pr-5 pt-3.5 ${isCopilotDrawer ? 'pb-4' : 'pb-20 md:pb-5 border-r border-neutral-200/80'} select-none transition-[width] duration-300 ease-in-out`}
+        >
+          {/* Header Chat: Trợ lý chuyến đi (hỗ trợ cả Copilot Drawer mode) */}
+          <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b border-neutral-100 shrink-0">
+            <h3 className="text-[15px] font-bold text-neutral-950 tracking-tight flex items-center gap-2">
+              <span>{isCopilotDrawer ? 'Hỏi GreenTrip AI' : 'Trợ lý chuyến đi'}</span>
+            </h3>
+            {isCopilotDrawer ? (
               <button
                 type="button"
-                onClick={() => setShowWhereModal(true)}
-                className="px-3.5 h-full flex items-center gap-1.5 hover:bg-gray-50 text-gray-800 text-[13px] font-medium transition cursor-pointer group"
-                title="Bấm để thay đổi điểm đến"
+                onClick={onCloseCopilot || onBack}
+                className="min-h-10 min-w-10 rounded-full border border-neutral-200 text-neutral-700 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                aria-label="Đóng trợ lý GreenTrip AI"
               >
-                <span>{trip.destination}</span>
-                <ChevronDown size={12} className="text-gray-400 group-hover:text-black transition-colors shrink-0" />
+                <X size={16} className="mx-auto" aria-hidden="true" />
               </button>
-
-              {/* 2. Ngày bắt đầu (Ví dụ: Từ 2 thg 11) */}
-              <button
-                type="button"
-                onClick={() => setShowWhenModal(true)}
-                className="px-3.5 h-full flex items-center gap-1.5 hover:bg-gray-50 text-gray-800 text-[13px] font-medium transition cursor-pointer group"
-                title="Bấm để thay đổi ngày và thời gian"
-              >
-                <span>{formatDateBrief(trip.startDate)}</span>
-                <ChevronDown size={12} className="text-gray-400 group-hover:text-black transition-colors shrink-0" />
-              </button>
-
-              {/* 3. Số khách (Ví dụ: 2 du khách) */}
-              <button
-                type="button"
-                onClick={() => setShowWhoModal(true)}
-                className="px-3.5 h-full flex items-center gap-1.5 hover:bg-gray-50 text-gray-800 text-[13px] font-medium transition cursor-pointer group"
-                title="Bấm để thay đổi số lượng người đi"
-              >
-                <span>{trip.peopleCount ? `${trip.peopleCount} du khách` : '2 du khách'}</span>
-                <ChevronDown size={12} className="text-gray-400 group-hover:text-black transition-colors shrink-0" />
-              </button>
-
-              {/* 4. Ngân sách (Ví dụ: $$$$, KHÔNG nền đen) */}
-              <button
-                type="button"
-                onClick={() => setShowBudgetModal(true)}
-                className="px-3.5 h-full flex items-center gap-1.5 hover:bg-gray-50 text-gray-600 hover:text-gray-900 text-[13px] font-medium transition cursor-pointer group"
-                title="Bấm để thay đổi phạm vi ngân sách"
-              >
-                <span>{budgetBriefText}</span>
-                <ChevronDown size={12} className="text-gray-400 group-hover:text-black transition-colors shrink-0" />
-              </button>
-            </div>
+            ) : (
+              <span className="text-xs text-neutral-600 font-medium truncate">
+                Đồng bộ bản đồ &amp; lịch trình
+              </span>
+            )}
           </div>
 
-          {/* 2. Khối Gợi ý địa điểm / Hỗ trợ chuyến đi */}
-          <div>
-            {/* Header: Tiêu đề gọn gàng bên trái + Nút chuyển đổi chức năng bên phải */}
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-[17px] font-bold text-gray-950 tracking-tight">
-                {currentSlide === 1 ? 'Gợi ý cho bạn' : 'Hỗ trợ chuyến đi'}
-              </h3>
-
-              {/* Segmented Pill rõ ràng, thay thế hoàn toàn cụm < Hỗ trợ chat > khó hiểu */}
-              <div className="flex items-center p-0.5 bg-gray-100 rounded-full border border-gray-200/60 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => setCurrentSlide(1)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    currentSlide === 1
-                      ? 'bg-white text-gray-950 shadow-xs ring-1 ring-black/5'
-                      : 'text-gray-500 hover:text-gray-900'
-                  }`}
-                  title="Xem danh sách địa điểm gợi ý theo gu chuyến đi"
-                >
-                  <Sparkles size={12} className={currentSlide === 1 ? 'text-amber-500' : 'text-gray-400'} />
-                  <span>Gợi ý</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentSlide(2)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    currentSlide === 2
-                      ? 'bg-white text-emerald-800 shadow-xs ring-1 ring-black/5'
-                      : 'text-gray-500 hover:text-gray-900'
-                  }`}
-                  title="Mở trợ lý AI trò chuyện và tư vấn chuyến đi"
-                >
-                  <MessageSquare size={12} className={currentSlide === 2 ? 'text-emerald-600' : 'text-gray-400'} />
-                  <span>Trợ lý AI</span>
-                </button>
+          {/* MVP #3: Removable Session Memory Badges (Bộ nhớ ngữ cảnh xuyên suốt) */}
+          {(() => {
+            const hiddenMemoryKeys = new Set([
+              'attached_source',
+              'attached_source_title',
+              'attached_source_url',
+              'processed_receipts',
+              'suggested_places',
+            ]);
+            const visibleEntries = Object.entries(tripMemory).filter(
+              ([key, label]) => !hiddenMemoryKeys.has(key) && Boolean(label?.trim())
+            );
+            if (visibleEntries.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 mb-2.5 pb-2 border-b border-gray-100 shrink-0">
+                <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider mr-0.5">
+                  AI đang ghi nhớ:
+                </span>
+                {visibleEntries.map(([key, label]) => (
+                  <span
+                    key={key}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/90 text-emerald-900 text-xs font-medium shadow-2xs"
+                  >
+                    <span>{label}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMemoryConstraint(key)}
+                      aria-label={`Gỡ bỏ ràng buộc ${label}`}
+                      className="w-5 h-5 rounded-full hover:bg-emerald-200/80 flex items-center justify-center text-emerald-700 hover:text-emerald-950 cursor-pointer ml-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      title="Gỡ bỏ ràng buộc này"
+                    >
+                      <X size={10} aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
               </div>
+            );
+          })()}
+
+          {/* Mindtrip Action Cards (1 / 2 & 2 / 2): Gợi ý bước tiếp theo gọn gàng */}
+          {showActionCards && !isAiThinking && (
+            <div
+              className="rounded-2xl border border-emerald-200/80 bg-emerald-50/45 px-3.5 py-2.5 mb-2.5 shrink-0 shadow-2xs"
+              role="region"
+              aria-label="Gợi ý bước tiếp theo"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                  <Compass size={14} className="text-emerald-700 shrink-0" />
+                  <span>Gợi ý tiếp theo ({actionCardIdx + 1} / 2)</span>
+                </span>
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setActionCardIdx((prev) => (prev === 0 ? 1 : 0))}
+                    aria-label="Xem thẻ gợi ý trước"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-neutral-700 hover:bg-emerald-100/70 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActionCardIdx((prev) => (prev === 0 ? 1 : 0))}
+                    aria-label="Xem thẻ gợi ý tiếp theo"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-neutral-700 hover:bg-emerald-100/70 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowActionCards(false)}
+                    aria-label="Ẩn thẻ gợi ý bước tiếp theo"
+                    className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-900 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              {actionCardIdx === 0 ? (
+                <div className="mt-1 space-y-2">
+                  <div>
+                    <p className="text-xs font-bold text-neutral-900 leading-snug">
+                      Lịch trình {trip.destination || 'Đà Nẵng & Huế'} đã sẵn sàng đồng bộ
+                    </p>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                      Xem nhanh điểm di sản tiêu biểu hoặc mở cẩm nang phong thủy, trang phục &amp; mẹo đi lại bản địa.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const preferred = relevantPois[0] || allPois[0];
+                        setShowLearnDrawer(false);
+                        setShowIdeasView(false);
+                        setShowItineraryDrawer(false);
+                        if (preferred) setSelectedMapPoiId(preferred.id);
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-neutral-100 border border-neutral-200/90 text-neutral-900 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    >
+                      <MapPin size={14} className="text-emerald-700 shrink-0" />
+                      <span>Xem điểm tiêu biểu</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedMapPoiId(null);
+                        setShowIdeasView(false);
+                        setShowItineraryDrawer(false);
+                        setShowLearnDrawer(true);
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    >
+                      <Info size={14} className="shrink-0" />
+                      <span>Tìm hiểu Huế – Đà Nẵng</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-1 space-y-2">
+                  <div>
+                    <p className="text-xs font-bold text-neutral-900 leading-snug">
+                      Sẵn sàng khám phá thêm ý tưởng du lịch xanh?
+                    </p>
+                    <p className="text-xs text-neutral-600 leading-relaxed">
+                      Duyệt danh sách điểm ăn chay, làng sinh thái &amp; di tích bản địa để thêm vào Ý tưởng trước khi xếp giờ.
+                    </p>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddIdeasModal(true)}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    >
+                      <Plus size={14} className="shrink-0" />
+                      <span>Thêm ý tưởng</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
+          )}
 
-            {/* ─── SLIDE 1: GỢI Ý ĐỊA ĐIỂM ─── */}
-            {currentSlide === 1 ? (
-              <div>
-                {/* Vertical List of Recommended POIs (Card cao thoáng, thoải mái mắt người nhìn) */}
-                <div className="space-y-3.5 max-h-[calc(100vh-230px)] min-h-[460px] overflow-y-auto pr-1.5 auto-hide-scrollbar overscroll-y-contain">
-                  {recommendedPois.map((poi) => {
-                    const isAdded = tripIdeas.includes(poi.id);
-                    const reason = getRecommendationReason(poi);
-                    const isHovered = hoveredMapPoiId === poi.id;
+          {/* Luồng tin nhắn chat (cuộn độc lập bên trong) */}
+          <div className="flex-1 min-h-0 overflow-y-auto pr-1 space-y-3.5 auto-hide-scrollbar">
+            {/* Trạng thái chào mừng kiểu Perplexity / Claude khi chưa có tin nhắn */}
+            {chatMessages.length === 0 && (() => {
+              const starterPrompts = sanitizeQuickReplyChips(quickPrompts, '');
+              return (
+                <div className="h-full flex flex-col items-center justify-center text-center px-3 sm:px-5 py-8">
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 mb-3.5 shadow-[0_4px_16px_rgba(5,150,105,0.08)]">
+                    <Sparkles size={22} aria-hidden="true" />
+                  </div>
+                  <h4 className="text-xl font-bold text-neutral-950 tracking-tight">
+                    Trợ lý GreenTrip AI
+                  </h4>
+                  <p className="text-sm text-neutral-600 max-w-[380px] mt-1.5 leading-relaxed">
+                    Hỏi bất kỳ điều gì để tìm quán ăn bản địa, điểm check-in xanh và gợi ý ý tưởng cho chuyến đi{' '}
+                    <strong className="font-semibold text-neutral-900">{trip.destination}</strong>.
+                  </p>
 
-                    return (
-                      <div
-                        key={poi.id}
-                        onMouseEnter={() => setHoveredMapPoiId(poi.id)}
-                        onMouseLeave={() => setHoveredMapPoiId(null)}
-                        onClick={() => {
-                          setSelectedMapPoiId(poi.id);
-                          setHoveredMapPoiId(null);
-                        }}
-                        className={`p-3.5 rounded-[22px] border transition-all flex flex-col sm:flex-row gap-4 items-start sm:items-stretch group cursor-pointer ${
-                          isHovered || selectedMapPoiId === poi.id
-                            ? 'border-black bg-zinc-50/70 shadow-sm ring-1 ring-black/10'
-                            : 'border-gray-200/90 bg-white hover:border-neutral-400 hover:shadow-2xs'
-                        }`}
-                      >
-                        {/* Thumbnail ảnh tăng 20% (~172px), tự động ôm khít chiều cao card, sát mép viền tinh tế */}
-                        <div className="relative w-full sm:w-[172px] min-h-[168px] sm:self-stretch rounded-[16px] overflow-hidden bg-gray-100 shrink-0">
-                          <img
-                            src={poi.image}
-                            alt={poi.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            onError={(e) => {
-                              e.currentTarget.src = 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?w=800&auto=format&fit=crop&q=80';
-                            }}
-                          />
-                          {tripIdeas.length > 0 && typeof poi.matchScore === 'number' && (
-                            <span 
-                              className="absolute top-2 left-2 bg-black/80 backdrop-blur-md text-white text-[10.5px] font-semibold px-2 py-0.5 rounded-full shadow-xs flex items-center gap-1"
-                              title={`Độ tương thích ${poi.matchScore}% dựa trên điểm đến và sở thích trải nghiệm của bạn`}
-                            >
-                              <Sparkles size={10} className="text-amber-400 shrink-0" />
-                              <span>{poi.matchScore}% Phù hợp</span>
-                            </span>
-                          )}
+                  {starterPrompts.length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-[500px] mt-6">
+                      {starterPrompts.map((q, qIdx) => {
+                        const spanFull =
+                          starterPrompts.length % 2 === 1 && qIdx === starterPrompts.length - 1;
+                        return (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => handleSendChatMessage(q)}
+                            className={`${
+                              spanFull ? 'sm:col-span-2' : ''
+                            } min-h-[48px] text-left rounded-2xl border border-neutral-200/90 bg-neutral-50/70 hover:bg-white hover:border-neutral-400 hover:shadow-[0_4px_14px_rgba(28,25,23,0.06)] px-3.5 py-2.5 text-xs font-semibold text-neutral-800 transition-[background-color,border-color,box-shadow] cursor-pointer flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
+                          >
+                            <span className="leading-snug">{q}</span>
+                            <ChevronRight
+                              size={14}
+                              className="text-neutral-500 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition-[transform,color] shrink-0"
+                              aria-hidden="true"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* Các tin nhắn chat thực tế giữa người dùng và AI */}
+            {chatMessages.map((msg, idx) => (
+              <div
+                key={msg.id || idx}
+                className={`p-3.5 rounded-2xl text-[13px] leading-relaxed shadow-2xs ${
+                  msg.sender === 'user'
+                    ? 'bg-neutral-900 text-white ml-auto max-w-[85%]'
+                    : 'bg-white text-gray-800 w-full border border-gray-200/80 space-y-2.5'
+                }`}
+              >
+                {msg.sender === 'user' ? (
+                  <div className="space-y-2">
+                    {msg.attachment && (
+                      <div className="rounded-xl bg-white/15 border border-white/20 p-2 flex items-center gap-2.5">
+                        <AttachmentThumbnail
+                          previewUrl={msg.attachment.previewUrl}
+                          alt={msg.attachment.displayTitle}
+                          type={msg.attachment.type}
+                          tone="dark"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate max-w-[220px]">
+                            {msg.attachment.displayTitle}
+                          </p>
+                          <p className="text-xs text-white/85 truncate">{msg.attachment.subtitle}</p>
                         </div>
+                      </div>
+                    )}
+                    <div className="whitespace-pre-line">{msg.text}</div>
+                  </div>
+                ) : (
+                  <>
+                    {msg.reasoningTrace && (
+                      <AiThinkingDisclosure
+                        isThinking={false}
+                        doneLabel={
+                          msg.hasMutatedItinerary
+                            ? 'Đã đồng bộ cập nhật lịch trình'
+                            : 'Đã phân tích · Đồng bộ Đồ thị Tri thức'
+                        }
+                        reasoningText={msg.reasoningTrace}
+                        className="mb-1.5"
+                      />
+                    )}
+                    <FormattedCopilotMessage
+                      text={msg.text}
+                      entityLookup={chatEntityLookup}
+                      preferredCity={trip.destination}
+                      onHoverPoi={handleDebouncedHover}
+                      onSelectPoi={(poiId) => setSelectedMapPoiId(poiId)}
+                    />
+                  </>
+                )}
 
-                        {/* Thông tin POI: Tên, Đánh giá, Trải nghiệm & Nút lưu rộng rãi, thoải mái */}
-                        <div className="flex-1 flex flex-col justify-between min-w-0 py-1">
-                          <div>
-                            {/* Hàng 1: Tên địa điểm rõ ràng, thoáng mắt */}
-                            <h4 className="font-bold text-[16px] sm:text-[16.5px] text-gray-950 truncate leading-snug group-hover:text-black mb-1.5" title={poi.name}>
-                              {poi.name.replace(/\s*\([^)]*(?:Cây Cầu|Phun Lửa|Độc Nhất|Vô Nhị|Công Viên Biển)[^)]*\)/gi, '')}
-                            </h4>
+                {/* Cảnh báo đính chính địa lý / Fact-Check Guardrail */}
+                {msg.factCheckWarning && (
+                  <div className="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300/80 text-amber-950 text-xs flex items-start gap-2">
+                    <span className="shrink-0 mt-0.5">🧭</span>
+                    <span className="leading-relaxed font-medium">{msg.factCheckWarning}</span>
+                  </div>
+                )}
 
-                            {/* Hàng 2: Đánh giá sao & Danh mục, Thành phố */}
-                            <div className="flex items-center gap-1.5 text-[12.5px] text-gray-500 mb-2.5">
-                              {typeof poi.rating === 'number' && poi.rating > 0 && (
-                                <>
-                                  <span className="flex items-center text-amber-500 font-bold">
-                                    <Star size={12} className="fill-amber-500 mr-0.5" />
-                                    {poi.rating}
-                                  </span>
-                                  <span>•</span>
-                                </>
-                              )}
-                              <span>
-                                {poi.category === 'quan-an' ? 'Ẩm thực' : poi.category === 'di-tich' ? 'Di tích' : poi.category === 'canh-quan' ? 'Cảnh quan' : 'Tâm linh'} • {poi.city}
+                {/* Cảnh báo an toàn / Lưu ý tránh mưa */}
+                {msg.avoidNotice && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+                    <span className="shrink-0 mt-0.5">⚠️</span>
+                    <span className="leading-relaxed">{msg.avoidNotice}</span>
+                  </div>
+                )}
+
+                {/* MVP #1: Tóm tắt thao tác sửa lịch trình & Nút [Xem kế hoạch chi tiết (X ngày)] chuẩn Mindtrip */}
+                {(msg.hasMutatedItinerary || (msg.mutationSummary && msg.mutationSummary.length > 0)) && (
+                  <div className="p-3 rounded-xl bg-emerald-50/90 border border-emerald-200 text-emerald-950 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-bold flex items-center gap-1.5 text-emerald-900">
+                        <Check size={14} className="text-emerald-700 shrink-0" />
+                        <span>Đề xuất chỉnh sửa lịch trình · Chờ bạn xác nhận</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isCopilotDrawer) {
+                            onCloseCopilot?.();
+                            return;
+                          }
+                          setShowIdeasView(false);
+                          setShowItineraryDrawer(true);
+                        }}
+                        className="min-h-9 px-3.5 py-1.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      >
+                        <Compass size={13} className="text-emerald-400 shrink-0" />
+                        <span>
+                          {isCopilotDrawer
+                            ? 'Về lịch trình'
+                            : `Xem kế hoạch (${msg.updatedDaysCount || itineraryPlan.days.length || trip.daysCount || 4} ngày)`}
+                        </span>
+                        <ChevronRight size={12} />
+                      </button>
+                    </div>
+                    {msg.mutationSummary && msg.mutationSummary.length > 0 && (
+                      <ul className="space-y-1 pl-1 text-xs text-emerald-900/90">
+                        {msg.mutationSummary.map((line, mIdx) => (
+                          <li key={mIdx} className="flex items-start gap-1.5">
+                            <span className="text-emerald-600 font-bold">•</span>
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                {/* Nguồn tham khảo RAG (Citations) */}
+                {msg.sources && msg.sources.length > 0 && (
+                  <RagSourceList sources={msg.sources} />
+                )}
+
+                {/* Tác động xanh & Ngân sách */}
+                {(hasVisibleGreenImpact(msg.greenImpact) || hasVisibleBudgetImpact(msg.budgetImpact)) && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {hasVisibleGreenImpact(msg.greenImpact) && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs">
+                        <Leaf size={12} className="text-emerald-600 shrink-0" />
+                        <span>{msg.greenImpact}</span>
+                      </div>
+                    )}
+                    {hasVisibleBudgetImpact(msg.budgetImpact) && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200/80 text-blue-800 text-xs">
+                        <span className="text-blue-600 font-bold shrink-0">₫</span>
+                        <span>{msg.budgetImpact}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Thẻ xác nhận đặt chỗ / vé (từ Hóa đơn đính kèm) */}
+                {msg.receiptBooking && (
+                  <div
+                    data-testid="receipt-booking-card"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-3 flex items-start gap-2.5 text-xs"
+                  >
+                    <div className="w-8 h-8 rounded-lg bg-emerald-800 text-white flex items-center justify-center shrink-0">
+                      <ReceiptText size={15} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-emerald-950">
+                        {msg.receiptBooking.is_duplicate
+                          ? 'Hóa đơn đã có trong hành trình (không thêm trùng)'
+                          : 'Đã trích xuất xác nhận đặt chỗ'}
+                      </p>
+                      <p className="font-semibold text-neutral-900 truncate">{msg.receiptBooking.title}</p>
+                      <p className="text-neutral-700">
+                        {msg.receiptBooking.city}
+                        {msg.receiptBooking.time_str ? ` · ${msg.receiptBooking.time_str}` : ''}
+                        {msg.receiptBooking.date_str ? ` · ${msg.receiptBooking.date_str}` : ''}
+                        {msg.receiptBooking.checkout_str ? ` → ${msg.receiptBooking.checkout_str}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Thẻ gợi ý địa điểm từ Copilot (MVP #5: KG Explanation + Giá chuẩn đơn vị + Nút đôi [+ Ý tưởng] & [+ Ngày X]) */}
+                {msg.suggestedPois && msg.suggestedPois.length > 0 && (
+                  <div className="space-y-2 pt-1 w-full">
+                    {msg.suggestedPois.map((p, pIdx) => {
+                      const isSaved = isPoiSavedInIdeas(p);
+                      const ecoReason = getPoiGreenScoreExplanation(p);
+                      const isEcoOpen = openEcoTipPoiId === p.id;
+                      const img = p.image_url || getDeterministicImage(p.name, p.id, normalizeCategory(p.category), trip.destination);
+                      const matchedExtracted = msg.extractedPlaces?.find((ep) => {
+                        const epNorm = ep.name.toLowerCase();
+                        const poiNorm = p.name.toLowerCase();
+                        return epNorm.includes(poiNorm) || poiNorm.includes(epNorm);
+                      });
+                      return (
+                        <div
+                          key={p.id}
+                          onMouseEnter={() => handleDebouncedHover(p.id)}
+                          onMouseLeave={() => {
+                            handleDebouncedHover(null);
+                            setOpenEcoTipPoiId((prev) => (prev === p.id ? null : prev));
+                          }}
+                          onClick={() => setSelectedMapPoiId(p.id)}
+                          className="relative p-2.5 rounded-xl border border-neutral-200/90 hover:border-neutral-400 bg-neutral-50/70 hover:bg-white transition-[background-color,border-color,box-shadow] flex flex-col sm:flex-row gap-2.5 items-start sm:items-center justify-between shadow-2xs group w-full cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative shrink-0">
+                              <PoiImage
+                                src={img}
+                                alt={p.name}
+                                poiId={p.id}
+                                poiName={p.name}
+                                category={normalizeCategory(p.category)}
+                                city={normalizeCity(trip.destination)}
+                                className="w-12 h-12 rounded-lg object-cover shrink-0 border border-gray-200/60"
+                              />
+                              <span className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-black text-white text-xs font-extrabold flex items-center justify-center shadow-xs">
+                                {pIdx + 1}
                               </span>
                             </div>
-
-                            {/* Hàng 3: Điểm nhấn trải nghiệm (Thoáng hơn, dễ đọc) */}
-                            <p className="text-[13px] text-gray-600 line-clamp-2 leading-relaxed">
-                              {reason}
-                            </p>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h5 className="font-bold text-[13px] text-gray-900 truncate group-hover:text-emerald-800 transition-colors">
+                                  {p.name}
+                                </h5>
+                                {matchedExtracted?.timestamp && (
+                                  <span className="text-xs px-1.5 py-0.5 rounded-full bg-neutral-900 text-white font-medium shrink-0">
+                                    {matchedExtracted.timestamp}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  data-testid="poi-green-score-badge"
+                                  aria-label={`Điểm xanh ${p.green_score || 90}/100: ${ecoReason}`}
+                                  aria-expanded={isEcoOpen}
+                                  title="Bấm để xem giải thích 4 trụ cột Điểm xanh"
+                                  onMouseEnter={() => setOpenEcoTipPoiId(p.id)}
+                                  onFocus={() => setOpenEcoTipPoiId(p.id)}
+                                  onBlur={() =>
+                                    setOpenEcoTipPoiId((prev) => (prev === p.id ? null : prev))
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenEcoTipPoiId((prev) => (prev === p.id ? null : p.id));
+                                    setExplanationPoi({
+                                      id: p.id,
+                                      name: p.name,
+                                      snippet: p.kg_explanation || p.swap_reason || undefined,
+                                    });
+                                  }}
+                                  className="text-xs px-2 py-0.5 rounded-full bg-emerald-100/90 hover:bg-emerald-200 text-emerald-900 font-semibold shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                                >
+                                  🌱 {p.green_score || 90}/100
+                                </button>
+                                {p.rating && (
+                                  <span className="text-xs font-semibold text-amber-700 flex items-center gap-0.5 shrink-0">
+                                    <Star size={11} className="fill-amber-500 text-amber-500" />
+                                    {p.rating}
+                                  </span>
+                                )}
+                              </div>
+                              {isEcoOpen && (
+                                <p
+                                  role="tooltip"
+                                  data-testid="poi-green-score-tooltip"
+                                  className="mt-1 rounded-lg bg-emerald-950 text-emerald-50 px-2.5 py-1.5 text-xs leading-snug"
+                                >
+                                  🌱 {ecoReason}
+                                </p>
+                              )}
+                              <p className="text-xs text-neutral-600 line-clamp-2 mt-0.5">
+                                {p.kg_explanation || p.swap_reason || p.address}
+                              </p>
+                              {p.eco_practices && p.eco_practices.length > 0 && (
+                                <p className="text-xs text-emerald-800 line-clamp-1 mt-0.5">
+                                  ✓ {p.eco_practices[0]}
+                                </p>
+                              )}
+                              {(p.price_range_display || p.budget_delta) && (
+                                <p className="text-xs font-medium text-neutral-600 mt-0.5">
+                                  💰 {p.price_range_display || p.budget_delta}
+                                </p>
+                              )}
+                            </div>
                           </div>
 
-                          {/* Hàng 4: Nút Lưu góc dưới bên phải, kích thước chuẩn dễ bấm */}
-                          <div className="flex items-center justify-end mt-3 pt-1">
+                          <div
+                            className="flex items-center gap-1.5 shrink-0 self-end sm:self-center"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleToggleIdea(poi.id);
-                              }}
-                              className={`h-8 px-4 rounded-full text-[12.5px] font-semibold flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs ${
-                                isAdded
-                                  ? 'bg-zinc-100 text-zinc-900 hover:bg-zinc-200'
-                                  : 'bg-black text-white hover:bg-neutral-800'
-                              }`}
-                              title={isAdded ? 'Đã lưu vào ý tưởng' : 'Lưu vào ý tưởng chuyến đi'}
+                              onClick={() => handleAddCopilotPoiToDay(p, dayTargetForAdd || 1)}
+                              className="min-h-9 px-3 rounded-full text-xs font-semibold border border-neutral-300 hover:border-neutral-950 bg-white hover:bg-neutral-50 text-neutral-800 transition cursor-pointer flex items-center gap-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                              title={`Tạo đề xuất thêm vào Ngày ${dayTargetForAdd || 1}; cần xác nhận trước khi áp dụng`}
                             >
-                              {isAdded ? (
+                              <CalendarIcon size={12} className="text-emerald-700" />
+                              <span>Đề xuất · Ngày {dayTargetForAdd || 1}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSaveCopilotPoiToIdeas(p)}
+                              disabled={isSaved}
+                              className={`min-h-9 px-3 rounded-full text-xs font-semibold transition cursor-pointer flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                                isSaved
+                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 cursor-default'
+                                  : 'bg-neutral-950 hover:bg-neutral-800 text-white shadow-2xs active:scale-95'
+                              }`}
+                            >
+                              {isSaved ? (
                                 <>
-                                  <Check size={13} strokeWidth={2.5} className="text-emerald-700" />
+                                  <Check size={12} className="text-emerald-700" />
                                   <span>Đã lưu</span>
                                 </>
                               ) : (
                                 <>
-                                  <Plus size={13} strokeWidth={2.5} />
-                                  <span>Lưu vào ý tưởng</span>
+                                  <Plus size={12} />
+                                  <span>+ Ý tưởng</span>
                                 </>
                               )}
                             </button>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-/* ─── SLIDE 2: HỖ TRỢ LẬP KẾ HOẠCH CHI TIẾT CHO CHUYẾN ĐI (CHUẨN TỰ NHIÊN, BỎ TEM NHÃN AI) ─── */
-              <div className="space-y-4">
-                <div>
-                  <h3 className="text-[19px] sm:text-[21px] font-extrabold text-gray-950 leading-snug tracking-tight mb-2">
-                    {`Hỗ trợ lên kế hoạch chi tiết cho chuyến đi ${trip.destination}`}
-                  </h3>
-                  <p className="text-[13px] sm:text-[13.5px] text-gray-600 leading-relaxed font-normal">
-                    Tại đây bạn có thể trao đổi để nhận hướng dẫn sắp xếp lịch trình từng ngày, tối ưu cung đường di chuyển, cân đối ngân sách và gợi ý các trải nghiệm phù hợp nhất với sở thích của mình.
-                  </p>
-                </div>
-
-                {/* Các hướng hỗ trợ lập kế hoạch chuyến đi (Pills thực tế, không dịch máy) */}
-                <div className="flex items-center gap-2 flex-wrap">
-                  {[
-                    { 
-                      id: 'itinerary', 
-                      label: 'Lộ trình từng ngày',
-                      tip: `Lộ trình tham khảo tại ${trip.destination}: Ngày 1 tham quan cụm điểm biểu tượng trung tâm; Ngày 2 khám phá văn hóa di sản & ẩm thực đặc sản; Ngày 3 thư giãn thiên nhiên và mua sắm quà lưu niệm.`
-                    },
-                    { 
-                      id: 'route', 
-                      label: 'Tối ưu di chuyển',
-                      tip: `Gợi ý di chuyển tại ${trip.destination}: Nhóm các điểm đến gần nhau trong bán kính 2km để tránh quay đầu xe nhiều lần và tiết kiệm thời gian.`
-                    },
-                    { 
-                      id: 'food', 
-                      label: 'Kinh nghiệm ăn uống',
-                      tip: `Ẩm thực ${trip.destination}: Nên thưởng thức các món đặc sản vào bữa trưa và tối tại các quán chuẩn vị bản địa gần tuyến đường tham quan.`
-                    },
-                    { 
-                      id: 'budget', 
-                      label: 'Cân đối ngân sách',
-                      tip: 'Kế hoạch chi tiêu cho chuyến đi: Ước lượng hợp lý giữa vé tham quan, ăn uống và phương tiện di chuyển theo mức ngân sách bạn đã chọn.'
-                    },
-                  ].map((pill) => {
-                    const isActive = activeQuickTip === pill.id;
-                    return (
-                      <button
-                        key={pill.id}
-                        type="button"
-                        onClick={() => setActiveQuickTip(isActive ? null : pill.id)}
-                        className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium transition cursor-pointer ${
-                          isActive 
-                            ? 'bg-black text-white shadow-xs' 
-                            : 'bg-gray-100 hover:bg-gray-200 text-gray-800'
-                        }`}
-                      >
-                        {pill.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Gợi ý câu hỏi thực tế cho kế hoạch chuyến đi */}
-                <div className="pt-1">
-                  <p className="text-xs font-semibold text-gray-500 mb-2">Gợi ý câu hỏi nhanh:</p>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      `Gợi ý cách phân bổ thời gian tham quan ${trip.destination} hợp lý?`,
-                      `Những quán ăn đặc sản ngon chuẩn vị gần các điểm tham quan?`,
-                      `Thứ tự ghé thăm các điểm để không bị ngược đường?`,
-                    ].map((q, qIdx) => (
-                      <button
-                        key={qIdx}
-                        type="button"
-                        onClick={() => setChatInput(q)}
-                        className="text-left text-xs bg-gray-50 hover:bg-gray-100 border border-gray-200/80 rounded-full px-3.5 py-1.5 text-gray-700 transition cursor-pointer"
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {/* Hộp thông tin popover khi bấm vào các nút thao tác nhanh */}
-                {activeQuickTip && (
-                  <div className="mt-3 p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-[13px] text-gray-800 leading-relaxed flex items-start justify-between animate-fadeIn">
-                    <div className="flex items-start gap-2">
-                      <Info size={16} className="text-emerald-700 shrink-0 mt-0.5" />
-                      <span>
-                        {activeQuickTip === 'weather' && `Thời tiết tại ${trip.destination}: 24°C - 28°C, gió mát, thích hợp du ngoạn ngoài trời.`}
-                        {activeQuickTip === 'packing' && 'Gợi ý hành lý: Trang phục nhẹ nhàng, giày đi bộ, kem chống nắng, sạc dự phòng, bình nước cá nhân.'}
-                        {activeQuickTip === 'airport' && `Di chuyển từ sân bay đến trung tâm ${trip.destination}: Ưu tiên sử dụng xe buýt điện hoặc taxi điện Xanh SM.`}
-                        {activeQuickTip === 'explore' && 'Kế hoạch đã được tối ưu bảo đảm ngân sách và thời gian di chuyển hợp lý.'}
-                      </span>
-                    </div>
-                    <button 
-                      onClick={() => setActiveQuickTip(null)}
-                      className="text-gray-400 hover:text-black cursor-pointer ml-2"
-                    >
-                      <X size={15} />
-                    </button>
+                      );
+                    })}
                   </div>
                 )}
+              </div>
+            ))}
 
-                {/* Khung Trò chuyện chuyến đi (Chat Box nằm trong Slide 2 chuẩn Mindtrip) */}
-                <div className="pt-2">
-                  <div className="rounded-[24px] border border-gray-200/90 p-4 shadow-sm bg-white hover:border-gray-300 transition-all flex flex-col justify-between min-h-[110px]">
-                    {/* Input text */}
-                    <input
-                      type="text"
-                      placeholder="Bắt đầu một cuộc trò chuyện mới cho chuyến đi này"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleSendChatMessage();
-                      }}
-                      className="w-full text-[14px] text-gray-900 placeholder:text-gray-400 focus:outline-none bg-transparent pt-1"
-                    />
-
-                    {/* Hàng nút dưới cùng của ô chat: (+) bên trái, (xe, mic, gửi) bên phải */}
-                    <div className="flex items-center justify-between pt-3 border-t border-gray-100/70 mt-3">
-                      <button
-                        type="button"
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-black hover:bg-gray-100 transition cursor-pointer"
-                        title="Thêm tệp hoặc địa điểm"
-                      >
-                        <Plus size={18} />
-                      </button>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-black hover:bg-gray-100 transition cursor-pointer"
-                          title="Phương tiện di chuyển xanh"
-                        >
-                          <Car size={17} />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-black hover:bg-gray-100 transition cursor-pointer"
-                          title="Ghi chú giọng nói"
-                        >
-                          <Mic size={17} />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleSendChatMessage}
-                          className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-xs"
-                          title="Gửi"
-                        >
-                          <Send size={14} className="ml-0.5" />
-                        </button>
-                      </div>
-                    </div>
+            {pendingCopilotProposal && (
+              <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950 shadow-2xs" aria-label="Đề xuất lịch trình đang chờ xác nhận">
+                <div className="flex items-start gap-2">
+                  <Sparkles size={16} className="mt-0.5 shrink-0 text-amber-800" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-sm font-bold">Đề xuất của GreenTrip AI</h4>
+                    <p className="mt-0.5 text-xs leading-5">Lịch trình và thông tin chuyến đi chưa thay đổi. Xem nội dung rồi xác nhận để áp dụng.</p>
                   </div>
-
-                  {/* Lịch sử tin nhắn trao đổi nhanh */}
-                  {chatMessages.length > 1 && (
-                    <div className="mt-3 space-y-2 max-h-48 overflow-y-auto pr-1">
-                      {chatMessages.slice(-3).map((msg, idx) => (
-                        <div
-                          key={idx}
-                          className={`p-3 rounded-2xl text-[13px] leading-relaxed ${
-                            msg.sender === 'user'
-                              ? 'bg-neutral-900 text-white ml-auto max-w-[80%]'
-                              : 'bg-gray-50 text-gray-800 mr-auto max-w-[90%] border border-gray-100'
-                          }`}
-                        >
-                          {msg.text}
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
+                {(pendingCopilotProposal.summary.length > 0 || pendingCopilotProposal.plan) && (
+                  <ul className="mt-2 space-y-1 text-xs leading-5">
+                    {pendingCopilotProposal.summary.map((item, index) => <li key={`${index}-${item}`}>• {item}</li>)}
+                    {pendingCopilotProposal.plan?.days.flatMap((day) => day.stops
+                      .filter((stop) => stop.stop_type !== 'rest')
+                      .map((stop) => ({ day: day.day_number, stop })))
+                      .slice(0, 8)
+                      .map(({ day, stop }) => (
+                        <li key={`${day}-${stop.stop_id}`} className="pl-3 text-amber-900">
+                          Ngày {day}{stop.start_time ? ` · ${stop.start_time}` : ''}: {stop.title}
+                        </li>
+                      ))}
+                  </ul>
+                )}
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isApplyingProposal}
+                    onClick={rejectCopilotProposal}
+                    className="min-h-10 rounded-full border border-amber-800 px-3.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
+                  >
+                    Từ chối
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isApplyingProposal}
+                    onClick={() => void confirmCopilotProposal()}
+                    className="min-h-10 rounded-full bg-emerald-900 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    {isApplyingProposal ? 'Đang áp dụng...' : 'Xác nhận và áp dụng'}
+                  </button>
+                </div>
+              </section>
+            )}
+
+            {isAiThinking && (
+              <div className="p-3.5 rounded-2xl bg-white border border-emerald-200/90 w-full shadow-2xs">
+                <AiStreamingShell
+                  isStreaming={isAiThinking}
+                  hasContent={Boolean(streamingText)}
+                  statusText={streamingStatus || 'Trợ lý GreenTrip AI đang suy nghĩ & cập nhật lịch trình…'}
+                >
+                  {streamingText ? (
+                    <FormattedCopilotMessage
+                      text={streamingText}
+                      entityLookup={chatEntityLookup}
+                      preferredCity={trip.destination}
+                      onHoverPoi={handleDebouncedHover}
+                      onSelectPoi={(poiId) => setSelectedMapPoiId(poiId)}
+                    />
+                  ) : null}
+                </AiStreamingShell>
               </div>
             )}
+
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* Chip gợi ý tiếp theo khi đã có hội thoại */}
+          {chatMessages.length > 0 && (() => {
+            const lastAiText =
+              [...chatMessages].reverse().find((m) => m.sender === 'ai')?.text || '';
+            const chips = sanitizeQuickReplyChips(quickPrompts, lastAiText);
+            if (chips.length === 0) return null;
+            return (
+              <div className="flex flex-wrap gap-1.5 w-full pt-2 pb-2 shrink-0">
+                {chips.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => handleSendChatMessage(q)}
+                    className="min-h-9 text-xs font-medium bg-neutral-50 hover:bg-neutral-100 hover:border-neutral-400 border border-neutral-200/90 rounded-full px-3.5 py-1.5 text-neutral-800 transition cursor-pointer active:scale-95 truncate max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    title={q}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            );
+          })()}
+
+          {/* Ô nhập tin nhắn floating ghim đáy (+ Pop-up Đính kèm Đa phương thức) */}
+          <div className="w-full shrink-0 relative pt-1">
+            <ChatAttachmentMenu
+              isOpen={isAttachMenuOpen}
+              onClose={() => setIsAttachMenuOpen(false)}
+              onSelectAttachment={(ready) => {
+                setPendingAttachment(ready);
+                setTimeout(() => chatInputRef.current?.focus(), 0);
+              }}
+            />
+
+            <AiPromptComposer
+              textareaRef={chatInputRef}
+              value={chatInput}
+              onChange={setChatInput}
+              onSubmit={() => void handleSendChatMessage()}
+              isGenerating={isAiThinking}
+              canSend={Boolean(chatInput.trim() || pendingAttachment)}
+              placeholder={getAttachmentPlaceholder(
+                pendingAttachment,
+                'Bắt đầu một cuộc trò chuyện mới cho chuyến đi này...'
+              )}
+              ariaLabel="Nhập câu hỏi cho Trợ lý GreenTrip AI"
+              topSlot={
+                pendingAttachment ? (
+                  <StagedAttachmentChip
+                    attachment={pendingAttachment}
+                    onRemove={() => setPendingAttachment(null)}
+                  />
+                ) : null
+              }
+              onPaste={(e) => {
+                const file = e.clipboardData?.files?.[0];
+                if (!file) return;
+                e.preventDefault();
+                void fileToReadyAttachment(file, 'file')
+                  .then((ready) => setPendingAttachment(ready))
+                  .catch((err) => {
+                    setToastMessage(err instanceof Error ? err.message : 'Không thể đọc ảnh đã dán.');
+                    setTimeout(() => setToastMessage(null), 3500);
+                  });
+              }}
+              onDropFile={(file) => {
+                void fileToReadyAttachment(file, 'file')
+                  .then((ready) => {
+                    setPendingAttachment(ready);
+                    setTimeout(() => chatInputRef.current?.focus(), 0);
+                  })
+                  .catch((err) => {
+                    setToastMessage(err instanceof Error ? err.message : 'Không thể đọc tệp đính kèm.');
+                    setTimeout(() => setToastMessage(null), 3500);
+                  });
+              }}
+              leftActions={
+                <button
+                  type="button"
+                  onClick={() => setIsAttachMenuOpen((prev) => !prev)}
+                  aria-label="Đính kèm ảnh, tệp hoặc đường dẫn"
+                  aria-expanded={isAttachMenuOpen}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    isAttachMenuOpen
+                      ? 'bg-neutral-900 text-white rotate-45'
+                      : 'text-gray-700 hover:text-black hover:bg-gray-100'
+                  }`}
+                  title="Tải ảnh/tệp hoặc thêm đường dẫn"
+                >
+                  <Plus size={18} />
+                </button>
+              }
+              rightActions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSendChatMessage('Tư vấn phương tiện di chuyển xanh tiết kiệm CO2 cho chuyến đi');
+                    }}
+                    aria-label="Tư vấn phương tiện di chuyển xanh"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-gray-600 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    title="Phương tiện di chuyển xanh"
+                  >
+                    <Car size={17} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSendChatMessage('Gợi ý trải nghiệm văn hóa và đặc sản bản địa hôm nay');
+                    }}
+                    aria-label="Gợi ý trải nghiệm văn hóa bản địa"
+                    className="w-10 h-10 rounded-full flex items-center justify-center text-gray-600 hover:text-black hover:bg-gray-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    title="Gợi ý bản địa"
+                  >
+                    <Mic size={17} />
+                  </button>
+                </>
+              }
+            />
           </div>
         </div>
 
-        {/* ────── CỘT PHẢI (RIGHT COLUMN - 6 COLS, CỐ ĐỊNH MAP CHUẨN MINDTRIP) ────── */}
-        <div className="lg:col-span-6 flex flex-col space-y-3.5 lg:sticky lg:top-4.5 self-start">
-          {/* Thanh điều hướng tinh gọn 1 hàng (Tiết kiệm >80px chiều cao cho bản đồ, trải nghiệm thoáng đãng) */}
-              <div className="flex items-center gap-1.5 p-1 bg-neutral-100/90 rounded-2xl border border-neutral-200/80 shadow-2xs">
-                {/* 1. Ý tưởng */}
-                <button
-                  type="button"
-                  onClick={() => setShowIdeasView(true)}
-                  className="flex-1 py-2 px-2.5 rounded-xl bg-white hover:bg-neutral-50 border border-neutral-200/60 shadow-2xs text-gray-900 font-bold text-[13px] transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer group"
-                  title="Xem danh sách ý tưởng đã lưu"
-                >
-                  <Lightbulb size={15} className="text-amber-500 shrink-0" />
-                  <span className="truncate">Ý tưởng</span>
-                  {tripIdeas.length > 0 && (
-                    <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-600 text-white text-[10.5px] font-bold flex items-center justify-center">
-                      {tripIdeas.length}
-                    </span>
-                  )}
-                </button>
-
-                {/* 2. Lịch trình */}
-                <button
-                  type="button"
-                  onClick={onOpenItineraryDetails}
-                  className="flex-1 py-2 px-2.5 rounded-xl hover:bg-white/80 text-gray-700 hover:text-black font-semibold text-[13px] transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer group"
-                  title="Xem chi tiết lịch trình theo ngày"
-                >
-                  <Compass size={15} className="text-gray-500 group-hover:text-black shrink-0" />
-                  <span className="truncate">Lịch trình</span>
-                </button>
-
-                {/* 3. Lịch */}
-                <button
-                  type="button"
-                  onClick={() => setActiveRightDrawer('calendar')}
-                  className="py-2 px-3 rounded-xl hover:bg-white/80 text-gray-700 hover:text-black font-semibold text-[13px] transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer group"
-                  title="Xem theo lịch ngày tháng"
-                >
-                  <CalendarIcon size={15} className="text-gray-500 group-hover:text-black shrink-0" />
-                  <span className="hidden sm:inline">Lịch</span>
-                </button>
-
-                {/* 4. Phân tách + Ưu tiên chuyến đi */}
-                <div className="h-5 w-[1px] bg-neutral-300 mx-0.5 shrink-0" />
-                <button
-                  type="button"
-                  onClick={() => setShowBudgetModal(true)}
-                  className="py-2 px-2.5 rounded-xl hover:bg-white text-gray-600 hover:text-black font-semibold text-[12.5px] transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer shrink-0"
-                  title="Thiết lập ngân sách và ưu tiên chuyến đi"
-                >
-                  <SlidersHorizontal size={14} className="text-gray-500 shrink-0" />
-                  <span className="hidden xl:inline">Ưu tiên</span>
-                </button>
-              </div>
-
-              {/* Bản đồ tương tác trực quan (Interactive Map với đầy đủ thuộc tính chuẩn Explore) */}
-              <div 
-                className={`w-full transition-all duration-300 ${
-                  isMapExpanded 
-                    ? 'fixed inset-4 z-50 rounded-3xl h-[calc(100vh-32px)] shadow-2xl' 
-                    : 'h-[580px] xl:h-[calc(100vh-175px)] min-h-[520px] max-h-[750px] rounded-3xl shadow-sm'
-                } overflow-hidden border border-gray-200 relative [transform:translateZ(0)]`}
-              >
+        {/* ────── CỘT PHẢI: MAP SECTION CHUẨN TRANG EXPLORE (FLEX-1, PADDING & BORDER KHỚP 100%) ────── */}
+        {!isCopilotDrawer && <section
+          className="hidden md:block flex-1 h-full relative bg-white overflow-hidden"
+          data-purpose="right-panel-container"
+        >
+          <div className="w-full h-full pl-3 pr-6 lg:pr-[36px] py-4 pb-6">
+            <div className="w-full h-full rounded-[22px] overflow-hidden border border-neutral-200/80 shadow-[0_6px_24px_rgba(28,25,23,0.06)] relative [transform:translateZ(0)]">
+              {isPlannerDesktopViewport && (
                 <PoiMap
                   pois={relevantPois}
                   selectedPoiId={selectedMapPoiId}
                   hoveredPoiId={hoveredMapPoiId}
                   onSelectPoi={setSelectedMapPoiId}
                   onHoverPoi={setHoveredMapPoiId}
+                  showMapLoader={false}
                   isExpanded={isMapExpanded}
                   onToggleExpand={() => {
                     setIsMapExpanded((prev) => !prev);
@@ -1155,642 +2421,71 @@ export default function TripOverviewView({
                       window.dispatchEvent(new Event('resize'));
                     }, 200);
                   }}
-                  favorites={new Set(tripIdeas)}
-                  onToggleFavorite={handleToggleIdea}
+                  favorites={savedIds}
+                  pendingFavorites={pendingIds}
+                  onToggleFavorite={handleOpenSavedCollections}
                   addedTrips={new Set(tripIdeas)}
                   onToggleAddTrip={handleToggleIdea}
+                  routeCoordinates={copilotRouteCoordinates.length >= 2 ? copilotRouteCoordinates : undefined}
+                  numberedOrderMap={copilotNumberedOrderMap.size > 0 ? copilotNumberedOrderMap : undefined}
                 />
-              </div>
-        </div>
-
+              )}
+            </div>
+          </div>
+        </section>}
       </div>
-      </div>
 
-      {/* ─── MODAL 1: Ở ĐÂU (KHI BẤM VÀO PILL ĐIỂM ĐẾN) ─── */}
+      {/* ─── MODAL 1-4: THÔNG SỐ CHUYẾN ĐI (Ở ĐÂU / KHI / AI / NGÂN SÁCH) ─── */}
       {showWhereModal && (
-        <div 
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
-          onClick={() => setShowWhereModal(false)}
-        >
-          <div 
-            className="w-full max-w-[480px] bg-white rounded-3xl p-6 sm:p-7 shadow-2xl mx-4 flex flex-col border border-gray-100 relative"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-6">
-              <button 
-                onClick={() => setShowWhereModal(false)} 
-                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-              <div className="text-[16px] font-bold text-black">Ở đâu</div>
-              <div className="w-8"></div>
-            </div>
-
-            {/* Input + Ô tô toggle chuẩn OnboardingModal */}
-            <div className="relative mb-5">
-              <input
-                type="text"
-                placeholder="Vị trí"
-                value={whereTarget}
-                onChange={(e) => setWhereTarget(e.target.value)}
-                className="w-full rounded-full border border-gray-200 px-5 py-3 pr-36 text-[14px] font-light text-gray-900 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
-              />
-              <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                <span className="text-[12px] font-bold text-black">Đi bằng ô tô?</span>
-                <button 
-                  type="button"
-                  onClick={() => setByCar(!byCar)} 
-                  className={`w-9 h-5 rounded-full flex items-center p-0.5 transition-colors cursor-pointer ${byCar ? 'bg-black' : 'bg-gray-200'}`}
-                >
-                  <div className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${byCar ? 'translate-x-4' : 'translate-x-0'}`}></div>
-                </button>
-              </div>
-            </div>
-
-            {/* 3 Nút chọn vị trí: Huế, Đà Nẵng, Cả 2 */}
-            <div className="flex gap-2 mb-6 flex-wrap">
-              <button 
-                type="button"
-                onClick={() => setWhereTarget('Huế')} 
-                className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-all cursor-pointer ${
-                  whereTarget === 'Huế' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
-                }`}
-              >
-                Huế
-              </button>
-              <button 
-                type="button"
-                onClick={() => setWhereTarget('Đà Nẵng')} 
-                className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-all cursor-pointer ${
-                  whereTarget === 'Đà Nẵng' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
-                }`}
-              >
-                Đà Nẵng
-              </button>
-              <button 
-                type="button"
-                onClick={() => setWhereTarget('Đà Nẵng & Huế')} 
-                className={`px-4 py-2 rounded-full border text-[13px] font-semibold transition-all cursor-pointer ${
-                  whereTarget === 'Đà Nẵng & Huế' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
-                }`}
-              >
-                Cả 2
-              </button>
-            </div>
-
-            <div className="mt-auto flex justify-end">
-              <button 
-                type="button"
-                onClick={handleSaveWhere} 
-                className="w-full sm:w-32 font-bold text-[14px] py-3 rounded-full bg-black text-white hover:bg-neutral-800 transition-colors cursor-pointer"
-              >
-                Cập nhật
-              </button>
-            </div>
-          </div>
-        </div>
+        <TripWhereModal
+          whereTarget={whereTarget}
+          onChangeWhereTarget={setWhereTarget}
+          byCar={byCar}
+          onToggleByCar={() => setByCar(!byCar)}
+          onClose={() => setShowWhereModal(false)}
+          onSave={handleSaveWhere}
+        />
       )}
 
-      {/* ─── MODAL 2: KHI (KHI BẤM VÀO PILL NGÀY THÁNG - THEO ẢNH 2 USER GỬI) ─── */}
       {showWhenModal && (
-        <div 
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
-          onClick={() => setShowWhenModal(false)}
-        >
-          <div 
-            className="w-full max-w-[620px] bg-white rounded-3xl p-6 sm:p-7 shadow-2xl mx-4 border border-gray-100 flex flex-col relative"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Nút X đóng */}
-            <button 
-              onClick={() => setShowWhenModal(false)} 
-              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer absolute top-6 left-6"
-            >
-              <X size={18} />
-            </button>
-
-            {/* Header: Title Khi + Pill switch Ngày tháng / Linh hoạt */}
-            <div className="flex flex-col items-center mb-6">
-              <div className="text-[17px] font-bold text-black mb-3">Khi</div>
-              <div className="bg-gray-100 p-1 rounded-full flex gap-1">
-                <button 
-                  type="button"
-                  onClick={() => setWhenTab('dates')} 
-                  className={`px-5 py-1.5 rounded-full text-[13px] font-bold transition-all cursor-pointer ${
-                    whenTab === 'dates' ? 'bg-white shadow-xs text-black' : 'text-gray-500 hover:text-black'
-                  }`}
-                >
-                  Ngày tháng
-                </button>
-                <button 
-                  type="button"
-                  onClick={() => setWhenTab('flex')} 
-                  className={`px-5 py-1.5 rounded-full text-[13px] font-bold transition-all cursor-pointer ${
-                    whenTab === 'flex' ? 'bg-white shadow-xs text-black' : 'text-gray-500 hover:text-black'
-                  }`}
-                >
-                  Linh hoạt
-                </button>
-              </div>
-            </div>
-
-            {/* TAB NGÀY THÁNG (LỊCH KÉP 2 THÁNG) */}
-            {whenTab === 'dates' && (
-              <div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-7 mb-7">
-                  {/* THÁNG 1: TRÁI */}
-                  <div>
-                    <div className="flex items-center justify-between mb-3 px-1">
-                      <button 
-                        type="button" 
-                        onClick={handlePrevMonth}
-                        className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-100 cursor-pointer text-gray-600"
-                      >
-                        <ChevronLeft size={18} />
-                      </button>
-                      <span className="font-bold text-[14px] text-gray-900">
-                        {`Tháng ${month1Index + 1} năm ${month1Year}`}
-                      </span>
-                      <div className="w-7"></div>
-                    </div>
-
-                    <div className="grid grid-cols-7 text-center text-[12px] text-gray-400 font-medium mb-1.5">
-                      <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
-                    </div>
-
-                    <div className="grid grid-cols-7 text-center">
-                      {Array.from({ length: meta1.firstDay }).map((_, idx) => (
-                        <div key={`empty-1-${idx}`} className="h-9"></div>
-                      ))}
-
-                      {Array.from({ length: meta1.totalDays }).map((_, idx) => {
-                        const dayNum = idx + 1;
-                        const thisDate = new Date(month1Year, month1Index, dayNum);
-                        const isStart = isSameDay(thisDate, rangeStart);
-                        const isEnd = isSameDay(thisDate, rangeEnd);
-                        const inRange = isDayInRange(thisDate);
-
-                        return (
-                          <div key={`day-1-${dayNum}`} className="relative h-9 flex items-center justify-center">
-                            {inRange && <div className="absolute inset-0 bg-[#f0f0f0]" />}
-                            {isStart && rangeEnd && <div className="absolute top-0 bottom-0 right-0 left-1/2 bg-[#f0f0f0]" />}
-                            {isEnd && rangeStart && <div className="absolute top-0 bottom-0 left-0 right-1/2 bg-[#f0f0f0]" />}
-
-                            <button
-                              type="button"
-                              onClick={() => handleSelectDate(month1Year, month1Index, dayNum)}
-                              className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-[13px] cursor-pointer transition-all ${
-                                isStart || isEnd
-                                  ? 'bg-black text-white font-bold shadow-xs'
-                                  : 'text-gray-900 hover:bg-gray-200/80 font-normal'
-                              }`}
-                            >
-                              {dayNum}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* THÁNG 2: PHẢI */}
-                  <div>
-                    <div className="flex items-center justify-between mb-3 px-1">
-                      <div className="w-7"></div>
-                      <span className="font-bold text-[14px] text-gray-900">
-                        {`Tháng ${month2Index + 1} năm ${month2Year}`}
-                      </span>
-                      <button 
-                        type="button" 
-                        onClick={handleNextMonth}
-                        className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-gray-100 cursor-pointer text-gray-600"
-                      >
-                        <ChevronRight size={18} />
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-7 text-center text-[12px] text-gray-400 font-medium mb-1.5">
-                      <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
-                    </div>
-
-                    <div className="grid grid-cols-7 text-center">
-                      {Array.from({ length: meta2.firstDay }).map((_, idx) => (
-                        <div key={`empty-2-${idx}`} className="h-9"></div>
-                      ))}
-
-                      {Array.from({ length: meta2.totalDays }).map((_, idx) => {
-                        const dayNum = idx + 1;
-                        const thisDate = new Date(month2Year, month2Index, dayNum);
-                        const isStart = isSameDay(thisDate, rangeStart);
-                        const isEnd = isSameDay(thisDate, rangeEnd);
-                        const inRange = isDayInRange(thisDate);
-
-                        return (
-                          <div key={`day-2-${dayNum}`} className="relative h-9 flex items-center justify-center">
-                            {inRange && <div className="absolute inset-0 bg-[#f0f0f0]" />}
-                            {isStart && rangeEnd && <div className="absolute top-0 bottom-0 right-0 left-1/2 bg-[#f0f0f0]" />}
-                            {isEnd && rangeStart && <div className="absolute top-0 bottom-0 left-0 right-1/2 bg-[#f0f0f0]" />}
-
-                            <button
-                              type="button"
-                              onClick={() => handleSelectDate(month2Year, month2Index, dayNum)}
-                              className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-[13px] cursor-pointer transition-all ${
-                                isStart || isEnd
-                                  ? 'bg-black text-white font-bold shadow-xs'
-                                  : 'text-gray-900 hover:bg-gray-200/80 font-normal'
-                              }`}
-                            >
-                              {dayNum}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Footer Trang 1: Clear bên trái, Cập nhật bên phải */}
-                <div className="flex items-center justify-between pt-2">
-                  <button
-                    type="button"
-                    onClick={handleClearDates}
-                    className="text-[14px] font-semibold text-black hover:underline cursor-pointer"
-                  >
-                    Thông thoáng
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSaveWhen}
-                    className="px-8 py-3 bg-black text-white rounded-full font-bold text-[14px] hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-xs"
-                  >
-                    Cập nhật
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* TAB LINH HOẠT (3 THÁNG) */}
-            {whenTab === 'flex' && (
-              <div className="pt-2">
-                <div className="text-center mb-7">
-                  <div className="text-[15px] font-bold text-gray-950 mb-3.5">
-                    Bao nhiêu ngày?
-                  </div>
-                  <div className="flex items-center justify-center gap-4">
-                    <button 
-                      type="button"
-                      onClick={() => setFlexibleDays(Math.max(1, flexibleDays - 1))} 
-                      className="w-9 h-9 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition cursor-pointer text-gray-700"
-                    >
-                      <Minus size={15}/>
-                    </button>
-                    <div className="w-20 py-2 border border-gray-300 rounded-full text-center font-bold text-[16px] text-black">
-                      {flexibleDays}
-                    </div>
-                    <button 
-                      type="button"
-                      onClick={() => setFlexibleDays(Math.min(14, flexibleDays + 1))} 
-                      className="w-9 h-9 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition cursor-pointer text-gray-700"
-                    >
-                      <Plus size={15}/>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="text-center mb-8">
-                  <div className="text-[15px] font-bold text-gray-950 mb-4">
-                    Du lịch bất cứ lúc nào
-                  </div>
-                  <div className="flex justify-center gap-3.5">
-                    {threeMonthsList.map((m) => {
-                      const isSelected = selectedMonth === m.label;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setSelectedMonth(m.label)}
-                          className={`w-[110px] h-[105px] border rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-all ${
-                            isSelected
-                              ? 'border-black bg-gray-50 ring-1 ring-black shadow-xs'
-                              : 'border-gray-200 hover:border-gray-400 bg-white'
-                          }`}
-                        >
-                          <CalendarIcon size={22} className={`mb-2.5 ${isSelected ? 'text-black' : 'text-gray-400'}`} />
-                          <span className={`text-[13px] ${isSelected ? 'font-bold text-black' : 'font-medium text-gray-700'}`}>
-                            {m.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button 
-                    type="button"
-                    onClick={handleSaveWhen} 
-                    className="px-8 py-3 bg-black text-white font-bold text-[14px] rounded-full hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-xs"
-                  >
-                    Cập nhật
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <TripWhenModal
+          whenTab={whenTab}
+          onChangeWhenTab={setWhenTab}
+          rangeStart={rangeStart}
+          rangeEnd={rangeEnd}
+          onChangeRangeStart={setRangeStart}
+          onChangeRangeEnd={setRangeEnd}
+          flexibleDays={flexibleDays}
+          onChangeFlexibleDays={setFlexibleDays}
+          selectedMonth={selectedMonth}
+          onChangeSelectedMonth={setSelectedMonth}
+          onClose={() => setShowWhenModal(false)}
+          onSave={handleSaveWhen}
+        />
       )}
 
-      {/* ─── MODAL 3: AI (KHI BẤM VÀO PILL DU KHÁCH) ─── */}
       {showWhoModal && (
-        <div 
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
-          onClick={() => setShowWhoModal(false)}
-        >
-          <div 
-            className="w-full max-w-[420px] bg-white rounded-3xl p-6 sm:p-7 shadow-2xl mx-4 border border-gray-100"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-start mb-6">
-              <button 
-                onClick={() => setShowWhoModal(false)} 
-                className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-              <div className="text-center">
-                <div className="font-bold text-black text-[16px]">Ai</div>
-                <div className="text-gray-400 text-[12px] font-light">{adults + children + infants + pets} du khách</div>
-              </div>
-              <div className="w-8 h-8"></div>
-            </div>
-
-            <div className="space-y-4 mb-6">
-              {/* Người lớn */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[14px] font-bold text-black">Người lớn</div>
-                  <div className="text-[12px] text-gray-400 font-light">Từ 13 tuổi trở lên</div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button 
-                    type="button"
-                    onClick={() => setAdults(Math.max(1, adults - 1))} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Minus size={14}/>
-                  </button>
-                  <span className="w-5 text-center text-[14px] font-bold">{adults}</span>
-                  <button 
-                    type="button"
-                    onClick={() => setAdults(adults + 1)} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Plus size={14}/>
-                  </button>
-                </div>
-              </div>
-
-              {/* Những đứa trẻ */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[14px] font-bold text-black">Những đứa trẻ</div>
-                  <div className="text-[12px] text-gray-400 font-light">Độ tuổi 2–12</div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button 
-                    type="button"
-                    onClick={() => setChildren(Math.max(0, children - 1))} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Minus size={14}/>
-                  </button>
-                  <span className="w-5 text-center text-[14px] font-bold">{children}</span>
-                  <button 
-                    type="button"
-                    onClick={() => setChildren(children + 1)} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Plus size={14}/>
-                  </button>
-                </div>
-              </div>
-
-              {/* Trẻ sơ sinh */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[14px] font-bold text-black">Trẻ sơ sinh</div>
-                  <div className="text-[12px] text-gray-400 font-light">Dưới 2 tuổi</div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button 
-                    type="button"
-                    onClick={() => setInfants(Math.max(0, infants - 1))} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Minus size={14}/>
-                  </button>
-                  <span className="w-5 text-center text-[14px] font-bold">{infants}</span>
-                  <button 
-                    type="button"
-                    onClick={() => setInfants(infants + 1)} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Plus size={14}/>
-                  </button>
-                </div>
-              </div>
-
-              {/* Thú cưng */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-[14px] font-bold text-black">Thú cưng</div>
-                  <div className="text-[12px] text-gray-400 font-light underline">Bạn có mang theo thú cưng không?</div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button 
-                    type="button"
-                    onClick={() => setPets(Math.max(0, pets - 1))} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Minus size={14}/>
-                  </button>
-                  <span className="w-5 text-center text-[14px] font-bold">{pets}</span>
-                  <button 
-                    type="button"
-                    onClick={() => setPets(pets + 1)} 
-                    className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
-                  >
-                    <Plus size={14}/>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <button 
-                type="button"
-                onClick={handleSaveWho} 
-                className="w-full sm:w-32 bg-black text-white font-bold text-[14px] py-3 rounded-full hover:bg-neutral-800 transition-colors cursor-pointer"
-              >
-                Cập nhật
-              </button>
-            </div>
-          </div>
-        </div>
+        <TripWhoModal
+          adults={adults}
+          childrenCount={children}
+          infants={infants}
+          pets={pets}
+          onChangeAdults={setAdults}
+          onChangeChildren={setChildren}
+          onChangeInfants={setInfants}
+          onChangePets={setPets}
+          onClose={() => setShowWhoModal(false)}
+          onSave={handleSaveWho}
+        />
       )}
 
-      {/* ─── MODAL 4: NGÂN SÁCH 3 DÒNG ĐỘC LẬP (ĂN UỐNG, LƯU TRÚ, HOẠT ĐỘNG) ─── */}
       {showBudgetModal && (
-        <div 
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
-          onClick={() => setShowBudgetModal(false)}
-        >
-          <div 
-            className="w-full max-w-[560px] bg-white rounded-[28px] p-6 sm:p-7 shadow-2xl relative border border-gray-100 flex flex-col max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Nút X đóng góc trên bên phải */}
-            <button
-              type="button"
-              onClick={() => setShowBudgetModal(false)}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-black hover:bg-gray-100 transition absolute top-5 right-5 cursor-pointer"
-              title="Đóng"
-            >
-              <X size={18} strokeWidth={2.5} />
-            </button>
-
-            {/* Tiêu đề & Phụ đề */}
-            <div className="mb-5 pr-8">
-              <h3 className="text-[19px] font-bold text-gray-950">Phân loại ngân sách chuyến đi</h3>
-              <p className="text-[12.5px] text-gray-500 mt-0.5">
-                Chọn mức chi tiêu riêng theo từng nhóm để nhận gợi ý địa điểm chính xác theo nhu cầu thực tế
-              </p>
-            </div>
-
-            {/* 3 dòng lựa chọn độc lập */}
-            <div className="space-y-4 mb-5">
-              {/* DÒNG 1: 🍽️ Ăn uống */}
-              <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200/70">
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                    <span>🍽️</span> Ăn uống & Ẩm thực
-                  </span>
-                  <span className="text-[11px] font-medium text-gray-500">
-                    {categoryBudgets.dining === 'any' ? 'Mọi mức giá' : DINING_BUDGET_OPTIONS.find(o => o.id === categoryBudgets.dining)?.sub}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {DINING_BUDGET_OPTIONS.map((opt) => {
-                    const isSelected = categoryBudgets.dining === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setCategoryBudgets(prev => ({ ...prev, dining: opt.id }))}
-                        className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                          isSelected
-                            ? 'bg-black text-white border-black shadow-xs font-bold'
-                            : 'bg-white hover:bg-gray-100 text-gray-800 border-gray-200/80 font-medium'
-                        }`}
-                      >
-                        <span className="text-[13px] leading-tight">{opt.label}</span>
-                        <span className={`text-[10px] leading-tight truncate max-w-full ${isSelected ? 'text-gray-300' : 'text-gray-500'}`}>
-                          {opt.desc}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* DÒNG 2: 🏨 Lưu trú */}
-              <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200/70">
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                    <span>🏨</span> Lưu trú & Khách sạn
-                  </span>
-                  <span className="text-[11px] font-medium text-gray-500">
-                    {categoryBudgets.lodging === 'any' ? 'Mọi loại phòng' : LODGING_BUDGET_OPTIONS.find(o => o.id === categoryBudgets.lodging)?.sub}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {LODGING_BUDGET_OPTIONS.map((opt) => {
-                    const isSelected = categoryBudgets.lodging === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setCategoryBudgets(prev => ({ ...prev, lodging: opt.id }))}
-                        className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                          isSelected
-                            ? 'bg-black text-white border-black shadow-xs font-bold'
-                            : 'bg-white hover:bg-gray-100 text-gray-800 border-gray-200/80 font-medium'
-                        }`}
-                      >
-                        <span className="text-[13px] leading-tight">{opt.label}</span>
-                        <span className={`text-[10px] leading-tight truncate max-w-full ${isSelected ? 'text-gray-300' : 'text-gray-500'}`}>
-                          {opt.desc}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* DÒNG 3: 🎡 Hoạt động / Tham quan */}
-              <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200/70">
-                <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                    <span>🎡</span> Hoạt động & Tham quan
-                  </span>
-                  <span className="text-[11px] font-medium text-gray-500">
-                    {categoryBudgets.activities === 'any' ? 'Mọi hoạt động' : ACTIVITIES_BUDGET_OPTIONS.find(o => o.id === categoryBudgets.activities)?.sub}
-                  </span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {ACTIVITIES_BUDGET_OPTIONS.map((opt) => {
-                    const isSelected = categoryBudgets.activities === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setCategoryBudgets(prev => ({ ...prev, activities: opt.id }))}
-                        className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                          isSelected
-                            ? 'bg-black text-white border-black shadow-xs font-bold'
-                            : 'bg-white hover:bg-gray-100 text-gray-800 border-gray-200/80 font-medium'
-                        }`}
-                      >
-                        <span className="text-[13px] leading-tight">{opt.label}</span>
-                        <span className={`text-[10px] leading-tight truncate max-w-full ${isSelected ? 'text-gray-300' : 'text-gray-500'}`}>
-                          {opt.desc}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Chú thích thông minh */}
-            <div className="p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl text-[11.5px] text-amber-900 leading-relaxed mb-5">
-              💡 <strong>Cơ chế gợi ý theo danh mục:</strong> Gợi ý Nhà hàng sẽ áp dụng ngân sách Ăn uống; Gợi ý Di tích & Cảnh quan sẽ áp dụng ngân sách Hoạt động để không bị áp một mức chung cho cả chuyến đi.
-            </div>
-
-            {/* Nút Cập nhật góc dưới bên phải */}
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={handleSaveBudget}
-                className="px-8 py-2.5 bg-black text-white font-bold text-[13.5px] rounded-full hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-xs"
-              >
-                Cập nhật ngân sách
-              </button>
-            </div>
-          </div>
-        </div>
+        <TripBudgetModal
+          categoryBudgets={categoryBudgets}
+          onChangeCategoryBudgets={setCategoryBudgets}
+          onClose={() => setShowBudgetModal(false)}
+          onSave={handleSaveBudget}
+        />
       )}
 
       {/* ─── MODAL PHỤ CHO Ý TƯỞNG & LỊCH ─── */}
@@ -1806,7 +2501,7 @@ export default function TripOverviewView({
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-5">
               <h3 className="font-bold text-[17px] text-gray-950">
                 {activeRightDrawer === 'ideas' && '💡 Ý tưởng & Điểm gợi ý'}
-                {activeRightDrawer === 'calendar' && '📅 Lịch trình tổng quát'}
+                {activeRightDrawer === 'calendar' && '📅 Khung thời gian chuyến đi'}
               </h3>
               <button 
                 onClick={() => setActiveRightDrawer(null)} 
@@ -1828,406 +2523,78 @@ export default function TripOverviewView({
                       <div className="text-xs text-gray-500">{trip.destination} • {trip.daysCount} ngày</div>
                     </div>
                   </div>
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
                       setActiveRightDrawer(null);
-                      onOpenItineraryDetails();
-                    }} 
+                      requestScheduleEntry('assistant');
+                    }}
                     className="text-xs font-bold text-black underline cursor-pointer"
                   >
                     Xem chi tiết ngày
                   </button>
                 </div>
+                {(itineraryFeasibilityResult.status === 'TIGHT' || itineraryFeasibilityResult.status === 'LIKELY_INFEASIBLE') && (
+                  <FeasibilitySummary result={itineraryFeasibilityResult} />
+                )}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* ─── MODAL "THÊM VÀO CHUYẾN ĐI" (ADD TO TRIP MODAL CHUẨN MINDTRIP COMPACT) ─── */}
-      {showAddIdeasModal && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xs py-6 px-4 animate-fadeIn select-none"
-          onClick={() => setShowAddIdeasModal(false)}
-        >
-          {/* Khung hộp gọn gàng chuẩn Mindtrip: Rộng ~750px, Bo góc 24px */}
-          <div
-            className="relative bg-white w-[750px] max-w-[calc(100vw-32px)] h-[calc(100vh-80px)] max-h-[820px] rounded-[24px] shadow-2xl flex flex-col border border-gray-100 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Phần cố định: Tiêu đề + tab (có đường kẻ ngang dưới #eee, cao ~72px) */}
-            <div className="relative h-[72px] shrink-0 border-b border-gray-200 bg-white rounded-t-[24px] flex flex-col justify-between">
-              {/* Nút đóng × */}
-              <button
-                type="button"
-                onClick={() => setShowAddIdeasModal(false)}
-                className="absolute top-3.5 left-4 w-8 h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-black hover:bg-gray-100 transition cursor-pointer z-20"
-                title="Đóng"
-              >
-                <X size={17} />
-              </button>
-
-              {/* Tiêu đề căn giữa: Thêm vào chuyến đi */}
-              <div className="pt-3 text-center">
-                <h3 className="font-bold text-[15px] text-gray-950">
-                  Thêm vào chuyến đi
-                </h3>
-              </div>
-
-              {/* Tabs: Tìm kiếm, Đã lưu, Tùy chỉnh */}
-              <div className="px-6 flex items-center gap-6 text-[13.5px]">
-                <button
-                  type="button"
-                  onClick={() => setModalTab('search')}
-                  className={`pb-2.5 border-b-2 transition font-semibold cursor-pointer -mb-[1px] ${
-                    modalTab === 'search'
-                      ? 'border-black text-black font-bold'
-                      : 'border-transparent text-gray-500 hover:text-gray-900'
-                  }`}
-                >
-                  Tìm kiếm
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('saved')}
-                  className={`pb-2.5 border-b-2 transition font-semibold cursor-pointer flex items-center gap-1.5 -mb-[1px] ${
-                    modalTab === 'saved'
-                      ? 'border-black text-black font-bold'
-                      : 'border-transparent text-gray-500 hover:text-gray-900'
-                  }`}
-                >
-                  <span>Đã lưu</span>
-                  {tripIdeas.length > 0 && (
-                    <span className="w-4.5 h-4.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center">
-                      {tripIdeas.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalTab('custom')}
-                  className={`pb-2.5 border-b-2 transition font-semibold cursor-pointer -mb-[1px] ${
-                    modalTab === 'custom'
-                      ? 'border-black text-black font-bold'
-                      : 'border-transparent text-gray-500 hover:text-gray-900'
-                  }`}
-                >
-                  Tùy chỉnh
-                </button>
-              </div>
-            </div>
-
-            {/* Vùng cuộn duy nhất: Tên khu vực → Tìm kiếm → Lọc → Lưới thẻ */}
-            <div className="flex-1 overflow-y-auto px-6 pb-10 [&::-webkit-scrollbar]:w-[5px] [&::-webkit-scrollbar-thumb]:bg-gray-300 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-gray-400 [&::-webkit-scrollbar-track]:bg-transparent">
-              {modalTab !== 'custom' ? (
-                <>
-                  {/* Tên khu vực */}
-                  <div className="pt-4 shrink-0">
-                    <div className="relative inline-block">
-                      <div
-                        onClick={() => setShowModalCityDropdown((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 cursor-pointer select-none group"
-                      >
-                        <h2 className="text-[22px] font-bold text-gray-950 tracking-tight leading-tight group-hover:text-black">
-                          {modalCity === 'all' ? 'Tất cả điểm đến' : modalCity}
-                        </h2>
-                        <i className="ph ph-caret-down text-[18px] font-bold text-gray-950 group-hover:translate-y-0.5 transition-transform"></i>
-                      </div>
-
-                      {showModalCityDropdown && (
-                        <div className="absolute top-10 left-0 bg-white shadow-xl border border-gray-100 rounded-xl py-1.5 w-48 z-50 animate-fadeIn">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModalCity('all');
-                              setShowModalCityDropdown(false);
-                            }}
-                            className={`w-full text-left px-4 py-2 text-[13.5px] hover:bg-gray-50 flex items-center justify-between cursor-pointer ${
-                              modalCity === 'all' ? 'font-bold text-black' : 'text-gray-700'
-                            }`}
-                          >
-                            <span>Tất cả điểm đến</span>
-                            {modalCity === 'all' && <i className="ph ph-check font-bold"></i>}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModalCity('Đà Nẵng');
-                              setShowModalCityDropdown(false);
-                            }}
-                            className={`w-full text-left px-4 py-2 text-[13.5px] hover:bg-gray-50 flex items-center justify-between cursor-pointer ${
-                              modalCity === 'Đà Nẵng' ? 'font-bold text-black' : 'text-gray-700'
-                            }`}
-                          >
-                            <span>Đà Nẵng</span>
-                            {modalCity === 'Đà Nẵng' && <i className="ph ph-check font-bold"></i>}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModalCity('Huế');
-                              setShowModalCityDropdown(false);
-                            }}
-                            className={`w-full text-left px-4 py-2 text-[13.5px] hover:bg-gray-50 flex items-center justify-between cursor-pointer ${
-                              modalCity === 'Huế' ? 'font-bold text-black' : 'text-gray-700'
-                            }`}
-                          >
-                            <span>Huế</span>
-                            {modalCity === 'Huế' && <i className="ph ph-check font-bold"></i>}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Ô tìm kiếm & Nút bộ lọc */}
-                  <div className="mt-3 flex items-center gap-2.5 shrink-0">
-                    <div className="flex-1 relative flex items-center min-w-0">
-                      <i className="ph ph-magnifying-glass text-gray-400 absolute left-4 text-lg"></i>
-                      <input
-                        type="text"
-                        value={modalSearch}
-                        onChange={(e) => setModalSearch(e.target.value)}
-                        placeholder="Tìm kiếm địa điểm, di tích, ẩm thực..."
-                        className="w-full h-[42px] pl-10 pr-9 bg-white text-[13.5px] placeholder-gray-400 text-gray-900 rounded-full border border-gray-300 focus:border-black focus:outline-none shadow-2xs transition"
-                      />
-                      {modalSearch && (
-                        <button
-                          type="button"
-                          onClick={() => setModalSearch('')}
-                          className="absolute right-3.5 text-gray-400 hover:text-gray-600 cursor-pointer"
-                        >
-                          <i className="ph ph-x-circle text-lg"></i>
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalCategory('for-you');
-                        setModalSearch('');
-                        setModalCity('all');
-                      }}
-                      className="h-[42px] px-4 rounded-full border border-gray-300 hover:border-black hover:bg-gray-50 text-[13px] font-medium text-gray-800 transition cursor-pointer flex items-center gap-1.5 shrink-0 shadow-2xs"
-                    >
-                      <i className="ph ph-faders text-lg"></i>
-                      <span>Bộ lọc</span>
-                    </button>
-                  </div>
-
-                  {/* Hàng danh mục tabs */}
-                  <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar shrink-0">
-                    {MODAL_CATEGORY_TABS.map((tab) => {
-                      const isActive = modalCategory === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setModalCategory(tab.id)}
-                          className={`whitespace-nowrap h-[32px] px-3.5 text-[12.5px] rounded-full transition-all cursor-pointer shrink-0 flex items-center justify-center ${
-                            isActive
-                              ? 'bg-black text-white font-medium shadow-xs'
-                              : 'text-gray-700 hover:text-black hover:bg-gray-100 font-medium'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Tiêu đề nhóm */}
-                  <div className="mt-4 shrink-0">
-                    <h4 className="font-bold text-[16px] text-gray-950 tracking-tight">
-                      {modalTab === 'saved'
-                        ? 'Địa điểm đã lưu'
-                        : modalCategory === 'quan-an' || modalCategory === 'restaurants'
-                        ? 'Quán ăn'
-                        : modalCategory === 'di-tich' || modalCategory === 'experiences'
-                        ? 'Trải nghiệm'
-                        : modalCategory === 'canh-quan' || modalCategory === 'scenic'
-                        ? 'Địa điểm'
-                        : modalCategory === 'chua'
-                        ? 'Tâm linh'
-                        : modalCategory === 'all'
-                        ? 'Tất cả địa điểm'
-                        : 'Trải nghiệm đề xuất'}
-                    </h4>
-                  </div>
-
-                  {/* Lưới thẻ 3 cột */}
-                  <div className="mt-3 grid grid-cols-3 gap-x-3.5 gap-y-5">
-                    {modalFilteredPois.length === 0 ? (
-                      <div className="col-span-full py-16 text-center text-gray-500 text-sm">
-                        {modalTab === 'saved'
-                          ? 'Chưa có địa điểm nào được lưu vào Ý tưởng. Hãy chuyển sang tab Tìm kiếm để thêm nhé!'
-                          : 'Không tìm thấy địa điểm phù hợp với bộ lọc hiện tại.'}
-                      </div>
-                    ) : (
-                      modalFilteredPois.map((poi) => {
-                        const isAdded = tripIdeas.includes(poi.id);
-                        const ratingVal = (typeof poi.rating === 'number' ? poi.rating : Number(poi.rating || 4.5)).toFixed(1);
-
-                        return (
-                          <div
-                            key={poi.id}
-                            onClick={() => {
-                              setSelectedMapPoiId(poi.id);
-                              setShowAddIdeasModal(false);
-                            }}
-                            className="flex flex-col group cursor-pointer text-left select-none"
-                          >
-                            {/* Ảnh thẻ tỉ lệ 1.05 : 1, bo góc 16px */}
-                            <div className="relative aspect-[1.05/1] w-full rounded-[16px] overflow-hidden bg-gray-100 shadow-2xs">
-                              <img
-                                src={poi.image}
-                                alt={poi.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                onError={(e) => {
-                                  e.currentTarget.src = 'https://images.unsplash.com/photo-1559592413-7cec4d0cae2b?w=800&auto=format&fit=crop&q=80';
-                                }}
-                              />
-
-                              {/* Nút “+ Thêm” trên thẻ */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleToggleIdea(poi.id);
-                                }}
-                                className={`absolute top-2.5 right-2.5 h-[28px] px-2.5 rounded-full font-semibold text-[12px] transition shadow-xs cursor-pointer active:scale-95 flex items-center justify-center gap-1 z-10 ${
-                                  isAdded
-                                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                    : 'bg-white text-gray-900 hover:bg-black hover:text-white'
-                                }`}
-                              >
-                                {isAdded ? (
-                                  <>
-                                    <Check size={13} strokeWidth={2.5} />
-                                    <span>Đã thêm</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Plus size={13} strokeWidth={2.5} />
-                                    <span>Thêm</span>
-                                  </>
-                                )}
-                              </button>
-
-                              {/* 5 chấm phân trang dưới đáy ảnh chuẩn Mindtrip */}
-                              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex items-center gap-1 pointer-events-none z-10">
-                                <span className="w-1.5 h-1.5 rounded-full bg-white shadow-xs" />
-                                <span className="w-1.5 h-1.5 rounded-full bg-white/60" />
-                                <span className="w-1.5 h-1.5 rounded-full bg-white/60" />
-                                <span className="w-1.5 h-1.5 rounded-full bg-white/60" />
-                                <span className="w-1.5 h-1.5 rounded-full bg-white/60" />
-                              </div>
-
-                              {/* Icon ⓘ ở góc dưới bên phải */}
-                              <div className="absolute bottom-2.5 right-2.5 pointer-events-none z-10 text-white/90 drop-shadow-xs">
-                                <Info size={13} />
-                              </div>
-                            </div>
-
-                            {/* Dưới ảnh thẻ */}
-                            <div className="mt-2 flex items-baseline justify-between gap-1.5 min-w-0">
-                              <h4 className="font-bold text-[13px] text-gray-950 truncate leading-snug group-hover:text-black" title={poi.name}>
-                                {poi.name}
-                              </h4>
-                              {Number(poi.rating) > 0 && (
-                                <span className="text-[12px] font-bold text-gray-950 shrink-0 flex items-center gap-0.5">
-                                  <Star size={11} className="fill-black text-black" />
-                                  <span>{ratingVal}</span>
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="mt-0.5 flex items-center gap-1 text-[11.5px] text-gray-500 font-normal">
-                              <MapPin size={11} className="text-gray-400 shrink-0" />
-                              <span className="truncate">
-                                {poi.category === 'quan-an' 
-                                  ? 'Ẩm thực' 
-                                  : poi.category === 'di-tich' 
-                                  ? 'Di tích lịch sử' 
-                                  : poi.category === 'canh-quan' 
-                                  ? 'Cảnh quan & Thắng cảnh' 
-                                  : 'Chùa & Tâm linh'}
-                              </span>
-                            </div>
-
-                            <div className="mt-0.5 text-[11.5px] text-gray-400 font-normal truncate">
-                              {poi.address || `${poi.city}, Việt Nam`}
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </>
-              ) : (
-                /* Tab Tùy chỉnh (Custom) */
-                <div className="pt-4 flex flex-col space-y-4 max-w-lg">
-                  <p className="text-[13.5px] text-gray-700 leading-relaxed">
-                    Bạn có một địa điểm riêng muốn lưu vào chuyến đi này? Nhập tên bên dưới để thêm ngay vào Ý tưởng:
-                  </p>
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      value={customIdeaInput}
-                      onChange={(e) => setCustomIdeaInput(e.target.value)}
-                      placeholder="Ví dụ: Quán cà phê Yên, Tiệm bánh mì..."
-                      className="w-full h-[42px] px-4 rounded-xl border border-gray-300 focus:border-black focus:outline-none text-[13.5px] shadow-2xs"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && customIdeaInput.trim()) {
-                          const name = customIdeaInput.trim();
-                          const found = allPois.find((p) => p.name.toLowerCase() === name.toLowerCase());
-                          const customId = found ? found.id : `custom-${name}`;
-                          handleToggleIdea(customId);
-                          setCustomIdeaInput('');
-                          setShowAddIdeasModal(false);
-                          setShowIdeasView(true);
-                        }
-                      }}
-                    />
-                    <div className="flex justify-end gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCustomIdeaInput('');
-                          setShowAddIdeasModal(false);
-                        }}
-                        className="h-[38px] px-5 rounded-full border border-gray-200 text-gray-600 text-[13px] font-medium hover:bg-gray-50 transition cursor-pointer"
-                      >
-                        Hủy
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!customIdeaInput.trim()) return;
-                          const name = customIdeaInput.trim();
-                          const found = allPois.find((p) => p.name.toLowerCase() === name.toLowerCase());
-                          const customId = found ? found.id : `custom-${name}`;
-                          handleToggleIdea(customId);
-                          setCustomIdeaInput('');
-                          setShowAddIdeasModal(false);
-                          setShowIdeasView(true);
-                        }}
-                        className="h-[38px] px-6 rounded-full bg-black text-white font-bold text-[13px] hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-2xs"
-                      >
-                        + Thêm vào ý tưởng
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+      {pendingFeasibilityAction && (
+        <FeasibilityWarningDialog
+          result={pendingFeasibilityAction.result}
+          confirmLabel="Vẫn mở lịch trình"
+          onConfirm={confirmPendingFeasibilityAction}
+          onCancel={() => setPendingFeasibilityAction(null)}
+        />
       )}
 
-      {/* ─── GIAO DIỆN Ý TƯỞNG (DRAWER TOÀN CHIỀU CAO CHUẨN MINDTRIP THEO ẢNH) ─── */}
-      {showIdeasView && !selectedPoi && (
+      {/* ─── MODAL "THÊM VÀO CHUYẾN ĐI" (ADD TO TRIP MODAL CHUẨN MINDTRIP COMPACT) ─── */}
+      {showAddIdeasModal && (
+        <PlannerAddIdeasModal
+          modalTab={modalTab}
+          onChangeTab={setModalTab}
+          modalCity={modalCity}
+          onChangeCity={setModalCity}
+          modalSearch={modalSearch}
+          onChangeSearch={setModalSearch}
+          modalCategory={modalCategory}
+          onChangeCategory={setModalCategory}
+          categoryTabs={MODAL_CATEGORY_TABS}
+          filteredPois={modalFilteredPois}
+          savedIdsSize={savedIds.size}
+          customIdeaInput={customIdeaInput}
+          onChangeCustomIdeaInput={setCustomIdeaInput}
+          onClose={() => setShowAddIdeasModal(false)}
+          isPoiAdded={(poiId) => tripIdeas.includes(poiId)}
+          onTogglePoi={(poi) => handleToggleIdea(poi.id)}
+          onSelectPoi={(poiId) => {
+            setSelectedMapPoiId(poiId);
+            setShowAddIdeasModal(false);
+          }}
+          onResetFilters={() => {
+            setModalCategory('for-you');
+            setModalSearch('');
+            setModalCity('all');
+          }}
+          onSubmitCustomIdea={() => {
+            const name = customIdeaInput.trim();
+            if (!name) return;
+            const found = allPois.find((p) => p.name.toLowerCase() === name.toLowerCase());
+            const customId = found ? found.id : `custom-${name}`;
+            handleToggleIdea(customId);
+            setCustomIdeaInput('');
+            setShowAddIdeasModal(false);
+            setShowIdeasView(true);
+          }}
+        />
+      )}
+
+      {/* ─── 1. GIAO DIỆN Ý TƯỞNG ĐÃ LƯU (GIỮ NGUYÊN GỐC CHUẨN MINDTRIP THEO ẢNH) ─── */}
+      {showIdeasView && !showItineraryDrawer && !selectedPoi && (
         <div 
           className="fixed inset-y-0 right-0 w-full sm:w-[620px] lg:w-[calc(50vw)] xl:w-[calc(50vw)] z-50 bg-white rounded-l-[24px] border-l border-gray-200/90 shadow-[-16px_0_40px_rgba(0,0,0,0.08),-4px_0_12px_rgba(0,0,0,0.04)] flex flex-col overflow-hidden animate-slideInRight"
         >
@@ -2237,18 +2604,20 @@ export default function TripOverviewView({
               <button
                 type="button"
                 onClick={() => setShowIdeasView(false)}
-                className="w-9 h-9 rounded-full border border-gray-200 hover:border-black flex items-center justify-center text-gray-700 hover:text-black hover:bg-gray-50 transition cursor-pointer"
+                aria-label="Đóng ý tưởng"
+                className="w-10 h-10 rounded-full border border-neutral-200 hover:border-neutral-950 flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 title="Đóng ý tưởng"
               >
-                <X size={17} />
+                <X size={17} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={() => setShowIdeasView(false)}
-                className="w-9 h-9 rounded-full border border-gray-200 hover:border-black flex items-center justify-center text-gray-700 hover:text-black hover:bg-gray-50 transition cursor-pointer"
+                aria-label="Quay lại"
+                className="w-10 h-10 rounded-full border border-neutral-200 hover:border-neutral-950 flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 title="Quay lại"
               >
-                <ChevronLeft size={18} />
+                <ChevronLeft size={18} aria-hidden="true" />
               </button>
             </div>
 
@@ -2265,15 +2634,15 @@ export default function TripOverviewView({
           {/* Drawer Title Section */}
           <div className="px-6 pt-4 pb-2">
             <h2 className="text-[28px] sm:text-[32px] font-extrabold text-gray-950 tracking-tight leading-tight">
-              Ý tưởng
+              Ý tưởng đã lưu
             </h2>
             <p className="text-[13.5px] text-gray-500 mt-1">
-              {ideaPois.length} địa điểm bạn dự kiến ghé thăm
+              {ideaPois.length} địa điểm bạn đã lưu cho chuyến đi
             </p>
           </div>
 
           {/* Drawer Body: Empty State vs Cards Grid */}
-          <div className="flex-1 overflow-y-auto px-6 py-4 auto-hide-scrollbar">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-4 auto-hide-scrollbar">
             {ideaPois.length === 0 ? (
               /* Empty State với đồ họa 3 polaroids chuẩn Mindtrip */
               <div className="h-full min-h-[380px] flex flex-col items-center justify-center text-center py-12 px-4">
@@ -2281,24 +2650,33 @@ export default function TripOverviewView({
                   {/* Left card: Sea / Beach (Tilted left) */}
                   <div className="absolute w-[110px] h-[135px] bg-white p-2 rounded-2xl shadow-lg border border-gray-100 transform -rotate-12 -translate-x-12 translate-y-3 z-0">
                     <img
-                      src="https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=300&q=80"
+                      src="https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/3868bb63-75e2-41a7-98fb-1b24501dc40b.webp"
                       alt="Biển Mỹ Khê"
+                      width={94}
+                      height={95}
+                      loading="lazy"
                       className="w-full h-[95px] object-cover rounded-xl"
                     />
                   </div>
                   {/* Right card: Scenic mountain (Tilted right) */}
                   <div className="absolute w-[110px] h-[135px] bg-white p-2 rounded-2xl shadow-lg border border-gray-100 transform rotate-12 translate-x-12 translate-y-2 z-0">
                     <img
-                      src="https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=300&q=80"
+                      src="https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp"
                       alt="Cầu Rồng & Núi Non"
+                      width={94}
+                      height={95}
+                      loading="lazy"
                       className="w-full h-[95px] object-cover rounded-xl"
                     />
                   </div>
                   {/* Center card: Di tích Cố Đô (Straight / Slight tilt) */}
                   <div className="relative z-10 w-[115px] h-[140px] bg-white p-2 rounded-2xl shadow-xl border border-gray-200 transform -rotate-2">
                     <img
-                      src="https://images.unsplash.com/photo-1528181304800-259b08848526?auto=format&fit=crop&w=300&q=80"
+                      src="https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/bdbe010b-df8e-452b-978f-6a4318baca2b.webp"
                       alt="Đại Nội Huế"
+                      width={99}
+                      height={100}
+                      loading="lazy"
                       className="w-full h-[100px] object-cover rounded-xl"
                     />
                   </div>
@@ -2325,33 +2703,29 @@ export default function TripOverviewView({
                   <div
                     key={poi.id}
                     onClick={() => setSelectedMapPoiId(poi.id)}
-                    className="group relative aspect-[4/3] rounded-2xl overflow-hidden cursor-pointer shadow-2xs hover:shadow-md transition-all duration-300 border border-gray-100 bg-gray-100"
+                    className="group relative aspect-[4/3] rounded-2xl overflow-hidden cursor-pointer shadow-2xs hover:shadow-md transition-shadow duration-300 border border-neutral-200/80 bg-neutral-100"
                   >
-                    <img
+                    <PoiImage
                       src={poi.image}
                       alt={poi.name}
+                      poiId={poi.id}
+                      poiName={poi.name}
+                      category={poi.category}
+                      city={poi.city}
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      loading="lazy"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/10 transition-opacity" />
 
-                    {/* Nút hành động góc trên: Vì sao nơi này? & Xóa khỏi ý tưởng */}
+                    {/* Huy hiệu Địa điểm xanh góc trên bên trái */}
+                    {poi.isGreen && (
+                      <div className="absolute top-3 left-3 z-10 bg-emerald-950/80 text-emerald-200 border border-emerald-400/40 text-[11px] font-bold px-2.5 py-0.5 rounded-full shadow-md backdrop-blur-md flex items-center gap-1 pointer-events-none">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span>🌱 Địa điểm xanh</span>
+                      </div>
+                    )}
+
+                    {/* Nút hành động góc trên: Xóa khỏi ý tưởng */}
                     <div className="absolute top-3 right-3 flex items-center gap-1.5 z-10">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExplanationPoi({ 
-                            id: poi.id, 
-                            name: poi.name, 
-                            snippet: getRecommendationReason(poi) 
-                          });
-                        }}
-                        className="w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-md flex items-center justify-center text-white/90 hover:text-white transition cursor-pointer"
-                        title="Vì sao nơi này?"
-                      >
-                        <Sparkles size={14} />
-                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -2378,6 +2752,8 @@ export default function TripOverviewView({
                             ? 'Di tích' 
                             : poi.category === 'canh-quan' 
                             ? 'Cảnh quan' 
+                            : poi.category === 'luu-tru'
+                            ? 'Lưu trú'
                             : 'Tâm linh'} • {poi.city}
                         </span>
                       </div>
@@ -2390,6 +2766,25 @@ export default function TripOverviewView({
         </div>
       )}
 
+      {/* ─── 2. GIAO DIỆN LỊCH TRÌNH THEO NGÀY (CARD CHỨA Y HỆT KHI MỞ Ý TƯỞNG THEO YÊU CẦU) ─── */}
+      {showItineraryDrawer && !showIdeasView && !selectedPoi && (
+        <TripItineraryView
+          trip={trip}
+          allPois={allPoisProp || allPois}
+          recommendations={recommendedPois}
+          recommendationsLoading={isLoadingRecommendations}
+          onBack={() => setShowItineraryDrawer(false)}
+          onClose={() => setShowItineraryDrawer(false)}
+          isDrawerMode={true}
+          onUpdateTrip={(updatedTrip) => {
+            if (updatedTrip.ideas) {
+              setTripIdeas(updatedTrip.ideas);
+            }
+            if (onUpdateTrip) onUpdateTrip(updatedTrip);
+          }}
+        />
+      )}
+
       {/* ─── GIAO DIỆN CHI TIẾT ĐỊA ĐIỂM (DRAWER TOÀN CHIỀU CAO CHUẨN TRANG EXPLORE) ─── */}
       {selectedPoi && (
         <div 
@@ -2397,17 +2792,40 @@ export default function TripOverviewView({
         >
           <PoiDetailSection
             poi={selectedPoi}
-            isFavorite={tripIdeas.includes(selectedPoi.id)}
+            isFavorite={savedIds.has(selectedPoi.id)}
+            isFavoritePending={pendingIds.has(selectedPoi.id)}
             isAddedToTrip={tripIdeas.includes(selectedPoi.id)}
             onClose={() => setSelectedMapPoiId(null)}
-            onToggleFavorite={handleToggleIdea}
+            onToggleFavorite={handleOpenSavedCollections}
             onToggleAddTrip={handleToggleIdea}
             onViewOnMap={() => {
               setHoveredMapPoiId(selectedPoi.id);
               setSelectedMapPoiId(null);
             }}
+            onAskCopilot={(question) => {
+              setSelectedMapPoiId(null);
+              void handleSendChatMessage(question);
+            }}
+            nearbyPois={allPois
+              .filter(
+                (p) =>
+                  normalizeCity(p.city) === normalizeCity(selectedPoi.city) &&
+                  p.id !== selectedPoi.id
+              )
+              .slice(0, 3)}
+            onSelectNearbyPoi={(poiId) => setSelectedMapPoiId(poiId)}
           />
         </div>
+      )}
+
+      {/* ─── NGĂN CẨM NANG VĂN HÓA & DU LỊCH XANH HUẾ – ĐÀ NẴNG (MINDTRIP LEARN PRIMER) ─── */}
+      {showLearnDrawer && !selectedPoi && (
+        <TripLearnDrawer
+          onClose={() => setShowLearnDrawer(false)}
+          onAskCopilot={(prompt) => {
+            void handleSendChatMessage(prompt);
+          }}
+        />
       )}
 
       {/* Explanation Modal (KG + AI) */}
@@ -2419,6 +2837,22 @@ export default function TripOverviewView({
           isOpen={Boolean(explanationPoi)}
           onClose={() => setExplanationPoi(null)}
         />
+      )}
+
+      {/* ─── TOAST THÔNG BÁO THÀNH CÔNG ─── */}
+      {toastMessage && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-neutral-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 text-sm font-semibold animate-slideUp border border-white/10">
+          <Check size={18} className="text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="ml-2 text-gray-400 hover:text-white cursor-pointer"
+            aria-label="Đóng thông báo"
+          >
+            <X size={14} />
+          </button>
+        </div>
       )}
     </div>
   );

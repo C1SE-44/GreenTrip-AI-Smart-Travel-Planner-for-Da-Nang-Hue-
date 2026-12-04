@@ -15,6 +15,7 @@ export interface GetPoisParams {
   budget_tier?: BudgetTier;
   eco_certified_only?: boolean;
   green_transit_only?: boolean;
+  local_authentic_only?: boolean;
 }
 
 export const ECO_PRIORITY_WEIGHT_MAP: Record<EcoPriority, number> = {
@@ -175,7 +176,7 @@ export function isPoiGreenTransit(
   if (Array.isArray(poi.eco_features)) {
     for (const feature of poi.eco_features) {
       const lower = String(feature).toLowerCase();
-      if (GREEN_TRANSIT_KEYWORDS.some((kw) => lower.includes(kw))) {
+      if (GREEN_TRANSIT_KEYWORDS.some((kw) => kw === 'ev' ? /\bev\b/.test(lower) : lower.includes(kw))) {
         return true;
       }
     }
@@ -207,7 +208,8 @@ export async function getPois(params: GetPoisParams = {}): Promise<PaginatedPois
     query.set('page', String(params.page));
   }
   if (params.limit !== undefined && params.limit > 0) {
-    query.set('limit', String(params.limit));
+    const safeLimit = Math.min(Math.floor(params.limit), 100);
+    query.set('limit', String(safeLimit));
   }
   if (params.category && params.category !== 'all') {
     query.set('category', params.category);
@@ -245,31 +247,151 @@ export async function getPois(params: GetPoisParams = {}): Promise<PaginatedPois
     query.set('green_transit_only', 'true');
   }
 
+  if (params.local_authentic_only) {
+    query.set('local_authentic_only', 'true');
+  }
+
   const queryString = query.toString();
   const path = queryString ? `/pois?${queryString}` : '/pois';
 
   return fetchJson<PaginatedPoisResponse>(path);
 }
 
+const ALL_POIS_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CONCURRENT_POI_PAGES = 2;
+const allPoisCache = new Map<string, { expiresAt: number; data: PaginatedPoisResponse }>();
+const allPoisInFlight = new Map<string, Promise<PaginatedPoisResponse>>();
+let allPoisCacheGeneration = 0;
+
+function buildAllPoisCacheKey(params: GetPoisParams): string {
+  const normalizedEntries = (Object.keys(params) as (keyof GetPoisParams)[])
+    .sort()
+    .filter((key) => params[key] !== undefined && params[key] !== null && params[key] !== '')
+    .map((key) => `${key}=${String(params[key])}`);
+  return normalizedEntries.join('&');
+}
+
+export function clearAllPoisCache(): void {
+  allPoisCacheGeneration += 1;
+  allPoisCache.clear();
+  allPoisInFlight.clear();
+}
+
+/**
+ * Lấy toàn bộ danh sách POI (hỗ trợ tự động phân trang nếu backend giới hạn số lượng trên 1 trang).
+ * Chỉ cache một snapshot phân trang đầy đủ; dữ liệu thay đổi cần tải lại từ trang đầu.
+ */
+export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedPoisResponse> {
+  const pageSize =
+    params.limit !== undefined && params.limit > 0
+      ? Math.min(Math.floor(params.limit), 100)
+      : 100;
+  const cacheKey = buildAllPoisCacheKey({ ...params, limit: pageSize });
+
+  const cached = allPoisCache.get(cacheKey);
+  if (cached && Date.now() < cached.expiresAt) {
+    return { ...cached.data, items: [...cached.data.items] };
+  }
+
+  const existingInFlight = allPoisInFlight.get(cacheKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const generation = allPoisCacheGeneration;
+  const requestPromise = (async () => {
+    const firstPage = await getPois({ ...params, page: 1, limit: pageSize });
+    const totalPages = firstPage?.pagination?.total_pages;
+    const total = firstPage?.pagination?.total;
+    const validatePage = (page: PaginatedPoisResponse, number: number) => {
+      const pagination = page?.pagination;
+      if (!Array.isArray(page?.items) || !pagination || !Number.isInteger(total) || total < 0
+          || !Number.isInteger(totalPages) || totalPages < (total === 0 ? 0 : 1)
+          || pagination.total !== total || pagination.total_pages !== totalPages
+          || (pagination.page !== undefined && pagination.page !== number)
+          || (pagination.has_next !== undefined && pagination.has_next !== (number < totalPages))
+          || (page.items.length === 0 && total > 0)
+          || page.items.some((item) => !item || !['string', 'number'].includes(typeof item.id)
+            || !String(item.id).trim() || (typeof item.id === 'number' && !Number.isFinite(item.id)))) {
+        throw new Error('Danh sách địa điểm thay đổi hoặc phân trang chưa đầy đủ. Vui lòng tải lại.');
+      }
+    };
+    validatePage(firstPage, 1);
+    const items = [...firstPage.items];
+
+    if (totalPages > 1) {
+      for (let p = 2; p <= totalPages; p += MAX_CONCURRENT_POI_PAGES) {
+        const batchPages: number[] = [];
+        for (let offset = 0; offset < MAX_CONCURRENT_POI_PAGES && p + offset <= totalPages; offset += 1) {
+          batchPages.push(p + offset);
+        }
+        const batchResults = await Promise.all(
+          batchPages.map((pageNum) => getPois({ ...params, page: pageNum, limit: pageSize })),
+        );
+        for (const [index, page] of batchResults.entries()) {
+          validatePage(page, batchPages[index]);
+          items.push(...page.items);
+        }
+      }
+    }
+
+    const uniqueItems = [...new Map(items.map((item) => [String(item.id), item])).values()];
+    if (uniqueItems.length !== total) {
+      throw new Error('Chưa tải đủ danh sách địa điểm. Vui lòng tải lại để cập nhật.');
+    }
+    const result: PaginatedPoisResponse = {
+      items: uniqueItems,
+      pagination: {
+        page: 1,
+        limit: uniqueItems.length,
+        total: uniqueItems.length,
+        total_pages: 1,
+        has_next: false,
+        has_previous: false,
+      },
+    };
+    if (generation === allPoisCacheGeneration) {
+      allPoisCache.set(cacheKey, {
+        expiresAt: Date.now() + ALL_POIS_CACHE_TTL_MS,
+        data: result,
+      });
+    }
+    return { ...result, items: [...result.items] };
+  })();
+
+  allPoisInFlight.set(cacheKey, requestPromise);
+  try {
+    return await requestPromise;
+  } finally {
+    if (allPoisInFlight.get(cacheKey) === requestPromise) {
+      allPoisInFlight.delete(cacheKey);
+    }
+  }
+}
+
+export function normalizePoiSearchText(value: unknown): string {
+  return typeof value === 'string'
+    ? value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd')
+      .toLowerCase().replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+export function matchesPoiSearch(poi: Partial<Poi>, query: string): boolean {
+  const terms = normalizePoiSearchText(query).split(' ').filter(Boolean);
+  if (!terms.length) return true;
+  const menu = poi.ai_metadata?.menu_items;
+  const fields: unknown[] = [poi.name, poi.cleanName, poi.description, poi.address, poi.city, poi.cuisine, poi.sub_category];
+  if (Array.isArray(menu)) for (const item of menu) fields.push(item?.name, item?.description);
+  const text = fields.map(normalizePoiSearchText).join(' ');
+  return terms.every((term) => text.includes(term));
+}
+
 export async function getPoisByIds(ids: string[]): Promise<BackendPoiItem[]> {
   const requestedIds = new Set(ids.map(String));
   if (requestedIds.size === 0) return [];
 
-  const firstPage = await getPois({ page: 1, limit: 100 });
-  const pages = [firstPage];
-  const totalPages = firstPage.pagination?.total_pages ?? 1;
-  if (totalPages > 1) {
-    const remainingPages = await Promise.all(
-      Array.from({ length: totalPages - 1 }, (_, index) =>
-        getPois({ page: index + 2, limit: 100 }),
-      ),
-    );
-    pages.push(...remainingPages);
-  }
-
-  return pages
-    .flatMap((page) => page.items ?? [])
-    .filter((poi) => requestedIds.has(String(poi.id)));
+  const all = await getAllPois({ limit: 100 });
+  return all.items.filter((poi) => requestedIds.has(String(poi.id)));
 }
 
 // ─────────────────────────────────────────────
@@ -294,12 +416,12 @@ export interface ExplanationPoi {
 export interface PoiExplanationFactsResponse {
   poi: ExplanationPoi;
   facts: ExplanationFact[];
+  fact_source?: 'NEO4J' | 'POSTGRESQL_FALLBACK' | 'CSV_FALLBACK' | null;
 }
 
 /**
- * Gọi API lấy dữ liệu dẫn chứng giải thích (Why-this-place) từ Neo4j Knowledge Graph.
- * Trả về danh sách facts (IN_CATEGORY, OFFERS_ACTIVITY, LOCATED_IN).
- * Nếu Neo4j chưa cấu hình hoặc tạm thời offline, hàm trả về null để UI fallback an toàn sang CBF.
+ * Gọi API lấy dữ kiện giải thích POI; fact_source cho biết dữ kiện đến từ Neo4j hay nguồn dự phòng.
+ * Nếu cả Neo4j lẫn nguồn dự phòng không truy xuất được, hàm trả về null.
  */
 export async function getPoiExplanationFacts(
   poiId: string

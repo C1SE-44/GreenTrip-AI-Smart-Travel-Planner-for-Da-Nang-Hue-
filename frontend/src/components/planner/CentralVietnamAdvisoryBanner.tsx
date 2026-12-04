@@ -94,7 +94,7 @@ export default function CentralVietnamAdvisoryBanner({
                 type="button"
                 aria-expanded={isExpanded}
                 onClick={() => toggleExpand(adv.id)}
-                className="min-h-8 px-2.5 rounded-full text-xs font-semibold text-neutral-700 hover:text-neutral-950 hover:bg-black/5 inline-flex items-center gap-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                className="min-h-10 px-2.5 rounded-full text-xs font-semibold text-neutral-700 hover:text-neutral-950 hover:bg-black/5 inline-flex items-center gap-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               >
                 <span>{isExpanded ? 'Thu gọn' : 'Chi tiết'}</span>
                 <ChevronDown
@@ -109,7 +109,7 @@ export default function CentralVietnamAdvisoryBanner({
                   <button
                     type="button"
                     onClick={onSwapOutdoorForRain}
-                    className="min-h-8 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="min-h-10 px-3 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     <CloudRain size={12} aria-hidden="true" />
                     <span>Đổi điểm trong nhà</span>
@@ -123,7 +123,7 @@ export default function CentralVietnamAdvisoryBanner({
                     if (adv.actionType === 'open-checklist') onOpenChecklist?.();
                     else if (adv.actionType === 'add-hue-day') onAddHueDay?.();
                   }}
-                  className="min-h-8 px-3 rounded-full bg-white border border-neutral-300 hover:border-neutral-950 text-xs font-semibold text-neutral-900 inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  className="min-h-10 px-3 rounded-full bg-white border border-neutral-300 hover:border-neutral-950 text-xs font-semibold text-neutral-900 inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 >
                   {adv.actionType === 'open-checklist' ? (
                     <Backpack size={12} aria-hidden="true" />
@@ -138,7 +138,7 @@ export default function CentralVietnamAdvisoryBanner({
                 type="button"
                 onClick={() => dismiss(adv.id)}
                 aria-label={`Đã hiểu: ${adv.title}`}
-                className="h-8 w-8 rounded-full text-neutral-600 hover:text-neutral-950 hover:bg-black/5 inline-flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                className="h-10 w-10 rounded-full text-neutral-600 hover:text-neutral-950 hover:bg-black/5 inline-flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 title="Đóng gợi ý này"
               >
                 <X size={14} aria-hidden="true" />

@@ -361,7 +361,11 @@ async def update_current_user_avatar(
         raise HTTPException(status_code=500, detail="Unable to update avatar right now.") from error
 
 
-@router.post("/check-email", response_model=CheckEmailResponse)
+@router.post(
+    "/check-email",
+    response_model=CheckEmailResponse,
+    dependencies=[Depends(rate_limit("auth_check_email", max_requests=20, window_seconds=60))],
+)
 def check_email(request: CheckEmailRequest) -> CheckEmailResponse:
     email = request.email.strip().lower()
     try:
@@ -573,7 +577,11 @@ def _create_email_verification_link(
     return create_verification_token(email, user_id=user_id, token_id=str(cursor.fetchone()[0]))
 
 
-@router.post("/verify-email", response_model=VerifyEmailResponse)
+@router.post(
+    "/verify-email",
+    response_model=VerifyEmailResponse,
+    dependencies=[Depends(rate_limit("auth_verify_email", max_requests=10, window_seconds=60))],
+)
 def verify_email(request: VerifyEmailRequest) -> VerifyEmailResponse:
     try:
         claims = verify_email_token(request.token)

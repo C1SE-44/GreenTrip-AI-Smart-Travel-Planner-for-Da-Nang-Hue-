@@ -237,7 +237,7 @@ function PackageDetail({
                       {isUnavailable && <span className="ml-2 inline-flex rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-950">Không khả dụng</span>}
                     </h5>
                     <p className="mt-1 text-sm text-neutral-700">{stay.city} · {packageBudgetLabel(stay)}</p>
-                    <p className="mt-1 text-sm font-medium text-neutral-800">{price ? `${price} (tham khảo theo đêm)` : 'Chưa có giá theo đêm trong dữ liệu; vui lòng liên hệ cơ sở.'}</p>
+                    <p className="mt-1 text-sm font-medium text-neutral-800">{price ? `${price} (tham khảo)` : 'Chưa có giá theo đêm trong dữ liệu; vui lòng liên hệ cơ sở.'}</p>
                     {stay.address && <p className="mt-1 text-sm text-neutral-700">{stay.address}</p>}
                     {verifiedAt && <p className="mt-1 text-xs text-neutral-700">Dữ liệu lưu trú được rà soát: {verifiedAt}</p>}
                     {stay.eco_features && stay.eco_features.length > 0 && <p className="mt-1 text-sm text-neutral-700">Thông tin xanh có trong dữ liệu: {stay.eco_features.join(', ')}</p>}
@@ -429,7 +429,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
                         <Hotel size={16} className="mt-0.5 shrink-0 text-emerald-800" />
                         <div className="min-w-0">
                           <p className="text-xs font-semibold text-neutral-950">{primaryStay.name}</p>
-                          <p className="mt-1 text-xs text-neutral-700">{price ? `${price} tham khảo / đêm` : 'Liên hệ để xác nhận giá theo đêm'}</p>
+                          <p className="mt-1 text-xs text-neutral-700">{price ? `${price} (tham khảo)` : 'Liên hệ để xác nhận giá theo đêm'}</p>
                           <p className="mt-1 text-xs text-neutral-700">{hasPoiContactInfo(primaryStay) ? 'Có số điện thoại hoặc liên kết liên hệ' : 'Có thể liên hệ cơ sở lưu trú'}</p>
                         </div>
                       </div>

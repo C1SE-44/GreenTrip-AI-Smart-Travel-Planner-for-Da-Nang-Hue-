@@ -437,8 +437,8 @@ test('computeTripBudgetSummary handles multi-person costs, missing costs, over-b
     const breakdown = mod.computeTripBudgetBreakdown(
       days,
       new Map([
-        ['a', { ...SAMPLE_POIS[0], id: 'a', category: 'quan-an', estimatedCost: 60_000 }],
-        ['b', { ...SAMPLE_POIS[0], id: 'b', category: 'di-tich', estimatedCost: 40_000 }],
+        ['dn-museum', { ...SAMPLE_POIS[0], id: 'dn-museum', category: 'quan-an', estimatedCost: 60_000 }],
+        ['dn-mountain', { ...SAMPLE_POIS[0], id: 'dn-mountain', category: 'di-tich', estimatedCost: 40_000 }],
       ]),
       2,
       [
@@ -599,6 +599,83 @@ test('insertRestInOrder keeps late-afternoon rest block after earlier timed stop
       stops.map((s) => s.stop_id),
       ['s1', 's2', 's3', 's4', 'r-late']
     );
+  } finally {
+    await close();
+  }
+});
+
+test('suggestIndoorAlternativesForDay excludes luu-tru stays even when closer or indoor', async () => {
+  const { mod, close } = await loadItineraryModule();
+  try {
+    const outdoorHueDay = {
+      day_id: 'hue-d1',
+      day_number: 1,
+      date: '2026-12-04',
+      title: 'Ngày 1 Huế',
+      stops: [
+        makeStop({
+          stop_id: 'hue-ru-cha',
+          poi_id: 'hue-outdoor',
+          title: 'Rừng Ngập Mặn Rú Chá',
+          city: 'Huế',
+          category: 'canh-quan',
+          latitude: 16.5574,
+          longitude: 107.6114,
+        }),
+      ],
+    };
+    const nearbyVilla = makePoi({
+      id: 'hue-villa',
+      name: 'Rose Villa Beach',
+      category: 'luu-tru',
+      sub_category: 'villa',
+      city: 'Huế',
+      lat: 16.5621,
+      lng: 107.6448,
+      ecoScore: 95,
+      estimatedCost: 4900000,
+      ai_metadata: { rainy_day_friendly: true },
+    });
+    const hueMuseum = makePoi({
+      id: 'hue-museum',
+      name: 'Bảo Tàng Gốm Cổ Sông Hương',
+      category: 'di-tich',
+      sub_category: 'museum',
+      city: 'Huế',
+      lat: 16.468,
+      lng: 107.579,
+      ecoScore: 90,
+      estimatedCost: 50000,
+      ai_metadata: { rainy_day_friendly: true },
+    });
+
+    const swaps = mod.suggestIndoorAlternativesForDay(
+      outdoorHueDay,
+      [nearbyVilla, hueMuseum],
+      new Set(),
+      'Huế'
+    );
+    assert.equal(swaps.length, 1);
+    assert.equal(swaps[0].replacement.id, 'hue-museum');
+
+    // When only lodging POIs remain, return no swap rather than putting a hotel into sightseeing
+    assert.deepEqual(
+      mod.suggestIndoorAlternativesForDay(outdoorHueDay, [nearbyVilla], new Set(), 'Huế'),
+      []
+    );
+  } finally {
+    await close();
+  }
+});
+
+test('shouldFetchPersistedDayRoute skips client-draft and explicit empty-days trips to prevent 404', async () => {
+  const { mod, close } = await loadItineraryModule();
+  try {
+    assert.equal(typeof mod.shouldFetchPersistedDayRoute, 'function');
+    assert.equal(mod.shouldFetchPersistedDayRoute('trip_1796308848069', 0, true), false);
+    assert.equal(mod.shouldFetchPersistedDayRoute('trip_1796308848069', 0, false), false);
+    assert.equal(mod.shouldFetchPersistedDayRoute('550e8400-e29b-41d4-a716-446655440000', 0, true), false);
+    assert.equal(mod.shouldFetchPersistedDayRoute('550e8400-e29b-41d4-a716-446655440000', 0, false), true);
   } finally {
     await close();
   }

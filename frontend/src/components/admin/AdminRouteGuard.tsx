@@ -80,7 +80,7 @@ export default function AdminRouteGuard({ children }: AdminRouteGuardProps) {
               Cổng quản trị GreenTrip AI
             </h1>
             <p className="mt-2 text-sm text-neutral-600">
-              Vui lòng đăng nhập bằng tài khoản Quản trị viên (`ADMIN`) để truy cập trang quản lý dữ liệu.
+              Vui lòng đăng nhập bằng tài khoản Quản trị viên (ADMIN) để truy cập trang quản lý dữ liệu.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
               <button
@@ -123,7 +123,11 @@ export default function AdminRouteGuard({ children }: AdminRouteGuardProps) {
               <span className="inline-block rounded-md bg-neutral-100 px-2 py-0.5 font-mono text-xs font-semibold text-neutral-800">
                 {guardState.role}
               </span>
-              . Khu vực `/admin` chỉ cho phép tài khoản có vai trò{' '}
+              . Khu vực{' '}
+              <span className="inline-block rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-neutral-800">
+                /admin
+              </span>{' '}
+              chỉ cho phép tài khoản có vai trò{' '}
               <span className="inline-block rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-800">
                 ADMIN
               </span>{' '}

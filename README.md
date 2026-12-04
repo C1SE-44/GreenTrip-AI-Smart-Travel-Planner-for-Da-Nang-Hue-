@@ -40,7 +40,6 @@ Nền tảng lập kế hoạch du lịch bền vững thông minh dành cho **�
 ├── API_SPEC.md             # Hợp đồng HTTP/JSON API giữa Frontend và Backend
 ├── AGENTS.md               # Quy tắc làm việc bắt buộc cho thành viên & AI Agent (Antigravity/Codex)
 ├── .github/copilot-instructions.md  # Con trỏ tự động nạp quy tắc cho GitHub Copilot
-├── .cursor/rules/          # Con trỏ tự động nạp quy tắc cho Cursor
 ├── CONTRIBUTING.md         # Nội quy nhóm & Git Flow Rule
 └── DOCKER_GUIDE.md         # Hướng dẫn chi tiết chạy bằng Docker Compose
 ```

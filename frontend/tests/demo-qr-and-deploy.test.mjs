@@ -102,3 +102,14 @@ test('VPS production Docker/Caddy files enforce multi-stage, non-root, healthche
 
   assert.ok(rootDockerIgnore.includes('.env'), 'Root .dockerignore must exclude .env secrets');
 });
+
+test('Cloudflare Pages _redirects and Vercel vercel.json configure SPA fallback to index.html', () => {
+  const redirects = fs.readFileSync(path.resolve('public/_redirects'), 'utf8');
+  assert.match(redirects, /^\/\*\s+\/index\.html\s+200\s*$/m);
+
+  const vercelConfig = JSON.parse(fs.readFileSync(path.resolve('vercel.json'), 'utf8'));
+  assert.ok(
+    Array.isArray(vercelConfig.rewrites) &&
+      vercelConfig.rewrites.some((rule) => rule.source === '/(.*)' && rule.destination === '/index.html'),
+  );
+});

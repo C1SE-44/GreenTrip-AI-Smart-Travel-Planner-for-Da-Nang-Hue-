@@ -112,3 +112,15 @@ test('Must Try packages resolve into complete city-valid itineraries with accura
     }
   });
 });
+
+test('ExplanationModal localizes all local_business_type taxonomy values and suppresses unknown snake_case', async () => {
+  await withViteSsr(async (server) => {
+    const modalMod = await server.ssrLoadModule('/src/components/poi/ExplanationModal.tsx');
+    assert.equal(typeof modalMod.formatLocalBusinessTypeLabel, 'function');
+    assert.equal(modalMod.formatLocalBusinessTypeLabel('craft_workshop'), 'Làng nghề & xưởng thủ công');
+    assert.equal(modalMod.formatLocalBusinessTypeLabel('eco_lodge'), 'Eco-lodge xanh');
+    assert.equal(modalMod.formatLocalBusinessTypeLabel('community_tourism'), 'Du lịch cộng đồng');
+    assert.equal(modalMod.formatLocalBusinessTypeLabel('unknown_raw_snake_case'), null);
+    assert.equal(modalMod.formatLocalBusinessTypeLabel(null), null);
+  });
+});

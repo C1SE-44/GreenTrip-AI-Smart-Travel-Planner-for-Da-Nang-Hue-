@@ -28,6 +28,7 @@ import {
 import {
   computeDynamicRoute,
   fetchDayRoute,
+  shouldFetchPersistedDayRoute,
   updateSegmentTransport,
   estimateCarbonFootprint,
   formatCarbonAmount,
@@ -345,12 +346,12 @@ function createGoogleRouteCalloutIcon(durationText: string): L.DivIcon {
   const html = `
     <div class="gt-google-route-callout relative select-none cursor-pointer -translate-x-1/2 -translate-y-full transition-transform active:scale-95">
       <div class="flex flex-col items-center">
-        <div class="bg-[#1a73e8] hover:bg-[#1557b0] text-white px-3 py-1.5 rounded-lg shadow-[0_4px_14px_rgba(26,115,232,0.45)] flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
+        <div class="bg-[#1557b0] hover:bg-[#10448a] text-white px-3 py-1.5 rounded-lg shadow-[0_4px_14px_rgba(21,87,176,0.45)] flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
           <span>${durationText}</span>
-          <span class="text-emerald-300 font-normal">🍃</span>
-          <span class="text-[10px] text-blue-100 font-normal border-l border-blue-300/40 pl-1.5">Ko trạm thu phí</span>
+          <span class="text-white font-normal">🍃</span>
+          <span class="text-xs text-white font-normal border-l border-white/40 pl-1.5">Ko trạm thu phí</span>
         </div>
-        <div class="w-2.5 h-2.5 bg-[#1a73e8] rotate-45 -mt-1 shadow-xs"></div>
+        <div class="w-2.5 h-2.5 bg-[#1557b0] rotate-45 -mt-1 shadow-xs"></div>
       </div>
     </div>
   `;
@@ -657,10 +658,25 @@ export default function ItineraryRouteMap({
     setLoading(true);
     setError(null);
     try {
-      const data =
-        liveStops.length > 0
-          ? await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal)
-          : await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile);
+      let data: DayRouteResponse;
+      if (liveStops.length > 0) {
+        data = await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal);
+      } else if (shouldFetchPersistedDayRoute(itineraryId, liveStops.length, Array.isArray(days))) {
+        data = await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile);
+      } else {
+        data = {
+          itinerary_id: itineraryId,
+          day_number: dayNum,
+          total_days: propTotalDays || days?.length || 1,
+          total_stops: 0,
+          stops: [],
+          route: { type: 'LineString', coordinates: [] },
+          distance_meters: 0,
+          duration_seconds: 0,
+          is_fallback: false,
+          segments: [],
+        };
+      }
       routeCacheRef.current.set(cacheKey, data);
       setRouteData(data);
     } catch (err: unknown) {
@@ -910,13 +926,13 @@ export default function ItineraryRouteMap({
                   <div className="w-0.5 h-4 border-l border-dashed border-stone-300 my-0.5"></div>
                   <div className="w-2.5 h-2.5 rounded-full bg-[#ea4335] ring-3 ring-red-100"></div>
                 </div>
-                <div className="flex-1 min-w-0 flex flex-col justify-between h-9 text-xs">
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-0.5 text-xs">
                   <div className="truncate font-semibold text-stone-800 flex items-center gap-1">
-                    <span className="text-[10px] text-stone-400 font-normal">Đi:</span>
+                    <span className="text-xs text-stone-600 font-normal">Đi:</span>
                     <span className="truncate">{firstStop?.name || 'Vị trí bắt đầu'}</span>
                   </div>
                   <div className="truncate font-semibold text-stone-800 flex items-center gap-1">
-                    <span className="text-[10px] text-stone-400 font-normal">Đến:</span>
+                    <span className="text-xs text-stone-600 font-normal">Đến:</span>
                     <span className="truncate">{lastStop?.name || 'Điểm đến'}</span>
                   </div>
                 </div>
@@ -934,13 +950,13 @@ export default function ItineraryRouteMap({
                       onClick={() => setTransportMode(m.id)}
                       className={`flex-1 py-1.5 px-1.5 rounded-xl text-xs flex flex-col sm:flex-row items-center justify-center gap-1 transition cursor-pointer ${
                         isActive
-                          ? 'bg-blue-50 text-[#1a73e8] ring-1.5 ring-[#1a73e8]/30 font-bold'
+                          ? 'bg-blue-50 text-blue-700 ring-1.5 ring-blue-700/30 font-bold'
                           : 'text-stone-600 hover:bg-stone-100 font-medium'
                       }`}
                       title={m.label}
                     >
-                      <Icon size={13} className={isActive ? 'text-[#1a73e8]' : 'text-stone-500'} />
-                      <span className="text-[10.5px] leading-tight">{m.durationText}</span>
+                      <Icon size={13} className={isActive ? 'text-blue-700' : 'text-stone-500'} />
+                      <span className="text-xs leading-tight">{m.durationText}</span>
                     </button>
                   );
                 })}

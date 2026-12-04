@@ -215,6 +215,22 @@ test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative
   assert.ok(res.after.localBusinessExposurePct > res.before.localBusinessExposurePct);
   assert.ok(res.after.emissionReductionPct > res.before.emissionReductionPct);
   assert.strictEqual(res.after.crowdedStopCount, 0);
+
+  // Crowded mass-tourism landmark with broad isLocalBusiness=true must not inflate community exposure
+  const crowdedLandmark = { ...SAMPLE_POIS[0], id: 'dn-crowded-flag', isLocalBusiness: true, localBusinessType: 'attraction', popularityScore: 4.8 };
+  const mixedMap = new Map([
+    [crowdedLandmark.id, crowdedLandmark],
+    [SAMPLE_POIS[1].id, SAMPLE_POIS[1]],
+  ]);
+  const mixedDays = [{
+    ...days[0],
+    stops: [
+      { ...days[0].stops[0], poi_id: crowdedLandmark.id, title: crowdedLandmark.name },
+      { ...days[0].stops[1], poi_id: SAMPLE_POIS[1].id, title: SAMPLE_POIS[1].name },
+    ],
+  }];
+  const mixedMetrics = computeItineraryResearchMetrics(mixedDays, mixedMap, 'driving');
+  assert.strictEqual(mixedMetrics.localBusinessExposurePct, 50);
 });
 
 test('Landing page removes OSRM/Copilot jargon and exposes direct /chat AI Assistant entry', async () => {

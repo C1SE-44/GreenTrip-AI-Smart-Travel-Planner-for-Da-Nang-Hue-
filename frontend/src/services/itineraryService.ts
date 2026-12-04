@@ -124,6 +124,16 @@ export interface DayRouteResponse {
   priority_profile?: TransportPriorityProfile;
 }
 
+export function shouldFetchPersistedDayRoute(
+  itineraryId: string,
+  liveStopCount: number,
+  hasExplicitDays: boolean
+): boolean {
+  if (liveStopCount > 0) return false;
+  if (hasExplicitDays || isClientDraftTripId(itineraryId)) return false;
+  return itineraryId.trim().length > 0;
+}
+
 /**
  * Fetch ordered route geometry and stops for a specific day of an itinerary.
  * Backend endpoint: GET /itineraries/{itinerary_id}/days/{day_number}/route
@@ -2981,6 +2991,7 @@ export function suggestIndoorAlternativesForDay(
     const origin = resolveStopCoordinates(stop, poiById);
 
     const candidates = allPois.filter((cand) => {
+      if (cand.category === 'luu-tru') return false;
       if (normalizeCityLabel(cand.city) !== targetCity) return false;
       if (cand.id === stop.poi_id || scheduledInDay.has(cand.id) || usedPoiIds.has(cand.id) || chosenIds.has(cand.id)) {
         return false;
@@ -3338,6 +3349,26 @@ export interface ItineraryResearchMetrics {
   co2Grams: number;
 }
 
+const COMMUNITY_BUSINESS_TYPES = new Set([
+  'craft_workshop',
+  'community_tourism',
+  'organic_farm',
+  'eco_lodge',
+  'eco_camping',
+  'homestay',
+  'traditional_market',
+]);
+
+/**
+ * Counts genuine community/craft venues or non-hotspot local businesses rather than
+ * crowded mass-tourism landmarks that carry a broad `is_local_business = true` flag.
+ */
+export function isCommunityLocalStop(poi: Poi): boolean {
+  const btype = (poi.localBusinessType || '').trim().toLowerCase();
+  if (btype && COMMUNITY_BUSINESS_TYPES.has(btype)) return true;
+  return Boolean(poi.isLocalBusiness) && !isPoiCrowdedHotspot(poi);
+}
+
 export function computeItineraryResearchMetrics(
   days: ItineraryDay[],
   poiById: Map<string, Poi>,
@@ -3368,7 +3399,7 @@ export function computeItineraryResearchMetrics(
           ratingSum += matched.rating;
           ratingCount += 1;
         }
-        if (matched.isLocalBusiness || matched.localBusinessType === 'craft_workshop') {
+        if (isCommunityLocalStop(matched)) {
           localCount += 1;
         }
         categories.add(matched.category);

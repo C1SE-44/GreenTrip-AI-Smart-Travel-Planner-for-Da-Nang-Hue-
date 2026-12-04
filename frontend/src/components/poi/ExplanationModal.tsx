@@ -118,6 +118,39 @@ const LOCATION_TARGET_LABELS: Record<string, string> = {
   HUE: 'Huế',
 };
 
+const LOCAL_BUSINESS_TYPE_LABELS: Record<string, string> = {
+  restaurant: 'Ẩm thực địa phương',
+  cafe: 'Quán cà phê',
+  sightseeing: 'Điểm tham quan',
+  homestay: 'Homestay bản địa',
+  heritage: 'Di sản & văn hóa',
+  attraction: 'Điểm tham quan nổi bật',
+  local_hotel: 'Khách sạn địa phương',
+  resort: 'Khu nghỉ dưỡng',
+  spiritual: 'Điểm tâm linh',
+  boutique_villa: 'Biệt thự nghỉ dưỡng',
+  eco_lodge: 'Eco-lodge xanh',
+  spiritual_sanctuary: 'Không gian tâm linh',
+  craft_workshop: 'Làng nghề & xưởng thủ công',
+  museum: 'Bảo tàng',
+  traditional_market: 'Chợ truyền thống',
+  cultural_venue: 'Không gian văn hóa',
+  art_gallery: 'Không gian nghệ thuật',
+  organic_farm: 'Nông trại hữu cơ',
+  eco_camping: 'Cắm trại sinh thái',
+  wellness_center: 'Chăm sóc sức khỏe',
+  community_tourism: 'Du lịch cộng đồng',
+};
+
+/** Maps internal taxonomy keys like `craft_workshop` to user-facing Vietnamese labels. */
+export function formatLocalBusinessTypeLabel(value: string | null | undefined): string | null {
+  const raw = value?.trim();
+  if (!raw) return null;
+  const mapped = LOCAL_BUSINESS_TYPE_LABELS[raw.toLowerCase()];
+  if (mapped) return mapped;
+  return /^[a-z0-9_]+$/.test(raw) && raw.includes('_') ? null : raw;
+}
+
 const SCORE_FACTOR_LABELS: Record<string, string> = {
   preference_similarity: 'Mức phù hợp với sở thích',
   satisfaction: 'Đánh giá của khách',
@@ -561,15 +594,18 @@ export default function ExplanationModal({
             )}
 
             {/* KG POI metadata */}
-            {visibleState === 'success' && kgPoi?.is_local_business && (
-              <div className="mt-3 flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-800">
-                <i className="ph ph-storefront" aria-hidden="true" />
-                Doanh nghiệp địa phương
-                {kgPoi.local_business_type && (
-                  <span className="text-emerald-800"> · {kgPoi.local_business_type}</span>
-                )}
-              </div>
-            )}
+            {visibleState === 'success' && kgPoi?.is_local_business && (() => {
+              const localBusinessLabel = formatLocalBusinessTypeLabel(kgPoi.local_business_type);
+              return (
+                <div className="mt-3 flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-800">
+                  <i className="ph ph-storefront" aria-hidden="true" />
+                  Doanh nghiệp địa phương
+                  {localBusinessLabel && (
+                    <span className="text-emerald-800"> · {localBusinessLabel}</span>
+                  )}
+                </div>
+              );
+            })()}
           </section>
 
           {!scoreBreakdown && displaySnippet && (

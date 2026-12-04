@@ -58,3 +58,25 @@ test('Home View: HomeDashboardView renders Airbnb-style real POI carousels, 4 AP
   assert.ok(content.includes('poisLoading') && content.includes('poisError') && content.includes('Thử lại'), 'Must handle loading, error, empty and populated states');
   assert.ok(exploreContent.includes('onSelectPoi={(poi) => handleOpenFullDetail(poi.id)}'), 'ExplorePage must wire onSelectPoi for /home cards');
 });
+
+test('Home, TripPackages, and AdminGuard avoid duplicated nightly suffixes, stale hardcoded POI counts, and raw markdown backticks', () => {
+  const homeSrc = fs.readFileSync(homeViewPath, 'utf8');
+  const packagesSrc = fs.readFileSync(tripPackagesPath, 'utf8');
+  const adminGuardSrc = fs.readFileSync(path.resolve('src/components/admin/AdminRouteGuard.tsx'), 'utf8');
+
+  assert.ok(!homeSrc.includes('Bản đồ 575 điểm'), 'HomeDashboardView must derive map POI count dynamically from pois.length');
+  assert.ok(!packagesSrc.includes('tham khảo / đêm') && !packagesSrc.includes('(tham khảo theo đêm)'), 'TripPackagesSection must not duplicate / đêm after packageNightlyPrice');
+  assert.ok(!adminGuardSrc.includes('(`ADMIN`)') && !adminGuardSrc.includes('`/admin`'), 'AdminRouteGuard UI text must not expose raw markdown backticks');
+});
+
+test('Planner UI meets WCAG contrast, >=12px labels, 40px touch targets, and 320px header reflow', () => {
+  const exploreSrc = fs.readFileSync(explorePagePath, 'utf8');
+  const routeMapSrc = fs.readFileSync(path.resolve('src/components/planner/ItineraryRouteMap.tsx'), 'utf8');
+  const bannerSrc = fs.readFileSync(path.resolve('src/components/planner/CentralVietnamAdvisoryBanner.tsx'), 'utf8');
+
+  assert.ok(!exploreSrc.includes('ml-auto flex flex-wrap items-center gap-2 shrink-0'), 'Planner trip list actions must allow wrapping cleanly at 320px');
+  assert.ok(!routeMapSrc.includes('text-[10px] text-stone-400'), 'Route map Đi/Đến labels must meet >=12px and AA contrast');
+  assert.ok(!routeMapSrc.includes('text-[10px] text-blue-100'), 'Route callout badge must meet >=12px and AA contrast');
+  assert.ok(!routeMapSrc.includes('text-[10.5px] leading-tight'), 'Transport pill duration must be >=12px');
+  assert.ok(!bannerSrc.includes('min-h-8') && !bannerSrc.includes('h-8 w-8'), 'Advisory banner buttons must meet >=40px touch target');
+});

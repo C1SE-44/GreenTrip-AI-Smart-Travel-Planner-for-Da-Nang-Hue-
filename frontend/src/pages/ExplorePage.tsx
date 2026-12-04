@@ -444,11 +444,15 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         setTripSaveNotice(null);
         return true;
       }
+      if (result.syncStatus === 'guest') {
+        setTripSaveNotice(null);
+        return false;
+      }
 
       setTripSaveNotice({
         itinerary,
         status: 'error',
-        action: result.syncStatus === 'guest' ? 'login' : 'retry',
+        action: 'retry',
         message: result.syncMessage || 'Bản nháp còn trên thiết bị này và chưa đồng bộ lên tài khoản.',
       });
       return false;
@@ -1861,7 +1865,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               </div>
               {/* Chỉ hiển thị cặp nút hành động ở header khi đã có chuyến đi (tránh lặp 2 lần với Empty State giữa trang) */}
               {!(tripsSubTab === 'trips' && userTrips.length === 0) && (
-                <div className="ml-auto flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:ml-auto">
                   {hasSavedForPlanner ? (
                     <button
                       type="button"

@@ -801,7 +801,7 @@ export default function HomeDashboardView({
               className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#1b557a] hover:bg-[#154564] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(27,85,122,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-cyan-200">Bản đồ 575 điểm</span>
+                <span className="text-xs font-semibold text-cyan-200">{pois.length > 0 ? `Bản đồ ${pois.length} điểm` : 'Bản đồ địa điểm xanh'}</span>
                 <ArrowRight size={14} className="text-cyan-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </div>
               <div>

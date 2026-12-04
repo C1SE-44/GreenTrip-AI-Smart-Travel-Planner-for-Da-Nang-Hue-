@@ -52,6 +52,13 @@ data/*.txt
 mindtrip_artifacts/
 graphify-out/
 
-
+# =========================
+# Local AI & Tooling Cache
+# =========================
+.cloud-attachments/
+.freebuff/
+.postman/
+postman/
+.cursor/
 
 *.db

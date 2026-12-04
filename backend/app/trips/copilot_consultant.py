@@ -1068,7 +1068,7 @@ def _try_gemini_synthesis(
             f"CONTEXTUAL_TRANSPORT_TIP: {recommended_transport}\n"
             f"RECENT_HISTORY: {json.dumps(history_snippet, ensure_ascii=False)}\n"
             f"RETRIEVED_POIS & KG_PATHS: {json.dumps(pois_context, ensure_ascii=False)}\n"
-            f"STRICT_GROUNDING: Tuyệt đối chỉ nhắc tên địa điểm có trong RETRIEVED_POIS & KG_PATHS hoặc REFERENCE_DRAFT; cấm lặp lại điểm trong SUGGESTED_PLACES_DO_NOT_REPEAT; cấm tự bịa thêm địa điểm mới. Lồng ghép số liệu BUDGET_ESTIMATE_FOR_GROUP và CONTEXTUAL_TRANSPORT_TIP; chỉ kết thúc bằng đúng 1 câu hỏi ngắn (<=25 từ).\n"
+            f"STRICT_GROUNDING: Tuyệt đối chỉ nhắc tên địa điểm có trong RETRIEVED_POIS & KG_PATHS hoặc REFERENCE_DRAFT; cấm lặp lại điểm trong SUGGESTED_PLACES_DO_NOT_REPEAT; cấm tự bịa thêm địa điểm mới. Nếu người dùng hỏi về du lịch xanh/sinh thái, hãy giữ cụm từ 'du lịch xanh' hoặc 'sinh thái' trong câu trả lời. Lồng ghép số liệu BUDGET_ESTIMATE_FOR_GROUP và CONTEXTUAL_TRANSPORT_TIP; chỉ kết thúc bằng đúng 1 câu hỏi ngắn (<=25 từ).\n"
             f"REFERENCE_DRAFT (giữ nguyên các dữ kiện thực tế và tên địa điểm): {fallback_reply}\n"
             f"USER_MESSAGE: {user_message}"
         )
@@ -1084,7 +1084,7 @@ def _try_gemini_synthesis(
                 "contents": [{"role": "user", "parts": [{"text": prompt_payload}]}],
                 "generationConfig": {"temperature": 0.3, "maxOutputTokens": 900},
             },
-            timeout=6.0,
+            timeout=15.0,
         )
         if resp.status_code != 200 and model_name != "gemini-2.5-flash":
             fallback_url = (
@@ -1098,7 +1098,7 @@ def _try_gemini_synthesis(
                     "contents": [{"role": "user", "parts": [{"text": prompt_payload}]}],
                     "generationConfig": {"temperature": 0.3, "maxOutputTokens": 900},
                 },
-                timeout=6.0,
+                timeout=15.0,
             )
         if resp.status_code == 200:
             data = resp.json()

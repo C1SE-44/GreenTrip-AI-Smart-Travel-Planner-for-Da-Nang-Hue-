@@ -128,3 +128,46 @@ def test_copilot_chat_rate_limit_returns_429_after_20_requests() -> None:
         )
         assert blocked.status_code == 429
         assert "Retry-After" in blocked.headers
+
+
+def test_check_email_and_verify_email_enforce_rate_limits() -> None:
+    client = TestClient(app)
+
+    class _FakeCursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def execute(self, *_args):
+            return None
+
+        def fetchone(self):
+            return None
+
+    class _FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def cursor(self):
+            return _FakeCursor()
+
+    with patch("app.auth.router.get_connection", return_value=_FakeConn()):
+        for _ in range(20):
+            resp = client.post("/auth/check-email", json={"email": "probe@example.com"})
+            assert resp.status_code == 200
+        blocked_check = client.post("/auth/check-email", json={"email": "probe@example.com"})
+        assert blocked_check.status_code == 429
+        assert "Retry-After" in blocked_check.headers
+
+    with patch("app.auth.router.verify_email_token", return_value=None):
+        for _ in range(10):
+            resp = client.post("/auth/verify-email", json={"token": "invalid-token"})
+            assert resp.status_code == 400
+        blocked_verify = client.post("/auth/verify-email", json={"token": "invalid-token"})
+        assert blocked_verify.status_code == 429
+        assert "Retry-After" in blocked_verify.headers

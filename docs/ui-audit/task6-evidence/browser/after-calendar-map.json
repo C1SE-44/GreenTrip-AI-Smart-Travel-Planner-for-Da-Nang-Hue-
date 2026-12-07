@@ -1,0 +1,66 @@
+[
+  {
+    "maps": [
+      {
+        "coordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "fittedCoordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "locationCount": "3",
+        "locationsInView": "3",
+        "mapBounds": "108.17104339599611,15.93459026673481,108.36364746093751,16.156315051925045",
+        "mapScope": "sample-danang-hue-5d:calendar:2"
+      }
+    ],
+    "overflow": false,
+    "scroll": 0,
+    "tiles": true,
+    "w": 1536
+  },
+  {
+    "maps": [
+      {
+        "coordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "fittedCoordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "locationCount": "3",
+        "locationsInView": "3",
+        "mapBounds": "108.18855285644533,15.945154175228677,108.3461380004883,16.145762335039667",
+        "mapScope": "sample-danang-hue-5d:calendar:2"
+      }
+    ],
+    "overflow": false,
+    "scroll": 0,
+    "tiles": true,
+    "w": 1280
+  },
+  {
+    "maps": [
+      {
+        "coordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "fittedCoordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "locationCount": "3",
+        "locationsInView": "3",
+        "mapBounds": "108.04161071777345,15.938221673023069,108.50440979003908,16.140155975300953",
+        "mapScope": "sample-danang-hue-5d:calendar:2"
+      }
+    ],
+    "overflow": false,
+    "scroll": 0,
+    "tiles": false,
+    "w": 768
+  },
+  {
+    "maps": [
+      {
+        "coordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "fittedCoordinateKey": "16.0041067,108.2643023|16.0578779,108.2452275|16.1001729,108.2782027",
+        "locationCount": "3",
+        "locationsInView": "3",
+        "mapBounds": "108.03405761718751,15.866241564066629,108.53393554687501,16.18434297122291",
+        "mapScope": "sample-danang-hue-5d:calendar:2"
+      }
+    ],
+    "overflow": false,
+    "scroll": 0,
+    "tiles": true,
+    "w": 390
+  }
+]

@@ -1,0 +1,734 @@
+[
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 460
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 508
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 556
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 604
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 1536
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 460
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 508
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 556
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 604
+      }
+    ],
+    "scope": "1",
+    "total": "209",
+    "visible": "209",
+    "width": 1536
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 460
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 508
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 556
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 604
+      }
+    ],
+    "scope": "2",
+    "total": "209",
+    "visible": "209",
+    "width": 1536
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 460
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 508
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 556
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 521.875,
+        "y": 604
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 1536
+  },
+  {
+    "buttonCount": 4,
+    "scope": "2-points",
+    "total": "3",
+    "visible": "3",
+    "width": 1536
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 396
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 444
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 492
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 540
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 1280
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 396
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 444
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 492
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 540
+      }
+    ],
+    "scope": "1",
+    "total": "209",
+    "visible": "209",
+    "width": 1280
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 396
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 444
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 492
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 540
+      }
+    ],
+    "scope": "2",
+    "total": "209",
+    "visible": "209",
+    "width": 1280
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 396
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 444
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 492
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 416.9140625,
+        "y": 540
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 1280
+  },
+  {
+    "buttonCount": 4,
+    "scope": "2-points",
+    "total": "3",
+    "visible": "3",
+    "width": 1280
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 520
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 568
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 616
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 664
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 768
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 520
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 568
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 616
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 664
+      }
+    ],
+    "scope": "1",
+    "total": "209",
+    "visible": "209",
+    "width": 768
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 520
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 568
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 616
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 664
+      }
+    ],
+    "scope": "2",
+    "total": "209",
+    "visible": "209",
+    "width": 768
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 520
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 568
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 616
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 620,
+        "y": 664
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 768
+  },
+  {
+    "buttonCount": 4,
+    "scope": "2-points",
+    "total": "3",
+    "visible": "3",
+    "width": 768
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 276
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 324
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 372
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 420
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 390
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 276
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 324
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 372
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 420
+      }
+    ],
+    "scope": "1",
+    "total": "209",
+    "visible": "209",
+    "width": 390
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 276
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 324
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 372
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 420
+      }
+    ],
+    "scope": "2",
+    "total": "209",
+    "visible": "209",
+    "width": 390
+  },
+  {
+    "buttons": [
+      {
+        "bottom": 176,
+        "h": 40,
+        "name": "Tùy chọn bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 276
+      },
+      {
+        "bottom": 128,
+        "h": 40,
+        "name": "Căn vừa các địa điểm",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 324
+      },
+      {
+        "bottom": 80,
+        "h": 40,
+        "name": "Phóng to bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 372
+      },
+      {
+        "bottom": 32,
+        "h": 40,
+        "name": "Thu nhỏ bản đồ",
+        "right": 14,
+        "w": 40,
+        "x": 310,
+        "y": 420
+      }
+    ],
+    "scope": "all",
+    "total": "9",
+    "visible": "9",
+    "width": 390
+  },
+  {
+    "buttonCount": 4,
+    "scope": "2-points",
+    "total": "3",
+    "visible": "3",
+    "width": 390
+  }
+]

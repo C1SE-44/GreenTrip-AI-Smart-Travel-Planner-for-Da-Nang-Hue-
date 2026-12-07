@@ -1,0 +1,155 @@
+[
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 612,
+      "height": 256,
+      "left": 1097.125,
+      "right": 1353.125,
+      "top": 356,
+      "width": 256,
+      "x": 1097.125,
+      "y": 356
+    },
+    "src": "https://mt1.google.com/vt/lyrs=m&hl=vi&x=409&y=232&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 356,
+      "height": 256,
+      "left": 1097.125,
+      "right": 1353.125,
+      "top": 100,
+      "width": 256,
+      "x": 1097.125,
+      "y": 100
+    },
+    "src": "https://mt0.google.com/vt/lyrs=m&hl=vi&x=409&y=231&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 612,
+      "height": 256,
+      "left": 841.125,
+      "right": 1097.125,
+      "top": 356,
+      "width": 256,
+      "x": 841.125,
+      "y": 356
+    },
+    "src": "https://mt0.google.com/vt/lyrs=m&hl=vi&x=408&y=232&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 612,
+      "height": 256,
+      "left": 1353.125,
+      "right": 1609.125,
+      "top": 356,
+      "width": 256,
+      "x": 1353.125,
+      "y": 356
+    },
+    "src": "https://mt2.google.com/vt/lyrs=m&hl=vi&x=410&y=232&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 868,
+      "height": 256,
+      "left": 1097.125,
+      "right": 1353.125,
+      "top": 612,
+      "width": 256,
+      "x": 1097.125,
+      "y": 612
+    },
+    "src": "https://mt2.google.com/vt/lyrs=m&hl=vi&x=409&y=233&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 356,
+      "height": 256,
+      "left": 841.125,
+      "right": 1097.125,
+      "top": 100,
+      "width": 256,
+      "x": 841.125,
+      "y": 100
+    },
+    "src": "https://mt3.google.com/vt/lyrs=m&hl=vi&x=408&y=231&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 356,
+      "height": 256,
+      "left": 1353.125,
+      "right": 1609.125,
+      "top": 100,
+      "width": 256,
+      "x": 1353.125,
+      "y": 100
+    },
+    "src": "https://mt1.google.com/vt/lyrs=m&hl=vi&x=410&y=231&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 868,
+      "height": 256,
+      "left": 841.125,
+      "right": 1097.125,
+      "top": 612,
+      "width": 256,
+      "x": 841.125,
+      "y": 612
+    },
+    "src": "https://mt1.google.com/vt/lyrs=m&hl=vi&x=408&y=233&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  },
+  {
+    "filter": "none",
+    "mix": "normal",
+    "ok": true,
+    "opacity": "1",
+    "rect": {
+      "bottom": 868,
+      "height": 256,
+      "left": 1353.125,
+      "right": 1609.125,
+      "top": 612,
+      "width": 256,
+      "x": 1353.125,
+      "y": 612
+    },
+    "src": "https://mt3.google.com/vt/lyrs=m&hl=vi&x=410&y=233&z=9&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+  }
+]

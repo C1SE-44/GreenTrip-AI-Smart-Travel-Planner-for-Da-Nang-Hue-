@@ -1,0 +1,149 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//GreenTrip AI//Smart Travel Planner//VI
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Kiểm thử Task 5 E2E — bản nháp riêng
+X-WR-TIMEZONE:Asia/Ho_Chi_Minh
+BEGIN:VTIMEZONE
+TZID:Asia/Ho_Chi_Minh
+X-LIC-LOCATION:Asia/Ho_Chi_Minh
+BEGIN:STANDARD
+TZOFFSETFROM:+0700
+TZOFFSETTO:+0700
+TZNAME:+07
+DTSTART:19700101T000000
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:trip_1796553125126-d1-s1-e5cf3e82-930a-437b-82d1-657d39d4db6e@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261211T093000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261211T101500
+SUMMARY:Ngày 1: Nhất Lâm Thủy Trang Trà
+LOCATION:48P9+F3M Bán đảo Sơn Trà\, Sơn Trà\, Đà Nẵng\, Việt 
+ Nam\, Đà Nẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 1\nDanh mục: canh-quan\nGhi chú: Task 5: ghi chú kiểm thử\, g
+ iữ giờ 09:30 và thứ tự sau tải lại.\nTạo bởi GreenTrip AI
+  (Du lịch xanh Đà Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d1-s2-f8a3756b-ad8a-4979-9650-4534b35de68c@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261211T104500
+DTEND;TZID=Asia/Ho_Chi_Minh:20261211T120000
+SUMMARY:Ngày 1: Roots Plant-based Cafe
+LOCATION:266 Trần Bạch Đằng\, Bắc Mỹ Phú\, Ngũ Hành Sơn\, Đ
+ à Nẵng\, Đà Nẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 1\nDanh mục: quan-an\nTạo bởi GreenTrip AI (Du lịch xanh Đà
+  Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d1-s3-6ce491be-1459-48e0-8dfc-40c498040fb7@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261211T140000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261211T150000
+SUMMARY:Ngày 1: Nhà Thờ Giáo Xứ Phước Tường
+LOCATION:311 Trường Chinh\, An Khê\, Thanh Khê\, Đà Nẵng\, Đà N
+ ẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 1\nDanh mục: chua\nTạo bởi GreenTrip AI (Du lịch xanh Đà N
+ ẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d2-s1-d4eda4d9-ed69-4a6c-9252-c6b1205d3a37@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261212T083000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261212T093000
+SUMMARY:Ngày 2: Đình Làng Bồ Bản (Di Tích Kiến Trúc Nghệ Thu
+ ật Cấp Quốc Gia)
+LOCATION:Thôn Bồ Bản\, Xã Hòa Phong\, Huyện Hòa Vang\, Đà Nẵn
+ g\, Đà Nẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 2\nDanh mục: chua\nTạo bởi GreenTrip AI (Du lịch xanh Đà N
+ ẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d2-s2-be4aa148-b15e-41ab-81dd-65ba92f59967@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261212T094500
+DTEND;TZID=Asia/Ho_Chi_Minh:20261212T114500
+SUMMARY:Ngày 2: An Nhiên Farm
+LOCATION:Thôn 1\, xã Bà Nà\, thành phố Đà Nẵng\, Đà Nẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 2\nDanh mục: canh-quan\nTạo bởi GreenTrip AI (Du lịch xanh Đ
+ à Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d2-s3-rest-trip_1796553125126-day-2@greentrip.ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261212T120000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261212T133000
+SUMMARY:Nghỉ ngơi: Nghỉ trưa & phục hồi
+LOCATION:Đà Nẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 2\nGhi chú: Ăn trưa chậm rãi và nghỉ tại nơi lưu trú ho
+ ặc quán cà phê yên tĩnh.\nTạo bởi GreenTrip AI (Du lịch xanh 
+ Đà Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d2-s4-2d9af89d-9482-4e4c-b207-82f6ced9f5c4@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261212T134000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261212T151000
+SUMMARY:Ngày 2: Du Lịch Cộng Đồng Thôn Tà Lang - Giàn Bí
+LOCATION:Thôn Tà Lang & Giàn Bí\, Xã Hòa Bắc\, Huyện Hòa Vang\, 
+ Đà Nẵng\, Đà Nẵng
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 2\nDanh mục: canh-quan\nTạo bởi GreenTrip AI (Du lịch xanh Đ
+ à Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d3-s1-a5ced3ad-2c9b-4ff3-a1f5-69aec81a9b84@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261213T083000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261213T101500
+SUMMARY:Ngày 3: Chèo SUP Sông Hương
+LOCATION:72 Nguyễn Phúc Nguyên / Bến thuyền Kim Long\, Tp. Huế 53
+ 0000\, Việt Nam\, Huế
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 3\nDanh mục: canh-quan\nTạo bởi GreenTrip AI (Du lịch xanh Đ
+ à Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d3-s2-ff9f9b91-6335-40b5-80f1-6730188944df@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261213T104500
+DTEND;TZID=Asia/Ho_Chi_Minh:20261213T114500
+SUMMARY:Ngày 3: VOU Roastery
+LOCATION:22 Nguyễn Thái Học\, Phú Hội\, Thành phố Huế\, Thừa
+  Thiên Huế\, Huế
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 3\nDanh mục: quan-an\nTạo bởi GreenTrip AI (Du lịch xanh Đà
+  Nẵng – Huế)
+END:VEVENT
+BEGIN:VEVENT
+UID:trip_1796553125126-d4-s1-c6d21c67-4d90-44ff-9be3-e6fa94215e7d@greentrip
+ .ai
+DTSTAMP:20261206T104805Z
+DTSTART;TZID=Asia/Ho_Chi_Minh:20261214T083000
+DTEND;TZID=Asia/Ho_Chi_Minh:20261214T093000
+SUMMARY:Ngày 4: Đan Viện Thiên An (Tu Viện Dòng Biển Đức Giữ
+ a Rừng Thông)
+LOCATION:Đồi Thiên An\, Xã Thủy Bằng / Thủy Xuân\, TP. Huế\, 
+ Huế
+DESCRIPTION:Chuyến đi: Kiểm thử Task 5 E2E — bản nháp riêng\nN
+ gày 4\nDanh mục: chua\nTạo bởi GreenTrip AI (Du lịch xanh Đà N
+ ẵng – Huế)
+END:VEVENT
+END:VCALENDAR

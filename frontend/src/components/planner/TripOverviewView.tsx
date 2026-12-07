@@ -56,12 +56,12 @@ import AiThinkingDisclosure from '@/components/planner/AiThinkingDisclosure';
 import AiStreamingShell from '@/components/planner/AiStreamingShell';
 import AiPromptComposer from './AiPromptComposer';
 import PoiMap from '@/components/poi/PoiMap';
-import PoiCard from '@/components/poi/PoiCard';
+import { AppPillButton } from '@/components/ui';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import TripItineraryView, { type PlannerRecommendationPoi } from './TripItineraryView';
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
-import CentralVietnamAdvisoryBanner from './CentralVietnamAdvisoryBanner';
+import TripNotificationsButton from './TripNotificationsButton';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { createCopilotRequestScope, streamCopilotChat, type CopilotSuggestedPoi } from '@/services/copilotService';
@@ -100,7 +100,6 @@ import { TripWhereModal, TripWhenModal, TripWhoModal } from './TripParameterModa
 import TripBudgetModal from './TripBudgetModal';
 import PlannerAddIdeasModal from './PlannerAddIdeasModal';
 import TripLearnDrawer from './TripLearnDrawer';
-import ExpiredTripBanner from './ExpiredTripBanner';
 import TripHeader from './TripHeader';
 import PoiImage from '@/components/ui/PoiImage';
 import RagSourceList from './RagSourceList';
@@ -1603,7 +1602,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
   };
 
   return (
-    <div className="flex-1 min-w-0 w-full h-full bg-white overflow-hidden select-none animate-fadeIn flex flex-col">
+    <div className={`${isCopilotDrawer ? 'planner-ai-panel' : ''} flex-1 min-w-0 w-full h-full bg-white overflow-hidden select-none animate-fadeIn flex flex-col`}>
       {/* ─── THANH HEADER 3 TAB CHUẨN EXPLORE & MOCKUP (TRIPHEADER) ─── */}
       {!isCopilotDrawer && <TripHeader
         trip={trip}
@@ -1624,16 +1623,17 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         onOpenBudget={() => setShowBudgetModal(true)}
         rightActions={
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
+            <AppPillButton
+              variant="secondary"
+              size="md"
               onClick={() => {
                 setShowItineraryDrawer(false);
                 setShowIdeasView(true);
               }}
-              className="min-h-10 px-3.5 rounded-full border border-neutral-300 hover:border-neutral-950 bg-white hover:bg-neutral-50 text-neutral-900 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer active:scale-95 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              icon={<Lightbulb size={14} className="text-amber-600 shrink-0" aria-hidden="true" />}
+              className="min-h-10 px-3.5 group"
               title="Xem danh sách địa điểm đã lưu trong ý tưởng của chuyến đi"
             >
-              <Lightbulb size={14} className="text-amber-600 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Ý tưởng</span>
               <span
                 className={`min-w-[20px] h-[20px] px-1.5 rounded-full text-xs font-bold flex items-center justify-center ${
@@ -1642,16 +1642,26 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
               >
                 {tripIdeas.length}
               </span>
-            </button>
-            <button
-              type="button"
+            </AppPillButton>
+            <TripNotificationsButton
+              trip={trip}
+              plan={itineraryPlan}
+              onUpdateTrip={onUpdateTrip}
+              onPlanUpdated={(next) => setItineraryPlan(next)}
+              onOpenWhen={() => setShowWhenModal(true)}
+              advisories={evaluateCentralVietnamAdvisories(trip, itineraryPlan, allPois)}
+            />
+            <AppPillButton
+              variant="secondary"
+              size="md"
               onClick={() => setShowAddIdeasModal(true)}
               aria-label="Thêm địa điểm vào ý tưởng"
-              className="w-10 h-10 rounded-full border border-neutral-300 hover:border-neutral-950 flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              icon={<Plus size={16} aria-hidden="true" />}
+              className="w-10 h-10 px-0"
               title="Thêm địa điểm vào ý tưởng"
             >
-              <Plus size={16} aria-hidden="true" />
-            </button>
+              <span className="sr-only">Thêm địa điểm vào ý tưởng</span>
+            </AppPillButton>
             <button
               type="button"
               onClick={() => requestScheduleEntry('manual')}
@@ -1661,19 +1671,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             </button>
           </div>
         }
-      />}
-
-      {!isCopilotDrawer && <ExpiredTripBanner
-        trip={trip}
-        plan={itineraryPlan}
-        onUpdateTrip={onUpdateTrip}
-        onPlanUpdated={(next) => setItineraryPlan(next)}
-        onOpenWhen={() => setShowWhenModal(true)}
-      />}
-
-      {!isCopilotDrawer && <CentralVietnamAdvisoryBanner
-        advisories={evaluateCentralVietnamAdvisories(trip, itineraryPlan, allPois)}
-        className="px-4 sm:px-6 py-2 bg-white border-b border-gray-100 shrink-0"
       />}
 
       {/* ─── NỘI DUNG CHÍNH: BỐ CỤC CHUẨN TRANG EXPLORE (CỘT GIỮA + BẢN ĐỒ FLEX-1) ─── */}
@@ -1686,26 +1683,17 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             : isMapExpanded ? 'hidden' : 'w-full min-w-0 md:w-[560px] lg:w-[620px] xl:w-[660px] shrink-0'
           } h-full bg-white flex flex-col justify-between px-4 md:pl-6 lg:pl-[36px] md:pr-5 pt-3.5 ${isCopilotDrawer ? 'pb-4' : 'pb-20 md:pb-5 border-r border-neutral-200/80'} select-none transition-[width] duration-300 ease-in-out`}
         >
-          {/* Header Chat: Trợ lý chuyến đi (hỗ trợ cả Copilot Drawer mode) */}
-          <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b border-neutral-100 shrink-0">
-            <h3 className="text-[15px] font-bold text-neutral-950 tracking-tight flex items-center gap-2">
-              <span>{isCopilotDrawer ? 'Hỏi GreenTrip AI' : 'Trợ lý chuyến đi'}</span>
-            </h3>
-            {isCopilotDrawer ? (
-              <button
-                type="button"
-                onClick={onCloseCopilot || onBack}
-                className="min-h-10 min-w-10 rounded-full border border-neutral-200 text-neutral-700 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                aria-label="Đóng trợ lý GreenTrip AI"
-              >
-                <X size={16} className="mx-auto" aria-hidden="true" />
-              </button>
-            ) : (
+          {/* Header Chat: chỉ hiện ở chế độ toàn trang; khi nhúng trong tab Trợ lý AI thì ẩn để tiết kiệm không gian */}
+          {!isCopilotDrawer && (
+            <div className="flex items-center justify-between gap-2 pb-2.5 mb-2 border-b border-neutral-100 shrink-0">
+              <h3 className="text-[15px] font-bold text-neutral-950 tracking-tight flex items-center gap-2">
+                <span>Trợ lý chuyến đi</span>
+              </h3>
               <span className="text-xs text-neutral-600 font-medium truncate">
                 Đồng bộ bản đồ &amp; lịch trình
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* MVP #3: Removable Session Memory Badges (Bộ nhớ ngữ cảnh xuyên suốt) */}
           {(() => {
@@ -1797,8 +1785,10 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="secondary"
+                      size="md"
+                      icon={<MapPin size={14} className="text-emerald-700 shrink-0" aria-hidden="true" />}
                       onClick={() => {
                         const preferred = relevantPois[0] || allPois[0];
                         setShowLearnDrawer(false);
@@ -1806,24 +1796,24 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                         setShowItineraryDrawer(false);
                         if (preferred) setSelectedMapPoiId(preferred.id);
                       }}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-white hover:bg-neutral-100 border border-neutral-200/90 text-neutral-900 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[38px]"
                     >
-                      <MapPin size={14} className="text-emerald-700 shrink-0" />
-                      <span>Xem điểm tiêu biểu</span>
-                    </button>
-                    <button
-                      type="button"
+                      Xem điểm tiêu biểu
+                    </AppPillButton>
+                    <AppPillButton
+                      variant="brand"
+                      size="md"
+                      icon={<Info size={14} className="shrink-0" aria-hidden="true" />}
                       onClick={() => {
                         setSelectedMapPoiId(null);
                         setShowIdeasView(false);
                         setShowItineraryDrawer(false);
                         setShowLearnDrawer(true);
                       }}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[38px]"
                     >
-                      <Info size={14} className="shrink-0" />
-                      <span>Tìm hiểu Huế – Đà Nẵng</span>
-                    </button>
+                      Tìm hiểu Huế – Đà Nẵng
+                    </AppPillButton>
                   </div>
                 </div>
               ) : (
@@ -1837,14 +1827,15 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                     </p>
                   </div>
                   <div>
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="primary"
+                      size="md"
+                      icon={<Plus size={14} className="shrink-0" aria-hidden="true" />}
                       onClick={() => setShowAddIdeasModal(true)}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[38px]"
                     >
-                      <Plus size={14} className="shrink-0" />
-                      <span>Thêm ý tưởng</span>
-                    </button>
+                      Thêm ý tưởng
+                    </AppPillButton>
                   </div>
                 </div>
               )}
@@ -1857,23 +1848,23 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             {chatMessages.length === 0 && (() => {
               const starterPrompts = sanitizeQuickReplyChips(quickPrompts, '');
               return (
-                <div className="h-full flex flex-col items-center justify-center text-center px-3 sm:px-5 py-8">
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 mb-3.5 shadow-[0_4px_16px_rgba(5,150,105,0.08)]">
-                    <Sparkles size={22} aria-hidden="true" />
+                <div className={`planner-ai-welcome flex flex-col items-center text-center px-2 sm:px-4 ${isCopilotDrawer ? 'py-4' : 'h-full justify-center py-8'}`}>
+                  <div className={`${isCopilotDrawer ? 'w-11 h-11 mb-2.5' : 'w-14 h-14 mb-3.5'} rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-700 shadow-[0_4px_16px_rgba(5,150,105,0.08)]`}>
+                    <Sparkles size={isCopilotDrawer ? 18 : 22} aria-hidden="true" />
                   </div>
-                  <h4 className="text-xl font-bold text-neutral-950 tracking-tight">
+                  <h4 className={`${isCopilotDrawer ? 'text-base' : 'text-xl'} font-bold text-neutral-950 tracking-tight`}>
                     Trợ lý GreenTrip AI
                   </h4>
-                  <p className="text-sm text-neutral-600 max-w-[380px] mt-1.5 leading-relaxed">
+                  <p className={`${isCopilotDrawer ? 'text-xs mt-1' : 'text-sm mt-1.5'} text-neutral-600 max-w-[380px] leading-relaxed`}>
                     Hỏi bất kỳ điều gì để tìm quán ăn bản địa, điểm check-in xanh và gợi ý ý tưởng cho chuyến đi{' '}
                     <strong className="font-semibold text-neutral-900">{trip.destination}</strong>.
                   </p>
 
                   {starterPrompts.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-[500px] mt-6">
+                    <div className={isCopilotDrawer ? 'grid grid-cols-1 gap-1.5 w-full mt-4' : 'grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-[500px] mt-6'}>
                       {starterPrompts.map((q, qIdx) => {
                         const spanFull =
-                          starterPrompts.length % 2 === 1 && qIdx === starterPrompts.length - 1;
+                          !isCopilotDrawer && starterPrompts.length % 2 === 1 && qIdx === starterPrompts.length - 1;
                         return (
                           <button
                             key={q}
@@ -1881,7 +1872,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                             onClick={() => handleSendChatMessage(q)}
                             className={`${
                               spanFull ? 'sm:col-span-2' : ''
-                            } min-h-[48px] text-left rounded-2xl border border-neutral-200/90 bg-neutral-50/70 hover:bg-white hover:border-neutral-400 hover:shadow-[0_4px_14px_rgba(28,25,23,0.06)] px-3.5 py-2.5 text-xs font-semibold text-neutral-800 transition-[background-color,border-color,box-shadow] cursor-pointer flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
+                            } ${isCopilotDrawer ? 'min-h-[40px] px-3 py-2 rounded-xl' : 'min-h-[48px] px-3.5 py-2.5 rounded-2xl'} text-left border border-neutral-200/90 bg-neutral-50/70 hover:bg-white hover:border-neutral-400 hover:shadow-[0_4px_14px_rgba(28,25,23,0.06)] text-xs font-semibold text-neutral-800 transition-[background-color,border-color,box-shadow] cursor-pointer flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
                           >
                             <span className="leading-snug">{q}</span>
                             <ChevronRight
@@ -1936,7 +1927,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                         doneLabel={
                           msg.hasMutatedItinerary
                             ? 'Đã đồng bộ cập nhật lịch trình'
-                            : 'Đã phân tích · Đồng bộ Đồ thị Tri thức'
+                            : 'Đã phân tích gợi ý'
                         }
                         reasoningText={msg.reasoningTrace}
                         className="mb-1.5"
@@ -2081,9 +2072,11 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                             setOpenEcoTipPoiId((prev) => (prev === p.id ? null : prev));
                           }}
                           onClick={() => setSelectedMapPoiId(p.id)}
-                          className="relative p-2.5 rounded-xl border border-neutral-200/90 hover:border-neutral-400 bg-neutral-50/70 hover:bg-white transition-[background-color,border-color,box-shadow] flex flex-col sm:flex-row gap-2.5 items-start sm:items-center justify-between shadow-2xs group w-full cursor-pointer"
+                          className={`relative p-3 rounded-2xl border border-black/[0.05] bg-white hover:shadow-[0_4px_14px_rgba(0,0,0,0.06)] transition-[box-shadow,border-color] flex ${
+                            isCopilotDrawer ? 'flex-col gap-2.5' : 'flex-col sm:flex-row gap-2.5 items-start sm:items-center justify-between'
+                          } shadow-[0_1px_3px_rgba(0,0,0,0.04)] group w-full cursor-pointer`}
                         >
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex items-start gap-2.5 min-w-0 w-full">
                             <div className="relative shrink-0">
                               <PoiImage
                                 src={img}
@@ -2165,38 +2158,38 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                           </div>
 
                           <div
-                            className="flex items-center gap-1.5 shrink-0 self-end sm:self-center"
+                            className={`flex items-center gap-1.5 shrink-0 ${isCopilotDrawer ? 'w-full justify-end pt-1 border-t border-black/[0.05]' : 'self-end sm:self-center'}`}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
                               type="button"
                               onClick={() => handleAddCopilotPoiToDay(p, dayTargetForAdd || 1)}
-                              className="min-h-9 px-3 rounded-full text-xs font-semibold border border-neutral-300 hover:border-neutral-950 bg-white hover:bg-neutral-50 text-neutral-800 transition cursor-pointer flex items-center gap-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                              className="min-h-8 px-3 rounded-full text-xs font-semibold border border-black/[0.08] bg-[#F5F5F7] hover:bg-neutral-200/80 text-[#1D1D1F] transition cursor-pointer flex items-center gap-1 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                               title={`Tạo đề xuất thêm vào Ngày ${dayTargetForAdd || 1}; cần xác nhận trước khi áp dụng`}
                             >
-                              <CalendarIcon size={12} className="text-emerald-700" />
-                              <span>Đề xuất · Ngày {dayTargetForAdd || 1}</span>
+                              <CalendarIcon size={12} className="text-[#047857]" />
+                              <span>Ngày {dayTargetForAdd || 1}</span>
                             </button>
 
                             <button
                               type="button"
                               onClick={() => handleSaveCopilotPoiToIdeas(p)}
                               disabled={isSaved}
-                              className={`min-h-9 px-3 rounded-full text-xs font-semibold transition cursor-pointer flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                              className={`min-h-8 px-3 rounded-full text-xs font-semibold transition cursor-pointer flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                                 isSaved
-                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 cursor-default'
-                                  : 'bg-neutral-950 hover:bg-neutral-800 text-white shadow-2xs active:scale-95'
+                                  ? 'bg-emerald-50 text-[#047857] cursor-default'
+                                  : 'bg-[#1D1D1F] hover:bg-neutral-800 text-white active:scale-95'
                               }`}
                             >
                               {isSaved ? (
                                 <>
-                                  <Check size={12} className="text-emerald-700" />
+                                  <Check size={12} className="text-[#047857]" />
                                   <span>Đã lưu</span>
                                 </>
                               ) : (
                                 <>
                                   <Plus size={12} />
-                                  <span>+ Ý tưởng</span>
+                                  <span>Ý tưởng</span>
                                 </>
                               )}
                             </button>
@@ -2233,22 +2226,24 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                   </ul>
                 )}
                 <div className="mt-3 flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
+                  <AppPillButton
+                    variant="secondary"
+                    size="md"
                     disabled={isApplyingProposal}
                     onClick={rejectCopilotProposal}
-                    className="min-h-10 rounded-full border border-amber-800 px-3.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
+                    className="min-h-10 border-amber-800 bg-transparent text-amber-950 hover:bg-amber-100 hover:border-amber-900"
                   >
                     Từ chối
-                  </button>
-                  <button
-                    type="button"
+                  </AppPillButton>
+                  <AppPillButton
+                    variant="brand"
+                    size="md"
                     disabled={isApplyingProposal}
                     onClick={() => void confirmCopilotProposal()}
-                    className="min-h-10 rounded-full bg-emerald-900 px-3.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="min-h-10"
                   >
                     {isApplyingProposal ? 'Đang áp dụng...' : 'Xác nhận và áp dụng'}
-                  </button>
+                  </AppPillButton>
                 </div>
               </section>
             )}
@@ -2276,24 +2271,25 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             <div ref={chatEndRef} />
           </div>
 
-          {/* Chip gợi ý tiếp theo khi đã có hội thoại */}
+          {/* Chip gợi ý tiếp theo khi đã có hội thoại — 1 hàng cuộn ngang gọn để không che câu trả lời AI */}
           {chatMessages.length > 0 && (() => {
             const lastAiText =
               [...chatMessages].reverse().find((m) => m.sender === 'ai')?.text || '';
             const chips = sanitizeQuickReplyChips(quickPrompts, lastAiText);
             if (chips.length === 0) return null;
             return (
-              <div className="flex flex-wrap gap-1.5 w-full pt-2 pb-2 shrink-0">
+              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar w-full pt-1.5 pb-1.5 shrink-0">
                 {chips.map((q) => (
-                  <button
+                  <AppPillButton
                     key={q}
-                    type="button"
+                    variant="secondary"
+                    size="sm"
                     onClick={() => handleSendChatMessage(q)}
-                    className="min-h-9 text-xs font-medium bg-neutral-50 hover:bg-neutral-100 hover:border-neutral-400 border border-neutral-200/90 rounded-full px-3.5 py-1.5 text-neutral-800 transition cursor-pointer active:scale-95 truncate max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="bg-neutral-50 font-medium truncate max-w-[260px]"
                     title={q}
                   >
                     {q}
-                  </button>
+                  </AppPillButton>
                 ))}
               </div>
             );

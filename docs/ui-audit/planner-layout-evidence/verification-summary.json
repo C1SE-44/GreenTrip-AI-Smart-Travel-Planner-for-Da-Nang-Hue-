@@ -1,0 +1,16 @@
+{
+  "engines": {
+    "ItineraryRouteMap.tsx": {
+      "unchanged": true,
+      "sha256": "0381a41114522f6bf1b584d1bb3a34e0ed41a99cccdc416991498ed81d3b1c50"
+    },
+    "PoiMap.tsx": {
+      "unchanged": true,
+      "sha256": "e1e5ad6d84690cc27ba545254b2297bdf0a92161ac8ef820d27ece036f57e669"
+    }
+  },
+  "scopeGeometryEqual": true,
+  "metadataFitsThumbnail": true,
+  "afterErrors": 0,
+  "note": "Guest sample and measured flows only; historical rapid-transition errors remain open."
+}

@@ -1,0 +1,43 @@
+{
+  "trackedDiffSectionsChangedThisTask": [
+    "diff --git a/frontend/src/components/planner/ItineraryMapPanel.tsx b/frontend/src/components/planner/ItineraryMapPanel.tsx",
+    "diff --git a/frontend/src/components/planner/ItineraryRouteMap.tsx b/frontend/src/components/planner/ItineraryRouteMap.tsx",
+    "diff --git a/frontend/src/components/planner/TripCalendarView.tsx b/frontend/src/components/planner/TripCalendarView.tsx",
+    "diff --git a/frontend/src/components/planner/TripItineraryView.tsx b/frontend/src/components/planner/TripItineraryView.tsx",
+    "diff --git a/frontend/src/components/poi/PoiMap.tsx b/frontend/src/components/poi/PoiMap.tsx"
+  ],
+  "calendarComparison": [
+    {
+      "width": 390,
+      "beforeCount": 17,
+      "afterCount": 17,
+      "sameEventTextsAndTimes": true,
+      "allDurationHeightsAccurate": true,
+      "headerHeight": 61
+    },
+    {
+      "width": 768,
+      "beforeCount": 17,
+      "afterCount": 17,
+      "sameEventTextsAndTimes": true,
+      "allDurationHeightsAccurate": true,
+      "headerHeight": 61
+    },
+    {
+      "width": 1280,
+      "beforeCount": 17,
+      "afterCount": 17,
+      "sameEventTextsAndTimes": true,
+      "allDurationHeightsAccurate": true,
+      "headerHeight": 61
+    },
+    {
+      "width": 1536,
+      "beforeCount": 17,
+      "afterCount": 17,
+      "sameEventTextsAndTimes": true,
+      "allDurationHeightsAccurate": true,
+      "headerHeight": 61
+    }
+  ]
+}

@@ -524,7 +524,7 @@ export default function CreateTripCopilotModal({
             className="w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-[13.5px] font-bold text-black">Ở đâu</span>
+              <span className="text-[13.5px] font-bold text-black">Điểm đến</span>
             </div>
             <div className="flex items-center">
               <span
@@ -546,7 +546,7 @@ export default function CreateTripCopilotModal({
             className="w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-[13.5px] font-bold text-black">Khi</span>
+              <span className="text-[13.5px] font-bold text-black">Thời gian</span>
             </div>
             <div className="flex items-center">
               <span
@@ -568,7 +568,7 @@ export default function CreateTripCopilotModal({
             className="w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-[13.5px] font-bold text-black">Ai</span>
+              <span className="text-[13.5px] font-bold text-black">Số khách</span>
             </div>
             <div className="flex items-center">
               <span

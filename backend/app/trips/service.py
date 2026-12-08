@@ -557,6 +557,7 @@ from app.trips.copilot_consultant import (
     upgrade_handler_response_to_mindtrip_standard,
 )
 from app.trips.copilot_hybrid_nlu import classify_copilot_request_hybrid
+from app.trips.text_utils import strip_vietnamese_accents
 
 
 def detect_copilot_intent(message: str, trip_context: TripContextPayload | None = None) -> str:
@@ -642,8 +643,34 @@ def _dispatch_copilot_intent(
             connection=connection,
         )
 
+    norm_msg = normalize_vietnamese_query(request.message)
+    folded_msg = strip_vietnamese_accents(norm_msg)
+    is_explicit_itinerary_gen = any(
+        k in folded_msg
+        for k in (
+            "tao lich trinh",
+            "lap lich trinh",
+            "len lich trinh",
+            "thiet ke lich trinh",
+            "ke hoach du lich",
+            "goi y lich trinh",
+            "tao lich ",
+            "lap lich ",
+            "len lich ",
+            "xep lich ",
+        )
+    )
+    has_existing_stops = bool(
+        effective_ctx.current_itinerary_state
+        and any(
+            isinstance(d, dict) and (d.get("stops") or [])
+            for d in effective_ctx.current_itinerary_state
+        )
+    )
+    bypass_single_handlers_for_gen = is_explicit_itinerary_gen and not has_existing_stops
+
     # 4. Direct Itinerary State Mutation
-    if intent == "itinerary_mutation":
+    if intent == "itinerary_mutation" and not bypass_single_handlers_for_gen:
         return finalize_copilot_response(
             handle_itinerary_mutation_request(request.message, effective_ctx, connection, constraints),
             effective_ctx,
@@ -652,9 +679,10 @@ def _dispatch_copilot_intent(
         )
 
     # 5. Elderly / Senior Family Persistent Constraint Consultation
-    norm_msg = normalize_vietnamese_query(request.message)
-    if intent == "travel_tips_budget" and any(
-        k in norm_msg for k in ["bố mẹ", "ba mẹ", "người lớn tuổi", "người già", "ông bà"]
+    if (
+        not bypass_single_handlers_for_gen
+        and intent == "travel_tips_budget"
+        and any(k in norm_msg for k in ["bố mẹ", "ba mẹ", "người lớn tuổi", "người già", "ông bà"])
     ):
         return finalize_copilot_response(
             handle_elderly_constraints_consultation(request.message, effective_ctx, connection, constraints),
@@ -670,17 +698,6 @@ def _dispatch_copilot_intent(
         "travel_tips_budget": (handle_travel_tips, "morning"),
         "poi_advice": (handle_poi_advice, "morning"),
     }
-    # Let explicit itinerary creation prompts reach Orchestrator 2.0 (Tool Calling + RAG preview)
-    is_explicit_itinerary_gen = any(
-        k in norm_msg
-        for k in (
-            "tao lich trinh",
-            "lap lich trinh",
-            "len lich trinh",
-            "thiet ke lich trinh",
-            "ke hoach du lich",
-        )
-    )
     if intent in standard_handlers and not is_explicit_itinerary_gen:
         handler_fn, default_slot = standard_handlers[intent]
         (
@@ -707,7 +724,7 @@ def _dispatch_copilot_intent(
             effective_req, raw_resp, intent_category, constraints, connection=connection
         )
 
-    if intent == "late_schedule_adjust":
+    if intent == "late_schedule_adjust" and not bypass_single_handlers_for_gen:
         reply_text, suggested_pois = handle_late_adjust(effective_ctx, connection)
         raw_resp = CopilotChatResponse(
             reply_text=reply_text,
@@ -727,7 +744,7 @@ def _dispatch_copilot_intent(
             effective_req, raw_resp, intent_category, constraints, connection=connection
         )
 
-    if intent == "swap_meal_vegetarian":
+    if intent == "swap_meal_vegetarian" and not bypass_single_handlers_for_gen:
         reply_text, suggested_pois = handle_swap_meal(effective_ctx, connection)
         raw_resp = CopilotChatResponse(
             reply_text=reply_text,
@@ -747,7 +764,7 @@ def _dispatch_copilot_intent(
             effective_req, raw_resp, intent_category, constraints, connection=connection
         )
 
-    if intent == "rainy_day_alternatives":
+    if intent == "rainy_day_alternatives" and not bypass_single_handlers_for_gen:
         reply_text, suggested_pois = handle_rainy_day(effective_ctx, connection)
         raw_resp = CopilotChatResponse(
             reply_text=reply_text,
@@ -766,7 +783,7 @@ def _dispatch_copilot_intent(
             effective_req, raw_resp, intent_category, constraints, connection=connection
         )
 
-    if intent == "night_eco_activities":
+    if intent == "night_eco_activities" and not bypass_single_handlers_for_gen:
         reply_text, suggested_pois = handle_night_eco(effective_ctx, connection)
         raw_resp = CopilotChatResponse(
             reply_text=reply_text,

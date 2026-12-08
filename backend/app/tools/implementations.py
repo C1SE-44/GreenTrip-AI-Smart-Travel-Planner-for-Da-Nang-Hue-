@@ -50,6 +50,39 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 _POIS_CSV_PATH = _PROJECT_ROOT / "data" / "processed" / "all_pois_cleaned.csv"
 _CONTACTS_CACHE_PATH = _PROJECT_ROOT / "data" / "processed" / "poi_contacts_cache.json"
 
+_INTEREST_DISPLAY_VI: dict[str, str] = {
+    "sinh thai": "sinh thái",
+    "am thuc": "ẩm thực",
+    "di san": "di sản",
+    "thien nhien": "thiên nhiên",
+    "tam linh": "tâm linh",
+    "nghi duong": "nghỉ dưỡng",
+    "van hoa": "văn hóa",
+    "ca phe": "cà phê",
+    "cafe": "cà phê",
+    "bien": "biển",
+    "chay": "ẩm thực chay",
+    "du lich ben vung": "du lịch bền vững",
+    "eco": "du lịch xanh",
+    "nature": "thiên nhiên",
+    "food": "ẩm thực",
+    "culture": "văn hóa",
+    "heritage": "di sản",
+}
+
+
+def _format_interest_list(items: list[str]) -> list[str]:
+    """Chuẩn hóa thẻ sở thích sang tiếng Việt có dấu trước khi hiển thị cho người dùng."""
+    seen: set[str] = set()
+    formatted: list[str] = []
+    for item in items:
+        cleaned = item.strip()
+        label = _INTEREST_DISPLAY_VI.get(cleaned.lower(), cleaned)
+        if label and label not in seen:
+            seen.add(label)
+            formatted.append(label)
+    return formatted
+
 
 # Cache master POIs in memory for ultra-fast, offline-reliable tool queries
 _CACHED_MASTER_POIS: list[dict[str, Any]] = []
@@ -195,7 +228,7 @@ def recommend_pois(params: RecommendPoisInput) -> RecommendPoisOutput:
 
         if match_count > 0:
             score = match_count * 10.0 + green_score * 0.1
-            p["_computed_reason"] = f"Phù hợp sở thích: {', '.join(reasons)}"
+            p["_computed_reason"] = f"Phù hợp sở thích: {', '.join(_format_interest_list(reasons))}"
             p["_computed_green_score"] = green_score
             matched.append((score, p))
 
@@ -479,6 +512,17 @@ def rag_travel_knowledge(params: RAGTravelKnowledgeInput) -> RAGTravelKnowledgeO
 
 
 # --- Tool 9: generate_itinerary ---
+_STAY_KEYWORDS = ("lưu trú", "nghỉ dưỡng", "resort", "hotel", "homestay", "eco_lodge", "luu-tru")
+
+
+def _is_stay_poi(poi: dict[str, Any]) -> bool:
+    """Khách sạn/resort không phải điểm tham quan trong khung giờ lịch trình."""
+    text = " ".join(
+        str(poi.get(k) or "") for k in ("category", "sub_category", "name")
+    ).lower()
+    return any(k in text for k in _STAY_KEYWORDS)
+
+
 def generate_itinerary(params: GenerateItineraryInput) -> GenerateItineraryOutput:
     """
     Generate an optimized day-by-day green tourism itinerary for Da Nang and/or Hue.
@@ -661,7 +705,7 @@ def generate_itinerary(params: GenerateItineraryInput) -> GenerateItineraryOutpu
                 day_theme = "Di tích Ngũ Hành Sơn, Bảo tàng Chăm & Làng nghề truyền thống"
 
         # Filter candidate pool for city (Hard constraint: city isolation)
-        all_city_pois = [p for p in all_pois if p.get("city") == day_city]
+        all_city_pois = [p for p in all_pois if p.get("city") == day_city and not _is_stay_poi(p)]
         city_candidates = [
             p for p in all_city_pois
             if (p.get("id") or p.get("poi_id")) not in used_poi_ids
@@ -698,42 +742,35 @@ def generate_itinerary(params: GenerateItineraryInput) -> GenerateItineraryOutpu
         chosen_ids_today: set[str] = set()
         sorted_all = sorted(city_candidates, key=score_candidate, reverse=True)
 
-        m_cand = next((p for p in morning_pool if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if not m_cand and sorted_all:
-            m_cand = next((p for p in sorted_all if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if m_cand:
-            c_id = m_cand.get("id") or m_cand.get("poi_id")
-            selected_day_pois.append(m_cand)
-            used_poi_ids.add(c_id)
-            chosen_ids_today.add(c_id)
+        def _pick_near(pool: list[dict[str, Any]]) -> dict[str, Any] | None:
+            """Chọn điểm điểm cao nhưng gần điểm dừng trước (giữ lộ trình gọn trong ngày)."""
+            avail = [p for p in pool if (p.get("id") or p.get("poi_id")) not in chosen_ids_today]
+            if not avail:
+                return None
+            if not selected_day_pois:
+                return avail[0]
+            anchor = selected_day_pois[-1]
+            a_lat, a_lng = anchor.get("latitude"), anchor.get("longitude")
+            if a_lat is None or a_lng is None:
+                return avail[0]
 
-        l_cand = next((p for p in lunch_pool if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if not l_cand and sorted_all:
-            l_cand = next((p for p in sorted_all if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if l_cand:
-            c_id = l_cand.get("id") or l_cand.get("poi_id")
-            selected_day_pois.append(l_cand)
-            used_poi_ids.add(c_id)
-            chosen_ids_today.add(c_id)
+            def _key(p: dict[str, Any]) -> float:
+                lat, lng = p.get("latitude"), p.get("longitude")
+                if lat is None or lng is None:
+                    return score_candidate(p) - 0.5
+                km = haversine_distance_meters(float(a_lat), float(a_lng), float(lat), float(lng)) / 1000.0
+                # Chỉ phạt khi quá xa (>8 km) để vẫn ưu tiên sở thích/điểm số khi các điểm cùng khu vực.
+                return score_candidate(p) - 0.01 * max(0.0, km - 8.0)
 
-        a_cand = next((p for p in afternoon_pool if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if not a_cand and sorted_all:
-            a_cand = next((p for p in sorted_all if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if a_cand:
-            c_id = a_cand.get("id") or a_cand.get("poi_id")
-            selected_day_pois.append(a_cand)
-            used_poi_ids.add(c_id)
-            chosen_ids_today.add(c_id)
+            return max(avail, key=_key)
 
-        e_cand = next((p for p in evening_pool if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if not e_cand and sorted_all:
-            e_cand = next((p for p in sorted_all if (p.get("id") or p.get("poi_id")) not in chosen_ids_today), None)
-        if e_cand:
-            c_id = e_cand.get("id") or e_cand.get("poi_id")
-            selected_day_pois.append(e_cand)
-            used_poi_ids.add(c_id)
-            chosen_ids_today.add(c_id)
-
+        for pool in (morning_pool, lunch_pool, afternoon_pool, evening_pool):
+            cand = _pick_near(pool) or _pick_near(sorted_all)
+            if cand:
+                c_id = cand.get("id") or cand.get("poi_id")
+                selected_day_pois.append(cand)
+                used_poi_ids.add(c_id)
+                chosen_ids_today.add(c_id)
         # Build day stops with schedule feasibility & travel times
         slot_schedules = [
             ("08:30", "10:30", 120, "08:30 - 10:30"),
@@ -779,10 +816,9 @@ def generate_itinerary(params: GenerateItineraryInput) -> GenerateItineraryOutpu
                 p_lookup_id = poi.get("poi_id") or poi.get("id") or ""
                 facts_resp = get_poi_explanation_facts(p_lookup_id)
                 if facts_resp and facts_resp.facts:
-                    first_fact = facts_resp.facts[0]
-                    kg_reason = f"Đồ thị tri thức: {first_fact.relationship} -> {first_fact.target_name} ({first_fact.target_type})."
                     from app.db.neo4j import get_driver
                     kg_src = "live_neo4j" if get_driver() is not None else "relational_projection"
+                    kg_reason = None  # không lộ quan hệ thô Neo4j; dùng mô tả thân thiện bên dưới
             except Exception:
                 kg_reason = None
 
@@ -817,7 +853,7 @@ def generate_itinerary(params: GenerateItineraryInput) -> GenerateItineraryOutpu
                     cost_status=cost_status_val,
                     green_score=computed_gs,
                     selection_reason=(
-                        f"Phù hợp sở thích {'/'.join(params.interests) if params.interests else 'du lịch bền vững'} "
+                        f"Phù hợp sở thích {'/'.join(_format_interest_list(params.interests)) if params.interests else 'du lịch bền vững'} "
                         f"(điểm thực hành xanh {computed_gs}/100{', cơ sở bản địa' if poi.get('is_local_business') else ''})."
                     ),
                     kg_explanation=kg_reason,

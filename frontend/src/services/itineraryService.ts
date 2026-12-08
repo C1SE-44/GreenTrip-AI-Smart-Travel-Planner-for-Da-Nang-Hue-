@@ -607,6 +607,18 @@ export function createEmptyItinerary(trip: UserTrip): TripItinerary {
   };
 }
 
+function normalizePoiMatchKey(value: string): string {
+  // Chuẩn hóa i/y tiếng Việt (Mì/Mỳ Quảng, Thủy/Thuỷ) và bỏ dấu để khớp chính xác tên địa điểm giữa gói mẫu và danh mục.
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/y/g, 'i')
+    .replace(/\s+/g, ' ');
+}
+
 export function matchPoiForStop(
   rawId?: string | null,
   rawName?: string | null,
@@ -622,9 +634,13 @@ export function matchPoiForStop(
   const exact = allPois.find((p) => p.name.trim().toLowerCase() === key);
   if (exact) return exact;
 
+  const normalizedKey = normalizePoiMatchKey(key);
+  const normalizedExact = allPois.find((p) => normalizePoiMatchKey(p.name) === normalizedKey);
+  if (normalizedExact) return normalizedExact;
+
   const cleanTokens = [
-    key,
-    ...key
+    normalizedKey,
+    ...normalizedKey
       .replace(/\([^)]*\)/g, '')
       .split(/[&–-]/)
       .map((t) => t.trim())
@@ -632,7 +648,7 @@ export function matchPoiForStop(
   ];
 
   return allPois.find((p) => {
-    const pName = p.name.trim().toLowerCase();
+    const pName = normalizePoiMatchKey(p.name);
     return cleanTokens.some((tok) => (tok.length >= 5 && pName.includes(tok)) || (pName.length >= 5 && tok.includes(pName)));
   });
 }
@@ -2051,6 +2067,7 @@ export function optimizeDayRouteOrder(
   let timedPlaces = optimizedPlaces;
   if (timedMinutes.length > 0) {
     let cursor = Math.min(...timedMinutes);
+    let prevTimedStop: ItineraryStop | null = null;
     const restWindows = rests
       .filter((r) => r.start_time && r.end_time)
       .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
@@ -2058,6 +2075,19 @@ export function optimizeDayRouteOrder(
 
     timedPlaces = optimizedPlaces.map((stop) => {
       if (!stop.start_time && !stop.end_time) return stop;
+      if (prevTimedStop) {
+        const prevCoord = resolveStopCoordinates(prevTimedStop, poiById);
+        const currCoord = resolveStopCoordinates(stop, poiById);
+        let travelGapMin = 15;
+        if (prevCoord && currCoord) {
+          const straightKm = distanceKm(prevCoord, currCoord);
+          if (straightKm !== null && Number.isFinite(straightKm)) {
+            const roadKm = straightKm * ROAD_DETOUR_FACTOR;
+            travelGapMin = Math.max(15, Math.ceil((roadKm / 26) * 60));
+          }
+        }
+        cursor += travelGapMin;
+      }
       const dur =
         stop.duration_minutes ||
         (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) ||
@@ -2069,7 +2099,8 @@ export function optimizeDayRouteOrder(
       }
       const clampedStart = Math.min(cursor, 21 * 60 + 30);
       const clampedEnd = Math.min(clampedStart + dur, 23 * 60);
-      cursor = clampedEnd + 15;
+      cursor = clampedEnd;
+      prevTimedStop = stop;
       return {
         ...stop,
         start_time: timeFromMinutes(clampedStart),
@@ -2132,11 +2163,11 @@ export function optimizeItineraryRouteOrder(
 
 export type RouteTransportMode = 'driving' | 'motorcycle' | 'transit' | 'walking';
 
-// # ponytail: Urban Vietnam passenger-km emissions baseline (g CO2e/km) aligned with DEFRA/IEA averages.
+// # ponytail: Urban Vietnam passenger-km emissions baseline (g CO2e/p-km) aligned with backend emission_factors.py.
 export const TRANSPORT_EMISSION_FACTORS_G_PER_KM: Record<RouteTransportMode, number> = {
   driving: 171,
   motorcycle: 72,
-  transit: 40,
+  transit: 42,
   walking: 0,
 };
 
@@ -2147,7 +2178,7 @@ export const TRANSPORT_MODES_META: ReadonlyArray<{
 }> = [
   { id: 'driving', label: 'Ô tô', gramsPerKm: 171 },
   { id: 'motorcycle', label: 'Xe máy', gramsPerKm: 72 },
-  { id: 'transit', label: 'Buýt xanh', gramsPerKm: 40 },
+  { id: 'transit', label: 'Buýt xanh', gramsPerKm: 42 },
   { id: 'walking', label: 'Đi bộ', gramsPerKm: 0 },
 ];
 
@@ -2161,12 +2192,14 @@ export interface RouteCarbonEstimate {
 
 export function estimateCarbonFootprint(
   distanceMeters: number,
-  mode: RouteTransportMode
+  mode: RouteTransportMode,
+  peopleCount = 1
 ): RouteCarbonEstimate {
   const safeKm = Math.max(0, Number.isFinite(distanceMeters) ? distanceMeters : 0) / 1000;
+  const safePeople = Math.max(1, Number.isFinite(peopleCount) ? Math.round(peopleCount) : 1);
   const factor = TRANSPORT_EMISSION_FACTORS_G_PER_KM[mode] ?? TRANSPORT_EMISSION_FACTORS_G_PER_KM.driving;
-  const co2Grams = Math.round(safeKm * factor);
-  const baselineCarGrams = Math.round(safeKm * TRANSPORT_EMISSION_FACTORS_G_PER_KM.driving);
+  const co2Grams = Math.round(safeKm * factor * safePeople);
+  const baselineCarGrams = Math.round(safeKm * TRANSPORT_EMISSION_FACTORS_G_PER_KM.driving * safePeople);
   const savedGrams = Math.max(0, baselineCarGrams - co2Grams);
   const savedPercent = baselineCarGrams > 0 ? Math.round((savedGrams / baselineCarGrams) * 100) : 0;
 
@@ -2761,10 +2794,19 @@ export function optimizeDays(
  * Tự động phân tích ngày bắt đầu từ chuỗi ngày của UserTrip
  * Hỗ trợ các định dạng: "1 - 5 thg 11", "Ngày 1 – 5 tháng 11", "14 – 18 thg 11, 2026", "Từ 16 thg 11", ISO date "2026-11-14"
  */
-export function parseStartDateFromTrip(startDateStr?: string | null): { day: number; month: number; year: number } {
-  const defaultYear = 2026;
+export function parseStartDateFromTrip(
+  startDateStr?: string | null,
+  referenceDate: Date = new Date()
+): { day: number; month: number; year: number } {
+  const tomorrow = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate() + 1);
+  const fallback = {
+    day: tomorrow.getDate(),
+    month: tomorrow.getMonth() + 1,
+    year: tomorrow.getFullYear(),
+  };
+  const defaultYear = referenceDate.getFullYear();
   if (!startDateStr || !startDateStr.trim()) {
-    return { day: 1, month: 11, year: defaultYear };
+    return fallback;
   }
 
   const raw = startDateStr.trim();
@@ -2772,7 +2814,7 @@ export function parseStartDateFromTrip(startDateStr?: string | null): { day: num
   // 1. Dạng ISO: "2026-11-14"
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     const [y, m, d] = raw.split('-').map(Number);
-    return { day: d || 1, month: m || 11, year: y || defaultYear };
+    return { day: d || fallback.day, month: m || fallback.month, year: y || defaultYear };
   }
 
   // 2. Dạng khoảng ngày: "Ngày 1 – 5 tháng 11", "1 - 5 thg 11", "14 – 17 thg 11, 2026"
@@ -2805,7 +2847,7 @@ export function parseStartDateFromTrip(startDateStr?: string | null): { day: num
     };
   }
 
-  return { day: 1, month: 11, year: defaultYear };
+  return fallback;
 }
 
 /**
@@ -2969,18 +3011,54 @@ export interface IndoorSwapSuggestion {
   reason: string;
 }
 
+/** Shared constraint check for swapping a stop into another POI (opening hours + max 1 cafe/day). */
+function isCandidateAllowedForStopSwap(
+  cand: Poi,
+  stop: ItineraryStop,
+  dayDate: string | null | undefined,
+  cafeStopIdsInDay: Set<string>
+): boolean {
+  const probeStop: ItineraryStop = {
+    ...stop,
+    poi_id: cand.id,
+    title: cand.name,
+    category: cand.category,
+  };
+  const oh = checkStopOpeningHours(probeStop, cand, dayDate);
+  if (oh.status === 'closed' || oh.status === 'outside_hours') {
+    return false;
+  }
+  const candIsCafe = experienceGroup(cand, probeStop) === 'cafe';
+  if (candIsCafe) {
+    const hasOtherCafe = Array.from(cafeStopIdsInDay).some((id) => id !== stop.stop_id);
+    if (hasOtherCafe) return false;
+  }
+  return true;
+}
+
 export function suggestIndoorAlternativesForDay(
   day: ItineraryDay,
   allPois: Poi[],
   usedPoiIds: Set<string>,
-  fallbackCity = 'Đà Nẵng'
+  fallbackCity = 'Đà Nẵng',
+  options?: { maxAdditionalCostPerPerson?: number | null }
 ): IndoorSwapSuggestion[] {
   const poiById = new Map(allPois.map((p) => [p.id, p]));
   const scheduledInDay = new Set(
     day.stops.map((s) => s.poi_id).filter((id): id is string => Boolean(id))
   );
+  const cafeStopIdsInDay = new Set(
+    day.stops
+      .filter((s) => s.stop_type !== 'rest')
+      .filter((s) => experienceGroup(s.poi_id ? poiById.get(s.poi_id) : undefined, s) === 'cafe')
+      .map((s) => s.stop_id)
+  );
   const chosenIds = new Set<string>();
   const swaps: IndoorSwapSuggestion[] = [];
+  const maxExtraCost =
+    options?.maxAdditionalCostPerPerson != null && Number.isFinite(options.maxAdditionalCostPerPerson)
+      ? options.maxAdditionalCostPerPerson
+      : null;
 
   for (const stop of day.stops) {
     if (stop.stop_type === 'rest') continue;
@@ -2990,18 +3068,29 @@ export function suggestIndoorAlternativesForDay(
     const targetCity = normalizeCityLabel(stop.city || matched?.city || fallbackCity);
     const origin = resolveStopCoordinates(stop, poiById);
 
-    const candidates = allPois.filter((cand) => {
+    const eligibleCandidates = allPois.filter((cand) => {
       if (cand.category === 'luu-tru') return false;
       if (normalizeCityLabel(cand.city) !== targetCity) return false;
       if (cand.id === stop.poi_id || scheduledInDay.has(cand.id) || usedPoiIds.has(cand.id) || chosenIds.has(cand.id)) {
         return false;
       }
-      return !isPoiOutdoor(cand);
+      if (isPoiOutdoor(cand)) return false;
+      return isCandidateAllowedForStopSwap(cand, stop, day.date, cafeStopIdsInDay);
     });
 
-    if (candidates.length === 0) continue;
+    if (eligibleCandidates.length === 0) continue;
 
-    const ranked = candidates
+    const currentCost = matched?.estimatedCost ?? 0;
+    const withinBudget =
+      maxExtraCost !== null
+        ? eligibleCandidates.filter(
+            (cand) => cand.estimatedCost == null || cand.estimatedCost <= currentCost + maxExtraCost
+          )
+        : [];
+    const pool = withinBudget.length > 0 ? withinBudget : eligibleCandidates;
+    const exceededBudgetNote = maxExtraCost !== null && withinBudget.length === 0;
+
+    const ranked = pool
       .map((cand) => {
         const rawDist =
           origin && Number.isFinite(cand.lat) && Number.isFinite(cand.lng)
@@ -3021,11 +3110,31 @@ export function suggestIndoorAlternativesForDay(
 
     const best = ranked[0];
     chosenIds.add(best.cand.id);
+    const replacementProbe: ItineraryStop = {
+      ...stop,
+      poi_id: best.cand.id,
+      title: best.cand.name,
+      category: best.cand.category,
+    };
+    if (experienceGroup(best.cand, replacementProbe) === 'cafe') {
+      cafeStopIdsInDay.add(stop.stop_id);
+    } else {
+      cafeStopIdsInDay.delete(stop.stop_id);
+    }
+
     const walkMinutes = best.dist > 0 ? Math.max(1, Math.round((best.dist / 4.5) * 60)) : 0;
-    const reason =
+    const notes: string[] = [];
+    if (best.dist > 10) {
+      notes.push(`cách điểm cũ ${best.dist.toFixed(1)} km — lưu ý thời gian quay về trung tâm khi mưa lớn`);
+    }
+    if (exceededBudgetNote) {
+      notes.push('có thể vượt trần ngân sách dự kiến');
+    }
+    const baseReason =
       best.dist > 0
         ? `Không gian trong nhà tại ${targetCity}, cách điểm cũ ${best.dist.toFixed(1)} km`
         : `Không gian trong nhà tại ${targetCity}, an toàn khi trời mưa`;
+    const reason = notes.length > 0 ? `${baseReason} (${notes.join('; ')})` : baseReason;
 
     swaps.push({
       originalStop: stop,
@@ -3062,14 +3171,21 @@ export function suggestNearbyAlternativesForStop(
   const scheduledInDay = new Set(
     day.stops.map((s) => s.poi_id).filter((id): id is string => Boolean(id))
   );
+  const cafeStopIdsInDay = new Set(
+    day.stops
+      .filter((s) => s.stop_type !== 'rest')
+      .filter((s) => experienceGroup(s.poi_id ? poiById.get(s.poi_id) : undefined, s) === 'cafe')
+      .map((s) => s.stop_id)
+  );
   const origin = resolveStopCoordinates(targetStop, poiById);
 
   const candidates = allPois.filter((cand) => {
+    if (cand.category === 'luu-tru') return false;
     if (normalizeCityLabel(cand.city) !== targetCity) return false;
     if (cand.id === targetStop.poi_id || scheduledInDay.has(cand.id) || usedPoiIds.has(cand.id)) {
       return false;
     }
-    return true;
+    return isCandidateAllowedForStopSwap(cand, targetStop, day.date, cafeStopIdsInDay);
   });
 
   const localAuthenticCandidates = preferLocalAuthentic
@@ -3088,14 +3204,17 @@ export function suggestNearbyAlternativesForStop(
           : 0;
       const dist = Math.round(rawDist * 100) / 100;
       const walkMinutes = dist > 0 ? Math.max(1, Math.round((dist / 4.5) * 60)) : 0;
-      const ecoVal = poi.ecoScore || 85;
+      const ecoSuffix =
+        typeof poi.ecoScore === 'number' && Number.isFinite(poi.ecoScore)
+          ? ` · Eco ${Math.round(poi.ecoScore)}`
+          : '';
       const authStatus = evaluateStopLocalAuthentic(poi);
       const localPrefix =
         preferLocalAuthentic && authStatus.badgeLabel ? `${authStatus.badgeLabel} · ` : '';
       const reason =
         dist > 0
-          ? `${localPrefix}Cách ${dist.toFixed(1)} km (~${walkMinutes} phút đi bộ) · Eco ${ecoVal}`
-          : `${localPrefix}Cùng khu vực ${targetCity} · Eco ${ecoVal}`;
+          ? `${localPrefix}Cách ${dist.toFixed(1)} km (~${walkMinutes} phút đi bộ)${ecoSuffix}`
+          : `${localPrefix}Cùng khu vực ${targetCity}${ecoSuffix}`;
       return { poi, distanceKm: dist, walkMinutes, reason, authStatus };
     })
     .sort((a, b) => {
@@ -3171,6 +3290,7 @@ export interface TripBudgetSummary {
   remaining: number | null;
   isOverBudget: boolean;
   percentUsed: number;
+  unknownCostStopsCount: number;
 }
 
 export function computeTripBudgetSummary(
@@ -3181,16 +3301,17 @@ export function computeTripBudgetSummary(
 ): TripBudgetSummary {
   const safePeople = Math.max(1, Number.isFinite(peopleCount) ? peopleCount : 1);
   let totalCost = 0;
+  let unknownCostStopsCount = 0;
 
   for (const day of days) {
     for (const stop of day.stops) {
       if (stop.stop_type === 'rest') continue;
       const poi = stop.poi_id ? poiById.get(stop.poi_id) : undefined;
-      const unitCost =
-        poi?.estimatedCost != null && Number.isFinite(poi.estimatedCost)
-          ? Math.max(0, poi.estimatedCost)
-          : 0;
-      totalCost += unitCost * safePeople;
+      if (poi?.estimatedCost == null || !Number.isFinite(poi.estimatedCost)) {
+        unknownCostStopsCount += 1;
+        continue;
+      }
+      totalCost += Math.max(0, poi.estimatedCost) * safePeople;
     }
   }
 
@@ -3203,6 +3324,7 @@ export function computeTripBudgetSummary(
       remaining: cleanMax - totalCost,
       isOverBudget: totalCost > cleanMax,
       percentUsed: Math.round((totalCost / cleanMax) * 100),
+      unknownCostStopsCount,
     };
   }
 
@@ -3212,6 +3334,7 @@ export function computeTripBudgetSummary(
     remaining: null,
     isOverBudget: false,
     percentUsed: 0,
+    unknownCostStopsCount,
   };
 }
 
@@ -3339,7 +3462,7 @@ export type OptimizationTradeoffMode = 'fast' | 'budget' | 'green_local';
 
 export interface ItineraryResearchMetrics {
   routeFeasibilityPct: number;
-  userSatisfactionScore: number;
+  userSatisfactionScore: number | null;
   diversityPct: number;
   emissionReductionPct: number;
   localBusinessExposurePct: number;
@@ -3372,7 +3495,8 @@ export function isCommunityLocalStop(poi: Poi): boolean {
 export function computeItineraryResearchMetrics(
   days: ItineraryDay[],
   poiById: Map<string, Poi>,
-  transportMode: RouteTransportMode
+  transportMode: RouteTransportMode,
+  peopleCount = 1
 ): ItineraryResearchMetrics {
   let totalRoadKm = 0;
   let activeStopsCount = 0;
@@ -3421,9 +3545,9 @@ export function computeItineraryResearchMetrics(
 
   const penalty = intercityDays * 30 + openingConflictCount * 12 + peakHourConflictCount * 5;
   const routeFeasibilityPct = activeStopsCount === 0 ? 100 : Math.max(0, Math.min(100, 100 - penalty));
-  const userSatisfactionScore = ratingCount > 0 ? Math.round((ratingSum / ratingCount) * 10) / 10 : 4.6;
+  const userSatisfactionScore = ratingCount > 0 ? Math.round((ratingSum / ratingCount) * 10) / 10 : null;
   const diversityPct = activeStopsCount === 0 ? 0 : Math.min(100, Math.round((categories.size / 4) * 100));
-  const carbon = estimateCarbonFootprint(totalRoadKm * 1000, transportMode);
+  const carbon = estimateCarbonFootprint(totalRoadKm * 1000, transportMode, peopleCount);
   const localBusinessExposurePct = activeStopsCount > 0 ? Math.round((localCount / activeStopsCount) * 100) : 0;
 
   return {
@@ -3457,7 +3581,7 @@ export function optimizeItineraryWithTradeoff(
   peopleCount = 2
 ): TradeoffOptimizationResult {
   const poiById = new Map(allPois.map((p) => [p.id, p]));
-  const beforeMetrics = computeItineraryResearchMetrics(days, poiById, currentTransportMode);
+  const beforeMetrics = computeItineraryResearchMetrics(days, poiById, currentTransportMode, peopleCount);
   const beforeBudget = computeTripBudgetSummary(days, poiById, peopleCount);
 
   // Step 1: Always eliminate zig-zag ordering first
@@ -3539,7 +3663,7 @@ export function optimizeItineraryWithTradeoff(
     nextDays = optimizeItineraryRouteOrder(nextDays, poiById).days;
   }
 
-  const afterMetrics = computeItineraryResearchMetrics(nextDays, poiById, recommendedTransportMode);
+  const afterMetrics = computeItineraryResearchMetrics(nextDays, poiById, recommendedTransportMode, peopleCount);
   const afterBudget = computeTripBudgetSummary(nextDays, poiById, peopleCount);
 
   const kmDelta = Math.round((afterMetrics.totalRoadKm - beforeMetrics.totalRoadKm) * 10) / 10;

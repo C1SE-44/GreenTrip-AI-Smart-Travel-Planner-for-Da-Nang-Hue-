@@ -54,7 +54,9 @@ test('Home View: HomeDashboardView renders Airbnb-style real POI carousels, 4 AP
   const exploreContent = fs.readFileSync(explorePagePath, 'utf8');
 
   assert.ok(content.includes('HomeCarouselSection'), 'Must render horizontal POI carousel sections');
-  assert.ok(content.includes('<PoiImage'), 'Must use PoiImage component for POI cards');
+  assert.ok(content.includes('<ExplorePoiCard'), 'Home must reuse the shared Explore POI card');
+  const sharedCard = fs.readFileSync(path.resolve('src/components/explore/ExplorePoiCard.tsx'), 'utf8');
+  assert.ok(sharedCard.includes('<PoiImage'), 'Shared POI cards must preserve PoiImage fallbacks');
   assert.ok(content.includes('poisLoading') && content.includes('poisError') && content.includes('Thử lại'), 'Must handle loading, error, empty and populated states');
   assert.ok(exploreContent.includes('onSelectPoi={(poi) => handleOpenFullDetail(poi.id)}'), 'ExplorePage must wire onSelectPoi for /home cards');
 });

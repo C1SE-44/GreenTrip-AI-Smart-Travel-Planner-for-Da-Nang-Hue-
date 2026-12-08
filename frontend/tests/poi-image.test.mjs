@@ -11,6 +11,7 @@ test('PoiImage enforces lazy loading, no-referrer, deterministic fallback and in
   assert.ok(source.includes('getDeterministicImage'), 'PoiImage must use deterministic category fallback');
   assert.ok(source.includes('INLINE_FALLBACK_SVG'), 'PoiImage must provide inline SVG final fallback');
   assert.ok(source.includes('errorTier'), 'PoiImage must cap error retries to avoid infinite onError loops');
+  assert.ok(source.includes('isBlockedExternalImageUrl'), 'PoiImage must bypass known ORB-blocked grass-cs Google image URLs before triggering network errors');
 });
 
 test('Key POI cards, detail views, planner stops, and saved collections use PoiImage', () => {
@@ -18,7 +19,7 @@ test('Key POI cards, detail views, planner stops, and saved collections use PoiI
     '../src/components/explore/ExplorePoiCard.tsx',
     '../src/components/poi/PoiCard.tsx',
     '../src/components/poi/PoiDetailSection.tsx',
-    '../src/components/planner/ItineraryIdeasCarousel.tsx',
+    '../src/components/planner/RecommendationPoiCard.tsx',
     '../src/components/planner/TripOverviewView.tsx',
     '../src/components/planner/TripItineraryView.tsx',
     '../src/components/planner/IdeationChatView.tsx',

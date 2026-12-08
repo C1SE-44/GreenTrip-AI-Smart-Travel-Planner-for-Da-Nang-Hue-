@@ -37,16 +37,17 @@ export default function TripBudgetModal({
         <button
           type="button"
           onClick={onClose}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-black hover:bg-gray-100 transition absolute top-5 right-5 cursor-pointer"
+          aria-label="Đóng"
+          className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-600 hover:text-black hover:bg-gray-100 transition absolute top-4 right-4 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
           title="Đóng"
         >
-          <X size={18} strokeWidth={2.5} />
+          <X size={18} strokeWidth={2.5} aria-hidden="true" />
         </button>
 
         {/* Tiêu đề & Phụ đề */}
         <div className="mb-5 pr-8">
           <h3 className="text-[19px] font-bold text-gray-950">Phân loại ngân sách chuyến đi</h3>
-          <p className="text-[12.5px] text-gray-500 mt-0.5">
+          <p className="text-[12.5px] text-neutral-600 mt-0.5">
             Chọn mức chi tiêu riêng theo từng nhóm để nhận gợi ý địa điểm chính xác theo nhu cầu thực tế
           </p>
         </div>
@@ -59,7 +60,7 @@ export default function TripBudgetModal({
               <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
                 <span>🍽️</span> Ăn uống &amp; Ẩm thực
               </span>
-              <span className="text-[11px] font-medium text-gray-500">
+              <span className="text-xs font-medium text-neutral-600">
                 {categoryBudgets.dining === 'any'
                   ? 'Mọi mức giá'
                   : DINING_BUDGET_OPTIONS.find((o) => o.id === categoryBudgets.dining)?.sub}
@@ -99,7 +100,7 @@ export default function TripBudgetModal({
               <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
                 <span>🏨</span> Lưu trú &amp; Khách sạn
               </span>
-              <span className="text-[11px] font-medium text-gray-500">
+              <span className="text-xs font-medium text-neutral-600">
                 {categoryBudgets.lodging === 'any'
                   ? 'Mọi loại phòng'
                   : LODGING_BUDGET_OPTIONS.find((o) => o.id === categoryBudgets.lodging)?.sub}
@@ -139,7 +140,7 @@ export default function TripBudgetModal({
               <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
                 <span>🎡</span> Hoạt động &amp; Tham quan
               </span>
-              <span className="text-[11px] font-medium text-gray-500">
+              <span className="text-xs font-medium text-neutral-600">
                 {categoryBudgets.activities === 'any'
                   ? 'Mọi hoạt động'
                   : ACTIVITIES_BUDGET_OPTIONS.find((o) => o.id === categoryBudgets.activities)?.sub}

@@ -1,5 +1,33 @@
+import PlannerSwitch from './PlannerSwitch';
+import { useEffect, useRef } from 'react';
 import { Calendar as CalendarIcon, Minus, Plus, X } from 'lucide-react';
 import DateRangeCalendar from './DateRangeCalendar';
+
+/** Parameter dialogs keep keyboard focus inside and return it to the opening control. */
+function useParameterDialog(onClose: () => void) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const node = dialog.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusable = () => Array.from(node?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]') ?? []).filter((item) => item.getClientRects().length > 0);
+    focusable()[0]?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close.current(); }
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    node?.addEventListener('keydown', onKeyDown);
+    return () => { node?.removeEventListener('keydown', onKeyDown); if (opener?.isConnected) opener.focus(); };
+  }, []);
+  return dialog;
+}
+
 
 interface TripWhereModalProps {
   whereTarget: string;
@@ -18,8 +46,9 @@ export function TripWhereModal({
   onClose,
   onSave,
 }: TripWhereModalProps) {
+  const dialogRef = useParameterDialog(onClose);
   return (
-    <div
+    <div ref={dialogRef} data-planner-surface="parameters" role="dialog" aria-modal="true" aria-label="Chọn điểm đến"
       className="fixed inset-0 z-[600] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
       onClick={onClose}
     >
@@ -28,13 +57,13 @@ export function TripWhereModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center mb-6">
-          <button
+          <button type="button" aria-label="Đóng chọn điểm đến"
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer"
           >
             <X size={18} />
           </button>
-          <div className="text-[16px] font-bold text-black">Ở đâu</div>
+          <div className="text-[16px] font-bold text-black">Điểm đến</div>
           <div className="w-8"></div>
         </div>
 
@@ -49,13 +78,7 @@ export function TripWhereModal({
           />
           <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
             <span className="text-[12px] font-bold text-black">Đi bằng ô tô?</span>
-            <button
-              type="button"
-              onClick={onToggleByCar}
-              className={`w-9 h-5 rounded-full flex items-center p-0.5 transition-colors cursor-pointer ${byCar ? 'bg-black' : 'bg-gray-200'}`}
-            >
-              <div className={`w-4 h-4 rounded-full bg-white shadow-xs transition-transform ${byCar ? 'translate-x-4' : 'translate-x-0'}`}></div>
-            </button>
+            <PlannerSwitch label="Đi bằng ô tô" checked={byCar} onToggle={onToggleByCar} />
           </div>
         </div>
 
@@ -140,8 +163,9 @@ export function TripWhenModal({
   onClose,
   onSave,
 }: TripWhenModalProps) {
+  const dialogRef = useParameterDialog(onClose);
   return (
-    <div
+    <div ref={dialogRef} data-planner-surface="parameters" role="dialog" aria-modal="true" aria-label="Thời gian chuyến đi"
       className="fixed inset-0 z-[600] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
       onClick={onClose}
     >
@@ -150,7 +174,7 @@ export function TripWhenModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Nút X đóng */}
-        <button
+        <button type="button" aria-label="Đóng thời gian chuyến đi"
           onClick={onClose}
           className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer absolute top-6 left-6"
         >
@@ -159,7 +183,7 @@ export function TripWhenModal({
 
         {/* Header: Title Khi + Pill switch Ngày tháng / Linh hoạt */}
         <div className="flex flex-col items-center mb-6">
-          <div className="text-[17px] font-bold text-black mb-3">Khi</div>
+          <div className="text-[17px] font-bold text-black mb-3">Thời gian</div>
           <div className="bg-gray-100 p-1 rounded-full flex gap-1">
             <button
               type="button"
@@ -301,8 +325,9 @@ export function TripWhoModal({
   onClose,
   onSave,
 }: TripWhoModalProps) {
+  const dialogRef = useParameterDialog(onClose);
   return (
-    <div
+    <div ref={dialogRef} data-planner-surface="parameters" role="dialog" aria-modal="true" aria-label="Số khách"
       className="fixed inset-0 z-[600] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
       onClick={onClose}
     >
@@ -311,14 +336,14 @@ export function TripWhoModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-start mb-6">
-          <button
+          <button type="button" aria-label="Đóng số khách"
             onClick={onClose}
             className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer"
           >
             <X size={18} />
           </button>
           <div className="text-center">
-            <div className="font-bold text-black text-[16px]">Ai</div>
+            <div className="font-bold text-black text-[16px]">Số khách</div>
             <div className="text-gray-400 text-[12px] font-light">{adults + childrenCount + infants + pets} du khách</div>
           </div>
           <div className="w-8 h-8"></div>
@@ -334,6 +359,7 @@ export function TripWhoModal({
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                aria-label="Giảm số người lớn"
                 onClick={() => onChangeAdults(Math.max(1, adults - 1))}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -342,6 +368,7 @@ export function TripWhoModal({
               <span className="w-5 text-center text-[14px] font-bold">{adults}</span>
               <button
                 type="button"
+                aria-label="Tăng số người lớn"
                 onClick={() => onChangeAdults(adults + 1)}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -353,12 +380,13 @@ export function TripWhoModal({
           {/* Những đứa trẻ */}
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-[14px] font-bold text-black">Những đứa trẻ</div>
+              <div className="text-[14px] font-bold text-black">Trẻ em</div>
               <div className="text-[12px] text-gray-400 font-light">Độ tuổi 2–12</div>
             </div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                aria-label="Giảm số trẻ em"
                 onClick={() => onChangeChildren(Math.max(0, childrenCount - 1))}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -367,6 +395,7 @@ export function TripWhoModal({
               <span className="w-5 text-center text-[14px] font-bold">{childrenCount}</span>
               <button
                 type="button"
+                aria-label="Tăng số trẻ em"
                 onClick={() => onChangeChildren(childrenCount + 1)}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -384,6 +413,7 @@ export function TripWhoModal({
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                aria-label="Giảm số trẻ sơ sinh"
                 onClick={() => onChangeInfants(Math.max(0, infants - 1))}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -392,6 +422,7 @@ export function TripWhoModal({
               <span className="w-5 text-center text-[14px] font-bold">{infants}</span>
               <button
                 type="button"
+                aria-label="Tăng số trẻ sơ sinh"
                 onClick={() => onChangeInfants(infants + 1)}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -409,6 +440,7 @@ export function TripWhoModal({
             <div className="flex items-center gap-3">
               <button
                 type="button"
+                aria-label="Giảm số thú cưng"
                 onClick={() => onChangePets(Math.max(0, pets - 1))}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >
@@ -417,6 +449,7 @@ export function TripWhoModal({
               <span className="w-5 text-center text-[14px] font-bold">{pets}</span>
               <button
                 type="button"
+                aria-label="Tăng số thú cưng"
                 onClick={() => onChangePets(pets + 1)}
                 className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center hover:border-gray-400 cursor-pointer"
               >

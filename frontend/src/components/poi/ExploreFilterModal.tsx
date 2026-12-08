@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Clock, CloudRain, Compass, Leaf, Loader2, Ticket, X } from 'lucide-react';
+import { Clock, CloudRain, Compass, Leaf, Loader2, Ticket } from 'lucide-react';
+import { AppModalShell, AppPillButton } from '@/components/ui';
 import type { Poi } from '@/data/pois';
 import { evaluateLocalAuthentic } from '@/data/pois';
 import { isPoiEcoCertified } from '@/services/poi';
@@ -763,18 +764,6 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
     }
   }, [isOpen, values, activeTab]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   // ── LIVE COUNT TÍNH THEO DATA THẬT ──
   const liveMatchingPois = useMemo(() => {
     if (!allPois || allPois.length === 0) return null;
@@ -982,39 +971,43 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
-      {/* 1. Backdrop */}
-      <div
-        onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-[3px] transition-opacity"
-        aria-hidden="true"
-      />
-
-      {/* 2. Dialog Shell (Airbnb Filters Modal Style) */}
-      <div
-        className="relative w-full max-w-[580px] bg-white rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh] sm:max-h-[85vh] animate-fadeInScale"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="filter-modal-title"
-      >
-        {/* ── HEADER ── */}
-        <div className="relative px-6 py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-10 h-10 rounded-full hover:bg-neutral-100 text-neutral-900 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            aria-label="Đóng bộ lọc"
+    <AppModalShell
+      title="Bộ lọc"
+      titleId="filter-modal-title"
+      closeLabel="Đóng bộ lọc"
+      onClose={onClose}
+      maxWidthClass="max-w-[580px]"
+      zIndexClass="z-[70]"
+      bodyClassName="space-y-6 auto-hide-scrollbar"
+      footerClassName="flex-row items-center justify-between sm:justify-between"
+      footer={
+        <>
+          <AppPillButton
+            variant="ghost"
+            onClick={handleClear}
+            disabled={isDefaultState || isApplying}
+            className="px-3 text-sm underline underline-offset-4 disabled:no-underline"
           >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
-          <h2 id="filter-modal-title" className="text-base font-bold text-neutral-950 tracking-tight">
-            Bộ lọc
-          </h2>
-          <div className="w-10" />
-        </div>
-
-        {/* ── SCROLLABLE BODY ── */}
-        <div className="px-6 py-5 space-y-6 overflow-y-auto overscroll-contain flex-1 auto-hide-scrollbar">
+            Xóa tất cả
+          </AppPillButton>
+          <AppPillButton
+            variant="primary"
+            onClick={handleApplyWithFeedback}
+            disabled={isApplying}
+            className="min-h-[42px] px-6 text-sm"
+          >
+            {isApplying ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-white" aria-hidden="true" />
+                <span>Đang áp dụng…</span>
+              </>
+            ) : (
+              <span>{liveCount > 0 ? `Xem ${liveCount} địa điểm` : 'Xem địa điểm'}</span>
+            )}
+          </AppPillButton>
+        </>
+      }
+    >
 
           {/* 0. Gợi ý nhanh cho bạn (Airbnb "Recommended for you" 4 square icon cards) */}
           <div className="border-b border-neutral-200 pb-6">
@@ -1178,24 +1171,22 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                   const isSelected = subCategories.includes(id);
                   const count = getSubCategoryCount(id);
                   return (
-                    <button
+                    <AppPillButton
                       key={id}
-                      type="button"
+                      variant="secondary"
+                      size="md"
+                      active={isSelected}
                       aria-pressed={isSelected}
                       onClick={() => toggleArrayItem(subCategories, id, setSubCategories)}
-                      className={`min-h-[40px] px-3.5 py-2 rounded-full border text-xs transition cursor-pointer flex items-center gap-1.5 ${
-                        isSelected
-                          ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                          : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                      } ${count === 0 && !isSelected ? 'opacity-45' : ''}`}
+                      className={`min-h-[40px] py-2 ${count === 0 && !isSelected ? 'opacity-45' : ''}`.trim()}
                     >
                       <span>{label}</span>
                       {count !== null && (
-                        <span className={`text-xs ${isSelected ? 'text-neutral-300' : 'text-neutral-600'}`}>
+                        <span className={isSelected ? 'text-neutral-300' : 'text-neutral-600'}>
                           ({count})
                         </span>
                       )}
-                    </button>
+                    </AppPillButton>
                   );
                 })}
               </div>
@@ -1216,24 +1207,22 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                   const isSelected = features.includes(id);
                   const count = getFeatureCount(id);
                   return (
-                    <button
+                    <AppPillButton
                       key={id}
-                      type="button"
+                      variant="secondary"
+                      size="md"
+                      active={isSelected}
                       aria-pressed={isSelected}
                       onClick={() => toggleArrayItem(features, id, setFeatures)}
-                      className={`min-h-[40px] px-3.5 py-2 rounded-full border text-xs transition cursor-pointer flex items-center gap-1.5 ${
-                        isSelected
-                          ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                          : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                      } ${count === 0 && !isSelected ? 'opacity-45' : ''}`}
+                      className={`min-h-[40px] py-2 ${count === 0 && !isSelected ? 'opacity-45' : ''}`.trim()}
                     >
                       <span>{label}</span>
                       {count !== null && (
-                        <span className={`text-xs ${isSelected ? 'text-neutral-300' : 'text-neutral-600'}`}>
+                        <span className={isSelected ? 'text-neutral-300' : 'text-neutral-600'}>
                           ({count})
                         </span>
                       )}
-                    </button>
+                    </AppPillButton>
                   );
                 })}
               </div>
@@ -1253,19 +1242,17 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                 ].map(({ value, label }) => {
                   const isSelected = minRating === value;
                   return (
-                    <button
+                    <AppPillButton
                       key={label}
-                      type="button"
+                      variant="secondary"
+                      size="md"
+                      active={isSelected}
                       aria-pressed={isSelected}
                       onClick={() => setMinRating(isSelected ? null : value)}
-                      className={`min-h-[40px] px-4 py-2 rounded-full border text-xs transition cursor-pointer ${
-                        isSelected
-                          ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                          : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                      }`}
+                      className="min-h-[40px] px-4 py-2"
                     >
                       {label}
-                    </button>
+                    </AppPillButton>
                   );
                 })}
               </div>
@@ -1276,49 +1263,43 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
           <div className="border-b border-neutral-200 pb-6">
             <h3 className="text-sm font-bold text-neutral-950 mb-3">Khung giờ trải nghiệm</h3>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
+              <AppPillButton
+                variant="secondary"
+                size="md"
+                active={timeOfDay.includes('morning')}
                 aria-pressed={timeOfDay.includes('morning')}
                 onClick={() => {
                   if (timeOfDay.includes('morning')) setTimeOfDay(timeOfDay.filter((t) => t !== 'morning'));
                   else setTimeOfDay([...timeOfDay, 'morning']);
                 }}
-                className={`min-h-[40px] px-4 py-2 rounded-full border text-xs transition cursor-pointer ${
-                  timeOfDay.includes('morning')
-                    ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                    : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                }`}
+                className="min-h-[40px] px-4 py-2"
               >
                 Ban ngày
-              </button>
-              <button
-                type="button"
+              </AppPillButton>
+              <AppPillButton
+                variant="secondary"
+                size="md"
+                active={timeOfDay.includes('evening')}
                 aria-pressed={timeOfDay.includes('evening')}
                 onClick={() => {
                   if (timeOfDay.includes('evening')) setTimeOfDay(timeOfDay.filter((t) => t !== 'evening'));
                   else setTimeOfDay([...timeOfDay, 'evening']);
                 }}
-                className={`min-h-[40px] px-4 py-2 rounded-full border text-xs transition cursor-pointer ${
-                  timeOfDay.includes('evening')
-                    ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                    : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                }`}
+                className="min-h-[40px] px-4 py-2"
               >
                 Buổi tối &amp; Đêm
-              </button>
+              </AppPillButton>
               {activeTab === 'all' && (
-                <button
-                  type="button"
+                <AppPillButton
+                  variant="secondary"
+                  size="md"
+                  active={freeTicketOnly}
                   aria-pressed={freeTicketOnly}
                   onClick={() => setFreeTicketOnly(!freeTicketOnly)}
-                  className={`min-h-[40px] px-4 py-2 rounded-full border text-xs transition cursor-pointer ${
-                    freeTicketOnly
-                      ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                      : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                  }`}
+                  className="min-h-[40px] px-4 py-2"
                 >
                   Miễn phí vé
-                </button>
+                </AppPillButton>
               )}
             </div>
           </div>
@@ -1336,60 +1317,22 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
               ].map(({ value, label }) => {
                 const isSelected = radiusKm === value;
                 return (
-                  <button
+                  <AppPillButton
                     key={label}
-                    type="button"
+                    variant="secondary"
+                    size="md"
+                    active={isSelected}
                     aria-pressed={isSelected}
                     onClick={() => setRadiusKm(value)}
-                    className={`min-h-[40px] px-4 py-2 rounded-full border text-xs transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-neutral-950 border-neutral-950 text-white font-semibold shadow-xs'
-                        : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-950 font-medium'
-                    }`}
+                    className="min-h-[40px] px-4 py-2"
                   >
                     {label}
-                  </button>
+                  </AppPillButton>
                 );
               })}
             </div>
           </div>
-        </div>
-
-        {/* ── FOOTER (Airbnb Clear all + Show N places) ── */}
-        <div className="px-6 py-4 bg-white border-t border-neutral-200 flex items-center justify-between shrink-0">
-          <button
-            type="button"
-            onClick={handleClear}
-            disabled={isDefaultState || isApplying}
-            className={`min-h-[40px] px-2 text-sm font-semibold transition cursor-pointer ${
-              isDefaultState || isApplying
-                ? 'text-neutral-400 cursor-not-allowed'
-                : 'text-neutral-900 hover:text-black underline underline-offset-4'
-            }`}
-          >
-            Xóa tất cả
-          </button>
-
-          <button
-            type="button"
-            onClick={handleApplyWithFeedback}
-            disabled={isApplying}
-            className="bg-neutral-950 hover:bg-neutral-800 active:scale-[0.98] text-white font-semibold text-sm min-h-[44px] px-7 rounded-xl transition shadow-sm flex items-center gap-2 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-          >
-            {isApplying ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin text-white" aria-hidden="true" />
-                <span>Đang áp dụng…</span>
-              </>
-            ) : (
-              <span>
-                {liveCount > 0 ? `Xem ${liveCount} địa điểm` : 'Xem địa điểm'}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-    </div>
+    </AppModalShell>
   );
 };
 

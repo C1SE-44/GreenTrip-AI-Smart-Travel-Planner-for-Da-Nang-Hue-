@@ -1,0 +1,83 @@
+[
+  {
+    "columns": [
+      "257.039px 257.039px 257.039px",
+      "257.039px 257.039px 257.039px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 1536
+  },
+  {
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 1536
+  },
+  {
+    "columnWidth": 468.328125,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 1536
+  },
+  {
+    "columns": [
+      "318.039px 318.047px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 1280
+  },
+  {
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 1280
+  },
+  {
+    "columnWidth": 383,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 1280
+  },
+  {
+    "columns": [
+      "315px 315px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 768
+  },
+  {
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 768
+  },
+  {
+    "columnWidth": 212.328125,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 768
+  },
+  {
+    "columns": [
+      "170px 170px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 390
+  },
+  {
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 390
+  },
+  {
+    "columnWidth": 184,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 390
+  }
+]

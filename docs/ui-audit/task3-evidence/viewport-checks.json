@@ -1,0 +1,114 @@
+[
+  {
+    "viewport": "1536×864",
+    "mode": "Gợi ý địa điểm",
+    "cardLayout": null,
+    "events": 0,
+    "height": 864,
+    "overflowX": false,
+    "width": 1536
+  },
+  {
+    "viewport": "1536×864",
+    "mode": "Kế hoạch chi tiết",
+    "cardLayout": "flex",
+    "events": 0,
+    "height": 864,
+    "overflowX": false,
+    "width": 1536
+  },
+  {
+    "viewport": "1536×864",
+    "mode": "Lịch",
+    "cardLayout": null,
+    "dayWidth": 267.703125,
+    "events": 11,
+    "height": 864,
+    "overflowX": false,
+    "width": 1536
+  },
+  {
+    "viewport": "1280×800",
+    "mode": "Gợi ý địa điểm",
+    "cardLayout": null,
+    "events": 0,
+    "height": 800,
+    "overflowX": false,
+    "width": 1280
+  },
+  {
+    "viewport": "1280×800",
+    "mode": "Kế hoạch chi tiết",
+    "cardLayout": "flex",
+    "events": 0,
+    "height": 800,
+    "overflowX": false,
+    "width": 1280
+  },
+  {
+    "viewport": "1280×800",
+    "mode": "Lịch",
+    "cardLayout": null,
+    "dayWidth": 217.359375,
+    "events": 11,
+    "height": 800,
+    "overflowX": false,
+    "width": 1280
+  },
+  {
+    "viewport": "768×1024",
+    "mode": "Gợi ý địa điểm",
+    "cardLayout": null,
+    "events": 0,
+    "height": 1024,
+    "overflowX": false,
+    "width": 768
+  },
+  {
+    "viewport": "768×1024",
+    "mode": "Kế hoạch chi tiết",
+    "cardLayout": "flex",
+    "events": 0,
+    "height": 1024,
+    "overflowX": false,
+    "width": 768
+  },
+  {
+    "viewport": "768×1024",
+    "mode": "Lịch",
+    "cardLayout": null,
+    "dayWidth": 212.328125,
+    "events": 11,
+    "height": 1024,
+    "overflowX": false,
+    "width": 768
+  },
+  {
+    "viewport": "390×844",
+    "mode": "Gợi ý địa điểm",
+    "cardLayout": null,
+    "events": 0,
+    "height": 844,
+    "overflowX": false,
+    "width": 390
+  },
+  {
+    "viewport": "390×844",
+    "mode": "Kế hoạch chi tiết",
+    "cardLayout": "grid",
+    "events": 0,
+    "height": 844,
+    "overflowX": false,
+    "width": 390
+  },
+  {
+    "viewport": "390×844",
+    "mode": "Lịch",
+    "cardLayout": null,
+    "dayWidth": 184,
+    "events": 11,
+    "height": 844,
+    "overflowX": false,
+    "width": 390
+  }
+]

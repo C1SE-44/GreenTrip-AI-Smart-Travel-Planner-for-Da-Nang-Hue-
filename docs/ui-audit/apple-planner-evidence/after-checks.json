@@ -1,0 +1,246 @@
+[
+  {
+    "header": 88,
+    "height": 864,
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 1536
+  },
+  {
+    "mode": "customization",
+    "overflow": false,
+    "switches": [
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      },
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      }
+    ],
+    "width": 1536
+  },
+  {
+    "mode": "ai",
+    "width": 1536,
+    "visible": true
+  },
+  {
+    "clippedTitles": 0,
+    "columns": [
+      "257.039px 257.039px 257.039px",
+      "257.039px 257.039px 257.039px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 1536
+  },
+  {
+    "mode": "ideas",
+    "width": 1536,
+    "visible": true
+  },
+  {
+    "contentOverflow": 0,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 1536
+  },
+  {
+    "header": 88,
+    "height": 800,
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 1280
+  },
+  {
+    "mode": "customization",
+    "overflow": false,
+    "switches": [
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      },
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      }
+    ],
+    "width": 1280
+  },
+  {
+    "mode": "ai",
+    "width": 1280,
+    "visible": true
+  },
+  {
+    "clippedTitles": 0,
+    "columns": [
+      "318.039px 318.047px",
+      "318.039px 318.047px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 1280
+  },
+  {
+    "mode": "ideas",
+    "width": 1280,
+    "visible": true
+  },
+  {
+    "contentOverflow": 0,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 1280
+  },
+  {
+    "header": 88,
+    "height": 1024,
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 768
+  },
+  {
+    "mode": "customization",
+    "overflow": false,
+    "switches": [
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      },
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      }
+    ],
+    "width": 768
+  },
+  {
+    "mode": "ai",
+    "width": 768,
+    "visible": true
+  },
+  {
+    "clippedTitles": 0,
+    "columns": [
+      "315px 315px",
+      "315px 315px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 768
+  },
+  {
+    "mode": "ideas",
+    "width": 768,
+    "visible": true
+  },
+  {
+    "contentOverflow": 0,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 768
+  },
+  {
+    "header": 94,
+    "height": 844,
+    "mode": "itinerary",
+    "overflow": false,
+    "width": 390
+  },
+  {
+    "mode": "customization",
+    "overflow": false,
+    "switches": [
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      },
+      {
+        "hit": [
+          48,
+          44
+        ],
+        "track": [
+          42,
+          26
+        ]
+      }
+    ],
+    "width": 390
+  },
+  {
+    "mode": "ai",
+    "width": 390,
+    "visible": true
+  },
+  {
+    "clippedTitles": 0,
+    "columns": [
+      "170px 170px",
+      "170px 170px"
+    ],
+    "mode": "suggestions",
+    "overflow": false,
+    "width": 390
+  },
+  {
+    "mode": "ideas",
+    "width": 390,
+    "visible": true
+  },
+  {
+    "contentOverflow": 0,
+    "events": 11,
+    "mode": "calendar",
+    "overflow": false,
+    "width": 390
+  }
+]

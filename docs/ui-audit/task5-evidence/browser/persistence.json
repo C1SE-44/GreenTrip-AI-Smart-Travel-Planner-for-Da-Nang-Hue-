@@ -1,0 +1,40 @@
+{
+  "before": [
+    "1Nhất Lâm Thủy Trang Trà09:30 – 10:15Sơn Trà, Đà NẵngTask 5: ghi chú kiểm thử, giữ giờ 09:30 và thứ tự sau tải lại.",
+    "2Roots Plant-based Cafe10:45 – 12:00Ngũ Hành Sơn, Đà Nẵng",
+    "3Nhà Thờ Giáo Xứ Phước Tường14:00 – 15:00Thanh Khê, Đà Nẵng",
+    "1Đình Làng Bồ Bản (Di Tích Kiến Trúc Nghệ Thuật Cấp Quốc Gia)08:30 – 09:30Huyện Hòa Vang, Đà Nẵng",
+    "2Du Lịch Cộng Đồng Thôn Tà Lang - Giàn Bí10:00 – 11:30Huyện Hòa Vang, Đà Nẵng",
+    "Nghỉ trưa & phục hồi12:00 – 13:30Đà NẵngĂn trưa chậm rãi và nghỉ tại nơi lưu trú hoặc quán cà phê yên tĩnh.",
+    "4An Nhiên Farm14:00 – 16:00xã Bà Nà, thành phố Đà NẵngKhung 14:00–16:00 ngoài giờ mở cửa (15:00–22:00).",
+    "1Chèo SUP Sông Hương08:30 – 10:1572 Nguyễn Phúc Nguyên / Bến thuyền Kim Long, Tp. Huế",
+    "2VOU Roastery10:45 – 11:45Thành phố Huế, Thừa Thiên Huế",
+    "1Đan Viện Thiên An (Tu Viện Dòng Biển Đức Giữa Rừng Thông)08:30 – 09:30Xã Thủy Bằng / Thủy Xuân, TP. Huế"
+  ],
+  "cancelUnchanged": true,
+  "after": [
+    "1Nhất Lâm Thủy Trang Trà09:30 – 10:15Sơn Trà, Đà NẵngTask 5: ghi chú kiểm thử, giữ giờ 09:30 và thứ tự sau tải lại.",
+    "2Roots Plant-based Cafe10:45 – 12:00Ngũ Hành Sơn, Đà Nẵng",
+    "3Nhà Thờ Giáo Xứ Phước Tường14:00 – 15:00Thanh Khê, Đà Nẵng",
+    "1Đình Làng Bồ Bản (Di Tích Kiến Trúc Nghệ Thuật Cấp Quốc Gia)08:30 – 09:30Huyện Hòa Vang, Đà Nẵng",
+    "2An Nhiên Farm09:45 – 11:45xã Bà Nà, thành phố Đà NẵngKhung 09:45–11:45 ngoài giờ mở cửa (15:00–22:00).",
+    "Nghỉ trưa & phục hồi12:00 – 13:30Đà NẵngĂn trưa chậm rãi và nghỉ tại nơi lưu trú hoặc quán cà phê yên tĩnh.",
+    "4Du Lịch Cộng Đồng Thôn Tà Lang - Giàn Bí13:40 – 15:10Huyện Hòa Vang, Đà Nẵng",
+    "1Chèo SUP Sông Hương08:30 – 10:1572 Nguyễn Phúc Nguyên / Bến thuyền Kim Long, Tp. Huế",
+    "2VOU Roastery10:45 – 11:45Thành phố Huế, Thừa Thiên Huế",
+    "1Đan Viện Thiên An (Tu Viện Dòng Biển Đức Giữa Rừng Thông)08:30 – 09:30Xã Thủy Bằng / Thủy Xuân, TP. Huế"
+  ],
+  "reopened": [
+    "1Nhất Lâm Thủy Trang Trà09:30 – 10:15Sơn Trà, Đà NẵngTask 5: ghi chú kiểm thử, giữ giờ 09:30 và thứ tự sau tải lại.",
+    "2Roots Plant-based Cafe10:45 – 12:00Ngũ Hành Sơn, Đà Nẵng",
+    "3Nhà Thờ Giáo Xứ Phước Tường14:00 – 15:00Thanh Khê, Đà Nẵng",
+    "1Đình Làng Bồ Bản (Di Tích Kiến Trúc Nghệ Thuật Cấp Quốc Gia)08:30 – 09:30Huyện Hòa Vang, Đà Nẵng",
+    "2An Nhiên Farm09:45 – 11:45xã Bà Nà, thành phố Đà NẵngKhung 09:45–11:45 ngoài giờ mở cửa (15:00–22:00).",
+    "Nghỉ trưa & phục hồi12:00 – 13:30Đà NẵngĂn trưa chậm rãi và nghỉ tại nơi lưu trú hoặc quán cà phê yên tĩnh.",
+    "4Du Lịch Cộng Đồng Thôn Tà Lang - Giàn Bí13:40 – 15:10Huyện Hòa Vang, Đà Nẵng",
+    "1Chèo SUP Sông Hương08:30 – 10:1572 Nguyễn Phúc Nguyên / Bến thuyền Kim Long, Tp. Huế",
+    "2VOU Roastery10:45 – 11:45Thành phố Huế, Thừa Thiên Huế",
+    "1Đan Viện Thiên An (Tu Viện Dòng Biển Đức Giữa Rừng Thông)08:30 – 09:30Xã Thủy Bằng / Thủy Xuân, TP. Huế"
+  ],
+  "same": true
+}

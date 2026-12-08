@@ -1,0 +1,67 @@
+[
+  {
+    "dialog": {
+      "h": 258,
+      "w": 360,
+      "x": 435.0625,
+      "y": 458
+    },
+    "documentOverflow": false,
+    "guest": true,
+    "inlinePanel": false,
+    "positionsPreserved": true,
+    "saveDisabled": true,
+    "width": 1536,
+    "withinViewport": true
+  },
+  {
+    "dialog": {
+      "h": 258,
+      "w": 360,
+      "x": 435.0625,
+      "y": 458
+    },
+    "documentOverflow": false,
+    "guest": true,
+    "inlinePanel": false,
+    "positionsPreserved": true,
+    "saveDisabled": true,
+    "width": 1280,
+    "withinViewport": true
+  },
+  {
+    "dialog": {
+      "h": 258,
+      "w": 360,
+      "x": 396,
+      "y": 458
+    },
+    "documentOverflow": false,
+    "guest": true,
+    "inlinePanel": false,
+    "positionsPreserved": true,
+    "saveDisabled": true,
+    "width": 768,
+    "withinViewport": true
+  },
+  {
+    "dialog": {
+      "h": 238,
+      "w": 390,
+      "x": 0,
+      "y": 606
+    },
+    "documentOverflow": false,
+    "guest": true,
+    "inlinePanel": false,
+    "positionsPreserved": false,
+    "saveDisabled": true,
+    "width": 390,
+    "withinViewport": true
+  },
+  {
+    "width": 390,
+    "nativeMobileRetestPositionsPreserved": true,
+    "note": "Locator click auto-scrolled the list on the first mobile measurement; native visible-coordinate retest preserved all card y positions."
+  }
+]

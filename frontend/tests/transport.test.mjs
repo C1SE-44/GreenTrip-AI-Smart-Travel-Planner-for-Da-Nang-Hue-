@@ -171,11 +171,11 @@ test('panel distinguishes loading, empty and API error and requires explicit Wor
   assert.ok(panel.includes('loadTripWorkspace(trip.id, controller.signal)'));
   assert.ok(panel.includes('previewTransport(JSON.parse(requestKey)'));
   assert.ok(panel.includes('controller.abort()'));
-  assert.ok(panel.includes('First-mile ({mileSourceLabel'));
-  assert.ok(panel.includes('Last-mile ({mileSourceLabel'));
+  assert.ok(panel.includes('Ra ga ({mileSourceLabel'));
+  assert.ok(panel.includes('Từ ga ({mileSourceLabel'));
   assert.ok(panel.includes('option.estimated_fare !== null'));
   assert.ok(!panel.includes('option.estimated_fare ?? 0'));
-  assert.ok(panel.includes('không đổi POI, thứ tự hoặc thời gian itinerary'));
+  assert.ok(panel.includes('không thay đổi thứ tự hay giờ tham quan'));
   assert.ok(workspace.includes("transportPlan?: import('@/services/transport').TripTransportPlan"));
   assert.ok(itineraryView.includes('<TransportOptionsPanel'));
   assert.ok(!panel.includes('applyAssistant('));

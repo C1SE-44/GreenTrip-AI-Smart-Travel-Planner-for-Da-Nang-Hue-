@@ -1,0 +1,990 @@
+[
+  {
+    "stage": "07",
+    "clip": "inset(5px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 693,
+      "w": 1467,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 5,
+    "width": 1536
+  },
+  {
+    "stage": "12",
+    "clip": "inset(360px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 693,
+      "w": 1467,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 360,
+    "width": 1536
+  },
+  {
+    "stage": "17-wheel",
+    "clip": "inset(536px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 693,
+      "w": 1467,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 536,
+    "width": 1536
+  },
+  {
+    "stage": "map-context",
+    "width": 1536,
+    "before": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 693,
+        "w": 1467,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 1536
+    },
+    "opened": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 693,
+        "w": 879.8046875,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 1536
+    },
+    "daySelected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 693,
+        "w": 879.8046875,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 1536
+    },
+    "selected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 693,
+        "w": 879.8046875,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 1536
+    },
+    "closed": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 693,
+        "w": 1467,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 1536
+    },
+    "map": {
+      "bounds": "107.5768804550171,16.457611524605714,107.60095596313478,16.485267112840308",
+      "buttons": [
+        {
+          "bottom": 176,
+          "h": 40,
+          "hit": true,
+          "name": "Tùy chọn bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 128,
+          "h": 40,
+          "hit": true,
+          "name": "Căn vừa các địa điểm",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 80,
+          "h": 40,
+          "hit": true,
+          "name": "Phóng to bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 32,
+          "h": 40,
+          "hit": true,
+          "name": "Thu nhỏ bản đồ",
+          "right": 14,
+          "w": 40
+        }
+      ],
+      "count": "3",
+      "rect": {
+        "bottom": 851,
+        "height": 672,
+        "left": 961.8046875,
+        "right": 1523,
+        "top": 179,
+        "width": 561.1953125,
+        "x": 961.8046875,
+        "y": 179
+      }
+    }
+  },
+  {
+    "stage": "07",
+    "clip": "inset(11px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 629,
+      "w": 1211,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 11,
+    "width": 1280
+  },
+  {
+    "stage": "12",
+    "clip": "inset(359.5px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 629,
+      "w": 1211,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 359.5,
+    "width": 1280
+  },
+  {
+    "stage": "17-wheel",
+    "clip": "inset(600px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 629,
+      "w": 1211,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 600,
+    "width": 1280
+  },
+  {
+    "stage": "map-context",
+    "width": 1280,
+    "before": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 629,
+        "w": 1211,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 1280
+    },
+    "opened": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 629,
+        "w": 726.203125,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 1280
+    },
+    "daySelected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 629,
+        "w": 726.203125,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 1280
+    },
+    "selected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 629,
+        "w": 726.203125,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 1280
+    },
+    "closed": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 629,
+        "w": 1211,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 1280
+    },
+    "map": {
+      "bounds": "107.56988525390626,16.44555212387402,107.609281539917,16.49559579142329",
+      "buttons": [
+        {
+          "bottom": 176,
+          "h": 40,
+          "hit": true,
+          "name": "Tùy chọn bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 128,
+          "h": 40,
+          "hit": true,
+          "name": "Căn vừa các địa điểm",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 80,
+          "h": 40,
+          "hit": true,
+          "name": "Phóng to bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 32,
+          "h": 40,
+          "hit": true,
+          "name": "Thu nhỏ bản đồ",
+          "right": 14,
+          "w": 40
+        }
+      ],
+      "count": "3",
+      "rect": {
+        "bottom": 787,
+        "height": 608,
+        "left": 808.203125,
+        "right": 1267,
+        "top": 179,
+        "width": 458.796875,
+        "x": 808.203125,
+        "y": 179
+      }
+    }
+  },
+  {
+    "stage": "07",
+    "clip": "inset(0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 853,
+      "w": 699,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 0,
+    "width": 768
+  },
+  {
+    "stage": "12",
+    "clip": "inset(360px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 853,
+      "w": 699,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 360,
+    "width": 768
+  },
+  {
+    "stage": "17-wheel",
+    "clip": "inset(376px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 171
+    },
+    "headerHeight": 64,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 853,
+      "w": 699,
+      "x": 68,
+      "y": 171
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 376,
+    "width": 768
+  },
+  {
+    "stage": "map-context",
+    "width": 768,
+    "before": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 853,
+        "w": 699,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 768
+    },
+    "opened": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 468.703125,
+        "w": 699,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 768
+    },
+    "daySelected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 468.703125,
+        "w": 699,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 768
+    },
+    "selected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 468.703125,
+        "w": 699,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 768
+    },
+    "closed": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 171
+      },
+      "headerHeight": 64,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 853,
+        "w": 699,
+        "x": 68,
+        "y": 171
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 768
+    },
+    "map": {
+      "bounds": "107.57447719573976,16.464937347376097,107.60340213775636,16.477900905827223",
+      "buttons": [
+        {
+          "bottom": 176,
+          "h": 40,
+          "hit": true,
+          "name": "Tùy chọn bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 128,
+          "h": 40,
+          "hit": true,
+          "name": "Căn vừa các địa điểm",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 80,
+          "h": 40,
+          "hit": true,
+          "name": "Phóng to bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 32,
+          "h": 40,
+          "hit": true,
+          "name": "Thu nhỏ bản đồ",
+          "right": 14,
+          "w": 40
+        }
+      ],
+      "count": "3",
+      "rect": {
+        "bottom": 1011,
+        "height": 315.296875,
+        "left": 81,
+        "right": 755,
+        "top": 695.703125,
+        "width": 674,
+        "x": 81,
+        "y": 695.703125
+      }
+    }
+  },
+  {
+    "stage": "07",
+    "clip": "inset(0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 195
+    },
+    "headerHeight": 88,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 565,
+      "w": 389,
+      "x": 0,
+      "y": 195
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 0,
+    "width": 390
+  },
+  {
+    "stage": "12",
+    "clip": "inset(360px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 195
+    },
+    "headerHeight": 88,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 565,
+      "w": 389,
+      "x": 0,
+      "y": 195
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 360,
+    "width": 390
+  },
+  {
+    "stage": "17-wheel",
+    "clip": "inset(679px 0px 0px)",
+    "events": 11,
+    "geometryMaxError": 0,
+    "header": {
+      "h": 77,
+      "y": 195
+    },
+    "headerHeight": 88,
+    "headerWins": true,
+    "left": 0,
+    "metadataFits": true,
+    "overflow": false,
+    "owner": {
+      "h": 565,
+      "w": 389,
+      "x": 0,
+      "y": 195
+    },
+    "selectedDay": "Ngày 15T7",
+    "selectedEvent": null,
+    "top": 679,
+    "width": 390
+  },
+  {
+    "stage": "map-context",
+    "width": 390,
+    "before": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 195
+      },
+      "headerHeight": 88,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 565,
+        "w": 389,
+        "x": 0,
+        "y": 195
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 390
+    },
+    "opened": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 195
+      },
+      "headerHeight": 88,
+      "headerWins": true,
+      "left": 0,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 255,
+        "w": 389,
+        "x": 0,
+        "y": 195
+      },
+      "selectedDay": "Ngày 15T7",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 390
+    },
+    "daySelected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 195
+      },
+      "headerHeight": 88,
+      "headerWins": true,
+      "left": 225,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 255,
+        "w": 389,
+        "x": 0,
+        "y": 195
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": null,
+      "top": 360,
+      "width": 390
+    },
+    "selected": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 195
+      },
+      "headerHeight": 88,
+      "headerWins": true,
+      "left": 225,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 255,
+        "w": 389,
+        "x": 0,
+        "y": 195
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 390
+    },
+    "closed": {
+      "clip": "inset(360px 0px 0px)",
+      "events": 11,
+      "geometryMaxError": 0,
+      "header": {
+        "h": 77,
+        "y": 195
+      },
+      "headerHeight": 88,
+      "headerWins": true,
+      "left": 225,
+      "metadataFits": true,
+      "overflow": false,
+      "owner": {
+        "h": 565,
+        "w": 389,
+        "x": 0,
+        "y": 195
+      },
+      "selectedDay": "Ngày 37T2",
+      "selectedEvent": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+      "top": 360,
+      "width": 390
+    },
+    "map": {
+      "bounds": "107.57400512695314,16.460698281422722,107.6052474975586,16.48053466565472",
+      "buttons": [
+        {
+          "bottom": 176,
+          "h": 40,
+          "hit": true,
+          "name": "Tùy chọn bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 128,
+          "h": 40,
+          "hit": true,
+          "name": "Căn vừa các địa điểm",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 80,
+          "h": 40,
+          "hit": true,
+          "name": "Phóng to bản đồ",
+          "right": 14,
+          "w": 40
+        },
+        {
+          "bottom": 32,
+          "h": 40,
+          "hit": true,
+          "name": "Thu nhỏ bản đồ",
+          "right": 14,
+          "w": 40
+        }
+      ],
+      "count": "3",
+      "rect": {
+        "bottom": 747,
+        "height": 241,
+        "left": 13,
+        "right": 377,
+        "top": 506,
+        "width": 364,
+        "x": 13,
+        "y": 506
+      }
+    }
+  }
+]

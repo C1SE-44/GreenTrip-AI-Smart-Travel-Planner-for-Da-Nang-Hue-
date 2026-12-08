@@ -15,9 +15,9 @@ import {
   RotateCcw,
   Sparkles,
   Star,
-  X,
 } from 'lucide-react';
 import { normalizeCategory, normalizeCity, type Poi } from '@/data/pois';
+import { AppModalShell, AppPillButton } from '@/components/ui';
 import PoiImage from '@/components/ui/PoiImage';
 import PoiMap from '@/components/poi/PoiMap';
 import ExplanationModal from '@/components/poi/ExplanationModal';
@@ -752,7 +752,7 @@ export default function IdeationChatView({
   const chatTitle = deriveChatTitle(messages);
 
   return (
-    <main className="flex-1 h-full bg-[#FCFAF5] flex flex-col min-w-0 relative overflow-hidden">
+    <main className="flex-1 h-full bg-white flex flex-col min-w-0 relative overflow-hidden">
       {/* Top Bar chuẩn MindTripAI */}
       <header className="shrink-0 border-b border-neutral-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3">
         <div className="max-w-full mx-auto flex flex-wrap items-center justify-between gap-3">
@@ -762,27 +762,31 @@ export default function IdeationChatView({
             </div>
             <div className="min-w-0">
               <h1 className="text-[15px] font-bold text-neutral-900 truncate">{chatTitle}</h1>
-              <p className="text-xs text-neutral-600 truncate">
-                Khởi tạo ý tưởng trước chuyến đi • Đà Nẵng & Huế
-              </p>
+              {messages.length > 0 && (
+                <p className="text-xs text-neutral-600 truncate">
+                  Khởi tạo ý tưởng trước chuyến đi • Đà Nẵng &amp; Huế
+                </p>
+              )}
             </div>
             {messages.length > 0 && (
-              <button
-                type="button"
+              <AppPillButton
+                variant="secondary"
+                size="md"
                 onClick={handleResetChat}
-                className="ml-1 min-h-[40px] px-3 rounded-full border border-neutral-200 hover:border-neutral-400 text-xs font-semibold text-neutral-700 hover:text-neutral-950 bg-white transition flex items-center gap-1.5 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 title="Bắt đầu đoạn chat mới"
+                icon={<RotateCcw size={13} aria-hidden="true" />}
+                className="ml-1 min-h-[40px]"
               >
-                <RotateCcw size={13} />
                 <span className="hidden sm:inline">Chat mới</span>
-              </button>
+              </AppPillButton>
             )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             {displayedMapPois.length > 0 && (
-              <button
-                type="button"
+              <AppPillButton
+                variant="secondary"
+                size="md"
                 onClick={() => {
                   if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
                     setIsSplitMapCollapsed((prev) => !prev);
@@ -790,80 +794,84 @@ export default function IdeationChatView({
                     setIsMapOpen(true);
                   }
                 }}
-                className="min-h-[40px] px-3.5 rounded-full border border-neutral-300 bg-white hover:bg-neutral-50 text-neutral-800 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                icon={<MapIcon size={15} className="text-emerald-700" aria-hidden="true" />}
+                className="min-h-[40px]"
               >
-                <MapIcon size={15} className="text-emerald-700" />
                 <span>{mapPois.length > 0 ? `Bản đồ (${mapPois.length})` : 'Bản đồ Miền Trung'}</span>
-              </button>
+              </AppPillButton>
             )}
 
             {onSaveIdeasToTrip && selectedIdeaPoiIds.length > 0 && (
-              <button
-                type="button"
+              <AppPillButton
+                variant="tinted"
+                size="md"
                 onClick={() => onSaveIdeasToTrip(selectedIdeaPoiIds, `${selectedIdeaPoiIds.length} điểm từ AI Chat`)}
-                className="min-h-[42px] px-3.5 rounded-full border border-emerald-700 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                icon={<Plus size={14} aria-hidden="true" />}
+                className="min-h-[40px]"
               >
-                <Plus size={14} />
                 <span>Thêm vào chuyến ({selectedIdeaPoiIds.length})</span>
-              </button>
+              </AppPillButton>
             )}
 
-            <button
-              type="button"
+            <AppPillButton
+              variant="primary"
+              size="md"
               onClick={() => handleCreateTripClick()}
-              className="min-h-[42px] px-4 sm:px-5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-[13px] font-semibold flex items-center gap-2 shadow-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              icon={<Luggage size={15} aria-hidden="true" />}
+              className="min-h-[40px] px-4 sm:px-5 text-[13px]"
             >
-              <Luggage size={16} />
               <span>Tạo lịch trình từ ý tưởng này</span>
-            </button>
+            </AppPillButton>
           </div>
         </div>
 
         {/* Context Filter Strip (chỉ hiện các thông số người dùng thực sự nhắc tới) */}
-        <div className="max-w-full mx-auto mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-          {([
+        {(() => {
+          const contextChips = [
             {
-              label: 'Ở đâu',
-              value: liveIntent?.hasExplicitDestination ? liveIntent.routeDisplay : 'Chưa chọn',
+              label: 'Điểm đến',
+              value: liveIntent?.hasExplicitDestination ? liveIntent.routeDisplay : '',
               selected: Boolean(liveIntent?.hasExplicitDestination),
             },
             {
-              label: 'Khi',
-              value: liveIntent?.hasExplicitWhen ? liveIntent.whenDisplay : 'Chưa chọn',
+              label: 'Thời gian',
+              value: liveIntent?.hasExplicitWhen ? liveIntent.whenDisplay : '',
               selected: Boolean(liveIntent?.hasExplicitWhen),
             },
             {
-              label: 'Ai',
-              value: liveIntent?.hasExplicitGuests ? liveIntent.whoDisplay : 'Chưa chọn',
+              label: 'Số khách',
+              value: liveIntent?.hasExplicitGuests ? liveIntent.whoDisplay : '',
               selected: Boolean(liveIntent?.hasExplicitGuests),
             },
             {
               label: 'Ngân sách',
-              value: liveIntent?.hasExplicitBudget ? liveIntent.budgetDisplay : 'Chưa chọn',
+              value: liveIntent?.hasExplicitBudget ? liveIntent.budgetDisplay : '',
               selected: Boolean(liveIntent?.hasExplicitBudget),
             },
-          ] as const).map((chip) => (
-            <span
-              key={chip.label}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium border ${
-                chip.selected
-                  ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                  : 'bg-neutral-100 text-neutral-600 border-neutral-200/80'
-              }`}
-            >
-              <span className={chip.selected ? 'text-emerald-700' : 'text-neutral-600'}>{chip.label}:</span>
-              <strong className={chip.selected ? 'font-semibold text-emerald-950' : 'font-medium text-neutral-600'}>
-                {chip.value}
-              </strong>
-            </span>
-          ))}
-          {selectedIdeaPoiIds.length > 0 && (
-            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-neutral-900 text-white font-semibold">
-              <Check size={12} />
-              <span>{selectedIdeaPoiIds.length} điểm đã chọn</span>
-            </span>
-          )}
-        </div>
+          ].filter((chip) => chip.selected);
+          if (contextChips.length === 0 && selectedIdeaPoiIds.length === 0) return null;
+          return (
+            <div className="max-w-full mx-auto mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+              {contextChips.map((chip) => (
+                <span
+                  key={chip.label}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium border bg-emerald-50 text-emerald-900 border-emerald-200"
+                >
+                  <span className="text-emerald-700">{chip.label}:</span>
+                  <strong className="font-semibold text-emerald-950">
+                    {chip.value}
+                  </strong>
+                </span>
+              ))}
+              {selectedIdeaPoiIds.length > 0 && (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-neutral-900 text-white font-semibold">
+                  <Check size={12} />
+                  <span>{selectedIdeaPoiIds.length} điểm đã chọn</span>
+                </span>
+              )}
+            </div>
+          );
+        })()}
       </header>
 
       {/* Split-Screen Body: Left Chat Stream + Input | Right Live Synced Map (Desktop lg+) */}
@@ -883,8 +891,7 @@ export default function IdeationChatView({
                   : 'Hôm nay bạn muốn đi đâu?'}
               </h2>
               <p className="text-sm sm:text-[15px] text-neutral-600 max-w-lg leading-relaxed mb-8">
-                Mình ở đây để giúp bạn lên kế hoạch trải nghiệm xanh tại Đà Nẵng – Huế.
-                Hỏi bất cứ điều gì, hoặc bấm dấu <strong className="text-neutral-900">+</strong> để tải ảnh, tệp hay dán link TikTok/YouTube.
+                Lên ý tưởng lịch trình xanh tại Đà Nẵng – Huế, hoặc bấm <strong className="text-neutral-900">+</strong> để đính kèm ảnh và link.
               </p>
 
               <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
@@ -973,13 +980,14 @@ export default function IdeationChatView({
                             </div>
                           </div>
                           {!msg.receiptBooking.is_duplicate && (
-                            <button
-                              type="button"
+                            <AppPillButton
+                              variant="primary"
+                              size="md"
                               onClick={() => handleCreateTripClick()}
-                              className="min-h-[40px] px-3.5 rounded-full bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold cursor-pointer transition shrink-0"
+                              className="min-h-[40px]"
                             >
                               Tạo chuyến đi từ xác nhận này
-                            </button>
+                            </AppPillButton>
                           )}
                         </div>
                       )}
@@ -1172,14 +1180,15 @@ export default function IdeationChatView({
                       return (
                         <div className="flex flex-wrap gap-2 pt-1">
                           {chips.map((chip) => (
-                            <button
+                            <AppPillButton
                               key={chip}
-                              type="button"
+                              variant="secondary"
+                              size="md"
                               onClick={() => handleSend(chip)}
-                              className="min-h-[40px] px-3.5 py-1.5 rounded-full bg-white border border-neutral-200 hover:border-emerald-700 hover:bg-emerald-50/40 text-xs font-medium text-neutral-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                              className="min-h-[38px] font-medium"
                             >
                               {chip}
-                            </button>
+                            </AppPillButton>
                           ))}
                         </div>
                       );
@@ -1195,7 +1204,7 @@ export default function IdeationChatView({
               <AiStreamingShell
                 isStreaming={isSending}
                 hasContent={Boolean(streamingText)}
-                statusText={streamingStatus || 'Đang tra cứu Đồ thị Tri thức Miền Trung…'}
+                statusText={streamingStatus || 'Đang tìm gợi ý phù hợp tại Đà Nẵng & Huế…'}
               >
                 {streamingText ? (
                   <>
@@ -1222,13 +1231,14 @@ export default function IdeationChatView({
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-900">
               <span>{errorMessage}</span>
               {lastFailedPrompt && (
-                <button
-                  type="button"
+                <AppPillButton
+                  variant="primary"
+                  size="sm"
                   onClick={() => handleSend(lastFailedPrompt)}
-                  className="min-h-[40px] px-3 rounded-full bg-rose-700 hover:bg-rose-800 text-white font-semibold cursor-pointer"
+                  className="bg-rose-700 border-rose-700 hover:bg-rose-800"
                 >
                   Thử lại
-                </button>
+                </AppPillButton>
               )}
             </div>
           )}
@@ -1238,7 +1248,7 @@ export default function IdeationChatView({
       </div>
 
       {/* Bottom Floating Input Bar (+ Multimodal Attach Menu + Staged Preview) */}
-      <footer className="shrink-0 px-4 sm:px-8 pb-[84px] md:pb-4 pt-2 bg-gradient-to-t from-[#FCFAF5] via-[#FCFAF5] to-transparent">
+      <footer className="shrink-0 px-4 sm:px-8 pb-[84px] md:pb-4 pt-2 bg-transparent">
         <div className="max-w-[744px] mx-auto relative">
           <ChatAttachmentMenu
             isOpen={isAttachMenuOpen}
@@ -1316,7 +1326,7 @@ export default function IdeationChatView({
             aria-label="Bản đồ địa điểm tương tác"
             className={`${
               mapPois.length > 0 ? 'hidden lg:flex w-[44%] xl:w-[46%]' : 'hidden xl:flex w-[44%] 2xl:w-[46%]'
-            } shrink-0 h-full p-3 pl-0 bg-[#FCFAF5]`}
+            } shrink-0 h-full p-3 pl-0 bg-white`}
           >
             <div className="w-full h-full rounded-[22px] overflow-hidden border border-neutral-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.06)] relative bg-white">
               <button
@@ -1348,33 +1358,19 @@ export default function IdeationChatView({
 
       {/* Quick Map Preview Modal chuẩn MindTrip [🗺️ Map] */}
       {isMapOpen && displayedMapPois.length > 0 && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setIsMapOpen(false)}
+        <AppModalShell
+          title={
+            mapPois.length > 0
+              ? `Bản đồ các điểm đang thảo luận (${mapPois.length})`
+              : `Bản đồ Miền Trung (${displayedMapPois.length} điểm xanh nổi bật)`
+          }
+          titleId="ideation-map-modal-title"
+          closeLabel="Đóng bản đồ"
+          onClose={() => setIsMapOpen(false)}
+          maxWidthClass="max-w-4xl"
+          zIndexClass="z-[90]"
+          bodyClassName="p-0 sm:p-0 h-[68vh] relative"
         >
-          <div
-            className="w-full max-w-4xl h-[75vh] bg-white rounded-3xl overflow-hidden shadow-2xl border border-neutral-200 flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-3 border-b border-neutral-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <MapIcon size={17} className="text-emerald-700" />
-                <h2 className="text-sm font-bold text-neutral-950">
-                  {mapPois.length > 0
-                    ? `Bản đồ các điểm đang thảo luận (${mapPois.length})`
-                    : `Bản đồ Miền Trung (${displayedMapPois.length} điểm xanh nổi bật)`}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsMapOpen(false)}
-                aria-label="Đóng bản đồ"
-                className="w-10 h-10 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-800 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="flex-1 relative">
               <PoiMap
                 pois={displayedMapPois}
                 selectedPoiId={selectedMapPoiId}
@@ -1383,9 +1379,7 @@ export default function IdeationChatView({
                 onHoverPoi={setHoveredPoiId}
                 hideTopControls
               />
-            </div>
-          </div>
-        </div>
+        </AppModalShell>
       )}
       {explanationPoi && (
         <ExplanationModal

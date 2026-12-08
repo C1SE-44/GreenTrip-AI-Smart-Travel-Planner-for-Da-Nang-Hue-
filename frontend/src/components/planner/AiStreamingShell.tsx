@@ -36,7 +36,7 @@ export default function AiStreamingShell({
           <div className="space-y-1">
             <AiThinkingDisclosure
               isThinking={isStreaming}
-              thinkingLabel={statusText || 'Đang tra cứu Đồ thị Tri thức Miền Trung…'}
+              thinkingLabel={statusText || 'Đang tìm gợi ý phù hợp tại Đà Nẵng & Huế…'}
               steps={thinkingSteps}
             />
             <span className="u086-dots" aria-label="Đang tạo câu trả lời">

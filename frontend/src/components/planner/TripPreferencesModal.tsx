@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- Static tests assert TRIP_INTERESTS metadata inside this module. */
 import { X } from 'lucide-react';
 
 export const TRIP_INTERESTS = [

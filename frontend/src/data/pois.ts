@@ -2,6 +2,11 @@ export type PoiCategory = 'chua' | 'quan-an' | 'canh-quan' | 'di-tich' | 'luu-tr
 export type CoreCategory = 'food' | 'cafe' | 'nature' | 'culture' | 'spiritual';
 export type PoiCity = 'Đà Nẵng' | 'Huế';
 
+/** Bỏ qua các URL ảnh Google `grass-cs/` bị trình duyệt chặn CORS/ORB để không phát sinh lỗi mạng. */
+export function isBlockedExternalImageUrl(url?: string | null): boolean {
+  return Boolean(url && /(?:^https?:)?\/\/lh\d*\.googleusercontent\.com\/grass-cs\//i.test(url.trim()));
+}
+
 export type CuisineType =
   | 'vietnamese_local'
   | 'italian_pizza'
@@ -953,7 +958,7 @@ export function evaluateLocalAuthentic(poi: Pick<
   const isCrowded = pop >= CROWDED_POI_MIN_POPULARITY;
   const hasLocalFlag = poi.isLocalBusiness === true;
   const hasEcoOrCraft =
-    (poi.ecoScore ?? 0) >= 70 ||
+    (poi.ecoScore ?? 0) >= 75 ||
     btype === 'craft_workshop' ||
     btype === 'eco_lodge' ||
     btype === 'homestay';

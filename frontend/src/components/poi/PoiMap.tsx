@@ -1,3 +1,5 @@
+import { groupOverviewPoints, groupPlannerMapPoints } from '@/components/planner/plannerMapScope';
+import PlannerMapControls from '@/components/planner/PlannerMapControls';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
@@ -26,6 +28,8 @@ export function isPoiInsideBounds(
   );
 }
 
+const POINT_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
+
 interface PoiMapProps {
   pois: Poi[];
   selectedPoiId: string | null;
@@ -46,11 +50,19 @@ interface PoiMapProps {
   hideFloatingPreview?: boolean;
   routeCoordinates?: [number, number][];
   numberedOrderMap?: Map<string, number>;
+  poiColorMap?: Map<string, string>;
   routeDurationText?: string;
   onSearchInArea?: (bounds: MapViewportBounds) => void;
   activeAreaFilter?: boolean;
   onClearAreaFilter?: () => void;
   mobileScrollGuard?: boolean;
+  /** When true (Planner modes), always fit bounds to ALL valid POIs instead of locking onto central Da Nang. */
+  fitAllPois?: boolean;
+  plannerControls?: boolean;
+  plannerOverview?: boolean;
+  plannerScopeKey?: string;
+  isVisible?: boolean;
+  clipByParent?: boolean;
 }
 
 interface MarkerOffset {
@@ -79,6 +91,19 @@ function getMapPoiPriceTier(poi: Poi): string {
   if (display.includes('$$$')) return '$$$';
   if (display.includes('$$')) return '$$';
   return '$$';
+}
+
+function createPlannerMarkerIcon(poi: Poi, active: boolean, order?: number, labelPosition = 'right', markerColor?: string): L.DivIcon {
+  const escape = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!));
+  const label = escape(cleanPoiName(poi.name));
+  const price = escape(getMapPoiPriceTier(poi));
+  const pinStyle = markerColor
+    ? ` style="background:${markerColor};border-color:${active ? '#ffffff' : markerColor};color:#ffffff;${typeof order === 'number' ? 'border-radius:9999px;' : ''}"`
+    : '';
+  return L.divIcon({
+    className: 'planner-location-marker', iconSize: [36, 36], iconAnchor: [18, 18],
+    html: `<div class="planner-location-pin${active ? ' is-active' : ''}${active && labelPosition === 'left' ? ' is-left' : ''}"${pinStyle}><span class="planner-location-symbol">${order ? order : `<i class="${getSpecificPoiIconClass(poi)}" aria-hidden="true"></i>`}</span>${active ? `<span class="planner-location-label">${label}<small>${escape(categoryLabels[poi.category])} · ${price}</small></span>` : ''}</div>`,
+  });
 }
 
 function createMindtripMarkerIcon(
@@ -549,47 +574,65 @@ function MapResizeListener() {
   return null;
 }
 
-// Tự động căn khung hình (flyToBounds) khi người dùng đổi tỉnh thành hoặc bộ lọc
-function MapAutoFitter({ pois }: { pois: Poi[] }) {
+// Tự động căn khung hình (flyToBounds) khi tập tọa độ POI thực sự thay đổi (không ghi đè kéo tay của người dùng)
+function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?: boolean }) {
   const map = useMap();
-  const prevIdsRef = useRef<string>('');
+  const prevKeyRef = useRef<string>('');
 
   useEffect(() => {
-    if (!pois || pois.length === 0) return;
-    const currentIds = pois.map((p) => p.id).sort().join(',');
-    if (prevIdsRef.current === currentIds) return;
+    const validPois = (pois || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+    if (validPois.length === 0) return;
+
+    const currentKey = validPois
+      .map((p) => `${p.id}:${p.lat.toFixed(4)},${p.lng.toFixed(4)}`)
+      .sort()
+      .join('|');
+    if (prevKeyRef.current === currentKey) return;
+
+    const hadPrevious = prevKeyRef.current !== '';
 
     const timer = setTimeout(() => {
       try {
         map.invalidateSize();
-        const validPois = pois.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
-        if (validPois.length === 0) return;
+        const size = map.getSize();
+        if (size.x === 0 || size.y === 0) return;
 
-        // Ưu tiên hiển thị cụm đông nhất (Trung tâm Đà Nẵng / sông Hàn / biển Mỹ Khê)
-        const dnCenter = validPois.filter((p) => p.lat >= 16.02 && p.lat <= 16.12 && p.lng >= 108.18 && p.lng <= 108.27);
-        const hueCenter = validPois.filter((p) => p.lat >= 16.42 && p.lat <= 16.50 && p.lng >= 107.54 && p.lng <= 107.62);
+        if (validPois.length === 1) {
+          const only = validPois[0];
+          prevKeyRef.current = currentKey;
+          if (hadPrevious) {
+            map.flyTo([only.lat, only.lng], 14, { duration: 0.65 });
+          } else {
+            map.setView([only.lat, only.lng], 14);
+          }
+          return;
+        }
 
         let targetPois = validPois;
-        if (dnCenter.length >= 3) {
-          targetPois = dnCenter;
-        } else if (hueCenter.length >= 3) {
-          targetPois = hueCenter;
+        if (!fitAllPois) {
+          // Chế độ Explore mặc định: ưu tiên cụm trung tâm dày đặc khi xem toàn bộ danh mục
+          const dnCenter = validPois.filter((p) => p.lat >= 16.02 && p.lat <= 16.12 && p.lng >= 108.18 && p.lng <= 108.27);
+          const hueCenter = validPois.filter((p) => p.lat >= 16.42 && p.lat <= 16.50 && p.lng >= 107.54 && p.lng <= 107.62);
+          if (dnCenter.length >= 3) {
+            targetPois = dnCenter;
+          } else if (hueCenter.length >= 3) {
+            targetPois = hueCenter;
+          }
         }
 
         const bounds = L.latLngBounds(targetPois.map((p) => [p.lat, p.lng] as [number, number]));
         if (bounds.isValid()) {
-          if (prevIdsRef.current !== '') {
-            // Khi lọc địa điểm: Lướt camera êm ái đến cụm đông
+          prevKeyRef.current = currentKey;
+          if (hadPrevious) {
             map.flyToBounds(bounds, {
-              padding: [45, 45],
+              padding: [48, 48],
               maxZoom: 14,
               duration: 0.75,
               easeLinearity: 0.25,
             });
           } else {
-            // Lần đầu mở: Tự động ở khoảng nhìn thoải mái thấy trung tâm trước
             map.fitBounds(bounds, {
-              padding: [40, 40],
+              padding: [44, 44],
               maxZoom: 13.5,
             });
           }
@@ -599,9 +642,8 @@ function MapAutoFitter({ pois }: { pois: Poi[] }) {
       }
     }, 150);
 
-    prevIdsRef.current = currentIds;
     return () => clearTimeout(timer);
-  }, [pois, map]);
+  }, [pois, fitAllPois, map]);
 
   return null;
 }
@@ -611,11 +653,21 @@ function MapControlsLayer({
   isExpanded,
   onToggleExpand,
   hideTopControls = false,
+  plannerControls = false,
+  locations = [],
+  plannerScopeKey,
+  isVisible,
+  selection,
 }: {
   isExpanded?: boolean;
   onToggleExpand?: () => void;
   hideTopControls?: boolean;
   showMapLoader?: boolean;
+  plannerControls?: boolean;
+  locations?: [number, number][];
+  plannerScopeKey?: string;
+  isVisible?: boolean;
+  selection?: { id: string; point: [number, number] } | null;
 }) {
   const map = useMap();
 
@@ -669,7 +721,7 @@ function MapControlsLayer({
 
   return (
     <>
-      {!hideTopControls && (
+      {!hideTopControls && !plannerControls && (
         <>
           {/* 0. Nút Thu gọn bản đồ (⇤) */}
           <div className="absolute top-3.5 left-4 z-[1000] group">
@@ -706,6 +758,7 @@ function MapControlsLayer({
         </>
       )}
 
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={POINT_TILE_URL} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
       {/* 2. Right Toolbar Layer - cách mép phải +15% khi ẩn top controls */}
       <div className={`absolute ${hideTopControls ? 'right-6' : 'right-4'} bottom-8 flex flex-col space-y-2 z-[1000]`}>
         <button 
@@ -753,14 +806,18 @@ function MapControlsLayer({
         </div>
       </div>
 
-      {/* 3. Weather Widget: Đã đổi thành "31°C Ít mây" */}
-      <div className="absolute bottom-6 left-4 z-[1000] pointer-events-auto">
-        <div className="flex items-center space-x-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-md rounded-full shadow-sm border border-zinc-200/80 text-xs font-semibold text-zinc-800">
-          <span>🌤️</span>
-          <span>31°C</span>
-          <span className="font-normal text-zinc-600">Ít mây</span>
+      </>}
+      {plannerControls && locationError && <p role="alert" className="absolute left-3 bottom-16 z-[1001] max-w-60 rounded-xl bg-white p-3 text-sm text-neutral-800 shadow-md">{locationError}</p>}
+      {/* 3. Weather Widget: chỉ hiển thị ngoài Planner để tránh đè badge tổng quan & attribution trên Planner */}
+      {!plannerControls && (
+        <div className="absolute bottom-6 left-4 z-[1000] pointer-events-auto">
+          <div className="flex items-center space-x-1.5 px-3 py-1.5 bg-white/95 backdrop-blur-md rounded-full shadow-sm border border-zinc-200/80 text-xs font-semibold text-zinc-800">
+            <span>🌤️</span>
+            <span>31°C</span>
+            <span className="font-normal text-zinc-600">Ít mây</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 4. Google Maps Footer */}
       <footer className="absolute bottom-0 left-0 right-0 h-6 bg-white/70 backdrop-blur-[2px] flex items-center justify-between px-3 text-[10px] text-zinc-600 z-[1000] pointer-events-none">
@@ -911,11 +968,14 @@ export function selectMustTryViewportPois(
 }
 
 function DynamicMarkersLayer({
+  plannerScope = false,
+  clusterOverview = false,
   pois,
   selectedPoiId,
   hoveredPoiId,
   savedHeartMarkers = false,
   numberedOrderMap,
+  poiColorMap,
   onSelectPoi,
   onHoverMapPin,
   onMarkerHover,
@@ -930,6 +990,7 @@ function DynamicMarkersLayer({
   hoveredPoiId: string | null;
   savedHeartMarkers?: boolean;
   numberedOrderMap?: Map<string, number>;
+  poiColorMap?: Map<string, string>;
   onSelectPoi: (id: string) => void;
   onHoverMapPin: (id: string | null) => void;
   onMarkerHover?: (id: string, isEnter: boolean) => void;
@@ -938,6 +999,8 @@ function DynamicMarkersLayer({
   coreCluster: Poi[];
   coreBounds: L.LatLngBounds | null;
   setIsMapLoading?: (loading: boolean) => void;
+  plannerScope?: boolean;
+  clusterOverview?: boolean;
 }) {
   const map = useMap();
   const [viewportBounds, setViewportBounds] = useState<L.LatLngBounds | null>(() => {
@@ -1017,7 +1080,7 @@ function DynamicMarkersLayer({
   // 1. Giới hạn tối đa ~20 địa điểm "Must Try" đổ lại trên bản đồ ở bất kỳ thời điểm nào.
   // 2. KHÔNG phụ thuộc vào hoveredPoiId để danh sách 20 điểm không bị xáo trộn hay giật cục khi lướt chuột.
   const visiblePois = useMemo(() => {
-    if (pois.length <= 20) {
+    if (plannerScope || pois.length <= 20) {
       return pois;
     }
 
@@ -1053,7 +1116,7 @@ function DynamicMarkersLayer({
     }
 
     return basePois;
-  }, [pois, viewportBounds, map, selectedPoiId, numberedOrderMap]);
+  }, [pois, viewportBounds, map, selectedPoiId, numberedOrderMap, plannerScope]);
 
   // Danh sách POI hiển thị: Nếu điểm đang hover nằm ngoài Top 20, chỉ bổ sung riêng điểm đó mà không làm xáo trộn 20 điểm sẵn có
   const displayedPois = useMemo(() => {
@@ -1281,7 +1344,7 @@ function DynamicMarkersLayer({
   //    - Nếu điểm ở xa tiếp theo chưa hiển thị trọn vẹn: Mở rộng trực tiếp từ khung nhìn hiện tại tới điểm đó, không bao giờ nhảy về trung tâm trước
   // 4. Khi quay lại chọn/rê chuột vào địa điểm ở khu trung tâm: Bản đồ êm ái thu nhỏ mượt mà trở về cụm đông đúc
   useEffect(() => {
-    if (!map || pois.length === 0) return;
+    if (plannerScope || !map || pois.length === 0) return;
 
     // Khi chuột rời khỏi thẻ (activePoiId === null):
     // GIỮ NGUYÊN tầm nhìn camera hiện tại! KHÔNG tự động nhảy về trung tâm gây giật hình hay cảm giác "bị cứng"!
@@ -1339,16 +1402,33 @@ function DynamicMarkersLayer({
     } catch (e) {
       console.warn('Map camera transition error:', e);
     }
-  }, [activePoiId, selectedPoiId, hoveredPoiId, pois, map, isDistantExpanded, setIsDistantExpanded]);
+  }, [activePoiId, selectedPoiId, hoveredPoiId, pois, map, isDistantExpanded, setIsDistantExpanded, plannerScope]);
 
+  const overviewPoints = displayedPois.filter((poi) => poi.id !== selectedPoiId && poi.id !== hoveredPoiId).map((poi) => {
+    const pixel = map.latLngToContainerPoint([poi.lat, poi.lng]);
+    return { id: String(poi.id), city: poi.city, x: pixel.x, y: pixel.y, poi };
+  });
+  const overviewGroups = plannerScope ? groupPlannerMapPoints(overviewPoints, currentZoom) : clusterOverview && currentZoom < 11.5 ? groupOverviewPoints(overviewPoints) : [];
+  const clusteredIds = new Set(overviewGroups.filter((group) => group.length > 1).flatMap((group) => group.map((item) => item.id)));
   return (
     <>
-      {displayedPois.map((poi, idx) => {
+      {overviewGroups.filter((group) => group.length > 1).map((group) => <Marker key={'overview-' + group[0].id}
+        title={group.length + ' địa điểm · ' + group[0].poi.city}
+        position={[group.reduce((sum, item) => sum + item.poi.lat, 0) / group.length, group.reduce((sum, item) => sum + item.poi.lng, 0) / group.length]}
+        icon={L.divIcon({ className: 'planner-overview-cluster', html: `<span>${currentZoom < 11.5 ? `<b>${group[0].poi.city === 'Huế' ? 'Huế' : 'Đà Nẵng'}</b>` : ''}<strong>${group.length}</strong></span>`, iconSize: [44,44], iconAnchor: [22,22] })}
+        eventHandlers={{click: () => {
+          const bounds = L.latLngBounds(group.map((item) => [item.poi.lat, item.poi.lng] as [number, number]));
+          map.fitBounds(bounds, { paddingTopLeft: [40, 36], paddingBottomRight: [72, 76], maxZoom: 17, animate: false });
+          // A broad city can fit below its grouping threshold; always allow drill-down.
+          if (plannerScope && map.getZoom() < 11.5) map.setView(bounds.getCenter(), 12, { animate: false });
+        }}} />)}
+      {displayedPois.filter((poi) => !clusteredIds.has(String(poi.id))).map((poi, idx) => {
         const isSelected = poi.id === selectedPoiId;
         const isHovered = poi.id === hoveredPoiId;
         const isHighlighted = isSelected || isHovered;
         const offset = offsets[poi.id] || { position: 'right', yOffset: 0 };
         const stopOrder = numberedOrderMap?.get(String(poi.id)) ?? numberedOrderMap?.get(poi.name) ?? numberedOrderMap?.get(cleanPoiName(poi.name));
+        const markerColor = poiColorMap?.get(String(poi.id)) ?? poiColorMap?.get(poi.name);
         
         // Tiêu chuẩn Mindtrip:
         // - Zoom >= 12.0: Hiện nhãn cho các điểm tiêu biểu và các điểm ngoài rìa (đã qua thuật toán chấm điểm ưu tiên & chống va chạm)
@@ -1364,9 +1444,10 @@ function DynamicMarkersLayer({
         return (
           <Marker
             key={poi.id}
+            title={plannerScope ? `${poi.name} · ${categoryLabels[poi.category]} · ${getMapPoiPriceTier(poi)}` : undefined}
             position={[poi.lat, poi.lng]}
             zIndexOffset={isSelected ? 9999 : isHovered ? 9000 : typeof stopOrder === 'number' ? 100 + stopOrder : 50}
-            icon={createMindtripMarkerIcon(isSelected, isHovered, poi, offset, showLabel, isNewEntrance, entranceDelayMs, savedHeartMarkers, stopOrder)}
+            icon={plannerScope ? createPlannerMarkerIcon(poi, isHighlighted, stopOrder, offset.position, markerColor) : createMindtripMarkerIcon(isSelected, isHovered, poi, offset, showLabel, isNewEntrance, entranceDelayMs, savedHeartMarkers, stopOrder)}
             eventHandlers={{
               click: () => onSelectPoi(poi.id),
               mouseover: () => {
@@ -1453,11 +1534,18 @@ export default function PoiMap({
   hideFloatingPreview = false,
   routeCoordinates,
   numberedOrderMap,
+  poiColorMap,
   routeDurationText,
   onSearchInArea,
   activeAreaFilter = false,
   onClearAreaFilter,
   mobileScrollGuard = true,
+  fitAllPois = false,
+  plannerControls = false,
+  plannerOverview = false,
+  plannerScopeKey,
+  isVisible = true,
+  clipByParent = false,
 }: PoiMapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const [hoveredMapPinId, setHoveredMapPinId] = useState<string | null>(null);
@@ -1478,7 +1566,7 @@ export default function PoiMap({
     return () => media.removeEventListener('change', sync);
   }, []);
 
-  const isMobileTouchLocked = mobileScrollGuard && isCompactMobile && !isMobileMapUnlocked;
+  const isMobileTouchLocked = mobileScrollGuard && !plannerControls && isCompactMobile && !isMobileMapUnlocked;
 
   // Bộ đếm thời gian tự động đóng ô cơ bản khi dời chuột ra ngoài (450ms, không tức thì để tránh giật)
   const autoCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1504,6 +1592,7 @@ export default function PoiMap({
   }, []);
 
   const handleMarkerHover = useCallback((id: string, isEnter: boolean) => {
+    if (plannerControls || hideFloatingPreview) return;
     if (id === selectedPoiId) {
       if (isEnter) {
         cancelAutoCloseTimer();
@@ -1511,7 +1600,7 @@ export default function PoiMap({
         startAutoCloseTimer(450);
       }
     }
-  }, [selectedPoiId, cancelAutoCloseTimer, startAutoCloseTimer]);
+  }, [plannerControls, hideFloatingPreview, selectedPoiId, cancelAutoCloseTimer, startAutoCloseTimer]);
 
   // Xác định cụm điểm trung tâm đông đúc (chỗ đông đúc - core cluster):
   const coreCluster = useMemo(() => {
@@ -1549,7 +1638,7 @@ export default function PoiMap({
   const selectedPoi = pois.find((p) => p.id === selectedPoiId) || null;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#f4f2ee] rounded-[22px] [transform:translateZ(0)]">
+    <div className={`relative h-full w-full overflow-hidden bg-[#f4f2ee] ${plannerControls || clipByParent ? 'rounded-none' : 'rounded-[22px]'} ${plannerControls ? 'planner-leaflet' : '[transform:translateZ(0)]'}`}>
       <style>{`
         .leaflet-container {
           background-color: #f2ede5 !important;
@@ -1630,9 +1719,23 @@ export default function PoiMap({
         }
       `}</style>
 
-      {/* Tâm bản đồ trung tâm Đà Nẵng, zoom 13.5 thấy các khu trung tâm trước */}
+      {/* Tâm bản đồ khởi tạo: ưu tiên trung tâm thực tế của POIs khi fitAllPois=true, tránh nhấp nháy Đà Nẵng cho ngày ở Huế */}
       <MapContainer
-        center={[16.0680, 108.2220]}
+        fadeAnimation={!plannerControls}
+        zoomAnimation={!plannerControls}
+        center={(() => {
+          if (fitAllPois) {
+            const valid = (pois || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+            if (valid.length > 0) {
+              const avgLat = valid.reduce((sum, p) => sum + p.lat, 0) / valid.length;
+              const avgLng = valid.reduce((sum, p) => sum + p.lng, 0) / valid.length;
+              if (Number.isFinite(avgLat) && Number.isFinite(avgLng)) {
+                return [avgLat, avgLng] as [number, number];
+              }
+            }
+          }
+          return [16.0680, 108.2220] as [number, number];
+        })()}
         zoom={13.5}
         minZoom={7}
         maxZoom={18}
@@ -1644,13 +1747,13 @@ export default function PoiMap({
         inertiaDeceleration={2400}
         inertiaMaxSpeed={1600}
         easeLinearity={0.25}
-        className="h-full w-full rounded-[22px] overflow-hidden"
+        className={plannerControls || clipByParent ? 'h-full w-full rounded-none overflow-hidden' : 'h-full w-full rounded-[22px] overflow-hidden'}
         ref={(m) => { if (m) mapRef.current = m; }}
         scrollWheelZoom
       >
         {/* Tải trước 12 hàng ô gạch (keepBuffer=12) & cập nhật liên tục để xóa bỏ hoàn toàn hiện tượng mảng vuông bị khuyết khi lướt */}
         <TileLayer
-          url="https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
+          url={POINT_TILE_URL}
           subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
           attribution='&copy; Google Maps'
           keepBuffer={12}
@@ -1658,9 +1761,9 @@ export default function PoiMap({
           updateInterval={60}
         />
 
-        <MapResizeListener />
-        <MapAutoFitter pois={pois} />
-        <RouteAutoFitter routeCoordinates={routeCoordinates} />
+        {!plannerControls && <MapResizeListener />}
+        {!plannerControls && <MapAutoFitter pois={pois} fitAllPois={fitAllPois} />}
+        {!plannerControls && <RouteAutoFitter routeCoordinates={routeCoordinates} />}
         <MapInteractionHooks
           touchLocked={isMobileTouchLocked}
           onUserMoved={() => {
@@ -1672,6 +1775,11 @@ export default function PoiMap({
           isExpanded={isExpanded}
           onToggleExpand={onToggleExpand}
           hideTopControls={hideTopControls}
+          plannerControls={plannerControls}
+          locations={pois.map((poi) => [poi.lat, poi.lng])}
+          plannerScopeKey={plannerScopeKey}
+          isVisible={isVisible}
+          selection={selectedPoi ? { id: String(selectedPoi.id), point: [selectedPoi.lat, selectedPoi.lng] } : null}
         />
 
         {/* Dynamic Road Navigation Polyline (Chuẩn Lợi - Google Maps Navigation UI) */}
@@ -1692,9 +1800,9 @@ export default function PoiMap({
             <Polyline
               positions={routeCoordinates}
               pathOptions={{
-                color: '#1a73e8',
-                weight: 5.5,
-                opacity: 1,
+                color: '#047857',
+                weight: 5,
+                opacity: 0.95,
                 lineJoin: 'round',
                 lineCap: 'round',
               }}
@@ -1702,37 +1810,15 @@ export default function PoiMap({
           </>
         )}
 
-        {/* Hộp bóng thoại nổi thời gian trực tiếp trên tuyến đường (Callout Badge Google Maps) */}
-        {routeCoordinates && routeCoordinates.length >= 2 && routeDurationText && (
-          <Marker
-            position={routeCoordinates[Math.floor(routeCoordinates.length / 2)]}
-            icon={L.divIcon({
-              className: 'gt-google-callout-wrapper',
-              html: `
-                <div class="gt-google-route-callout relative select-none cursor-pointer -translate-x-1/2 -translate-y-full transition-transform active:scale-95 pointer-events-none">
-                  <div class="flex flex-col items-center">
-                    <div class="bg-[#1a73e8] text-white px-3 py-1.5 rounded-lg shadow-[0_4px_14px_rgba(26,115,232,0.45)] flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
-                      <span>${routeDurationText}</span>
-                      <span class="text-emerald-300 font-normal">🍃</span>
-                      <span class="text-[10px] text-blue-100 font-normal border-l border-blue-300/40 pl-1.5">Ko trạm thu phí</span>
-                    </div>
-                    <div class="w-2.5 h-2.5 bg-[#1a73e8] rotate-45 -mt-1 shadow-xs"></div>
-                  </div>
-                </div>
-              `,
-              iconSize: [0, 0],
-              iconAnchor: [0, 0],
-            })}
-            interactive={false}
-          />
-        )}
-
         <DynamicMarkersLayer
+          plannerScope={plannerControls}
+          clusterOverview={plannerOverview}
           pois={pois}
           selectedPoiId={selectedPoiId}
           hoveredPoiId={hoveredPoiId || hoveredMapPinId}
           savedHeartMarkers={savedHeartMarkers}
           numberedOrderMap={numberedOrderMap}
+          poiColorMap={poiColorMap}
           onSelectPoi={(id) => {
             cancelAutoCloseTimer();
             onSelectPoi(id);
@@ -1814,7 +1900,7 @@ export default function PoiMap({
                 <span className="w-1.5 h-1.5 rounded-full bg-neutral-900 animate-bounce" style={{ animationDuration: '0.6s', animationDelay: '150ms' }} />
                 <span className="w-1.5 h-1.5 rounded-full bg-neutral-900 animate-bounce" style={{ animationDuration: '0.6s', animationDelay: '300ms' }} />
               </div>
-              <span className="text-[11.5px] font-medium text-neutral-700 tracking-tight">Tìm kiếm khu vực này...</span>
+              <span className="text-[11.5px] font-medium text-neutral-700 tracking-tight">Đang cập nhật khu vực</span>
             </div>
           </div>
         )}
@@ -1852,7 +1938,7 @@ export default function PoiMap({
       </MapContainer>
 
       {/* Mobile Touch Scroll Guard (< 768px): tránh xung đột vuốt cuộn trang với kéo bản đồ */}
-      {mobileScrollGuard && isCompactMobile && (
+      {mobileScrollGuard && !plannerControls && isCompactMobile && (
         isMobileTouchLocked ? (
           <div className="absolute inset-0 z-[1002] touch-pan-y flex items-end justify-center pb-4 bg-black/[0.03]">
             <button

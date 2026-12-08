@@ -38,6 +38,7 @@ import {
 } from '@/data/pois';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import PoiMap from '@/components/poi/PoiMap';
+import { AppModalShell, AppPillButton, SmoothSegmentedTabs } from '@/components/ui';
 import PoiImage from '@/components/ui/PoiImage';
 import FavoriteHeartButton from '@/components/ui/FavoriteHeartButton';
 
@@ -136,19 +137,17 @@ export default function PoiDetailSection({
   }, []);
 
   useEffect(() => {
-    const anyModalOpen = isMenuZoomOpen || isGalleryOpen || isAmenitiesOpen || isReviewsOpen;
-    if (!anyModalOpen) return;
+    const anyMediaViewerOpen = isMenuZoomOpen || isGalleryOpen;
+    if (!anyMediaViewerOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (isMenuZoomOpen) setIsMenuZoomOpen(false);
         else if (isGalleryOpen) setIsGalleryOpen(false);
-        else if (isAmenitiesOpen) setIsAmenitiesOpen(false);
-        else if (isReviewsOpen) setIsReviewsOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isMenuZoomOpen, isGalleryOpen, isAmenitiesOpen, isReviewsOpen]);
+  }, [isMenuZoomOpen, isGalleryOpen]);
 
   const handleToggleAddTrip = () => {
     if (onToggleAddTrip) {
@@ -212,6 +211,16 @@ export default function PoiDetailSection({
       menuItems.length > 0 ||
       poi.category === 'quan-an' ||
       ['food', 'cafe'].includes(poi.sub_category || ''),
+  );
+
+  const detailTabs = useMemo(
+    () => [
+      { id: 'overview' as const, label: 'Tổng quan' },
+      ...(hasMenu ? [{ id: 'menu' as const, label: 'Thực đơn & Bảng giá' }] : []),
+      { id: 'guides' as const, label: 'Mẹo đi bền vững' },
+      { id: 'location' as const, label: 'Vị trí bản đồ' },
+    ],
+    [hasMenu],
   );
 
   const isTempClosed = Boolean(poi.opening_hours?.is_temporarily_closed);
@@ -439,9 +448,26 @@ export default function PoiDetailSection({
           container-type: inline-size;
           container-name: poi-detail;
         }
+        .poi-planner-body-grid { grid-template-columns: minmax(0, 1fr) !important; }
         .poi-planner-facts-grid { grid-template-columns: minmax(0, 1fr) !important; }
+        .poi-planner-subgrid-2 { grid-template-columns: minmax(0, 1fr) !important; }
+        .poi-planner-aside { position: static !important; }
         @container poi-detail (min-width: 36rem) {
           .poi-planner-facts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        }
+        @container poi-detail (min-width: 44rem) {
+          .poi-planner-body-grid {
+            grid-template-columns: minmax(0, 1fr) 290px !important;
+            gap: 1.5rem !important;
+          }
+          .poi-planner-aside { position: sticky !important; top: 1.5rem; }
+        }
+        @container poi-detail (min-width: 58rem) {
+          .poi-planner-body-grid {
+            grid-template-columns: minmax(0, 1.85fr) minmax(320px, 390px) !important;
+            gap: 2.25rem !important;
+          }
+          .poi-planner-subgrid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
         }
         @container poi-detail (min-width: 48rem) {
           .poi-planner-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -451,40 +477,43 @@ export default function PoiDetailSection({
 
       {/* 1. Sticky Airbnb-style Action Header */}
       <header className="px-4 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-white/95 backdrop-blur-md z-10 border-b border-neutral-200/80">
-        <button
-          type="button"
+        <AppPillButton
+          variant="ghost"
+          size="md"
           aria-label="Đóng chi tiết"
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 min-w-[40px] min-h-[40px] px-2.5 rounded-full text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
           title="Đóng chi tiết"
+          icon={<X className="w-4 h-4" aria-hidden="true" />}
+          className="min-h-[40px] px-2.5"
         >
-          <X className="w-5 h-5" aria-hidden="true" />
-          <span className="hidden sm:inline text-xs font-semibold">Đóng</span>
-        </button>
+          <span className="hidden sm:inline">Đóng</span>
+        </AppPillButton>
 
         <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
           {plannerEvidenceMode && onExplain && (
-            <button
-              type="button"
+            <AppPillButton
+              variant="tinted"
+              size="md"
               onClick={onExplain}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-emerald-800 px-3.5 text-xs font-semibold text-emerald-950 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               aria-haspopup="dialog"
+              className="min-h-[40px]"
             >
               Vì sao gợi ý?
-            </button>
+            </AppPillButton>
           )}
-          <button
-            type="button"
+          <AppPillButton
+            variant="ghost"
+            size="md"
             aria-label={copiedLink ? 'Đã sao chép liên kết' : 'Chia sẻ địa điểm'}
             onClick={handleShare}
-            className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full text-xs font-semibold text-neutral-800 hover:bg-neutral-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             title={copiedLink ? 'Đã sao chép liên kết!' : 'Chia sẻ'}
+            icon={<Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />}
+            className="min-h-[40px] px-3"
           >
-            <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline underline underline-offset-2">
               {copiedLink ? 'Đã chép link' : 'Chia sẻ'}
             </span>
-          </button>
+          </AppPillButton>
 
           <FavoriteHeartButton
             active={isFavorite}
@@ -496,34 +525,35 @@ export default function PoiDetailSection({
             onClick={() => onToggleFavorite(poi.id, poi)}
           />
 
-          <button
-            type="button"
+          <AppPillButton
+            variant="secondary"
+            size="md"
             aria-label="Xem vị trí bản đồ"
             onClick={onViewOnMap || onClose}
             disabled={!hasDetailCoordinates}
-            className="min-w-[40px] min-h-[40px] rounded-full border border-neutral-200 flex items-center justify-center text-neutral-700 hover:bg-neutral-50 hover:text-neutral-950 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             title={hasDetailCoordinates ? 'Xem vị trí bản đồ' : 'Chưa có tọa độ chính xác'}
+            icon={<MapPin className="w-4 h-4" aria-hidden="true" />}
+            className="min-w-[40px] min-h-[40px] px-0"
           >
-            <MapPin className="w-4 h-4" aria-hidden="true" />
-          </button>
+            <span className="sr-only">Xem vị trí bản đồ</span>
+          </AppPillButton>
 
-          <button
-            type="button"
+          <AppPillButton
+            variant={isAdded ? 'tinted' : 'brand'}
+            size="md"
             aria-pressed={isAdded}
             onClick={handleToggleAddTrip}
-            className={`${showAddToTrip ? '' : 'hidden'} inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-full text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-              isAdded
-                ? 'bg-emerald-50 border border-emerald-300 text-emerald-900 hover:bg-emerald-100'
-                : 'bg-emerald-800 hover:bg-emerald-900 text-white shadow-xs'
-            }`}
+            icon={
+              isAdded ? (
+                <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              ) : (
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              )
+            }
+            className={`${showAddToTrip ? '' : 'hidden'} min-h-[40px] px-4`}
           >
-            {isAdded ? (
-              <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-            ) : (
-              <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-            )}
-            <span>{isAdded ? 'Đã thêm' : 'Thêm vào chuyến đi'}</span>
-          </button>
+            {isAdded ? 'Đã thêm' : 'Thêm vào chuyến đi'}
+          </AppPillButton>
         </div>
       </header>
 
@@ -647,14 +677,14 @@ export default function PoiDetailSection({
                     })}
                   </div>
 
-                  <button
-                    type="button"
+                  <AppPillButton
+                    variant="secondary"
+                    icon={<Grid2x2 className="w-4 h-4" aria-hidden="true" />}
                     onClick={() => setIsGalleryOpen(true)}
-                    className="absolute bottom-3.5 right-3.5 inline-flex items-center gap-2 min-h-[40px] px-4 rounded-xl bg-white/95 hover:bg-white text-neutral-950 border border-neutral-900/15 shadow-sm text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="absolute bottom-3.5 right-3.5 min-h-[40px] px-4 bg-white/95 hover:bg-white shadow-sm"
                   >
-                    <Grid2x2 className="w-4 h-4" aria-hidden="true" />
-                    <span>Xem tất cả ảnh ({galleryImages.length})</span>
-                  </button>
+                    Xem tất cả ảnh ({galleryImages.length})
+                  </AppPillButton>
                 </div>
               )}
 
@@ -682,7 +712,7 @@ export default function PoiDetailSection({
                   <button
                     type="button"
                     onClick={() => setIsGalleryOpen(true)}
-                    className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-neutral-950/75 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer"
+                    className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg bg-neutral-950/75 text-white text-xs font-semibold backdrop-blur-sm cursor-pointer"
                   >
                     <Grid2x2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>1 / {galleryImages.length} ảnh</span>
@@ -693,7 +723,7 @@ export default function PoiDetailSection({
           )}
 
           {/* A2 2-Column Body: Left (65% Tabs & Deep Content) | Right (35% Sticky Summary & Mini-Map) */}
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1.85fr)_minmax(340px,420px)] gap-6 xl:gap-10 items-start">
+          <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-body-grid' : 'lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1.85fr)_minmax(340px,420px)]'} gap-6 xl:gap-10 items-start`}>
             <div className="min-w-0">
               {/* Mobile/Tablet Eco & Rating Summary Banner (hidden on lg+ where sticky right card leads) */}
               <div className="lg:hidden rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5 mb-6 shadow-[0_2px_10px_rgba(0,0,0,0.03)]">
@@ -747,66 +777,15 @@ export default function PoiDetailSection({
             </div>
           </div>
 
-          {/* 4. Tabs Navigation (WCAG AA compliant contrast) */}
-          <div
-            role="tablist"
-            aria-label="Thông tin chi tiết địa điểm"
-            className="border-b border-neutral-200 flex items-center gap-5 sm:gap-7 mb-6 text-sm overflow-x-auto no-scrollbar"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'overview'}
-              onClick={() => setActiveTab('overview')}
-              className={`min-h-[44px] px-0.5 pb-2.5 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                activeTab === 'overview'
-                  ? 'text-neutral-950 border-b-2 border-neutral-950 font-semibold'
-                  : 'text-neutral-600 hover:text-neutral-950 font-medium'
-              }`}
-            >
-              Tổng quan
-            </button>
-            {hasMenu && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'menu'}
-                onClick={() => setActiveTab('menu')}
-                className={`min-h-[44px] px-0.5 pb-2.5 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  activeTab === 'menu'
-                    ? 'text-neutral-950 border-b-2 border-neutral-950 font-semibold'
-                    : 'text-neutral-600 hover:text-neutral-950 font-medium'
-                }`}
-              >
-                Thực đơn &amp; Bảng giá
-              </button>
-            )}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'guides'}
-              onClick={() => setActiveTab('guides')}
-              className={`min-h-[44px] px-0.5 pb-2.5 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                activeTab === 'guides'
-                  ? 'text-neutral-950 border-b-2 border-neutral-950 font-semibold'
-                  : 'text-neutral-600 hover:text-neutral-950 font-medium'
-              }`}
-            >
-              Mẹo đi bền vững
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'location'}
-              onClick={() => setActiveTab('location')}
-              className={`min-h-[44px] px-0.5 pb-2.5 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                activeTab === 'location'
-                  ? 'text-neutral-950 border-b-2 border-neutral-950 font-semibold'
-                  : 'text-neutral-600 hover:text-neutral-950 font-medium'
-              }`}
-            >
-              Vị trí bản đồ
-            </button>
+          {/* 4. Tabs Navigation (Shared SmoothSegmentedTabs underline system) */}
+          <div className="border-b border-neutral-200 mb-6">
+            <SmoothSegmentedTabs<'overview' | 'menu' | 'guides' | 'location'>
+              variant="underline"
+              ariaLabel="Thông tin chi tiết địa điểm"
+              options={detailTabs}
+              value={activeTab}
+              onChange={setActiveTab}
+            />
           </div>
 
           {/* 5A. Tab Tổng quan (Airbnb clean divided sections + plannerEvidenceMode guards) */}
@@ -899,7 +878,7 @@ export default function PoiDetailSection({
                   <h2 className="text-base font-bold text-neutral-950 font-heading">
                     Tiện ích &amp; Tiêu chuẩn bền vững
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-subgrid-2' : 'sm:grid-cols-2'} gap-3`}>
                     {combinedOffers.slice(0, 6).map((item) => (
                       <div key={item.label} className="flex items-center gap-3 text-sm text-neutral-800">
                         {item.group === 'eco' ? (
@@ -912,13 +891,13 @@ export default function PoiDetailSection({
                     ))}
                   </div>
                   {combinedOffers.length > 6 && (
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="secondary"
                       onClick={() => setIsAmenitiesOpen(true)}
-                      className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-xl border border-neutral-900 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[42px] px-5 border-neutral-900"
                     >
                       Xem tất cả {combinedOffers.length} tiện ích &amp; tiêu chuẩn
-                    </button>
+                    </AppPillButton>
                   )}
                 </div>
               )}
@@ -938,16 +917,16 @@ export default function PoiDetailSection({
                         </p>
                       )}
                     </div>
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="tinted"
                       onClick={() => setIsKgModalOpen(true)}
-                      className="inline-flex min-h-[40px] items-center self-start sm:self-center px-4 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-950 shrink-0 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[40px] self-start sm:self-center"
                     >
-                      Vì sao chọn? (Đồ thị Tri thức)
-                    </button>
+                      Vì sao chọn?
+                    </AppPillButton>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-subgrid-2' : 'sm:grid-cols-2'} gap-3.5`}>
                     {breakdown.pillars.map((pillar) => (
                       <div key={pillar.key} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs text-neutral-800">
@@ -978,25 +957,22 @@ export default function PoiDetailSection({
                 </div>
               )}
 
-              {/* AI Copilot Quick Prompts + Pros/Cons Summary */}
+              {/* AI Copilot Quick Prompts + Collapsible Pros/Cons Summary */}
               {mindtripAiInsights && (
-                <div className="py-6 space-y-5">
+                <div className="py-5 space-y-4">
                   {onAskCopilot && (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-base font-bold text-neutral-950 font-heading flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                          <span>Hỏi nhanh Trợ lý GreenTrip AI</span>
-                        </h2>
-                        <span className="text-xs font-medium text-neutral-600">Bấm để mở Copilot</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="space-y-2.5">
+                      <h2 className="text-base font-bold text-neutral-950 font-heading flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+                        <span>Hỏi nhanh Trợ lý AI</span>
+                      </h2>
+                      <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-subgrid-2' : 'sm:grid-cols-2'} gap-2`}>
                         {mindtripAiInsights.questions.map((q) => (
                           <button
                             key={q}
                             type="button"
                             onClick={() => onAskCopilot(q)}
-                            className="min-h-[42px] px-3.5 py-2.5 rounded-xl bg-neutral-50 hover:bg-emerald-50 border border-neutral-200 hover:border-emerald-300 text-xs font-medium text-neutral-800 hover:text-emerald-950 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                            className="min-h-[40px] px-3.5 py-2 rounded-xl bg-neutral-50 hover:bg-emerald-50 border border-neutral-200 hover:border-emerald-300 text-xs font-medium text-neutral-800 hover:text-emerald-950 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                           >
                             {q} →
                           </button>
@@ -1005,49 +981,55 @@ export default function PoiDetailSection({
                     </div>
                   )}
 
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-base font-bold text-neutral-950 font-heading">
-                        Tóm tắt trải nghiệm từ AI
-                      </h2>
-                      <span className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                        Ưu &amp; Nhược điểm
-                      </span>
-                    </div>
-                    <p className="text-sm text-neutral-700 leading-relaxed">
-                      {mindtripAiInsights.summary}
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/80 p-4 space-y-2">
-                        <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-                          <span>Điểm cộng nổi bật</span>
-                        </div>
-                        <ul className="space-y-1.5 text-xs text-emerald-950 leading-relaxed">
-                          {mindtripAiInsights.pros.map((item) => (
-                            <li key={item} className="flex items-start gap-2">
-                              <span className="shrink-0 font-bold text-emerald-700">+</span>
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
+                  <details className="group rounded-2xl border border-neutral-200/90 bg-neutral-50/50">
+                    <summary className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-bold text-neutral-950 font-heading">
+                          Tóm tắt nhanh (Ưu &amp; Lưu ý)
+                        </h2>
+                        <p className="text-xs text-neutral-600 line-clamp-1 mt-0.5">
+                          {mindtripAiInsights.summary}
+                        </p>
                       </div>
-                      <div className="rounded-xl bg-amber-50/60 border border-amber-200/80 p-4 space-y-2">
-                        <div className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-                          <AlertTriangle className="w-4 h-4 text-amber-700" aria-hidden="true" />
-                          <span>Lưu ý thực tế</span>
+                      <span className="shrink-0 text-xs font-semibold text-emerald-800 group-open:hidden">Xem thêm</span>
+                      <span className="shrink-0 text-xs font-semibold text-neutral-600 hidden group-open:inline">Thu gọn</span>
+                    </summary>
+                    <div className="px-4 pb-4 pt-1 space-y-3 border-t border-neutral-200/70">
+                      <p className="text-sm text-neutral-700 leading-relaxed">
+                        {mindtripAiInsights.summary}
+                      </p>
+                      <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-subgrid-2' : 'sm:grid-cols-2'} gap-3`}>
+                        <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/80 p-3.5 space-y-1.5">
+                          <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                            <span>Điểm cộng</span>
+                          </div>
+                          <ul className="space-y-1 text-xs text-emerald-950 leading-relaxed">
+                            {mindtripAiInsights.pros.map((item) => (
+                              <li key={item} className="flex items-start gap-1.5">
+                                <span className="shrink-0 font-bold text-emerald-700">+</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
-                        <ul className="space-y-1.5 text-xs text-amber-950 leading-relaxed">
-                          {mindtripAiInsights.cons.map((item) => (
-                            <li key={item} className="flex items-start gap-2">
-                              <span className="shrink-0 font-bold text-amber-700">•</span>
-                              <span>{item}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        <div className="rounded-xl bg-amber-50/60 border border-amber-200/80 p-3.5 space-y-1.5">
+                          <div className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                            <span>Lưu ý</span>
+                          </div>
+                          <ul className="space-y-1 text-xs text-amber-950 leading-relaxed">
+                            {mindtripAiInsights.cons.map((item) => (
+                              <li key={item} className="flex items-start gap-1.5">
+                                <span className="shrink-0 font-bold text-amber-700">•</span>
+                                <span>{item}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </details>
                 </div>
               )}
 
@@ -1067,31 +1049,31 @@ export default function PoiDetailSection({
                     <span className="text-xs font-medium text-neutral-600">Nguồn: Google Maps</span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-subgrid-2' : 'sm:grid-cols-2'} gap-4`}>
                     {featuredReviews.slice(0, 4).map((rev, idx) => (
                       <article
                         key={`${rev.author}_${idx}`}
-                        className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-2.5"
+                        className="rounded-2xl border border-neutral-200 bg-white p-4 space-y-2.5 min-w-0"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-1 items-center gap-2.5 min-w-0">
                             <div
                               className="w-9 h-9 rounded-full bg-neutral-900 text-white text-xs font-bold flex items-center justify-center shrink-0"
                               aria-hidden="true"
                             >
                               {rev.author.trim().charAt(0).toUpperCase() || 'G'}
                             </div>
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-neutral-950 truncate">
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-semibold leading-snug text-neutral-950 truncate" title={rev.author}>
                                 {rev.author}
                               </div>
                               {rev.relative_time && (
-                                <div className="text-xs text-neutral-600">{rev.relative_time}</div>
+                                <div className="text-xs leading-snug text-neutral-600 truncate">{rev.relative_time}</div>
                               )}
                             </div>
                           </div>
                           <div
-                            className="inline-flex items-center gap-0.5 text-xs font-semibold text-neutral-950 shrink-0"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-950 shrink-0 whitespace-nowrap pt-0.5"
                             aria-label={`${rev.rating} trên 5 sao`}
                           >
                             <Star className="w-3.5 h-3.5 fill-neutral-950 text-neutral-950" aria-hidden="true" />
@@ -1106,13 +1088,13 @@ export default function PoiDetailSection({
                   </div>
 
                   {featuredReviews.length > 2 && (
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="secondary"
                       onClick={() => setIsReviewsOpen(true)}
-                      className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-xl border border-neutral-900 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[42px] max-w-full whitespace-normal text-center px-5 border-neutral-900"
                     >
                       Xem tất cả {featuredReviews.length} nhận xét nổi bật
-                    </button>
+                    </AppPillButton>
                   )}
                 </div>
               )}
@@ -1130,14 +1112,14 @@ export default function PoiDetailSection({
                         <Phone className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Gọi {poi.phone_number}</span>
                       </a>
-                      <button
-                        type="button"
+                      <AppPillButton
+                        variant="secondary"
                         onClick={() => handleCopyPhone(poi.phone_number!)}
-                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-neutral-300 bg-white text-neutral-800 text-xs font-semibold hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                        icon={<Copy className="w-3.5 h-3.5" aria-hidden="true" />}
+                        className="min-h-[40px] px-3.5"
                       >
-                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{copiedPhone ? 'Đã sao chép SĐT' : 'Sao chép SĐT'}</span>
-                      </button>
+                        {copiedPhone ? 'Đã sao chép SĐT' : 'Sao chép SĐT'}
+                      </AppPillButton>
                     </>
                   )}
 
@@ -1253,7 +1235,7 @@ export default function PoiDetailSection({
               )}
 
               {menuItems.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-subgrid-2' : 'sm:grid-cols-2'} gap-3`}>
                   {menuItems.map((item, idx) => (
                     <div
                       key={`${item.name}_${idx}`}
@@ -1377,17 +1359,15 @@ export default function PoiDetailSection({
                 </div>
 
                 <div className="flex flex-wrap gap-2.5 pt-1">
-                  <button
-                    type="button"
+                  <AppPillButton
+                    variant="primary"
                     onClick={onViewOnMap || onClose}
                     disabled={!hasDetailCoordinates}
-                    className="inline-flex items-center gap-1.5 min-h-[42px] px-5 bg-neutral-950 text-white text-xs font-semibold rounded-xl hover:bg-neutral-800 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    icon={<MapPin className="w-4 h-4" aria-hidden="true" />}
+                    className="min-h-[42px] px-5"
                   >
-                    <MapPin className="w-4 h-4" aria-hidden="true" />
-                    <span>
-                      {hasDetailCoordinates ? 'Mở trên bản đồ tương tác' : 'Chưa có vị trí trên bản đồ'}
-                    </span>
-                  </button>
+                    {hasDetailCoordinates ? 'Mở trên bản đồ tương tác' : 'Chưa có vị trí trên bản đồ'}
+                  </AppPillButton>
                   <a
                     href={googleMapsUrl}
                     target="_blank"
@@ -1406,7 +1386,7 @@ export default function PoiDetailSection({
             {/* Right Sticky Column (~35%): Green Score + Hours/Price + Actions + Mini-Map */}
             <aside
               aria-label="Tóm tắt địa điểm và hành động nhanh"
-              className="lg:sticky lg:top-6 self-start space-y-4"
+              className={`${plannerEvidenceMode ? 'poi-planner-aside' : 'lg:sticky lg:top-6'} self-start space-y-4`}
             >
               <div className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] space-y-4">
                 {/* Green Score + Rating Header */}
@@ -1474,51 +1454,49 @@ export default function PoiDetailSection({
                 {/* Primary Actions */}
                 <div className="space-y-2.5 pt-1">
                   {showAddToTrip && (
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant={isAdded ? 'tinted' : 'brand'}
                       aria-pressed={isAdded}
                       onClick={handleToggleAddTrip}
-                      className={`w-full min-h-[44px] px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                        isAdded
-                          ? 'bg-emerald-50 border border-emerald-300 text-emerald-900 hover:bg-emerald-100'
-                          : 'bg-emerald-800 hover:bg-emerald-900 text-white shadow-xs'
-                      }`}
+                      icon={
+                        isAdded ? (
+                          <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                        ) : (
+                          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                        )
+                      }
+                      className="w-full min-h-[44px] px-4 text-sm"
                     >
-                      {isAdded ? (
-                        <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                      ) : (
-                        <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                      )}
-                      <span>{isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}</span>
-                    </button>
+                      {isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}
+                    </AppPillButton>
                   )}
 
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="secondary"
                       disabled={isFavoritePending}
                       onClick={() => onToggleFavorite(poi.id, poi)}
-                      className={`min-h-[44px] px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-60 ${
-                        isFavorite
-                          ? 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100'
-                          : 'border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50'
+                      icon={
+                        <Heart
+                          className={`w-4 h-4 shrink-0 ${isFavorite ? 'fill-rose-600 text-rose-600' : ''}`}
+                          aria-hidden="true"
+                        />
+                      }
+                      className={`min-h-[44px] w-full ${
+                        isFavorite ? 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 hover:border-rose-300' : ''
                       }`}
                     >
-                      <Heart
-                        className={`w-4 h-4 shrink-0 ${isFavorite ? 'fill-rose-600 text-rose-600' : ''}`}
-                        aria-hidden="true"
-                      />
-                      <span>{isFavorite ? 'Đã lưu' : 'Lưu địa điểm'}</span>
-                    </button>
+                      {isFavorite ? 'Đã lưu' : 'Lưu địa điểm'}
+                    </AppPillButton>
 
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="secondary"
                       onClick={handleShare}
-                      className="min-h-[44px] px-3 rounded-xl border border-neutral-200 bg-white text-neutral-900 hover:bg-neutral-50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      icon={<Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                      className="min-h-[44px] w-full"
                     >
-                      <Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>{copiedLink ? 'Đã chép link' : 'Chia sẻ'}</span>
-                    </button>
+                      {copiedLink ? 'Đã chép link' : 'Chia sẻ'}
+                    </AppPillButton>
                   </div>
                 </div>
 
@@ -1551,20 +1529,20 @@ export default function PoiDetailSection({
                   )}
 
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
+                    <AppPillButton
+                      variant="secondary"
                       onClick={onViewOnMap || onClose}
                       disabled={!hasDetailCoordinates}
-                      className="min-h-[40px] px-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-900 inline-flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      icon={<MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />}
+                      className="min-h-[40px] w-full px-2.5"
                     >
-                      <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-                      <span>Mở bản đồ lớn</span>
-                    </button>
+                      Mở bản đồ lớn
+                    </AppPillButton>
                     <a
                       href={googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[40px] px-2.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-900 inline-flex items-center justify-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[40px] px-2.5 rounded-full border border-neutral-200 bg-white hover:border-neutral-950 hover:bg-neutral-50 text-xs font-semibold text-neutral-900 inline-flex items-center justify-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     >
                       <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>Google Maps</span>
@@ -1589,37 +1567,39 @@ export default function PoiDetailSection({
             className="fixed inset-0 z-[9998] bg-white flex flex-col animate-fadeIn"
           >
             <div className="px-4 sm:px-8 h-16 border-b border-neutral-200 flex items-center justify-between shrink-0 bg-white">
-              <button
-                type="button"
+              <AppPillButton
+                variant="ghost"
                 onClick={() => setIsGalleryOpen(false)}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full hover:bg-neutral-100 text-sm font-semibold text-neutral-900 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                icon={<ChevronLeft className="w-5 h-5" aria-hidden="true" />}
+                className="min-h-[40px] text-sm"
               >
-                <ChevronLeft className="w-5 h-5" aria-hidden="true" />
-                <span>Quay lại</span>
-              </button>
+                Quay lại
+              </AppPillButton>
               <span className="text-sm font-semibold text-neutral-900 truncate max-w-[45%] hidden sm:inline">
                 {poi.name} ({galleryImages.length} ảnh)
               </span>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <AppPillButton
+                  variant="ghost"
                   onClick={handleShare}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full hover:bg-neutral-100 text-xs font-semibold text-neutral-800 transition cursor-pointer"
+                  icon={<Share2 className="w-4 h-4" aria-hidden="true" />}
+                  className="min-h-[40px]"
                 >
-                  <Share2 className="w-4 h-4" aria-hidden="true" />
                   <span className="hidden sm:inline">{copiedLink ? 'Đã chép' : 'Chia sẻ'}</span>
-                </button>
-                <button
-                  type="button"
+                </AppPillButton>
+                <AppPillButton
+                  variant="ghost"
                   onClick={() => onToggleFavorite(poi.id, poi)}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full hover:bg-neutral-100 text-xs font-semibold text-neutral-800 transition cursor-pointer"
+                  icon={
+                    <Heart
+                      className={`w-4 h-4 ${isFavorite ? 'fill-rose-600 text-rose-600' : ''}`}
+                      aria-hidden="true"
+                    />
+                  }
+                  className="min-h-[40px]"
                 >
-                  <Heart
-                    className={`w-4 h-4 ${isFavorite ? 'fill-rose-600 text-rose-600' : ''}`}
-                    aria-hidden="true"
-                  />
                   <span className="hidden sm:inline">{isFavorite ? 'Đã lưu' : 'Lưu'}</span>
-                </button>
+                </AppPillButton>
               </div>
             </div>
 
@@ -1652,169 +1632,135 @@ export default function PoiDetailSection({
           document.body,
         )}
 
-      {/* Modal 2: Amenities & Sustainability Details (Airbnb Amenities modal style) */}
+      {/* Modal 2: Amenities & Sustainability Details (Shared AppModalShell) */}
       {isAmenitiesOpen &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Tất cả tiện ích và tiêu chuẩn bền vững"
-            onClick={() => setIsAmenitiesOpen(false)}
-            className="fixed inset-0 z-[9998] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fadeIn"
+          <AppModalShell
+            title="Tiện ích & Tiêu chuẩn xanh"
+            titleId="poi-amenities-modal-title"
+            subtitle={poi.name}
+            closeLabel="Đóng"
+            onClose={() => setIsAmenitiesOpen(false)}
+            maxWidthClass="max-w-xl"
+            zIndexClass="z-[9998]"
+            bodyClassName="space-y-6"
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl max-h-[82vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden"
-            >
-              <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsAmenitiesOpen(false)}
-                  aria-label="Đóng"
-                  className="w-10 h-10 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-800 cursor-pointer"
-                >
-                  <X className="w-5 h-5" aria-hidden="true" />
-                </button>
-                <h3 className="text-base font-bold text-neutral-950">Tiện ích &amp; Tiêu chuẩn xanh</h3>
-                <div className="w-10" />
+            {ecoHighlights.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-bold text-neutral-950">Tiêu chuẩn du lịch bền vững</h4>
+                <ul className="divide-y divide-neutral-200">
+                  {ecoHighlights.map((item) => (
+                    <li key={item} className="py-3 flex items-center gap-3 text-sm text-neutral-800">
+                      <Leaf className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
+            )}
 
-              <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5 space-y-6">
-                {ecoHighlights.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="text-sm font-bold text-neutral-950">Tiêu chuẩn du lịch bền vững</h4>
-                    <ul className="divide-y divide-neutral-200">
-                      {ecoHighlights.map((item) => (
-                        <li key={item} className="py-3 flex items-center gap-3 text-sm text-neutral-800">
-                          <Leaf className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {amenities.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="text-sm font-bold text-neutral-950">Tiện ích &amp; Dịch vụ tại chỗ</h4>
-                    <ul className="divide-y divide-neutral-200">
-                      {amenities.map((am) => (
-                        <li key={am} className="py-3 flex items-center gap-3 text-sm text-neutral-800">
-                          <CheckCircle2 className="w-4 h-4 text-neutral-700 shrink-0" aria-hidden="true" />
-                          <span>{am}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+            {amenities.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-bold text-neutral-950">Tiện ích &amp; Dịch vụ tại chỗ</h4>
+                <ul className="divide-y divide-neutral-200">
+                  {amenities.map((am) => (
+                    <li key={am} className="py-3 flex items-center gap-3 text-sm text-neutral-800">
+                      <CheckCircle2 className="w-4 h-4 text-neutral-700 shrink-0" aria-hidden="true" />
+                      <span>{am}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          </div>,
+            )}
+          </AppModalShell>,
           document.body,
         )}
 
-      {/* Modal 3: Reviews Explorer (Airbnb Reviews modal style) */}
+      {/* Modal 3: Reviews Explorer (Shared AppModalShell) */}
       {isReviewsOpen &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Đánh giá cho ${poi.name}`}
-            onClick={() => setIsReviewsOpen(false)}
-            className="fixed inset-0 z-[9998] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 animate-fadeIn"
+          <AppModalShell
+            title="Đánh giá từ du khách"
+            titleId="poi-reviews-modal-title"
+            subtitle={poi.name}
+            closeLabel="Đóng đánh giá"
+            onClose={() => setIsReviewsOpen(false)}
+            maxWidthClass="max-w-3xl"
+            zIndexClass="z-[9998]"
+            bodyClassName="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6"
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-3xl max-h-[85vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden"
-            >
-              <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsReviewsOpen(false)}
-                  aria-label="Đóng đánh giá"
-                  className="w-10 h-10 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-800 cursor-pointer"
-                >
-                  <X className="w-5 h-5" aria-hidden="true" />
-                </button>
-                <h3 className="text-base font-bold text-neutral-950">Đánh giá từ du khách</h3>
-                <div className="w-10" />
+            <div className="space-y-4">
+              <div className="text-center md:text-left p-4 rounded-2xl bg-neutral-50 border border-neutral-200">
+                <div className="text-4xl font-bold text-neutral-950 gt-tabular">{poi.rating.toFixed(1)}</div>
+                <div className="text-xs font-semibold text-neutral-700 mt-1">
+                  {reviewCount
+                    ? `${reviewCount.toLocaleString('vi-VN')} đánh giá Google Maps`
+                    : `${featuredReviews.length} nhận xét nổi bật`}
+                </div>
               </div>
-
-              <div className="flex-1 overflow-y-auto overscroll-contain p-6 grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6">
-                <div className="space-y-4">
-                  <div className="text-center md:text-left p-4 rounded-2xl bg-neutral-50 border border-neutral-200">
-                    <div className="text-4xl font-bold text-neutral-950">{poi.rating.toFixed(1)}</div>
-                    <div className="text-xs font-semibold text-neutral-700 mt-1">
-                      {reviewCount
-                        ? `${reviewCount.toLocaleString('vi-VN')} đánh giá Google Maps`
-                        : `${featuredReviews.length} nhận xét nổi bật`}
-                    </div>
+              <div className="space-y-2.5">
+                {breakdown.pillars.map((pillar) => (
+                  <div key={pillar.key} className="flex items-center justify-between text-xs text-neutral-700 border-b border-neutral-100 pb-2">
+                    <span>{pillar.label}</span>
+                    <span className="font-bold text-neutral-950 gt-tabular">{pillar.score}/100</span>
                   </div>
-                  <div className="space-y-2.5">
-                    {breakdown.pillars.map((pillar) => (
-                      <div key={pillar.key} className="flex items-center justify-between text-xs text-neutral-700 border-b border-neutral-100 pb-2">
-                        <span>{pillar.label}</span>
-                        <span className="font-bold text-neutral-950">{pillar.score}/100</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                    <input
-                      type="text"
-                      name="review_search"
-                      aria-label="Tìm kiếm trong nhận xét"
-                      value={reviewQuery}
-                      onChange={(e) => setReviewQuery(e.target.value)}
-                      placeholder="Tìm kiếm trong nhận xét…"
-                      className="w-full h-11 pl-10 pr-4 rounded-full border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus:border-neutral-950"
-                    />
-                  </div>
-
-                  {filteredReviews.length === 0 ? (
-                    <p className="text-sm text-neutral-600 py-6 text-center">
-                      Không tìm thấy nhận xét khớp từ khóa "{reviewQuery}".
-                    </p>
-                  ) : (
-                    <div className="space-y-4">
-                      {filteredReviews.map((rev, idx) => (
-                        <article
-                          key={`modal_rev_${rev.author}_${idx}`}
-                          className="pb-4 border-b border-neutral-200 last:border-b-0 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-9 h-9 rounded-full bg-neutral-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                                {rev.author.trim().charAt(0).toUpperCase() || 'G'}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-sm font-semibold text-neutral-950 truncate">
-                                  {rev.author}
-                                </div>
-                                {rev.relative_time && (
-                                  <div className="text-xs text-neutral-600">{rev.relative_time}</div>
-                                )}
-                              </div>
-                            </div>
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-950">
-                              <Star className="w-3.5 h-3.5 fill-neutral-950 text-neutral-950" aria-hidden="true" />
-                              {rev.rating.toFixed(1)}
-                            </span>
-                          </div>
-                          <p className="text-sm text-neutral-700 leading-relaxed">{rev.text}</p>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                ))}
               </div>
             </div>
-          </div>,
+
+            <div className="space-y-4">
+              <div className="relative">
+                <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  type="text"
+                  name="review_search"
+                  aria-label="Tìm kiếm trong nhận xét"
+                  value={reviewQuery}
+                  onChange={(e) => setReviewQuery(e.target.value)}
+                  placeholder="Tìm kiếm trong nhận xét…"
+                  className="w-full h-11 pl-10 pr-4 rounded-full border border-neutral-300 text-sm text-neutral-900 placeholder:text-neutral-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus:border-neutral-950"
+                />
+              </div>
+
+              {filteredReviews.length === 0 ? (
+                <p className="text-sm text-neutral-600 py-6 text-center">
+                  Không tìm thấy nhận xét khớp từ khóa "{reviewQuery}".
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {filteredReviews.map((rev, idx) => (
+                    <article
+                      key={`modal_rev_${rev.author}_${idx}`}
+                      className="pb-4 border-b border-neutral-200 last:border-b-0 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-neutral-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            {rev.author.trim().charAt(0).toUpperCase() || 'G'}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-neutral-950 truncate">
+                              {rev.author}
+                            </div>
+                            {rev.relative_time && (
+                              <div className="text-xs text-neutral-600">{rev.relative_time}</div>
+                            )}
+                          </div>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-950 gt-tabular">
+                          <Star className="w-3.5 h-3.5 fill-neutral-950 text-neutral-950" aria-hidden="true" />
+                          {rev.rating.toFixed(1)}
+                        </span>
+                      </div>
+                      <p className="text-sm text-neutral-700 leading-relaxed">{rev.text}</p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </AppModalShell>,
           document.body,
         )}
 

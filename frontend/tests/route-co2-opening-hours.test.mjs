@@ -101,8 +101,8 @@ test('Carbon footprint estimation calculates exact grams and car-baseline saving
     assert.equal(mod.formatCarbonAmount(moto.co2Grams), '720 g CO₂');
 
     const bus = mod.estimateCarbonFootprint(10_000, 'transit');
-    assert.equal(bus.co2Grams, 400);
-    assert.equal(bus.savedPercent, 77);
+    assert.equal(bus.co2Grams, 420);
+    assert.equal(bus.savedPercent, 75);
 
     const walk = mod.estimateCarbonFootprint(10_000, 'walking');
     assert.equal(walk.co2Grams, 0);

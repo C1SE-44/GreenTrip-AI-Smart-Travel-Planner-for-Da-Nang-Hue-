@@ -388,6 +388,144 @@ def _lookup_poi_by_keyword(
     ]
 
 
+def _is_stay_poi_category(category: str | None) -> bool:
+    low = (category or "").strip().lower()
+    return any(
+        token in low
+        for token in ("lưu trú", "luu tru", "luu-tru", "nghỉ dưỡng", "accommodation", "homestay", "resort", "hotel")
+    )
+
+
+def _is_cafe_poi_row(name: str, category: str, sub_category: str | None) -> bool:
+    folded = strip_vietnamese_accents(f"{name} {category} {sub_category or ''}".lower())
+    return any(token in folded for token in ("cafe", "coffee", "ca phe", "roastery"))
+
+
+def _fetch_verified_city_pois_for_split(
+    connection: Connection,
+    city_key: str,
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """Query active, non-accommodation POIs strictly belonging to Đà Nẵng or Huế."""
+    is_hue = city_key == "HUE"
+    city_label = "Huế" if is_hue else "Đà Nẵng"
+    city_pattern = "%Hue%" if is_hue else "%Da Nang%"
+    results: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_names: set[str] = set()
+
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                SELECT p.poi_id::text, p.name, c.name, p.sub_category,
+                       p.estimated_cost, p.green_score, p.address, ci.name
+                FROM public.pois p
+                JOIN public.poi_categories c ON p.category_id = c.category_id
+                JOIN public.cities ci ON p.city_id = ci.city_id
+                WHERE p.is_active IS NOT FALSE
+                  AND ci.name ILIKE %s
+                ORDER BY COALESCE(p.green_score, -1) DESC, COALESCE(p.satisfaction_score, -1) DESC
+                LIMIT %s;
+                """,
+                (city_pattern, limit * 2),
+            )
+            rows = cur.fetchall() if hasattr(cur, "fetchall") else []
+            for row in rows:
+                if not row or len(row) < 8:
+                    continue
+                poi_id = str(row[0] or "").strip()
+                name = str(row[1] or "").strip()
+                category_name = str(row[2] or "").strip()
+                sub_category = str(row[3] or "").strip() or None
+                raw_cost = row[4]
+                raw_green = row[5]
+                address = str(row[6] or "").strip()
+                row_city = str(row[7] or "").strip()
+                if not poi_id or not name:
+                    continue
+                if _is_stay_poi_category(category_name):
+                    continue
+                if not is_poi_allowed_in_city(
+                    poi_name=name,
+                    poi_city=row_city,
+                    poi_address=address,
+                    target_city_display=city_label,
+                    is_both_cities=False,
+                    allow_hoi_an=False,
+                ):
+                    continue
+                norm_name = normalize_vietnamese_query(name)
+                if poi_id in seen_ids or norm_name in seen_names:
+                    continue
+                seen_ids.add(poi_id)
+                seen_names.add(norm_name)
+
+                item: dict[str, Any] = {
+                    "id": poi_id,
+                    "poi_id": poi_id,
+                    "title": name,
+                    "name": name,
+                    "category": category_name or "Địa điểm",
+                    "city": city_label,
+                    "is_cafe": _is_cafe_poi_row(name, category_name, sub_category),
+                }
+                if address:
+                    item["address"] = address
+                if raw_cost is not None:
+                    try:
+                        cost_val = float(raw_cost)
+                        if cost_val == 0:
+                            item["estimatedCost"] = "Miễn phí"
+                            item["estimated_cost"] = 0.0
+                        elif cost_val > 0:
+                            item["estimatedCost"] = f"{int(round(cost_val)):,} ₫".replace(",", ".")
+                            item["estimated_cost"] = cost_val
+                    except (TypeError, ValueError):
+                        pass
+                if raw_green is not None:
+                    item["greenScore"] = format_green_score(raw_green)
+                results.append(item)
+                if len(results) >= limit:
+                    break
+    except Exception as exc:
+        logger.warning("Failed to query verified POIs for split nights (%s): %s", city_label, exc)
+
+    return results
+
+
+def _distribute_verified_stops_for_city(
+    pois: list[dict[str, Any]],
+    days_count: int,
+) -> list[list[dict[str, Any]]]:
+    """Allocate up to 3 verified POIs per day (max 1 cafe/day), leaving excess days empty honestly."""
+    if days_count <= 0:
+        return []
+    slots = ("08:30 - 11:00", "11:30 - 13:00", "15:00 - 17:30")
+    day_buckets: list[list[dict[str, Any]]] = [[] for _ in range(days_count)]
+    day_has_cafe = [False] * days_count
+    pool = list(pois)
+
+    for day_idx in range(days_count):
+        for slot_range in slots:
+            picked_idx: int | None = None
+            for idx, cand in enumerate(pool):
+                if cand.get("is_cafe") and day_has_cafe[day_idx]:
+                    continue
+                picked_idx = idx
+                break
+            if picked_idx is None:
+                break
+            cand = pool.pop(picked_idx)
+            if cand.get("is_cafe"):
+                day_has_cafe[day_idx] = True
+            stop_entry = {k: v for k, v in cand.items() if k != "is_cafe"}
+            stop_entry["timeSlot"] = slot_range
+            day_buckets[day_idx].append(stop_entry)
+
+    return day_buckets
+
+
 def handle_itinerary_mutation_request(
     message: str,
     trip_context: TripContextPayload,
@@ -613,75 +751,63 @@ def handle_itinerary_mutation_request(
             except ValueError:
                 pass
 
-        # Rebuild new_total_days outline with dn_nights in Da Nang + hue_nights in Hue
+        # Rebuild new_total_days outline strictly from verified DB POIs (never fabricate hotels/eco-cert/Hội An)
+        dn_verified_pois = _fetch_verified_city_pois_for_split(connection, "DANANG", limit=max(12, dn_nights * 3))
+        hue_verified_pois = _fetch_verified_city_pois_for_split(connection, "HUE", limit=max(12, hue_nights * 3))
+        dn_buckets = _distribute_verified_stops_for_city(dn_verified_pois, dn_nights)
+        hue_buckets = _distribute_verified_stops_for_city(hue_verified_pois, hue_nights)
+
         new_outline: list[dict[str, Any]] = []
-        dn_themes = [
-            ("Day 1 — Nhịp sống Sông Hàn, Bảo tàng Chăm & Biển Mỹ Khê", "Bảo tàng Điêu khắc Chăm", "Mì Quảng 1A Hải Phòng", "Bãi biển Mỹ Khê & Cầu Rồng"),
-            ("Day 2 — Bán đảo Sơn Trà, Chùa Linh Ứng & Hải sản biển", "Bán đảo Sơn Trà & Chùa Linh Ứng", "Bếp Vừng (Cơm nhà sinh thái)", "Dạo bộ Phố đi bộ Bạch Đằng"),
-            ("Day 3 — Danh thắng Ngũ Hành Sơn & Phố cổ Hội An", "Danh thắng Ngũ Hành Sơn (Thang máy kính)", "Cơm gà / Cao lầu Phố cổ", "Phố cổ Hội An & Sông Hoài"),
-            ("Day 4 — Reset ngày chậm: Specialty Coffee & Nghỉ dưỡng biển", "The Local Beans / Nia Coffee (Hẻm yên tĩnh)", "Nhà hàng chay thực dưỡng", "Ngắm hoàng hôn Biển Mỹ Khê"),
-        ]
-        hue_themes = [
-            ("Chuyến tàu Di sản qua Đèo Hải Vân & Đại Nội Huế", "Tàu hỏa Di sản Đà Nẵng – Huế (Ngắm vịnh Lăng Cô)", "Bún Bò Huế Bà Cam", "Đại Nội Huế (Có xe điện nội khu)"),
-            ("Lăng Tự Đức đường phẳng, Chùa Thiên Mụ & Cơm chay nhà rường", "Lăng Tự Đức (Khiêm Lăng) & Đồi thông", "Cơm chay thực dưỡng An Nhiên Garden", "Chùa Thiên Mụ & Sông Hương"),
-            ("Cà phê muối Cố Đô, Làng hương Thủy Xuân & Mua sắm đặc sản Xanh", "Làng hương Thủy Xuân & Bảo tàng Cổ vật Cung đình", "Bánh bèo Nậm Lọc Bà Đỏ", "Thưởng thức Cà phê Muối & Trà Cung Đình"),
-        ]
+        dn_names_summary: list[str] = []
+        hue_names_summary: list[str] = []
 
-        for d in range(1, dn_nights + 1):
-            t_title, s1, s2, s3 = dn_themes[(d - 1) % len(dn_themes)]
-            clean_theme = re.sub(r"^Day \d+\s*—\s*", "", t_title)
+        for idx in range(dn_nights):
+            d = idx + 1
+            stops = dn_buckets[idx]
+            dn_names_summary.extend(str(s["name"]) for s in stops[:2])
             new_outline.append({
                 "day": d,
-                "theme": f"Day {d} — 📍 Đà Nẵng: {clean_theme}",
+                "theme": f"Ngày {d} — Đà Nẵng ({len(stops)} điểm đã kiểm định)" if stops else f"Ngày {d} — Đà Nẵng (chờ bạn chọn thêm điểm)",
                 "focus_city": "Đà Nẵng",
-                "hotel": {
-                    "name": "Khách sạn ven biển Mỹ Khê (Đà Nẵng)",
-                    "checkInNote": f"Lưu trú đêm {d}/{dn_nights} tại Đà Nẵng",
-                    "isEcoCertified": True,
-                },
-                "stops": [
-                    {"id": f"stop-{d}-1", "timeSlot": "08:30 - 11:00", "name": s1, "category": "di-tich", "distanceKm": 3.5, "note": "Điểm tham quan chuẩn xanh tại Đà Nẵng", "estimatedCost": "60.000 đ", "greenScore": 94},
-                    {"id": f"stop-{d}-2", "timeSlot": "11:30 - 13:00", "name": s2, "category": "quan-an", "distanceKm": 1.8, "note": "Ẩm thực bản địa nguyên liệu sạch", "estimatedCost": "75.000 đ", "greenScore": 92},
-                    {"id": f"stop-{d}-3", "timeSlot": "15:30 - 18:00", "name": s3, "category": "canh-quan", "distanceKm": 3.0, "note": "Trải nghiệm thư giãn ít phát thải", "estimatedCost": "Miễn phí", "greenScore": 96},
-                ],
+                "stops": stops,
             })
 
-        for idx in range(1, hue_nights + 1):
-            d = dn_nights + idx
-            t_title, s1, s2, s3 = hue_themes[(idx - 1) % len(hue_themes)]
+        for idx in range(hue_nights):
+            d = dn_nights + idx + 1
+            stops = hue_buckets[idx]
+            hue_names_summary.extend(str(s["name"]) for s in stops[:2])
             new_outline.append({
                 "day": d,
-                "theme": f"Day {d} — 🏯 Huế: {t_title}",
+                "theme": f"Ngày {d} — Huế ({len(stops)} điểm đã kiểm định)" if stops else f"Ngày {d} — Huế (chờ bạn chọn thêm điểm)",
                 "focus_city": "Huế",
-                "hotel": {
-                    "name": "Khách sạn Cố Đô Xanh (Huế)",
-                    "checkInNote": f"Lưu trú đêm {idx}/{hue_nights} tại Huế",
-                    "isEcoCertified": True,
-                },
-                "stops": [
-                    {"id": f"stop-{d}-1", "timeSlot": "08:30 - 11:00", "name": s1, "category": "di-tich", "distanceKm": 4.0, "note": "Di sản Cố đô Huế thuận tiện cho gia đình", "estimatedCost": "150.000 đ", "greenScore": 95},
-                    {"id": f"stop-{d}-2", "timeSlot": "11:30 - 13:00", "name": s2, "category": "quan-an", "distanceKm": 2.0, "note": "Ẩm thực tinh hoa xứ Huế", "estimatedCost": "70.000 đ", "greenScore": 93},
-                    {"id": f"stop-{d}-3", "timeSlot": "15:00 - 17:30", "name": s3, "category": "canh-quan", "distanceKm": 2.5, "note": "Không gian văn hóa sinh thái Cố đô", "estimatedCost": "50.000 đ", "greenScore": 95},
-                ],
+                "stops": stops,
             })
+
+        empty_days_count = sum(1 for day in new_outline if not day["stops"])
+        dn_preview = ", ".join(dict.fromkeys(dn_names_summary[:4])) or "đang chờ bạn chọn điểm trong Planner"
+        hue_preview = ", ".join(dict.fromkeys(hue_names_summary[:4])) or "đang chờ bạn chọn điểm trong Planner"
 
         checklist = [
-            f"✅ **Cụm Đà Nẵng (Ngày 1 → Ngày {dn_nights} • {dn_nights} đêm)**: Biển Mỹ Khê, Bán đảo Sơn Trà, Ngũ Hành Sơn – Hội An và ngày cafe/nghỉ dưỡng chậm.",
-            f"✅ **Trung chuyển Xanh (Sáng Ngày {dn_nights + 1})**: Tàu hỏa Di sản Đà Nẵng – Huế vượt đèo Hải Vân & vịnh Lăng Cô (🌱 giảm 75% CO2).",
-            f"✅ **Cụm Cố đô Huế (Ngày {dn_nights + 1} → Ngày {new_total_days} • {hue_nights} đêm)**: Đại Nội Huế, Lăng Tự Đức (đường phẳng), Chùa Thiên Mụ, Cơm chay An Nhiên & Cà phê muối.",
+            f"✅ **Cụm Đà Nẵng (Ngày 1 → Ngày {dn_nights} • {dn_nights} đêm)**: {dn_preview}.",
+            f"✅ **Trung chuyển Đà Nẵng → Huế (Ngày {dn_nights + 1})**: Nên tách riêng ngày ở Huế thay vì đi về trong ngày.",
+            f"✅ **Cụm Huế (Ngày {dn_nights + 1} → Ngày {new_total_days} • {hue_nights} đêm)**: {hue_preview}.",
         ]
+        if empty_days_count > 0:
+            checklist.append(
+                f"ℹ️ Còn {empty_days_count} ngày chưa đủ điểm phù hợp trong danh mục hiện tại — bạn có thể thêm địa điểm đã kiểm định ngay trong Planner."
+            )
         checklist_md = "\n".join(f"- {item}" for item in checklist)
 
         opening = (
             f"**Đã cập nhật lịch trình của bạn thành {dn_nights} đêm ở Đà Nẵng và {hue_nights} đêm ở Huế (tổng cộng {new_total_days} ngày)!**{math_diff_note}{date_range_note}"
         )
         closing_hook = (
-            f"Ở **Ngày {new_total_days}** tại Huế, bạn muốn giữ nhịp nhẹ đi cà phê bản địa hay thêm Ca Huế buổi tối?"
+            f"Ở **Ngày {new_total_days}** tại Huế, bạn muốn giữ nhịp nhẹ đi cà phê bản địa hay thêm gợi ý điểm tham quan từ danh mục?"
         )
         reasoning_trace = (
             f"1. Phân tích yêu cầu chỉnh sửa (ITINERARY_MUTATION): Chia {dn_nights} đêm Đà Nẵng + {hue_nights} đêm Huế.\n"
             f"2. Kiểm tra nhất quán toán học (Rule 2): Lịch trình cũ có {old_days_count} ngày, tổng mới là {new_total_days} ngày -> Tự động đồng bộ days_count = {new_total_days}.\n"
-            f"3. Tái cấu trúc từng ngày có Theme rõ ràng + kết nối bằng Tàu Di sản Đèo Hải Vân."
+            f"3. Chỉ nạp POI đang hoạt động thuộc Đà Nẵng và Huế từ cơ sở dữ liệu (loại bỏ lưu trú và điểm ngoài phạm vi)."
         )
 
         return CopilotChatResponse(
@@ -689,7 +815,9 @@ def handle_itinerary_mutation_request(
             intent="itinerary_mutation",
             intent_category="ITINERARY_MUTATION",
             reasoning_trace=reasoning_trace,
-            recommended_poi_ids=[],
+            recommended_poi_ids=[
+                str(s["poi_id"]) for day in new_outline for s in day["stops"] if s.get("poi_id")
+            ],
             detected_constraints=constraints,
             action_type="mutate_itinerary",
             updated_itinerary_state=new_outline,
@@ -698,10 +826,10 @@ def handle_itinerary_mutation_request(
             mutation_summary=checklist,
             next_suggested_prompts=[
                 f"Ngày {new_total_days} đi cafe nhẹ nhàng và mua quà",
-                "Thêm trải nghiệm Ca Huế trên sông Hương",
+                "Gợi ý thêm điểm xanh tại Huế cho lịch trình mới",
                 "Xem chi tiết các quán ăn trong lịch trình mới",
             ],
-            green_impact_summary="Kết nối chặng Đà Nẵng – Huế bằng Tàu hỏa Di sản và gom cụm điểm tham quan theo ngày giúp tiết kiệm tối đa quãng đường di chuyển.",
+            green_impact_summary="Gom cụm ngày liên tiếp tại Đà Nẵng và Huế giúp tránh di chuyển ngược tuyến qua đèo Hải Vân.",
         )
 
     # --- MUTATION TYPE B: Swap / Move Activity between Day X and Day Y ---
@@ -720,7 +848,7 @@ def handle_itinerary_mutation_request(
             next_d = len(outline) + 1
             outline.append({
                 "day": next_d,
-                "theme": f"Day {next_d} — Khám phá Đà Nẵng & Hội An",
+                "theme": f"Day {next_d} — Khám phá Đà Nẵng",
                 "focus_city": "Đà Nẵng",
                 "stops": [],
             })

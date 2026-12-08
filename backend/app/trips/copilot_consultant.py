@@ -532,10 +532,9 @@ def _query_elderly_friendly_pois(
 
     if not items:
         fallback_defs = [
-            ("a2361d80-24ac-4e54-82ab-3c751bd7c2f7", "Chùa Linh Ứng Bãi Bụt", "Di tích lịch sử và văn hóa", "pagoda", "Đà Nẵng", 96, 4.9, "Hoàng Sa, Thọ Quang, Sơn Trà, Đà Nẵng"),
-            ("255ec94c-fd5c-4cca-bbb3-1070f9b93fdb", "Bán Đảo Sơn Trà", "Cảnh quan và thiên nhiên", "peninsula", "Đà Nẵng", 95, 4.9, "Thọ Quang, Sơn Trà, Đà Nẵng"),
-            ("ce249bef-0477-4a46-a19c-735b3db10498", "Lăng Hoàng đế Tự Đức (Khiêm Lăng)", "Di tích lịch sử và văn hóa", "royal_mausoleums", "Huế", 95, 4.9, "Thôn Thượng Ba, Thủy Xuân, TP. Huế"),
-            ("f2c60fbd-5784-4f73-85fa-15a05cd66224", "Bảo Tàng Cổ Vật Cung Đình Huế", "Di tích lịch sử và văn hóa", "museum", "Huế", 92, 4.7, "03 Lê Trực, Phú Hậu, TP. Huế"),
+            ("dn-son-tra-elderly", "Bán đảo Sơn Trà & Chùa Linh Ứng Bãi Bụt", "Cảnh quan và thiên nhiên", "peninsula", "Đà Nẵng", 96, 4.9, "Hoàng Sa, Thọ Quang, Sơn Trà, Đà Nẵng"),
+            ("hue-lang-tu-duc", "Lăng Tự Đức (Khiêm Lăng)", "Di tích lịch sử và văn hóa", "royal_mausoleums", "Huế", 95, 4.9, "Thôn Thượng Ba, Thủy Xuân, TP. Huế"),
+            ("hue-bao-tang-co-vat", "Bảo tàng Cổ vật Cung đình Huế", "Di tích lịch sử và văn hóa", "museums_galleries", "Huế", 92, 4.7, "03 Lê Trực, Phú Hậu, TP. Huế"),
         ]
         if not is_both:
             want_hue = "huế" in city_lower or "hue" in city_lower
@@ -601,7 +600,6 @@ def fetch_diverse_unvisited_pois(
     constraints: list[str],
     limit: int = 3,
     prefer_stays_or_local: bool = True,
-    exclude_stays: bool = False,
 ) -> list[CopilotSuggestedPoiItem]:
     """Pull fresh, high-Green-Score local authentic spots & curated Eco Stays not yet suggested."""
     _, _, all_records = _load_poi_reference_index()
@@ -635,8 +633,6 @@ def fetch_diverse_unvisited_pois(
         sub = str(rec.get("sub_category") or "")
         cat_low = cat.lower()
         sub_low = sub.lower()
-        if exclude_stays and ("lưu trú" in cat_low or "luu tru" in cat_low or sub_low in ("eco_lodge", "homestay", "hotel", "resort")):
-            continue
         score = float(gs)
         if prefer_stays_or_local:
             if sub_low in ("craft_villages", "craft_village", "eco_lodge", "homestay", "lagoon_waterway", "garden_eco_cafe", "quiet_alley_cafe"):
@@ -731,18 +727,13 @@ def deduplicate_pois_against_session(
     desired_count = min(len(pois), 4)
     if len(kept) < desired_count:
         current_keys = excluded | {strip_vietnamese_accents(k.name.lower()).strip() for k in kept}
-        asks_accommodation = any(
-            k in msg_folded
-            for k in ("luu tru", "khach san", "homestay", "resort", "cho o", "nghi duong", "eco lodge")
-        )
         backfill = fetch_diverse_unvisited_pois(
             target_city_display=target_city_display,
             is_both_cities=is_both_cities,
             excluded_keys=current_keys,
             constraints=constraints,
             limit=desired_count - len(kept),
-            prefer_stays_or_local=asks_accommodation,
-            exclude_stays=not asks_accommodation,
+            prefer_stays_or_local=True,
         )
         kept.extend(backfill)
 
@@ -801,13 +792,13 @@ def upgrade_handler_response_to_mindtrip_standard(
             user_message=request.message,
         )
 
-    # Guarantee fallback quiet Da Nang cafes with real catalog UUIDs if DB is empty/offline during slang cafe query
+    # Guarantee fallback quiet Da Nang cafes if DB is empty/offline during slang cafe query
     if raw_response.intent == "cafe_culture" and not filtered_pois and "đà nẵng" in city_display.lower():
         quiet_dn_fallbacks = [
-            ("1a499cb8-37fd-4dfe-9260-e467b8e49494", "The Local Beans - Phan Châu Trinh", "Quán cafe giải khát", "workspace_study_cafe", "Đà Nẵng", 91, 4.8, "84 Phan Châu Trinh, Hải Châu, Đà Nẵng"),
-            ("f9748e61-b5c1-421f-86c6-9bce9fee2de8", "Nia Coffee", "Quán cafe giải khát", "garden_eco_cafe", "Đà Nẵng", 93, 4.8, "K3/14 Phan Thành Tài, Hải Châu, Đà Nẵng"),
-            ("14c46703-ee97-4110-9719-a599b0c3087e", "In the Moonlight", "Quán cafe giải khát", "quiet_alley_cafe", "Đà Nẵng", 91, 4.8, "254/2 Hoàng Diệu, Bình Hiên, Hải Châu, Đà Nẵng"),
-            ("413f8945-85d0-40a0-afde-5fe0c4443fa7", "2AM Coffee – Không Gian Học Tập & Làm Việc Tối Giản", "Quán cafe giải khát", "workspace_study_cafe", "Đà Nẵng", 90, 4.7, "194 Nguyễn Tri Phương, Thanh Khê, Đà Nẵng"),
+            ("dn-local-beans", "The Local Beans - Phan Châu Trinh", "Quán cafe giải khát", "workspace_study_cafe", "Đà Nẵng", 91, 4.8, "56A Lê Hồng Phong / 84 Phan Châu Trinh, Hải Châu, Đà Nẵng"),
+            ("dn-nia-coffee", "Nia Coffee (Hẻm Phan Thành Tài)", "Quán cafe giải khát", "garden_eco_cafe", "Đà Nẵng", 93, 4.8, "K3/14 Phan Thành Tài, Hải Châu, Đà Nẵng"),
+            ("dn-ala-cafe", "Àla Cafe (Hẻm K113 Nguyễn Chí Thanh)", "Quán cafe giải khát", "quiet_alley_cafe", "Đà Nẵng", 90, 4.7, "K113/27 Nguyễn Chí Thanh, Hải Châu, Đà Nẵng"),
+            ("dn-reu-cafe", "Rêu Cafe & Chill", "Quán cafe giải khát", "garden_eco_cafe", "Đà Nẵng", 92, 4.8, "K47/18 Lý Thái Tổ, Hải Châu, Đà Nẵng"),
         ]
         for pid, name, cat, sub, c_disp, g_score, rating, addr in quiet_dn_fallbacks:
             kg_exp, eco_list = build_kg_explanation_for_poi(name, cat, sub, c_disp, constraints, query_vibe="quiet")
@@ -843,24 +834,10 @@ def upgrade_handler_response_to_mindtrip_standard(
         )
     elif swapped_repeats and filtered_pois and raw_response.intent != "poi_advice":
         poi_bullets = "\n".join(format_three_layer_poi_bullet(p) for p in filtered_pois[:4])
-        # Preserve the direct answer/guidance paragraphs while updating only the POI bullet list to match filtered_pois
-        lead_paragraphs = [
-            para.strip()
-            for para in reply_text.split("\n\n")
-            if para.strip() and not para.strip().startswith("- **") and not para.strip().startswith("1. **")
-        ]
-        lead_section = lead_paragraphs[0] if lead_paragraphs else ""
-        if lead_section:
-            reply_text = (
-                f"{lead_section}\n\n"
-                f"**Gợi ý mới (không lặp lại điểm đã xem ở lượt trước) tại {city_display}:**\n"
-                f"{poi_bullets}"
-            )
-        else:
-            reply_text = (
-                f"Để tránh lặp lại các điểm đã gợi ý trước đó, mình chọn thêm cho bạn các tọa độ phù hợp tại **{city_display}**:\n\n"
-                f"{poi_bullets}"
-            )
+        reply_text = (
+            f"Để tránh lặp lại các điểm đã gợi ý trước đó, mình chọn thêm cho bạn các tọa độ **bản địa ít đông & lưu trú xanh** mới mẻ tại **{city_display}**:\n\n"
+            f"{poi_bullets}"
+        )
     else:
         # Append 3-layer KG + Green Score summary bullets for retrieved POIs if not already present
         if raw_response.intent != "general_chat" and filtered_pois and "Green Score" not in reply_text:
@@ -1091,7 +1068,7 @@ def _try_gemini_synthesis(
             f"CONTEXTUAL_TRANSPORT_TIP: {recommended_transport}\n"
             f"RECENT_HISTORY: {json.dumps(history_snippet, ensure_ascii=False)}\n"
             f"RETRIEVED_POIS & KG_PATHS: {json.dumps(pois_context, ensure_ascii=False)}\n"
-            f"STRICT_GROUNDING: Trước tiên hãy trả lời TRỰC DIỆN và đúng trọng tâm câu hỏi trong USER_MESSAGE ngay từ câu đầu tiên. Tuyệt đối chỉ nhắc tên địa điểm có trong RETRIEVED_POIS & KG_PATHS hoặc REFERENCE_DRAFT; cấm lặp lại điểm trong SUGGESTED_PLACES_DO_NOT_REPEAT; cấm tự bịa thêm địa điểm mới. Nếu người dùng hỏi về du lịch xanh/sinh thái, hãy giữ cụm từ 'du lịch xanh' hoặc 'sinh thái' trong câu trả lời. Lồng ghép số liệu BUDGET_ESTIMATE_FOR_GROUP và CONTEXTUAL_TRANSPORT_TIP khi liên quan; chỉ kết thúc bằng đúng 1 câu hỏi ngắn (<=25 từ).\n"
+            f"STRICT_GROUNDING: Tuyệt đối chỉ nhắc tên địa điểm có trong RETRIEVED_POIS & KG_PATHS hoặc REFERENCE_DRAFT; cấm lặp lại điểm trong SUGGESTED_PLACES_DO_NOT_REPEAT; cấm tự bịa thêm địa điểm mới. Nếu người dùng hỏi về du lịch xanh/sinh thái, hãy giữ cụm từ 'du lịch xanh' hoặc 'sinh thái' trong câu trả lời. Lồng ghép số liệu BUDGET_ESTIMATE_FOR_GROUP và CONTEXTUAL_TRANSPORT_TIP; chỉ kết thúc bằng đúng 1 câu hỏi ngắn (<=25 từ).\n"
             f"REFERENCE_DRAFT (giữ nguyên các dữ kiện thực tế và tên địa điểm): {fallback_reply}\n"
             f"USER_MESSAGE: {user_message}"
         )

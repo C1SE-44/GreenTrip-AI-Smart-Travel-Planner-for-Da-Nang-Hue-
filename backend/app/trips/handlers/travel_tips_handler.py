@@ -5,7 +5,6 @@ Generates thoughtful concierge advice for inquiries about costs, gifts, packing,
 from __future__ import annotations
 
 import logging
-import re
 from psycopg import Connection
 from app.trips.schemas import CopilotSuggestedPoiItem, TripContextPayload
 from app.trips.handlers.swap_meal_handler import normalize_city_query, format_green_score
@@ -54,21 +53,6 @@ def handle_travel_tips(
         ["gia đình", "trẻ em", "em bé", "người lớn tuổi", "người già", "bố mẹ"],
         ["gia dinh", "tre em", "em be", "nguoi lon tuoi", "nguoi gia", "bo me"],
     )
-    month_match = re.search(r"\bthang\s*(1[0-2]|[1-9])\b", folded_msg)
-    month_num = int(month_match.group(1)) if month_match else None
-    is_weather = (
-        not is_souvenir
-        and not is_budget
-        and (
-            contains_any_phrase(
-                msg,
-                folded_msg,
-                ["thời tiết", "mùa mưa", "mùa khô", "khí hậu", "mặc gì", "có hay mưa"],
-                ["thoi tiet", "mua mua", "mua kho", "khi hau", "mac gi", "co hay mua"],
-            )
-            or month_num is not None
-        )
-    )
 
     suggested_pois: list[CopilotSuggestedPoiItem] = []
 
@@ -77,17 +61,6 @@ def handle_travel_tips(
         with connection.cursor() as cur:
             if is_souvenir:
                 sub_filter = "AND (p.sub_category IN ('traditional_night_markets', 'local_specialty') OR p.name ILIKE '%%chợ%%')"
-            elif is_weather:
-                is_rainy_month = (month_num in (9, 10, 11, 12, 1)) or ("mua" in folded_msg)
-                if is_rainy_month:
-                    sub_filter = (
-                        "AND p.green_score >= 0.78 "
-                        "AND c.name NOT ILIKE '%%lưu trú%%' "
-                        "AND (p.sub_category IN ('museum', 'museums_galleries', 'craft_village', 'craft_villages', 'historic_palace', 'royal_mausoleums', 'workspace_study_cafe', 'garden_eco_cafe', 'cafe', 'green_vegetarian') "
-                        "OR c.name ILIKE '%%di tích%%' OR c.name ILIKE '%%ẩm thực%%' OR c.name ILIKE '%%cafe%%')"
-                    )
-                else:
-                    sub_filter = "AND p.green_score >= 0.8 AND c.name NOT ILIKE '%%lưu trú%%'"
             else:
                 sub_filter = "AND p.green_score >= 0.8"
 
@@ -258,89 +231,20 @@ def handle_travel_tips(
         ]
         budget_impact = "Nên ưu tiên thuê xe ô tô đưa đón trọn gói để cả nhà không bị mệt vì đổi nhiều chặng xe."
         green_impact = "Bảo vệ sức khỏe gia đình với nhịp độ du lịch thong thả và ẩm thực sạch."
-    elif is_weather:
-        is_rainy_month = (month_num in (9, 10, 11, 12, 1)) or ("mua" in folded_msg)
-        is_dry_month = month_num is not None and 2 <= month_num <= 8
-        month_label = f"Tháng {month_num}" if month_num is not None else "theo mùa"
-
-        if is_rainy_month:
-            headline = (
-                f"**{month_label}** là giai đoạn **mùa mưa miền Trung** tại **{city_display}** — bạn vẫn đi tốt nếu ưu tiên nhịp độ chậm và có phương án dự phòng trong nhà:"
-            )
-            city_weather_lines: list[str] = []
-            if is_both or not is_hue:
-                city_weather_lines.append(
-                    "- **Đà Nẵng (22–27°C)**: Mưa rào theo đợt, thường có những khoảng tạnh ráo xen kẽ trong ngày. Rất hợp đi **Bảo tàng Điêu khắc Chăm**, **Bảo tàng Mỹ thuật**, cafe hẻm yên tĩnh và chợ địa phương; **nên tránh** đi xe máy qua Đèo Hải Vân hoặc lên Bán đảo Sơn Trà lúc mưa to gió lớn."
-                )
-            if is_both or is_hue:
-                city_weather_lines.append(
-                    "- **Huế (20–25°C)**: Mưa dầm đặc trưng cố đô và se lạnh về chiều tối. Phù hợp tham quan **Bảo tàng Cổ vật Cung đình Huế**, **Đại Nội** (có khu mái che & xe điện), **Làng sinh thái Thủy Biều** lúc tạnh mưa và thưởng thức ẩm thực nóng, trà thảo mộc."
-                )
-            sections = (
-                "**1. Dự báo đặc trưng khí hậu**\n"
-                + "\n".join(city_weather_lines)
-                + "\n\n**2. Chuẩn bị & di chuyển an toàn mùa mưa**\n"
-                "- **Trang phục**: Áo khoác chống gió nhẹ, ô gấp gọn hoặc áo mưa bộ, giày chống trượt.\n"
-                "- **Di chuyển xanh**: Giữa Đà Nẵng – Huế nên ưu tiên **Tàu hỏa Di sản qua đèo Hải Vân** hoặc ô tô/taxi điện thay vì xe máy đường đèo."
-            )
-            tips = "- Luôn xếp 1–2 điểm trong nhà làm phương án B cho buổi chiều (bảo tàng, workshop làng nghề, quán trà)."
-            prompts = [
-                f"Gợi ý điểm tham quan trong nhà khi trời mưa ở {city_display}",
-                f"Lập lịch trình {trip_context.days_count} ngày {city_display} phù hợp mùa mưa",
-                "Đổi sang phương tiện tàu hỏa hoặc taxi điện cho an toàn?",
-            ]
-            budget_impact = "Mùa mưa (tháng 9–12) thường dễ đặt lưu trú xanh với giá tốt hơn mùa cao điểm hè."
-            green_impact = "Chọn tàu hỏa và điểm văn hóa trong nhà giúp an toàn mùa mưa và giảm phát thải."
-        elif is_dry_month:
-            headline = (
-                f"**{month_label}** rơi vào **mùa khô nắng đẹp** tại **{city_display}** (26–34°C) — rất thuận lợi cho biển, bán đảo và tham quan ngoài trời:"
-            )
-            sections = (
-                "**1. Khung giờ tham quan tối ưu**\n"
-                "- **Sáng sớm (06:30 – 10:00) & Xế chiều (15:30 – 18:00)**: Lý tưởng cho **Bán đảo Sơn Trà**, bãi biển Mỹ Khê hoặc quần thể di tích Huế.\n"
-                "- **Giữa trưa (11:00 – 14:30)**: Nắng gắt — nên nghỉ ngơi, ăn trưa đặc sản hoặc ghé **bảo tàng / quán cafe sân vườn** có điều hòa.\n\n"
-                "**2. Hành trang chuẩn xanh**\n"
-                "- Mang bình nước giữ nhiệt cá nhân, mũ rộng vành và kem chống nắng thân thiện rạn san hô (reef-safe) nếu tắm biển."
-            )
-            tips = "- Đặt vé tham quan hoặc di chuyển sớm để tránh đông đúc và nắng nóng đỉnh điểm buổi trưa."
-            prompts = [
-                f"Lên lịch trình {trip_context.days_count} ngày khám phá {city_display}",
-                f"Quán cafe sân vườn mát mẻ nghỉ trưa ở {city_display}?",
-                "Khung giờ ít đông tại các điểm nổi tiếng?",
-            ]
-            budget_impact = "Mùa khô là mùa cao điểm (đặc biệt tháng 5–8), nên đặt trước vé tàu/phòng để giữ giá tốt."
-            green_impact = "Mang bình nước cá nhân giúp giảm chai nhựa dùng một lần dưới trời nắng."
-        else:
-            headline = f"Tổng quan thời tiết theo mùa tại **{city_display}** để bạn chọn thời điểm & trang phục phù hợp:"
-            sections = (
-                "**1. Hai mùa rõ rệt trong năm**\n"
-                "- **Mùa khô (Tháng 2 – Tháng 8, 26–34°C)**: Nắng ráo, biển êm — lý tưởng cho biển Đà Nẵng, Bán đảo Sơn Trà và dạo lăng tẩm Huế.\n"
-                "- **Mùa mưa (Tháng 9 – Tháng 12, 20–27°C)**: Huế có mưa dầm se lạnh; Đà Nẵng mưa theo đợt xen kẽ tạnh — hợp trải nghiệm bảo tàng, làng nghề, ẩm thực nóng.\n\n"
-                "**2. Trang phục & chuẩn bị**\n"
-                "- Mùa hè mang đồ thoáng mát + bình nước cá nhân; mùa mưa mang áo khoác chống gió nhẹ và giày bám tốt."
-            )
-            tips = "- Nếu đi giữa Đà Nẵng – Huế vào mùa mưa, ưu tiên tàu hỏa qua đèo Hải Vân để vừa ngắm cảnh an toàn vừa giảm phát thải."
-            prompts = [
-                "Tháng 11 đi Đà Nẵng – Huế thời tiết thế nào, có hay mưa không?",
-                f"Gợi ý điểm tham quan trong nhà tại {city_display}",
-                f"Nên đi {city_display} mấy ngày thì vừa đẹp?",
-            ]
-            budget_impact = "Đi vào giai đoạn giao mùa (tháng 3–4 hoặc 9–11) giúp tối ưu chi phí lưu trú."
-            green_impact = "Kết hợp phương tiện công cộng hoặc tàu hỏa tùy điều kiện thời tiết."
     else:
-        headline = f"Những kinh nghiệm vàng từ chuyên gia địa phương giúp bạn có chuyến đi **{city_display}** trọn vẹn và thư thái nhất:"
+        headline = f"Những kinh nghiệm vàng từ chuyên gia địa phương giúp bạn có chuyến đi {'Huế' if is_hue else 'Đà Nẵng'} trọn vẹn và thư thái nhất:"
         sections = (
             "**1. Thời điểm du lịch lý tưởng**\n"
             "- Tháng 3 đến tháng 8: Trời nắng ráo, biển êm, hoàn hảo cho hoạt động tắm biển và khám phá thiên nhiên.\n"
-            "- Tháng 9 đến tháng 12: Mùa mưa nhẹ miền Trung, thích hợp du lịch nghỉ dưỡng, tham quan bảo tàng và thưởng thức ẩm thực nóng hổi.\n\n"
+            "- Tháng 9 đến tháng 12: Mùa mưa nhẹ miền Trung, thích hợp du lịch nghỉ dưỡng, ngắm cảnh hoài niệm và thưởng thức ẩm thực nóng hổi.\n\n"
             "**2. Chuẩn bị hành lý chuẩn xanh**\n"
             "- Mang theo bình nước cá nhân, túi vải tote, ô dù nhỏ gọn và kem chống nắng thân thiện với rạn san hô (reef-safe)."
         )
-        tips = "- Nếu cần hỗ trợ khẩn cấp cho du khách, lưu hotline du lịch Đà Nẵng (0236 3550 111) hoặc Tổng đài hỗ trợ du lịch Huế (0234 3828 288)."
+        tips = "- Luôn cài sẵn ứng dụng chỉ đường và lưu sẵn hotline hỗ trợ du khách của thành phố (0236 3550 111)."
         prompts = [
-            f"Gợi ý các quán ăn ngon nhất ở {city_display}",
-            f"Quán cafe yên tĩnh chill ở {city_display}",
-            f"Lịch trình tham quan văn hóa 2 ngày ở {city_display}",
+            "Gợi ý các quán ăn ngon nhất ở đây",
+            "Quán cafe view đẹp ngắm hoàng hôn",
+            "Lịch trình tham quan văn hóa 1 ngày",
         ]
         budget_impact = "Lập kế hoạch trước giúp tránh phát sinh chi phí vào giờ cao điểm."
         green_impact = "Hành trình xanh giảm thiểu rác thải nhựa và tôn trọng môi trường sống tự nhiên."

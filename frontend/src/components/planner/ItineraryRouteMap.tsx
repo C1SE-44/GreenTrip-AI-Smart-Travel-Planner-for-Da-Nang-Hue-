@@ -1,17 +1,17 @@
-import PlannerMapControls from './PlannerMapControls';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { 
+  Calendar, 
   MapPin, 
   Route as RouteIcon, 
   AlertCircle, 
   Loader2, 
   RefreshCw, 
-  ChevronLeft,
   ChevronRight,
   Maximize2,
   Minimize2,
+  Navigation,
   Car,
   Bike,
   Bus,
@@ -21,11 +21,12 @@ import {
   ShieldCheck,
   X,
   ArrowRight,
-  ExternalLink
+  ExternalLink,
+  ListFilter,
+  CheckCircle2
 } from 'lucide-react';
 import {
   computeDynamicRoute,
-  calculateStopsPathKm,
   fetchDayRoute,
   shouldFetchPersistedDayRoute,
   updateSegmentTransport,
@@ -39,7 +40,6 @@ import {
   type TransportPriorityProfile,
 } from '@/services/itineraryService';
 import type { Poi } from '@/data/pois';
-import { getDayColor } from './plannerDayPalette';
 
 const PRIORITY_PROFILES: { id: TransportPriorityProfile; label: string }[] = [
   { id: 'balanced', label: 'Cân bằng' },
@@ -59,33 +59,6 @@ export interface ItineraryRouteMapProps {
   onDayChange?: (day: number) => void;
   className?: string;
   showStopsList?: boolean;
-  hideDayTabs?: boolean;
-  embeddedSummaryMode?: boolean;
-  hideSummaryPill?: boolean;
-  hideExpandButton?: boolean;
-  resolvedDayMetrics?: {
-    dayNumber: number;
-    distanceKm: number;
-    durationSec: number;
-    co2Grams: number;
-    isEstimated: boolean;
-    hasUnavailableLegEmissions?: boolean;
-  };
-  plannerControls?: boolean;
-  isExpanded?: boolean;
-  onToggleExpand?: () => void;
-  isVisible?: boolean;
-  transportMode?: RouteTransportMode;
-  onDayRouteMetrics?: (
-    dayNumber: number,
-    metrics: {
-      distanceKm: number;
-      durationSec: number;
-      stopsCount: number;
-      isFallback?: boolean;
-      segmentDistancesKm?: number[];
-    },
-  ) => void;
 }
 
 export type TransportMode = RouteTransportMode;
@@ -285,29 +258,76 @@ function getTransportLabel(mode: string): string {
 
 // ─── 1. GOOGLE MAPS AUTHENTIC MARKER ICONS ───
 
-// Pin điểm dừng đánh số theo màu từng ngày (Wanderlog-style numbered pin + halo khi đang chọn)
-function createDayNumberedMarkerIcon(
-  order: number,
-  isSelected: boolean,
-  dayColorHex: string,
-  role: 'start' | 'waypoint' | 'end' = 'waypoint',
-): L.DivIcon {
-  const size = isSelected ? 36 : role === 'waypoint' ? 28 : 32;
+// Pin xuất phát Google Maps: Chấm tròn trắng viền xanh dương với tâm xanh đậm
+function createGoogleStartMarkerIcon(isSelected: boolean): L.DivIcon {
+  const size = isSelected ? 34 : 26;
   const half = Math.round(size / 2);
-  const ringBorder = isSelected ? 'border-[3px] border-white' : 'border-2 border-white';
-  const fontSize = size >= 32 ? 'text-[13px]' : 'text-[12px]';
+
+  const html = `
+    <div class="gt-google-start-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-115 z-50' : ''
+    }" style="width: ${size}px; height: ${size}px;">
+      <div class="absolute inset-0 rounded-full bg-white shadow-[0_3px_10px_rgba(0,0,0,0.35)] border-[2.5px] border-[#1a73e8] flex items-center justify-center">
+        <div class="w-2.5 h-2.5 rounded-full bg-[#1a73e8] ring-2 ring-blue-200"></div>
+      </div>
+      ${
+        isSelected
+          ? '<div class="absolute -inset-1.5 rounded-full border-2 border-blue-500 animate-ping opacity-60 pointer-events-none"></div>'
+          : ''
+      }
+    </div>
+  `;
+
+  return L.divIcon({
+    className: 'gt-google-marker-wrapper',
+    html,
+    iconSize: [size, size],
+    iconAnchor: [half, half],
+    popupAnchor: [0, -half],
+  });
+}
+
+// Pin điểm đến Google Maps: Hình giọt nước đỏ đặc trưng với chấm tròn trắng ở giữa
+function createGoogleDestinationMarkerIcon(isSelected: boolean): L.DivIcon {
+  const width = isSelected ? 36 : 30;
+  const height = isSelected ? 48 : 40;
+
+  const html = `
+    <div class="gt-google-dest-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-110 drop-shadow-[0_8px_18px_rgba(234,67,53,0.45)] z-50' : 'drop-shadow-md'
+    }">
+      <svg width="${width}" height="${height}" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M16 0C7.16344 0 0 7.16344 0 16C0 26 13 38 16 42C19 38 32 26 32 16C32 7.16344 24.8366 0 16 0Z" fill="#EA4335"/>
+        <path d="M16 0C7.16344 0 0 7.16344 0 16C0 24 10 35 16 41C22 35 32 24 32 16C32 7.16344 24.8366 0 16 0Z" fill="#EA4335"/>
+        <circle cx="16" cy="15" r="5.5" fill="white"/>
+      </svg>
+    </div>
+  `;
+
+  return L.divIcon({
+    className: 'gt-google-marker-wrapper',
+    html,
+    iconSize: [width, height],
+    iconAnchor: [Math.round(width / 2), height],
+    popupAnchor: [0, -height],
+  });
+}
+
+// Pin trạm dừng ở giữa: Nền trắng viền xanh Google Maps có số thứ tự in đậm
+function createGoogleWaypointMarkerIcon(order: number, isSelected: boolean): L.DivIcon {
+  const size = isSelected ? 34 : 28;
+  const half = Math.round(size / 2);
 
   const html = `
     <div class="gt-google-waypoint-pin relative flex items-center justify-center transition-transform duration-200 ${
       isSelected ? 'scale-110 z-50' : ''
     }" style="width: ${size}px; height: ${size}px;">
-      ${
+      <div class="absolute inset-0 rounded-full flex items-center justify-center font-black ${
         isSelected
-          ? `<div class="absolute -inset-1.5 rounded-full opacity-45 animate-ping pointer-events-none" style="background-color: ${dayColorHex};"></div>`
-          : ''
-      }
-      <div class="relative inset-0 w-full h-full rounded-full ${ringBorder} flex items-center justify-center font-black text-white shadow-[0_3px_10px_rgba(0,0,0,0.28)]" style="background-color: ${dayColorHex};">
-        <span class="${fontSize} leading-none tabular-nums">${order}</span>
+          ? 'bg-[#1a73e8] text-white shadow-[0_4px_14px_rgba(26,115,232,0.45)] ring-3 ring-blue-300'
+          : 'bg-white text-[#1a73e8] border-2 border-[#1a73e8] shadow-md hover:scale-105'
+      }">
+        <span class="text-[12px] leading-none">${order}</span>
       </div>
     </div>
   `;
@@ -318,6 +338,29 @@ function createDayNumberedMarkerIcon(
     iconSize: [size, size],
     iconAnchor: [half, half],
     popupAnchor: [0, -half],
+  });
+}
+
+// Hộp bóng thoại nổi thời gian trực tiếp trên Polyline lộ trình (Callout Badge chuẩn Google Maps)
+function createGoogleRouteCalloutIcon(durationText: string): L.DivIcon {
+  const html = `
+    <div class="gt-google-route-callout relative select-none cursor-pointer -translate-x-1/2 -translate-y-full transition-transform active:scale-95">
+      <div class="flex flex-col items-center">
+        <div class="bg-[#1557b0] hover:bg-[#10448a] text-white px-3 py-1.5 rounded-lg shadow-[0_4px_14px_rgba(21,87,176,0.45)] flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
+          <span>${durationText}</span>
+          <span class="text-white font-normal">🍃</span>
+          <span class="text-xs text-white font-normal border-l border-white/40 pl-1.5">Ko trạm thu phí</span>
+        </div>
+        <div class="w-2.5 h-2.5 bg-[#1557b0] rotate-45 -mt-1 shadow-xs"></div>
+      </div>
+    </div>
+  `;
+
+  return L.divIcon({
+    className: 'gt-google-callout-wrapper',
+    html,
+    iconSize: [160, 40],
+    iconAnchor: [80, 40],
   });
 }
 
@@ -334,51 +377,28 @@ function AutoFitBounds({
   useEffect(() => {
     if (!map) return;
 
-    const validPolyline = polylinePositions.filter(
-      (pt) => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])
-    );
     const points: [number, number][] =
-      validPolyline.length > 0
-        ? validPolyline
+      polylinePositions.length > 0
+        ? polylinePositions
         : stops
             .filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude))
             .map((s) => [s.latitude, s.longitude]);
 
     if (points.length === 0) return;
 
-    const applyFit = (animate: boolean) => {
-      try {
-        map.invalidateSize();
-        const size = map.getSize();
-        if (size.x === 0 || size.y === 0) return false;
-        if (points.length === 1) {
-          map.setView(points[0], 14, { animate });
-          return true;
-        }
-        const bounds = L.latLngBounds(points);
-        if (!bounds.isValid()) return false;
-        map.fitBounds(bounds, {
-          padding: [60, 60],
-          maxZoom: 16,
-          animate,
-        });
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    const fittedImmediately = applyFit(true);
+    if (points.length === 1) {
+      map.setView(points[0], 14, { animate: true });
+    } else {
+      const bounds = L.latLngBounds(points);
+      map.fitBounds(bounds, {
+        padding: [60, 60],
+        maxZoom: 16,
+        animate: true,
+      });
+    }
 
     const timer = setTimeout(() => {
-      try {
-        map.invalidateSize();
-        if (!fittedImmediately) {
-          applyFit(false);
-        }
-      } catch {
-        // safe fallback
-      }
+      map.invalidateSize();
     }, 150);
 
     return () => clearTimeout(timer);
@@ -388,14 +408,11 @@ function AutoFitBounds({
 }
 
 // ─── 3. GOOGLE MAPS CONTROLS LAYER ───
-const ROUTE_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
-
-function RouteMapControlsLayer({ onRecenter, plannerControls = false, locations = [], status }: { onRecenter: () => void; plannerControls?: boolean; locations?: [number, number][]; status?: React.ReactNode }) {
+function RouteMapControlsLayer({ onRecenter }: { onRecenter: () => void }) {
   const map = useMap();
 
   return (
     <>
-      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={ROUTE_TILE_URL} status={status} /> : <>
       {/* Nút điều khiển nổi góc phải (GPS Recenter & Zoom +/-) */}
       <div className="absolute right-3.5 bottom-8 flex flex-col space-y-2 z-[1000] pointer-events-auto">
         <button
@@ -435,7 +452,6 @@ function RouteMapControlsLayer({ onRecenter, plannerControls = false, locations 
         </div>
       </div>
 
-      </>}
       {/* Thanh chân trang bản quyền Google Maps */}
       <footer className="absolute bottom-0 left-0 right-0 h-5.5 bg-white/70 backdrop-blur-[2px] flex items-center justify-between px-3 text-[9.5px] text-zinc-600 z-[1000] pointer-events-none">
         <div className="pointer-events-auto">
@@ -500,32 +516,15 @@ export default function ItineraryRouteMap({
   onDayChange,
   className = '',
   showStopsList = true,
-  hideDayTabs = false,
-  embeddedSummaryMode = false,
-  hideSummaryPill = false,
-  hideExpandButton = false,
-  resolvedDayMetrics,
-  plannerControls = false,
-  isExpanded: controlledExpanded,
-  onToggleExpand,
-  isVisible = true,
-  transportMode: propTransportMode,
-  onDayRouteMetrics,
 }: ItineraryRouteMapProps) {
   const [activeDay, setActiveDay] = useState<number>(initialDay);
   useEffect(() => {
     setActiveDay(initialDay);
   }, [initialDay]);
-  const [loadedRouteData, setRouteData] = useState<DayRouteResponse | null>(null);
-  const routeData = loadedRouteData?.day_number === (plannerControls ? initialDay : activeDay) ? loadedRouteData : null;
-  const routeRequestRef = useRef(0);
-  const [transportMode, setTransportMode] = useState<TransportMode>(propTransportMode || 'motorcycle');
-  useEffect(() => {
-    if (propTransportMode) {
-      setTransportMode(propTransportMode);
-    }
-  }, [propTransportMode]);
-  const showDrawerList = true;
+  const [routeData, setRouteData] = useState<DayRouteResponse | null>(null);
+  const [transportMode, setTransportMode] = useState<TransportMode>('driving');
+  const [isNavigating, setIsNavigating] = useState<boolean>(false);
+  const [showDrawerList, setShowDrawerList] = useState<boolean>(true);
 
   const getLiveStopsForDay = useCallback(
     (dayNum: number): RouteStop[] => {
@@ -646,9 +645,8 @@ export default function ItineraryRouteMap({
 
   // Tải dữ liệu lộ trình khi đổi ngày hoặc đổi hồ sơ ưu tiên
   const loadDayRoute = useCallback(async (dayNum: number, signal?: AbortSignal) => {
-    const requestId = ++routeRequestRef.current;
     const liveStops = getLiveStopsForDay(dayNum);
-    const stopsKey = liveStops.map((s) => [s.poi_id, s.latitude, s.longitude].join(',')).join(',');
+    const stopsKey = liveStops.map((s) => s.poi_id).join(',');
     const cacheKey = `${dayNum}:${priorityProfile}:${stopsKey}`;
     if (routeCacheRef.current.has(cacheKey)) {
       setRouteData(routeCacheRef.current.get(cacheKey)!);
@@ -657,17 +655,14 @@ export default function ItineraryRouteMap({
       return;
     }
 
-    setRouteData(null);
     setLoading(true);
     setError(null);
     try {
       let data: DayRouteResponse;
       if (liveStops.length > 0) {
-        const computed = await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal);
-        data = { ...computed, day_number: dayNum };
+        data = await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal);
       } else if (shouldFetchPersistedDayRoute(itineraryId, liveStops.length, Array.isArray(days))) {
-        const fetched = await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile);
-        data = { ...fetched, day_number: dayNum };
+        data = await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile);
       } else {
         data = {
           itinerary_id: itineraryId,
@@ -682,64 +677,18 @@ export default function ItineraryRouteMap({
           segments: [],
         };
       }
-      if (signal?.aborted || requestId !== routeRequestRef.current) return;
       routeCacheRef.current.set(cacheKey, data);
       setRouteData(data);
     } catch (err: unknown) {
-      if (signal?.aborted || requestId !== routeRequestRef.current) return;
+      if (err instanceof Error && err.name === 'AbortError') return;
       console.warn(`fetchDayRoute failed for day ${dayNum}, activating client fallback:`, err);
-      // Nếu ngày đã có điểm dừng thật (ví dụ tại Huế), giữ đúng tọa độ các điểm đó và tính quãng đường fallback dương
-      if (liveStops.length > 0) {
-        const directCoords: [number, number][] = liveStops.map((s) => [s.longitude, s.latitude]);
-        const fallbackKm = calculateStopsPathKm(
-          liveStops.map((s) => ({
-            stop_id: s.poi_id,
-            poi_id: s.poi_id,
-            title: s.name,
-            city: null,
-            address: null,
-            category: null,
-            stop_type: 'poi' as const,
-            source: 'manual' as const,
-            sequence: s.order,
-            duration_minutes: null,
-            start_time: null,
-            end_time: null,
-            comment: null,
-            latitude: s.latitude,
-            longitude: s.longitude,
-          })),
-          undefined,
-          true,
-        );
-        const fallbackMeters = Math.round(fallbackKm * 1000);
-        const fallbackDurationSec =
-          fallbackKm > 0
-            ? calculateModeDuration(Math.max(60, Math.round((fallbackKm / 28) * 3600)), fallbackMeters, 'driving')
-            : 0;
-        const fallbackFromLive: DayRouteResponse = {
-          itinerary_id: itineraryId,
-          day_number: dayNum,
-          total_days: propTotalDays || days?.length || 1,
-          total_stops: liveStops.length,
-          stops: liveStops,
-          route: { type: 'LineString', coordinates: directCoords },
-          distance_meters: fallbackMeters,
-          duration_seconds: fallbackDurationSec,
-          is_fallback: true,
-          segments: [],
-        };
-        routeCacheRef.current.set(cacheKey, fallbackFromLive);
-        setRouteData(fallbackFromLive);
-      } else {
-        const fallback = getClientFallbackDayRoute(itineraryId, dayNum);
-        routeCacheRef.current.set(cacheKey, fallback);
-        setRouteData(fallback);
-      }
+      const fallback = getClientFallbackDayRoute(itineraryId, dayNum);
+      routeCacheRef.current.set(cacheKey, fallback);
+      setRouteData(fallback);
     } finally {
-      if (!signal?.aborted && requestId === routeRequestRef.current) setLoading(false);
+      setLoading(false);
     }
-  }, [itineraryId, priorityProfile, getLiveStopsForDay, days, propTotalDays]);
+  }, [itineraryId, priorityProfile, getLiveStopsForDay]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -757,6 +706,17 @@ export default function ItineraryRouteMap({
       .map((pt) => [pt[1], pt[0]] as [number, number]);
   }, [routeData]);
 
+  // Tọa độ trung điểm của tuyến đường để cắm nhãn bóng thoại ETA nổi (Callout Badge)
+  const routeMidpoint = useMemo<[number, number] | null>(() => {
+    if (polylinePositions.length < 2) return null;
+    const midIdx = Math.floor(polylinePositions.length / 2);
+    return polylinePositions[midIdx];
+  }, [polylinePositions]);
+
+  // Điểm đầu và điểm cuối
+  const firstStop = routeData?.stops?.[0];
+  const lastStop = routeData?.stops?.[routeData.stops.length - 1];
+
   // Tính thời lượng thực tế theo phương tiện đang chọn
   const currentDurationSec = useMemo(() => {
     const base = routeData?.duration_seconds || 0;
@@ -768,20 +728,6 @@ export default function ItineraryRouteMap({
   const carbonEstimate = useMemo(() => {
     return estimateCarbonFootprint(routeData?.distance_meters || 0, transportMode);
   }, [routeData?.distance_meters, transportMode]);
-
-  // Đồng bộ số liệu quãng đường thực tế của ngày đang xem ngược lên TripItineraryView
-  // để header Ngày N và thanh tóm tắt bản đồ hiển thị cùng 1 bộ số km & CO₂.
-  useEffect(() => {
-    if (!onDayRouteMetrics || !routeData) return;
-    if (routeData.day_number !== activeDay) return;
-    onDayRouteMetrics(activeDay, {
-      distanceKm: Math.round((routeData.distance_meters / 1000) * 10) / 10,
-      durationSec: routeData.total_trip_duration_seconds || currentDurationSec,
-      stopsCount: routeData.stops.length,
-      isFallback: routeData.is_fallback,
-      segmentDistancesKm: routeData.segments?.map((seg) => Math.round(((seg.distance_meters || 0) / 1000) * 10) / 10),
-    });
-  }, [activeDay, currentDurationSec, onDayRouteMetrics, routeData]);
 
   // Tạo liên kết mở trực tiếp bằng Google Maps
   const googleMapsDirectionsUrl = useMemo(() => {
@@ -847,99 +793,105 @@ export default function ItineraryRouteMap({
     }
   }, [polylinePositions, routeData?.stops]);
 
-  // Khi khung bản đồ hiển thị lại sau khi đóng Trợ lý AI / Phương tiện, đồng bộ lại kích thước Leaflet & khung nhìn tuyến
-  useEffect(() => {
-    if (!isVisible) return;
-    const timer = setTimeout(() => {
-      mapRef.current?.invalidateSize();
-      if (!plannerControls) handleRecenterMap();
-    }, 120);
-    return () => clearTimeout(timer);
-  }, [isVisible, handleRecenterMap, plannerControls]);
-
-  const effectiveExpanded = controlledExpanded !== undefined ? controlledExpanded : isExpanded;
-  const useResolvedSummary = Boolean(resolvedDayMetrics && resolvedDayMetrics.dayNumber === activeDay);
-  const summaryDistanceMeters = useResolvedSummary
-    ? Math.round((resolvedDayMetrics?.distanceKm ?? 0) * 1000)
-    : (routeData?.distance_meters ?? 0);
-  const summaryDurationSec = useResolvedSummary && (resolvedDayMetrics?.durationSec ?? 0) > 0
-    ? resolvedDayMetrics!.durationSec
-    : (routeData?.total_trip_duration_seconds || currentDurationSec);
-  const summaryCo2Grams = useResolvedSummary
-    ? resolvedDayMetrics!.co2Grams
-    : carbonEstimate.co2Grams;
-  const handleToggleMapExpand = () => {
-    if (onToggleExpand) {
-      onToggleExpand();
-    } else {
-      setIsExpanded((prev) => !prev);
-    }
-    setTimeout(() => {
-      mapRef.current?.invalidateSize();
-    }, 220);
+  // Hành động "Bắt đầu" dẫn đường chuẩn Google Maps
+  const handleStartNavigation = () => {
+    if (!firstStop || !mapRef.current) return;
+    setIsNavigating(true);
+    mapRef.current.flyTo([firstStop.latitude, firstStop.longitude], 16, {
+      duration: 1.0,
+    });
+    handleSelectStop(firstStop);
   };
 
+  // Danh sách các tab phương tiện di chuyển
+  const transportModesList = [
+    {
+      id: 'driving' as TransportMode,
+      label: 'Ô tô',
+      icon: Car,
+      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'driving')),
+    },
+    {
+      id: 'motorcycle' as TransportMode,
+      label: 'Xe máy',
+      icon: Bike,
+      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'motorcycle')),
+    },
+    {
+      id: 'transit' as TransportMode,
+      label: 'Xe buýt Xanh',
+      icon: Bus,
+      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'transit')),
+    },
+    {
+      id: 'walking' as TransportMode,
+      label: 'Đi bộ',
+      icon: Footprints,
+      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'walking')),
+    },
+  ];
+
   return (
-    <div className={`flex h-full min-h-0 flex-col bg-white overflow-hidden transition-all duration-300 ${
-      !onToggleExpand && effectiveExpanded ? 'fixed inset-4 z-[9999] rounded-3xl h-[calc(100vh-32px)] shadow-2xl border border-black/[0.08]' : ''
+    <div className={`flex flex-col bg-white rounded-3xl border border-stone-200 overflow-hidden shadow-card transition-all duration-300 ${
+      isExpanded ? 'fixed inset-4 z-[9999] rounded-3xl h-[calc(100vh-32px)] shadow-2xl' : ''
     } ${className}`}>
       
-      {/* ─── HEADER: DAY TABS & ACTIONS (ẩn khi đã đồng bộ với thanh ngày bên trái) ─── */}
-      {!hideDayTabs && (
-        <div className="px-3 py-2 border-b border-black/[0.05] bg-white flex items-center justify-between gap-2">
-          {/* Day Selector Tabs */}
-          <div className="inline-flex items-center gap-0.5 rounded-full bg-black/[0.05] p-0.5 overflow-x-auto auto-hide-scrollbar" role="tablist" aria-label="Chọn ngày trong lịch trình">
-            {Array.from({ length: totalDays }, (_, idx) => idx + 1).map((dayNum) => {
-              const isActive = activeDay === dayNum;
-              return (
-                <button
-                  key={dayNum}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    setActiveDay(dayNum);
-                    onDayChange?.(dayNum);
-                  }}
-                  className={`min-h-[32px] px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1 cursor-pointer shrink-0 ${
-                    isActive
-                      ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.09)]'
-                      : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                  }`}
-                >
-                  <span>Ngày {dayNum}</span>
-                  {isActive && loading && (
-                    <Loader2 size={12} className="animate-spin text-emerald-300 ml-0.5" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Nút phóng to toàn màn hình */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setIsExpanded((prev) => !prev);
-                setTimeout(() => {
-                  mapRef.current?.invalidateSize();
-                }, 200);
-              }}
-              className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-stone-200/80 text-stone-600 transition cursor-pointer shrink-0"
-              title={isExpanded ? 'Thu nhỏ bản đồ' : 'Phóng to toàn màn hình'}
-              aria-label={isExpanded ? 'Thu nhỏ bản đồ' : 'Phóng to toàn màn hình'}
-            >
-              {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            </button>
-          </div>
+      {/* ─── HEADER: DAY TABS & ACTIONS ─── */}
+      <div className="p-3.5 sm:p-4 border-b border-stone-100 bg-[#FCFAF5] flex items-center justify-between gap-3">
+        {/* Day Selector Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-0.5 auto-hide-scrollbar" role="tablist" aria-label="Chọn ngày trong lịch trình">
+          {Array.from({ length: totalDays }, (_, idx) => idx + 1).map((dayNum) => {
+            const isActive = activeDay === dayNum;
+            return (
+              <button
+                key={dayNum}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => {
+                  setActiveDay(dayNum);
+                  onDayChange?.(dayNum);
+                  setIsNavigating(false);
+                }}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer shrink-0 ${
+                  isActive
+                    ? 'bg-forest-900 text-white shadow-sm ring-2 ring-forest-900/20'
+                    : 'bg-white hover:bg-stone-100 text-stone-700 border border-stone-200'
+                }`}
+              >
+                <Calendar size={13} className={isActive ? 'text-emerald-400' : 'text-stone-400'} />
+                <span>Ngày {dayNum}</span>
+                {isActive && loading && (
+                  <Loader2 size={12} className="animate-spin text-emerald-300 ml-0.5" />
+                )}
+              </button>
+            );
+          })}
         </div>
-      )}
 
-      {/* ─── MAIN CONTENT: MAP + STOPS LIST (100% FULL HEIGHT) ─── */}
-      <div className={`relative grid ${showStopsList && showDrawerList ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'} flex-1 min-h-0`}>
+        {/* Nút phóng to toàn màn hình */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setIsExpanded((prev) => !prev);
+              setTimeout(() => {
+                mapRef.current?.invalidateSize();
+              }, 200);
+            }}
+            className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-stone-200/80 text-stone-600 transition cursor-pointer shrink-0"
+            title={isExpanded ? 'Thu nhỏ bản đồ' : 'Phóng to toàn màn hình'}
+            aria-label={isExpanded ? 'Thu nhỏ bản đồ' : 'Phóng to toàn màn hình'}
+          >
+            {isExpanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+        </div>
+      </div>
+
+      {/* ─── MAIN CONTENT: MAP + STOPS LIST ─── */}
+      <div className={`relative grid ${showStopsList && showDrawerList ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'} flex-1 min-h-[480px]`}>
         {/* MAP CONTAINER */}
-        <div className={`${showStopsList && showDrawerList ? 'lg:col-span-8' : 'w-full'} relative h-full min-h-[260px]`}>
+        <div className={`${showStopsList && showDrawerList ? 'lg:col-span-8' : 'w-full'} relative min-h-[440px] h-[520px] lg:h-[580px]`}>
           {/* Custom Leaflet Styles for Google Maps */}
           <style>{`
             .leaflet-container {
@@ -964,151 +916,139 @@ export default function ItineraryRouteMap({
             }
           `}</style>
 
-          {/* ─── ROUTE SUMMARY PILL ─── */}
-          {embeddedSummaryMode ? (
-            !hideSummaryPill && summaryDistanceMeters > 0 && (
-              <div className="planner-route-summary-wrap pointer-events-none absolute left-3 bottom-[66px] lg:bottom-8 z-[1000] max-w-[calc(100%-76px)]">
-                <div className="planner-route-summary-pill pointer-events-auto inline-flex max-w-full flex-nowrap items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.10)] border border-black/[0.06] text-xs text-[#1D1D1F] overflow-hidden">
-                  <span className="font-semibold tabular-nums whitespace-nowrap">
-                    {formatDistance(summaryDistanceMeters)}
-                  </span>
-                  {summaryDurationSec > 0 && (
-                    <>
-                      <span className="text-neutral-300 shrink-0" aria-hidden="true">·</span>
-                      <span className="font-medium text-[#525252] tabular-nums whitespace-nowrap">
-                        {formatDuration(summaryDurationSec).replace(' phút', 'p')}
-                      </span>
-                    </>
-                  )}
-                  <span className="text-neutral-300 shrink-0" aria-hidden="true">·</span>
-                  <span
-                    className="font-semibold text-[#047857] tabular-nums whitespace-nowrap shrink-0"
-                    title={`Phát thải ước tính tuyến đường bộ Ngày ${activeDay}`}
-                  >
-                    {formatCarbonAmount(summaryCo2Grams)}
-                  </span>
-                  {googleMapsDirectionsUrl && (
-                    <a
-                      href={googleMapsDirectionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ml-0.5 w-6 h-6 rounded-full hover:bg-emerald-50 inline-flex items-center justify-center text-[#047857] hover:text-[#065F46] transition cursor-pointer shrink-0"
-                      title="Mở chỉ đường trên Google Maps"
-                      aria-label="Mở chỉ đường trên Google Maps"
-                    >
-                      <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                  )}
+          {/* ─── GOOGLE MAPS FLOATING TOP DIRECTIONS CARD ─── */}
+          {routeData && routeData.stops.length > 0 && (
+            <div className="absolute top-3.5 left-3.5 right-3.5 sm:right-auto sm:min-w-[340px] sm:max-w-sm z-[1000] pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-[0_6px_25px_rgba(0,0,0,0.14)] border border-stone-200/90 p-3 transition-all">
+              {/* Origin & Destination lines */}
+              <div className="flex items-center gap-2.5 mb-2.5 px-1">
+                <div className="flex flex-col items-center">
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#1a73e8] ring-3 ring-blue-100"></div>
+                  <div className="w-0.5 h-4 border-l border-dashed border-stone-300 my-0.5"></div>
+                  <div className="w-2.5 h-2.5 rounded-full bg-[#ea4335] ring-3 ring-red-100"></div>
                 </div>
-              </div>
-            )
-          ) : (
-            <>
-              <div className={`absolute left-3 ${hideDayTabs ? 'right-[148px]' : 'right-3'} top-3 z-[1000] pointer-events-none flex items-start`}>
-                <div className="pointer-events-auto inline-flex max-w-full flex-nowrap items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-2.5 py-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.10)] border border-black/[0.06] text-xs overflow-hidden">
-                  {hideDayTabs && totalDays > 1 ? (
-                    <div className="inline-flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        disabled={activeDay <= 1}
-                        onClick={() => {
-                          const prev = Math.max(1, activeDay - 1);
-                          setActiveDay(prev);
-                          onDayChange?.(prev);
-                        }}
-                        aria-label="Ngày trước trên bản đồ"
-                        className="w-5 h-5 rounded-full hover:bg-black/[0.06] disabled:opacity-30 inline-flex items-center justify-center text-[#1D1D1F] transition cursor-pointer disabled:cursor-default"
-                      >
-                        <ChevronLeft size={13} aria-hidden="true" />
-                      </button>
-                      <span className="font-bold text-[#1D1D1F] px-0.5 whitespace-nowrap tabular-nums">
-                        Ngày {activeDay}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={activeDay >= totalDays}
-                        onClick={() => {
-                          const next = Math.min(totalDays, activeDay + 1);
-                          setActiveDay(next);
-                          onDayChange?.(next);
-                        }}
-                        aria-label="Ngày tiếp theo trên bản đồ"
-                        className="w-5 h-5 rounded-full hover:bg-black/[0.06] disabled:opacity-30 inline-flex items-center justify-center text-[#1D1D1F] transition cursor-pointer disabled:cursor-default"
-                      >
-                        <ChevronRight size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ) : (
-                    <span className="font-bold text-[#1D1D1F] whitespace-nowrap shrink-0">
-                      Ngày {activeDay}
-                    </span>
-                  )}
-
-                  {routeData && routeData.stops.length > 0 && (
-                    <>
-                      <span className="text-neutral-300 hidden xl:inline shrink-0" aria-hidden="true">·</span>
-                      <span className="font-medium text-[#6E6E73] tabular-nums whitespace-nowrap hidden xl:inline truncate">
-                        {formatDistance(summaryDistanceMeters)} · {formatDuration(summaryDurationSec).replace(' phút', 'p')}
-                      </span>
-                      <span className="text-neutral-300 hidden 2xl:inline shrink-0" aria-hidden="true">·</span>
-                      <span
-                        className="font-semibold text-[#047857] tabular-nums whitespace-nowrap hidden 2xl:inline shrink-0"
-                        title={`Phát thải ước tính tuyến đường bộ Ngày ${activeDay} (${routeData.stops.length} điểm có tọa độ)`}
-                      >
-                        {formatCarbonAmount(summaryCo2Grams).replace(' CO₂', '')}
-                      </span>
-                      {googleMapsDirectionsUrl && (
-                        <a
-                          href={googleMapsDirectionsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ml-0.5 w-5 h-5 rounded-full hover:bg-emerald-50 inline-flex items-center justify-center text-[#047857] hover:text-[#065F46] transition cursor-pointer shrink-0"
-                          title="Mở chỉ đường trên Google Maps"
-                          aria-label="Mở chỉ đường trên Google Maps"
-                        >
-                          <ExternalLink size={12} aria-hidden="true" />
-                        </a>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {hideDayTabs && routeData && routeData.stops.length > 0 && (
-                <div className="xl:hidden pointer-events-none absolute left-3 bottom-10 z-[1000]">
-                  <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.12)] border border-black/[0.06] text-[11.5px] whitespace-nowrap">
-                    <span className="font-semibold text-[#1D1D1F] tabular-nums">
-                      {formatDistance(summaryDistanceMeters)}
-                    </span>
-                    <span className="text-neutral-300" aria-hidden="true">·</span>
-                    <span className="font-medium text-[#6E6E73] tabular-nums">
-                      {formatDuration(summaryDurationSec).replace(' phút', 'p')}
-                    </span>
-                    <span className="text-neutral-300" aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#047857] tabular-nums">
-                      {formatCarbonAmount(summaryCo2Grams)}
-                    </span>
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-0.5 text-xs">
+                  <div className="truncate font-semibold text-stone-800 flex items-center gap-1">
+                    <span className="text-xs text-stone-600 font-normal">Đi:</span>
+                    <span className="truncate">{firstStop?.name || 'Vị trí bắt đầu'}</span>
+                  </div>
+                  <div className="truncate font-semibold text-stone-800 flex items-center gap-1">
+                    <span className="text-xs text-stone-600 font-normal">Đến:</span>
+                    <span className="truncate">{lastStop?.name || 'Điểm đến'}</span>
                   </div>
                 </div>
-              )}
-            </>
+              </div>
+
+              {/* Transport Mode Pills (Google Maps style) */}
+              <div className="flex items-center gap-1 pt-2 border-t border-stone-100">
+                {transportModesList.map((m) => {
+                  const Icon = m.icon;
+                  const isActive = transportMode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setTransportMode(m.id)}
+                      className={`flex-1 py-1.5 px-1.5 rounded-xl text-xs flex flex-col sm:flex-row items-center justify-center gap-1 transition cursor-pointer ${
+                        isActive
+                          ? 'bg-blue-50 text-blue-700 ring-1.5 ring-blue-700/30 font-bold'
+                          : 'text-stone-600 hover:bg-stone-100 font-medium'
+                      }`}
+                      title={m.label}
+                    >
+                      <Icon size={13} className={isActive ? 'text-blue-700' : 'text-stone-500'} />
+                      <span className="text-xs leading-tight">{m.durationText}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
-          {/* Nút phóng to / thu nhỏ gọn đồng bộ với khung Planner */}
-          {hideDayTabs && !hideExpandButton && (
-            <button
-              type="button"
-              onClick={handleToggleMapExpand}
-              className="absolute right-3.5 bottom-[152px] z-[1000] w-9 h-9 rounded-full bg-white/95 hover:bg-white border border-black/[0.08] shadow-[0_2px_10px_rgba(0,0,0,0.12)] flex items-center justify-center text-[#1D1D1F] transition cursor-pointer"
-              title={effectiveExpanded ? 'Thu nhỏ về chia đôi màn hình' : 'Mở rộng bản đồ'}
-              aria-label={effectiveExpanded ? 'Thu nhỏ về chia đôi màn hình' : 'Mở rộng bản đồ'}
-            >
-              {effectiveExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-            </button>
+          {/* ─── GOOGLE MAPS FLOATING BOTTOM NAVIGATION SHEET ─── */}
+          {routeData && routeData.stops.length > 0 && (
+            <div className="absolute left-3.5 right-3.5 sm:left-4 sm:right-auto sm:min-w-[340px] sm:max-w-md bottom-7 z-[1000] pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.18)] border border-stone-200/90 p-3.5 transition-all">
+              {/* Duration & Distance Big Metric */}
+              <div className="flex items-baseline justify-between mb-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-black text-emerald-600 tracking-tight" title={routeData.total_trip_duration_seconds ? `Thời gian lăn bánh: ${formatDuration(currentDurationSec)} • Tổng dự kiến gồm chờ xe: ${formatDuration(routeData.total_trip_duration_seconds)}` : undefined}>
+                    {formatDuration(routeData.total_trip_duration_seconds || currentDurationSec)}
+                  </span>
+                  <span className="text-stone-500 text-sm font-semibold">
+                    ({formatDistance(routeData.distance_meters)})
+                  </span>
+                </div>
+                <div
+                  className={`flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
+                    carbonEstimate.savedPercent > 0
+                      ? 'text-emerald-800 bg-emerald-50 border-emerald-200/80'
+                      : 'text-stone-700 bg-stone-100 border-stone-200'
+                  }`}
+                  title={
+                    carbonEstimate.savedPercent > 0
+                      ? `Giảm ${formatCarbonAmount(carbonEstimate.savedGrams)} so với đi ô tô cùng quãng đường`
+                      : 'Ước tính phát thải CO₂ khi di chuyển bằng ô tô'
+                  }
+                >
+                  <span>
+                    {carbonEstimate.savedPercent > 0
+                      ? `🌱 ${formatCarbonAmount(carbonEstimate.co2Grams)} (-${carbonEstimate.savedPercent}% CO₂)`
+                      : `~${formatCarbonAmount(carbonEstimate.co2Grams)}`}
+                  </span>
+                </div>
+              </div>
+
+              {/* Status Note */}
+              <p className="text-xs text-stone-600 mb-3 flex items-center gap-1">
+                <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
+                <span>Tuyến đường tối ưu nhất dựa trên thuật toán GreenTrip AI</span>
+              </p>
+
+              {/* Action Buttons: Bắt đầu | Các chặng | Mở Google Maps */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleStartNavigation}
+                  className={`flex-1 py-2 px-3.5 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer ${
+                    isNavigating
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white ring-2 ring-emerald-300'
+                      : 'bg-[#1a73e8] hover:bg-[#1557b0] text-white'
+                  }`}
+                  title="Bắt đầu điều hướng theo lộ trình"
+                >
+                  <Navigation size={13} className="fill-white stroke-none" />
+                  <span>{isNavigating ? 'Đang điều hướng' : 'Bắt đầu'}</span>
+                </button>
+
+                {showStopsList && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDrawerList((prev) => !prev)}
+                    className="py-2 px-3 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-full font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    title="Xem chi tiết các chặng dừng"
+                  >
+                    <ListFilter size={13} />
+                    <span>Các chặng</span>
+                  </button>
+                )}
+
+                {googleMapsDirectionsUrl && (
+                  <a
+                    href={googleMapsDirectionsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="py-2 px-3 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-full font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                    title="Mở lộ trình trực tiếp trên ứng dụng Google Maps"
+                  >
+                    <ExternalLink size={13} />
+                    <span>Google Maps</span>
+                  </a>
+                )}
+              </div>
+            </div>
           )}
 
           {/* Loading Overlay */}
-          {loading && !plannerControls && (
+          {loading && (
             <div className="absolute inset-0 z-[1000] bg-white/70 backdrop-blur-xs flex items-center justify-center">
               <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md border border-stone-200 text-xs font-bold text-forest-900">
                 <Loader2 size={16} className="animate-spin text-forest-600" />
@@ -1118,7 +1058,7 @@ export default function ItineraryRouteMap({
           )}
 
           {/* Error State */}
-          {error && !loading && !plannerControls && (
+          {error && !loading && (
             <div className="absolute inset-x-4 top-4 z-[1000] p-4 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-between shadow-sm">
               <div className="flex items-center gap-2.5 text-xs text-red-800">
                 <AlertCircle size={17} className="text-red-600 shrink-0" />
@@ -1135,29 +1075,23 @@ export default function ItineraryRouteMap({
             </div>
           )}
 
-          {/* Empty State — pill gọn ghim đáy để không che bản đồ */}
+          {/* Empty State */}
           {!loading && !error && routeData && routeData.total_stops === 0 && (
-            <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[900] flex justify-center">
-              <div className="inline-flex items-center gap-2 rounded-full border border-stone-200/90 bg-white/95 px-4 py-2 text-xs font-medium text-stone-700 shadow-md backdrop-blur-md">
-                <MapPin size={14} className="shrink-0 text-emerald-700" aria-hidden="true" />
-                <span>
-                  <strong className="font-semibold text-stone-950">Ngày {activeDay} chưa có điểm dừng</strong>
-                  {' · '}Thêm địa điểm để xem lộ trình
-                </span>
+            <div className="absolute inset-4 z-[900] bg-white/90 rounded-2xl border border-stone-200 p-6 flex flex-col items-center justify-center text-center shadow-sm">
+              <div className="w-12 h-12 rounded-full bg-forest-50 text-forest-600 flex items-center justify-center mb-3">
+                <MapPin size={24} />
               </div>
+              <h4 className="font-heading text-base font-bold text-stone-900 mb-1">
+                Ngày {activeDay} chưa có điểm dừng
+              </h4>
+              <p className="text-xs text-stone-500 max-w-sm mb-4">
+                Lịch trình ngày này đang để trống để bạn thoải mái nghỉ ngơi hoặc tự do khám phá.
+              </p>
             </div>
           )}
 
           <MapContainer
-            fadeAnimation={!plannerControls}
-            zoomAnimation={!plannerControls}
-            center={(() => {
-              const live = getLiveStopsForDay(activeDay);
-              if (live.length > 0 && Number.isFinite(live[0].latitude) && Number.isFinite(live[0].longitude)) {
-                return [live[0].latitude, live[0].longitude] as [number, number];
-              }
-              return [16.0544, 108.2022] as [number, number];
-            })()}
+            center={[16.0544, 108.2022]}
             zoom={12}
             scrollWheelZoom={true}
             zoomControl={false}
@@ -1166,7 +1100,7 @@ export default function ItineraryRouteMap({
           >
             {/* Lớp bản đồ Google Maps vector tiles tiếng Việt */}
             <TileLayer
-              url={ROUTE_TILE_URL}
+              url="https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off"
               subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
               attribution='&copy; Google Maps'
               keepBuffer={12}
@@ -1176,10 +1110,10 @@ export default function ItineraryRouteMap({
             />
 
             {/* Các tiện ích nổi: Phóng to/Thu nhỏ, Căn giữa, Google Footer */}
-            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={loading ? `Đang tải tuyến đường Ngày ${activeDay}…` : error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay)}>Thử lại</button></> : undefined} />
+            <RouteMapControlsLayer onRecenter={handleRecenterMap} />
 
             {/* Auto fit bounds when stops or polyline change */}
-            {routeData && !plannerControls && (
+            {routeData && (
               <AutoFitBounds
                 stops={routeData.stops}
                 polylinePositions={polylinePositions}
@@ -1200,13 +1134,13 @@ export default function ItineraryRouteMap({
                     lineCap: 'round',
                   }}
                 />
-                {/* Tuyến đường chính tô đúng màu ngày đang xem */}
+                {/* Tuyến đường chính màu xanh Google Maps (#1a73e8) */}
                 <Polyline
                   positions={polylinePositions}
                   pathOptions={{
-                    color: getDayColor(activeDay).hex,
-                    weight: 5,
-                    opacity: 0.95,
+                    color: transportMode === 'transit' ? '#16A34A' : '#1a73e8',
+                    weight: 6,
+                    opacity: 1,
                     lineJoin: 'round',
                     lineCap: 'round',
                     dashArray: transportMode === 'walking' ? '4, 8' : (routeData?.is_fallback ? '6, 8' : undefined),
@@ -1215,14 +1149,32 @@ export default function ItineraryRouteMap({
               </>
             )}
 
-            {/* 3. Các Marker đánh số theo màu ngày (Wanderlog-style) */}
+            {/* 2. Hộp bóng thoại nổi thời gian trực tiếp trên tuyến đường (Callout Badge Google Maps) */}
+            {routeMidpoint && polylinePositions.length >= 2 && (
+              <Marker
+                position={routeMidpoint}
+                icon={createGoogleRouteCalloutIcon(formatDuration(currentDurationSec))}
+                zIndexOffset={500}
+                eventHandlers={{
+                  click: handleRecenterMap,
+                }}
+              />
+            )}
+
+            {/* 3. Các Marker chuẩn Google Maps (Điểm đi xanh, Điểm đến đỏ, Điểm giữa đánh số) */}
             {routeData?.stops.map((stop, index) => {
               const isSelected = internalSelectedPoiId === stop.poi_id;
               const isFirst = index === 0;
               const isLast = index === (routeData.stops.length - 1) && routeData.stops.length > 1;
-              const activeDayColorHex = getDayColor(activeDay).hex;
-              const markerRole: 'start' | 'waypoint' | 'end' = isFirst ? 'start' : isLast ? 'end' : 'waypoint';
-              const icon = createDayNumberedMarkerIcon(stop.order, isSelected, activeDayColorHex, markerRole);
+
+              let icon: L.DivIcon;
+              if (isFirst) {
+                icon = createGoogleStartMarkerIcon(isSelected);
+              } else if (isLast) {
+                icon = createGoogleDestinationMarkerIcon(isSelected);
+              } else {
+                icon = createGoogleWaypointMarkerIcon(stop.order, isSelected);
+              }
 
               return (
                 <Marker
@@ -1241,14 +1193,13 @@ export default function ItineraryRouteMap({
                   <Popup>
                     <div className="p-1 min-w-[170px]">
                       <div className="flex items-center gap-1.5 mb-1.5">
-                        <span
-                          className="w-5 h-5 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums"
-                          style={{ backgroundColor: activeDayColorHex }}
-                        >
-                          {stop.order}
+                        <span className={`w-5 h-5 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
+                          isFirst ? 'bg-[#1a73e8]' : (isLast ? 'bg-[#ea4335]' : 'bg-[#1a73e8]')
+                        }`}>
+                          {isFirst ? 'A' : (isLast ? 'B' : stop.order)}
                         </span>
                         <span className="text-[11px] font-bold text-stone-700 uppercase tracking-wider">
-                          {isFirst ? 'Điểm đầu ngày' : (isLast ? 'Điểm cuối ngày' : `Điểm dừng #${stop.order}`)}
+                          {isFirst ? 'Điểm xuất phát' : (isLast ? 'Điểm kết thúc' : `Điểm dừng #${stop.order}`)}
                         </span>
                       </div>
                       <h5 className="font-heading text-sm font-bold text-stone-900 mb-2 leading-snug">
@@ -1257,8 +1208,7 @@ export default function ItineraryRouteMap({
                       <button
                         type="button"
                         onClick={() => handleSelectStop(stop)}
-                        style={{ backgroundColor: activeDayColorHex }}
-                        className="w-full py-1.5 px-3 hover:opacity-90 text-white rounded-lg text-xs font-semibold transition"
+                        className="w-full py-1.5 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold transition"
                       >
                         Xem điểm này
                       </button>

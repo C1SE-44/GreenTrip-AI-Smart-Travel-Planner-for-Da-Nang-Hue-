@@ -8,7 +8,6 @@ export interface CentralVietnamAdvisoryBannerProps {
   onAddHueDay?: () => void;
   onSwapOutdoorForRain?: () => void;
   className?: string;
-  stacked?: boolean;
 }
 
 export default function CentralVietnamAdvisoryBanner({
@@ -17,7 +16,6 @@ export default function CentralVietnamAdvisoryBanner({
   onAddHueDay,
   onSwapOutdoorForRain,
   className = '',
-  stacked = false,
 }: CentralVietnamAdvisoryBannerProps) {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
@@ -62,15 +60,13 @@ export default function CentralVietnamAdvisoryBanner({
           <div
             key={adv.id}
             role="status"
-            className={`rounded-2xl border px-3.5 py-2.5 flex ${
-              stacked ? 'flex-col items-stretch gap-2.5' : 'flex-wrap sm:flex-nowrap items-center justify-between gap-2.5'
-            } transition-colors ${
+            className={`rounded-2xl border px-3.5 py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 transition-colors ${
               isWarning
                 ? 'border-amber-200/80 bg-amber-50/60 text-neutral-900'
                 : 'border-emerald-200/80 bg-emerald-50/60 text-neutral-900'
             }`}
           >
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
                   isWarning
@@ -83,8 +79,8 @@ export default function CentralVietnamAdvisoryBanner({
               </span>
               <div className="min-w-0 flex-1">
                 <p
-                  className={`text-xs text-neutral-800 leading-relaxed ${
-                    stacked || isExpanded ? 'whitespace-normal' : 'truncate'
+                  className={`text-xs text-neutral-800 leading-snug ${
+                    isExpanded ? 'whitespace-normal' : 'truncate'
                   }`}
                 >
                   <strong className="font-semibold text-neutral-950">{adv.title}:</strong>{' '}
@@ -93,22 +89,20 @@ export default function CentralVietnamAdvisoryBanner({
               </div>
             </div>
 
-            <div className={`flex items-center gap-1.5 shrink-0 flex-wrap ${stacked ? 'justify-start pl-9' : 'justify-end'}`}>
-              {!stacked && (
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  onClick={() => toggleExpand(adv.id)}
-                  className="min-h-10 px-2.5 rounded-full text-xs font-semibold text-neutral-700 hover:text-neutral-950 hover:bg-black/5 inline-flex items-center gap-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                >
-                  <span>{isExpanded ? 'Thu gọn' : 'Chi tiết'}</span>
-                  <ChevronDown
-                    size={12}
-                    className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              )}
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+              <button
+                type="button"
+                aria-expanded={isExpanded}
+                onClick={() => toggleExpand(adv.id)}
+                className="min-h-10 px-2.5 rounded-full text-xs font-semibold text-neutral-700 hover:text-neutral-950 hover:bg-black/5 inline-flex items-center gap-1 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <span>{isExpanded ? 'Thu gọn' : 'Chi tiết'}</span>
+                <ChevronDown
+                  size={12}
+                  className={`transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
 
               {onSwapOutdoorForRain &&
                 (adv.id === 'rainy-season-central' || adv.id === 'beach-rip-current') && (

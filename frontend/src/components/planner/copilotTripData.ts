@@ -119,12 +119,12 @@ export const buildDefaultCopilotItinerary = (
       {
         id: 'stop-1-2',
         timeSlot: '11:30 - 12:30',
-        name: isHueOnly ? 'Bún Bò Mệ Kéo' : 'Mỳ Quảng Bà Mua',
+        name: isHueOnly ? 'Bún Bò Mệ Kéo' : 'Mì Quảng Bà Mua',
         category: 'quan-an',
         distanceKm: 1.2,
         note: isHueOnly ? 'Tô bún bò chả cua chuẩn vị Cố Đô' : 'Đặc sản mì Quảng chuẩn vị bản địa Đà Nẵng',
         estimatedCost: isHueOnly ? '45.000 đ' : '50.000 đ',
-        image: 'https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TseokJxDVMtgx64IznI5gnDG0WjYIg3uEMXwVi5XY-qI-nZqWUCEm9xvIyX6-ywtZtGTvGVDMZz3hj1l1unGJJAUOTF6ZVkFnfrYlEbY-e9J4Pula-Ofq_8R4A9VInCvSSglLFkQUjN2Fh=w1200-h800-k-no',
+        image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/49256b15-a119-401a-8767-bdd1a5f8bdaa.webp',
         greenScore: 92,
       },
       {

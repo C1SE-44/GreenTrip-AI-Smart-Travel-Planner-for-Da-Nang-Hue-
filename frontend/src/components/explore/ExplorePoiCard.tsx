@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Leaf, Plus, Star } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, Leaf, Plus, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   computeGreenScoreBreakdown,
@@ -26,59 +26,24 @@ export interface ExplorePoiCardProps {
   onToggleFavorite: (id: string, poi?: Poi) => void;
   onToggleAddTrip?: (id: string) => void;
   showLocalAuthenticBadge?: boolean;
-  showTripAction?: boolean;
-  showExplainLink?: boolean;
 }
 
-function normalizeCitySegment(segment: string): string {
-  const cleaned = segment.replace(/\b\d{5,6}\b/g, '').replace(/\s+/g, ' ').trim();
-  if (/^(tp\.?\s*|thành phố\s*)?huế$/i.test(cleaned) || /^thừa thiên huế$/i.test(cleaned)) {
-    return 'Huế';
+function formatCardPrice(poi: Poi): string {
+  const display = poi.ai_metadata?.price_range_display?.trim();
+  if (display) {
+    if (/^miễn phí/i.test(display)) return 'Miễn phí tham quan';
+    return display;
   }
-  if (/^(tp\.?\s*|thành phố\s*)?(đà nẵng|da nang)$/i.test(cleaned)) {
-    return 'Đà Nẵng';
-  }
-  return cleaned;
-}
-
-function formatShortLocation(poi: Poi): string {
-  const area = poi.ai_metadata?.area?.trim();
-  const raw = (poi.address || '')
-    .replace(/,\s*(việt nam|vietnam)\s*$/i, '')
-    .replace(/\b\d{5,6}\b/g, '');
-  const poiNameLower = poi.name.toLocaleLowerCase('vi-VN').trim();
-  const parts = raw
-    .split(',')
-    .map((part) => normalizeCitySegment(part))
-    .filter((part) => {
-      if (!part) return false;
-      if (/^[0-9A-Z]{4}\+[0-9A-Z]{2,3}/i.test(part)) return false;
-      if (/^\d+[A-Za-z]?(\/\d+)*$/.test(part)) return false;
-      const lower = part.toLocaleLowerCase('vi-VN');
-      if (poiNameLower.includes(lower) && lower.length > 6) return false;
-      return true;
-    });
-
-  const deduped: string[] = [];
-  for (const part of parts) {
-    if (
-      deduped.length === 0 ||
-      deduped[deduped.length - 1].toLocaleLowerCase('vi-VN') !== part.toLocaleLowerCase('vi-VN')
-    ) {
-      deduped.push(part);
+  if (poi.category === 'luu-tru') {
+    if (poi.estimatedCost && poi.estimatedCost > 0) {
+      return `${new Intl.NumberFormat('vi-VN').format(poi.estimatedCost)}₫ / đêm`;
     }
+    return 'Liên hệ giá phòng';
   }
-
-  if (deduped.length >= 2) {
-    return deduped.slice(-2).join(', ');
+  if (poi.estimatedCost == null || poi.estimatedCost === 0) {
+    return 'Miễn phí tham quan';
   }
-  if (deduped.length === 1) {
-    return deduped[0].toLocaleLowerCase('vi-VN') === poi.city.toLocaleLowerCase('vi-VN')
-      ? poi.city
-      : `${deduped[0]}, ${poi.city}`;
-  }
-  if (area) return `${area}, ${poi.city}`;
-  return poi.city;
+  return `Từ ${new Intl.NumberFormat('vi-VN').format(poi.estimatedCost)}₫ / người`;
 }
 
 export default function ExplorePoiCard({
@@ -92,8 +57,6 @@ export default function ExplorePoiCard({
   onToggleFavorite,
   onToggleAddTrip,
   showLocalAuthenticBadge = false,
-  showTripAction = true,
-  showExplainLink = false,
 }: ExplorePoiCardProps) {
   const [imgIdx, setImgIdx] = useState(0);
   const [isCardHovered, setIsCardHovered] = useState(false);
@@ -103,11 +66,17 @@ export default function ExplorePoiCard({
   const auth = useMemo(() => evaluateLocalAuthentic(poi), [poi]);
   const crowd = useMemo(() => evaluateCrowdProfile(poi), [poi]);
   const greenBreakdown = useMemo(() => computeGreenScoreBreakdown(poi), [poi]);
-  const localBadgeLabel = showLocalAuthenticBadge
-    ? auth.badgeLabel || 'Bản địa ít đông'
-    : null;
+  const communityBadgeLabel =
+    auth.badgeLabel ||
+    (poi.isLocalBusiness
+      ? poi.category === 'luu-tru'
+        ? 'Lưu trú cộng đồng'
+        : 'Cộng đồng bản địa'
+      : showLocalAuthenticBadge
+        ? 'Bản địa ít đông'
+        : null);
 
-  const isCafe = poi.category !== 'luu-tru' && Boolean(
+  const isCafe = Boolean(
     poi.sub_category?.includes('cafe') ||
       poi.sub_category?.includes('coffee') ||
       /coffee|cafe|cà phê|tiệm trà|workspace/i.test(poi.name),
@@ -118,24 +87,11 @@ export default function ExplorePoiCard({
       : isCafe
         ? 'Quán cà phê'
         : CATEGORY_META[poi.category]?.label || 'Điểm tham quan';
-  const resolvedCategoryIcon = isCafe
-    ? 'ph-coffee'
-    : CATEGORY_META[poi.category]?.icon || 'ph-map-pin';
 
-  const priceDisplay =
-    poi.category === 'luu-tru'
-      ? poi.ai_metadata?.price_range_display?.trim() ||
-        (poi.estimatedCost && poi.estimatedCost > 0
-          ? `${new Intl.NumberFormat('vi-VN').format(poi.estimatedCost)} ₫ / đêm`
-          : 'Liên hệ giá')
-      : poi.ai_metadata?.price_range_display?.trim() ||
-        (poi.estimatedCost === 0
-          ? 'Miễn phí'
-          : poi.estimatedCost && poi.estimatedCost > 0
-            ? `~${new Intl.NumberFormat('vi-VN').format(poi.estimatedCost)} ₫`
-            : null);
-
-  const shortLocation = formatShortLocation(poi);
+  const locationLabel = poi.ai_metadata?.area?.trim()
+    ? `${poi.ai_metadata.area.trim()}, ${poi.city}`
+    : poi.city;
+  const priceLabel = formatCardPrice(poi);
   const quickVisitSummary = useMemo(() => formatQuickVisitSummary(poi), [poi]);
 
   return (
@@ -152,7 +108,7 @@ export default function ExplorePoiCard({
     >
       {/* 1:1 Airbnb-style Image Frame */}
       <div
-        className={`relative w-full aspect-[1.05/1] rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm transition-shadow duration-200 isolate ${
+        className={`relative w-full aspect-[1.05/1] rounded-2xl overflow-hidden bg-neutral-100 shadow-[0_2px_10px_rgba(0,0,0,0.04)] transition-shadow duration-200 isolate ${
           active ? 'ring-2 ring-neutral-950 ring-offset-2' : ''
         }`}
       >
@@ -209,14 +165,14 @@ export default function ExplorePoiCard({
           </button>
         )}
 
-        {/* Top-left Eco Badge chuẩn repo Quiet Luxury */}
+        {/* Top-left Eco Badge (Airbnb frosted white pill, no pulsing noise) */}
         {poi.isGreen && (
           <div
             className="absolute top-3 left-3 z-10 pointer-events-auto cursor-help"
             title="Địa điểm du lịch xanh: Thân thiện môi trường, tiết kiệm năng lượng và bảo tồn văn hóa địa phương"
           >
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/80 backdrop-blur-md text-emerald-100 border border-emerald-400/35 text-xs font-bold tracking-tight shadow-sm">
-              <Leaf className="w-3 h-3 text-emerald-300 shrink-0" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-sm text-emerald-900 border border-white/70 text-xs font-semibold tracking-tight shadow-xs">
+              <Leaf className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
               <span>Địa điểm xanh</span>
             </span>
           </div>
@@ -235,27 +191,25 @@ export default function ExplorePoiCard({
               onToggleFavorite(poi.id, poi);
             }}
           />
-          {showTripAction && (
-            <button
-              type="button"
-              aria-label={isAdded ? `Đã thêm ${poi.name} vào chuyến đi` : `Thêm ${poi.name} vào chuyến đi`}
-              aria-pressed={isAdded}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleAddTrip?.(poi.id);
-              }}
-              className={`w-10 h-10 rounded-full backdrop-blur-sm flex items-center justify-center transition cursor-pointer shadow-xs active:scale-95 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                isAdded ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-black/30 hover:bg-black/50'
-              }`}
-              title={isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}
-            >
-              {isAdded ? (
-                <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-              ) : (
-                <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label={isAdded ? `Đã thêm ${poi.name} vào chuyến đi` : `Thêm ${poi.name} vào chuyến đi`}
+            aria-pressed={isAdded}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleAddTrip?.(poi.id);
+            }}
+            className={`w-10 h-10 rounded-full backdrop-blur-sm flex items-center justify-center transition cursor-pointer shadow-xs active:scale-95 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              isAdded ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-black/30 hover:bg-black/50'
+            }`}
+            title={isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}
+          >
+            {isAdded ? (
+              <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+            ) : (
+              <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+            )}
+          </button>
         </div>
 
         {/* Bottom Pagination Dots */}
@@ -273,11 +227,11 @@ export default function ExplorePoiCard({
         )}
       </div>
 
-      {/* Quiet Luxury 3-Line Card Details */}
+      {/* Clean 3-Tier Airbnb Card Typography (>= 12px, WCAG AA contrast) */}
       <div className="mt-2.5 space-y-1">
-        {/* Line 1: Name + Amber Star Rating */}
+        {/* Tier 1: Name + Rating */}
         <div className="flex items-baseline justify-between gap-2 min-w-0">
-          <h3 className="min-w-0 flex-1 font-bold text-[14.5px] 2xl:text-[15px] text-gray-950 tracking-tight leading-snug group-hover:text-emerald-800 transition-colors">
+          <h3 className="min-w-0 flex-1 font-semibold text-[15px] text-neutral-950 tracking-tight leading-snug group-hover:text-emerald-800 transition-colors">
             <button
               type="button"
               onClick={onClick}
@@ -287,8 +241,8 @@ export default function ExplorePoiCard({
             </button>
           </h3>
           {Number(poi.rating) > 0 && (
-            <span className="gt-tabular inline-flex items-center gap-1 text-[13px] font-bold text-gray-900 shrink-0">
-              <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-neutral-900 shrink-0">
+              <Star className="w-3.5 h-3.5 fill-neutral-900 text-neutral-900" aria-hidden="true" />
               <span>
                 {(typeof poi.rating === 'number' ? poi.rating : Number(poi.rating || 4.5)).toFixed(1)}
               </span>
@@ -296,55 +250,54 @@ export default function ExplorePoiCard({
           )}
         </div>
 
-        {/* Line 2: Category Icon + Type · Short 2-segment location */}
-        <div
-          className="flex items-center gap-1.5 text-[12.5px] text-neutral-500 font-normal min-w-0"
-          title={poi.address || shortLocation}
-        >
-          <i className={`ph ${resolvedCategoryIcon} text-neutral-400 text-[13px] shrink-0`} aria-hidden="true"></i>
+        {/* Tier 2: Category · Location + optional Local/Crowd Badge */}
+        <div className="flex items-center gap-1.5 text-[13px] text-neutral-600 min-w-0">
           <span className="truncate">
-            {resolvedCategoryLabel} · {shortLocation}
+            {resolvedCategoryLabel} · {locationLabel}
           </span>
+          {communityBadgeLabel ? (
+            <span className="ml-auto shrink-0 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-semibold text-emerald-900">
+              {communityBadgeLabel}
+            </span>
+          ) : crowd.level === 'high' ? (
+            <span
+              className="ml-auto shrink-0 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-900"
+              title={crowd.peakHours ? `Giờ cao điểm: ${crowd.peakHours}` : 'Điểm phổ biến dễ đông khách'}
+            >
+              {crowd.label}
+            </span>
+          ) : null}
         </div>
 
-        {/* Line 3: Dedicated full price line (+ optional local badge / Planner explain link) */}
-        {(priceDisplay || localBadgeLabel || showExplainLink) && (
-          <div className="flex items-center justify-between gap-2 min-w-0 pt-0.5">
-            {priceDisplay ? (
-              <span
-                className="gt-tabular text-[13px] font-semibold text-neutral-950 leading-snug"
-                title={quickVisitSummary || undefined}
-              >
-                {priceDisplay}
-              </span>
-            ) : (
-              <span />
-            )}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {localBadgeLabel && (
-                <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-900">
-                  {localBadgeLabel}
-                </span>
-              )}
-              {showExplainLink && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsExplanationOpen(true);
-                  }}
-                  className="text-[11.5px] font-medium text-neutral-500 hover:text-emerald-800 underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
-                  aria-label={`Xem vì sao đề xuất ${poi.name}`}
-                >
-                  Vì sao chọn?
-                </button>
-              )}
-            </div>
-          </div>
+        {/* Tier 3: Price + Explainability Trigger */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <span className="text-[13px] font-semibold text-neutral-950 truncate">{priceLabel}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsExplanationOpen(true);
+            }}
+            className="shrink-0 min-h-[40px] inline-flex items-center px-2 -my-2 text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+            aria-label={`Xem vì sao đề xuất ${poi.name}`}
+          >
+            Vì sao chọn?
+          </button>
+        </div>
+
+        {quickVisitSummary && (
+          <p className="flex items-center gap-1 text-xs text-neutral-600 truncate" title={`Thời điểm lý tưởng & thời lượng gợi ý: ${quickVisitSummary}`}>
+            <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-800" aria-hidden="true" />
+            <span className="truncate">{quickVisitSummary}</span>
+          </p>
         )}
+
+        <p className="text-xs text-neutral-600 line-clamp-1" title={greenBreakdown.summaryReason}>
+          {greenBreakdown.summaryReason}
+        </p>
       </div>
 
-      {showExplainLink && isExplanationOpen && (
+      {isExplanationOpen && (
         <ExplanationModal
           poiId={poi.id}
           poiName={poi.name}

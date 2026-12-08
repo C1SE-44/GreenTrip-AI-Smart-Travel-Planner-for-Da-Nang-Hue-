@@ -277,26 +277,12 @@ export function matchesTimeOfDay(poi: Poi, timeOfDayList: TimeOfDay[]): boolean 
   });
 }
 
-function futureSampleTripDateRange(offsetDays: number, daysCount: number): string {
-  const vnTodayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
-  const start = new Date(`${vnTodayIso}T12:00:00`);
-  start.setDate(start.getDate() + offsetDays);
-  const end = new Date(start);
-  end.setDate(start.getDate() + Math.max(0, daysCount - 1));
-  const fmtDay = (d: Date) => String(d.getDate()).padStart(2, '0');
-  const fmtMonth = (d: Date) => String(d.getMonth() + 1).padStart(2, '0');
-  if (start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()) {
-    return `Ngày ${fmtDay(start)} – ${fmtDay(end)} tháng ${fmtMonth(start)}`;
-  }
-  return `${start.getDate()}/${start.getMonth() + 1} – ${end.getDate()}/${end.getMonth() + 1} ${start.getFullYear()}`;
-}
-
 export const SEEDED_SAMPLE_TRIPS: UserTrip[] = [
   {
     id: 'sample-danang-hue-3d',
     title: 'Hành trình Xanh Đà Nẵng - Huế (3 Ngày)',
     destination: 'Đà Nẵng & Huế',
-    startDate: futureSampleTripDateRange(1, 3),
+    startDate: 'Ngày 05 – 07 tháng 12',
     peopleCount: 2,
     daysCount: 3,
     tags: ['Đà Nẵng & Huế', '3 Ngày', 'Lộ trình tối ưu OSRM', 'Xanh'],
@@ -313,7 +299,7 @@ export const SEEDED_SAMPLE_TRIPS: UserTrip[] = [
     id: 'sample-danang-hue-5d',
     title: 'Đà Nẵng - Huế Trọn Vẹn (5 Ngày)',
     destination: 'Đà Nẵng & Huế',
-    startDate: futureSampleTripDateRange(7, 5),
+    startDate: 'Ngày 12 – 16 tháng 12',
     peopleCount: 2,
     daysCount: 5,
     tags: ['Đà Nẵng & Huế', '5 Ngày', 'Di sản & Biển xanh'],
@@ -325,7 +311,7 @@ export const SEEDED_SAMPLE_TRIPS: UserTrip[] = [
     id: 'sample-central-vietnam-7d',
     title: 'Khám phá Miền Trung Huyền Diệu (7 Ngày)',
     destination: 'Đà Nẵng & Huế',
-    startDate: futureSampleTripDateRange(14, 7),
+    startDate: 'Ngày 20 – 26 tháng 12',
     peopleCount: 4,
     daysCount: 7,
     tags: ['Miền Trung', '7 Ngày', 'Tour gia đình'],

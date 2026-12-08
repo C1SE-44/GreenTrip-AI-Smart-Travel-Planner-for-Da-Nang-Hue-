@@ -8,23 +8,6 @@ const DEFAULT_THINKING_STEPS = [
   'Cân đối ngân sách & xếp thứ tự điểm dừng hợp lý',
 ];
 
-function sanitizeReasoningLines(rawText: string): string[] {
-  return rawText
-    .split(/\r?\n+/)
-    .map((line) => line.trim())
-    .filter((line) => {
-      if (!line) return false;
-      // Ẩn log debug nội bộ của NLU/RAG khỏi giao diện người dùng cuối.
-      if (/^(?:NLU Router:|Plan:|Tools:|RAG:)/i.test(line)) return false;
-      if (/(?:recommended_poi_ids|Persistent Constraints|Phân nhánh Intent|Chuẩn hóa truy vấn|\bconf=|\baction=|\bis_both=)/i.test(line)) {
-        return false;
-      }
-      return true;
-    })
-    .map((line) => line.replace(/^\d+\.\s*/, '').trim())
-    .filter(Boolean);
-}
-
 export interface AiThinkingDisclosureProps {
   isThinking: boolean;
   thinkingLabel?: string;
@@ -52,8 +35,10 @@ export default function AiThinkingDisclosure({
 
   const lines = useMemo(() => {
     if (reasoningText && reasoningText.trim().length > 0) {
-      const cleaned = sanitizeReasoningLines(reasoningText);
-      if (cleaned.length > 0) return cleaned;
+      return reasoningText
+        .split(/\r?\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean);
     }
     if (steps && steps.length > 0) {
       return steps;

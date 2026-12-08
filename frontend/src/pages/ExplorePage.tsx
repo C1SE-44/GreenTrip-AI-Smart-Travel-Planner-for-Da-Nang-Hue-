@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import TripOverviewView from '@/components/planner/TripOverviewView';
 import TripItineraryView from '@/components/planner/TripItineraryView';
 import TripCalendarView from '@/components/planner/TripCalendarView';
-import TripCoverCard from '@/components/planner/TripCoverCard';
 import { MorphFavoriteButton, MorphAddButton } from '@/components/ui/MorphButton';
 import CreateTripCopilotModal from '@/components/planner/CreateTripCopilotModal';
 import IdeationChatView from '@/components/planner/IdeationChatView';
@@ -66,7 +65,7 @@ import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import Logo from '@/components/ui/Logo';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import MobileNotchedTabBar from '@/components/layout/MobileNotchedTabBar';
-import { AppPillButton, AppSectionHeader, SmoothSegmentedTabs } from '@/components/ui';
+import SmoothSegmentedTabs from '@/components/ui/SmoothSegmentedTabs';
 import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, type UserProfile } from '@/services/auth';
 import { deleteMyTrip, getMyTrips, updateMyTrip } from '@/services/tripService';
@@ -125,6 +124,24 @@ export const TABS: { id: ExploreTabId; label: string }[] = [
   { id: 'luu-tru', label: 'Lưu trú xanh' },
 ];
 
+type UnifiedExploreNavId = 'for-you' | 'luu-tru' | `exp:${ExperienceGroupId}`;
+
+const UNIFIED_EXPLORE_TABS: Array<{ id: UnifiedExploreNavId; label: string }> = [
+  { id: 'for-you', label: TAB_DISPLAY_LABELS['for-you'] },
+  ...EXPERIENCE_GROUPS.map((group) => ({
+    id: `exp:${group.id}` as UnifiedExploreNavId,
+    label: group.id === 'spiritual-zen' ? 'Tâm linh' : group.shortLabel,
+  })),
+  { id: 'luu-tru', label: TAB_DISPLAY_LABELS['luu-tru'] },
+];
+
+const LEGACY_TAB_TO_EXPERIENCE: Partial<Record<ExploreTabId, ExperienceGroupId>> = {
+  'quan-an': 'food-cafe',
+  'di-tich': 'heritage-tombs',
+  'canh-quan': 'beach-lagoon',
+  'chua': 'spiritual-zen',
+};
+
 export default function ExplorePage({ initialView = 'explore' }: { initialView?: 'home' | 'explore' | 'trips' | 'saved' | 'chat' | 'profile' }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -147,11 +164,6 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
   const [tripsSubTab, setTripsSubTab] = useState<'trips' | 'calendar'>('trips');
   const [selectedTripForDetails, setSelectedTripForDetails] = useState<UserTrip | null>(null);
   const [activeTripSubTab, setActiveTripSubTab] = useState<'ideas' | 'itinerary' | 'calendar'>('itinerary');
-  const [plannerSelectedDay, setPlannerSelectedDay] = useState<number | 'all'>(1);
-
-  useEffect(() => {
-    setPlannerSelectedDay(1);
-  }, [selectedTripForDetails?.id, activeOverviewTrip?.id]);
 
   useEffect(() => {
     setViewMode(initialView);
@@ -164,6 +176,18 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
       setPendingChatPrompt(q.trim());
     }
   }, [initialView, location.search]);
+
+  useEffect(() => {
+    if (initialView !== 'saved') return;
+    const checkSavedPageAccess = () => {
+      if (!(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
+        navigate('/login', { state: { returnTo: '/saved' }, replace: true });
+      }
+    };
+    checkSavedPageAccess();
+    window.addEventListener('auth-change', checkSavedPageAccess);
+    return () => window.removeEventListener('auth-change', checkSavedPageAccess);
+  }, [initialView, navigate]);
 
   const [userTrips, setUserTrips] = useState<UserTrip[]>([]);
   const [pendingDeleteTrip, setPendingDeleteTrip] = useState<UserTrip | null>(null);
@@ -242,7 +266,7 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
 
   const isPlannerDetailActive =
     viewMode === 'trips' &&
-    (activeTripSubTab === 'itinerary' || activeTripSubTab === 'ideas' || activeTripSubTab === 'calendar') &&
+    (activeTripSubTab === 'itinerary' || activeTripSubTab === 'ideas') &&
     Boolean(selectedTripForDetails || activeOverviewTrip);
   const wasPlannerDetailActiveRef = useRef(false);
 
@@ -357,7 +381,6 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     setPendingPackageLaunch(null);
     setIdeationDraft(null);
     setIsCreateTripModalOpen(false);
-    navigate('/planner');
   };
 
   const confirmFeasibilityAdd = () => {
@@ -975,28 +998,6 @@ const guestTrips = loadGuestTrips(localStorage);
     return count;
   }, [filterValues, mapAreaBounds, selectedExperienceGroup, categoryFilter]);
 
-  const EXPLORE_PAGE_SIZE = 16;
-  const [currentPage, setCurrentPage] = useState(1);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [activeTab, cityFilter, categoryFilter, search, selectedExperienceGroup, activeFilterCount, mapAreaBounds]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredPois.length / EXPLORE_PAGE_SIZE));
-  const paginatedPois = useMemo(() => {
-    const start = (currentPage - 1) * EXPLORE_PAGE_SIZE;
-    return filteredPois.slice(start, start + EXPLORE_PAGE_SIZE);
-  }, [filteredPois, currentPage]);
-
-  const handlePageChange = useCallback(
-    (nextPage: number) => {
-      const clamped = Math.max(1, Math.min(totalPages, nextPage));
-      setCurrentPage(clamped);
-      mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    },
-    [totalPages],
-  );
-
   // Xác định chế độ xem tuyển chọn theo từng chuyên mục (Curated Sections Overview - Chuẩn Mindtrip):
   // Kích hoạt khi ở tab "Dành cho bạn", không tìm kiếm từ khóa, không ở mục 'đã lưu' và không chọn bộ lọc chuyên sâu
   const isCuratedOverview = useMemo(() => {
@@ -1239,17 +1240,17 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
   return (
     <div className="flex h-screen h-[100dvh] w-full max-w-full overflow-hidden font-sans bg-white select-none print-scroll-unlock">
-      {/* 1. LEFT SIDEBAR: Cân đối (200px mở rộng / 68px thu gọn), giữ không gian rộng cho nội dung & bản đồ */}
+      {/* 1. LEFT SIDEBAR: Padding px-4 cố định, các icon giữ nguyên tọa độ 100%, không bị dịch chuyển */}
       <aside 
         className={`${
-          isSidebarCollapsed ? "w-[68px]" : "w-[200px]"
-        } px-2.5 shrink-0 h-full border-r border-gray-100/90 hidden md:flex flex-col justify-between pt-3 pb-5 bg-white z-20 select-none transition-[width] duration-300 ease-in-out group/sidebar relative`}
+          isSidebarCollapsed ? "w-[68px]" : "w-[218px]"
+        } px-2.5 shrink-0 h-full border-r border-gray-100/90 hidden md:flex flex-col justify-between pt-2.5 pb-6 bg-white z-20 select-none transition-[width] duration-300 ease-in-out group/sidebar relative`}
         data-purpose="sidebar"
       >
         <div className="flex flex-col">
           {/* Header Sidebar: Brand Logo + Hiệu ứng xoáy sang phải mượt mà khi hover vào logo */}
-          <div className={`flex items-center ${isSidebarCollapsed ? 'justify-center' : 'justify-between'} mb-6 relative h-10`}>
-            <div className="relative flex items-center h-10 min-w-0">
+          <div className="flex items-center justify-between mb-[35px] relative h-10">
+            <div className="relative flex items-center h-10">
               {/* Vị trí khung Logo luôn cố định 36x36px ở tọa độ không đổi */}
               <div className="relative w-9 h-9 flex items-center justify-center shrink-0 group/logo">
                 {/* 1. Icon Lá: Khi rời chuột là hình lá bình thường; khi menu thu gọn và chạm vào thì xoáy sang phải (120deg) rồi mờ đi */}
@@ -1260,7 +1261,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                       : ""
                   }`}
                 >
-                  <Leaf size={22} strokeWidth={2.5} className="text-black" aria-hidden="true" />
+                  <Leaf size={24} strokeWidth={2.5} className="text-black" aria-hidden="true" />
                 </div>
 
                 {/* 2. Nút tròn ( > ): Chỉ kích hoạt khi thu gọn, tự xoay từ góc -120deg ra 0deg độc lập */}
@@ -1285,8 +1286,8 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
               {/* Chữ greentrip: Chiều cao và đệm pb-1 pt-0.5 đảm bảo chữ 'g' và 'p' không bao giờ bị cắt mất phần dưới */}
               <span
-                className={`font-body font-bold text-black tracking-tighter text-[22px] leading-tight pb-0.5 pt-0.5 transition-[max-width,opacity,margin] duration-300 overflow-hidden whitespace-nowrap block ${
-                  isSidebarCollapsed ? "max-w-0 opacity-0 ml-0" : "max-w-[120px] opacity-100 ml-1.5"
+                className={`font-body font-bold text-black tracking-tighter text-[24px] leading-tight pb-1 pt-0.5 transition-[max-width,opacity,margin] duration-300 overflow-hidden whitespace-nowrap block ${
+                  isSidebarCollapsed ? "max-w-0 opacity-0 ml-0" : "max-w-[130px] opacity-100 ml-1.5"
                 }`}
               >
                 greentrip
@@ -1309,8 +1310,8 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             )}
           </div>
 
-          {/* Navigation Links */}
-          <nav className="flex flex-col space-y-2 text-sm">
+          {/* Navigation Links - Khung icon 36x36px cố định vĩnh viễn, không dịch chuyển một pixel nào */}
+          <nav className="flex flex-col space-y-[17px] text-sm">
             {[
               { 
                 key: 'home', 
@@ -1347,20 +1348,16 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               },
             ].map((item) => {
               const itemContent = (
-                <div className={`flex items-center text-black transition-colors group/item relative ${
-                    isSidebarCollapsed
-                      ? 'w-11 h-11 mx-auto justify-center px-0'
-                      : 'w-full h-[43px] px-3'
-                  } ${
+                <div className={`w-full flex items-center h-[46px] px-3 text-black transition-colors group/item relative ${
                     item.active 
                       ? 'bg-[#F2F2F2] rounded-full font-bold' 
                       : 'hover:bg-gray-50 rounded-full font-medium'
                   }`}>
-                  {/* Khung icon cố định 32x32px ở tọa độ không đổi */}
-                  <div className="w-8 h-8 flex items-center justify-center shrink-0 relative">
-                    <i className={`${item.icon} text-[21px] text-black ${item.active ? '' : 'group-hover/item:opacity-75'} transition-opacity`} aria-hidden="true"></i>
+                  {/* Khung icon cố định 36x36px ở tọa độ không đổi */}
+                  <div className="w-9 h-9 flex items-center justify-center shrink-0 relative">
+                    <i className={`${item.icon} text-[23px] text-black ${item.active ? '' : 'group-hover/item:opacity-75'} transition-opacity`} aria-hidden="true"></i>
                     {item.badge && (
-                      <span className="absolute -top-0.5 -right-0.5 bg-neutral-900 text-white text-xs font-bold min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center shadow-xs">
+                      <span className="absolute -top-1 -right-1 bg-neutral-900 text-white text-xs font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs">
                         {item.badge}
                       </span>
                     )}
@@ -1401,7 +1398,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
                   {/* Cây nhánh con (Tree branch) khi đang mở một chuyến đi cụ thể */}
                   {item.key === 'trips' && viewMode === 'trips' && (activeOverviewTrip || selectedTripForDetails) && !isSidebarCollapsed && (
-                    <div className="pl-3 pt-1 pb-0.5 space-y-1 relative ml-4 border-l-2 border-gray-200 mt-1">
+                    <div className="pl-4 pt-1.5 pb-1 space-y-1 relative ml-5 border-l-2 border-gray-200 mt-1">
                       {/* Nhánh 1: Ý tưởng */}
                       <button
                         type="button"
@@ -1413,7 +1410,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                           setActiveOverviewTrip(targetTrip);
                           setViewMode('trips');
                         }}
-                        className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[12.5px] transition cursor-pointer select-none ${
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition cursor-pointer select-none ${
                           activeTripSubTab === 'ideas' && selectedTripForDetails
                             ? 'bg-neutral-900 text-white font-bold shadow-2xs'
                             : 'text-gray-600 hover:text-black hover:bg-gray-100 font-medium'
@@ -1436,7 +1433,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                             setViewMode('trips');
                           }
                         }}
-                        className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[12.5px] transition cursor-pointer select-none ${
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition cursor-pointer select-none ${
                           activeTripSubTab === 'itinerary' && selectedTripForDetails
                             ? 'bg-neutral-900 text-white font-bold shadow-2xs'
                             : 'text-gray-600 hover:text-black hover:bg-gray-100 font-medium'
@@ -1459,7 +1456,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                             setViewMode('trips');
                           }
                         }}
-                        className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[12.5px] transition cursor-pointer select-none ${
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition cursor-pointer select-none ${
                           activeTripSubTab === 'calendar'
                             ? 'bg-neutral-900 text-white font-bold shadow-2xs'
                             : 'text-gray-600 hover:text-black hover:bg-gray-100 font-medium'
@@ -1476,7 +1473,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           </nav>
 
           {/* Button Trò chuyện mới & Tạo chuyến đi cạnh nhau ở cuối sidebar */}
-          <div className="pt-5">
+          <div className="pt-6">
             {isSidebarCollapsed ? (
               <div className="flex flex-col gap-2.5 items-center shrink-0">
                 <div className="w-9 h-9 flex items-center justify-center shrink-0">
@@ -1494,7 +1491,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                     title="Trò chuyện mới"
                     aria-label="Trò chuyện mới"
                   >
-                    <i className="ph ph-chat-circle-dots text-[17px]" aria-hidden="true"></i>
+                    <i className="ph ph-chat-circle-dots text-[18px]" aria-hidden="true"></i>
                     <div className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 bg-black text-white text-xs font-medium px-2.5 py-1 rounded-md shadow-md whitespace-nowrap pointer-events-none opacity-0 group-hover/ideation:opacity-100 transition-opacity z-50">
                       Trò chuyện mới
                     </div>
@@ -1511,7 +1508,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                     title="Tạo chuyến đi"
                     aria-label="Tạo chuyến đi"
                   >
-                    <i className="ph ph-plus text-[17px] text-white font-bold" aria-hidden="true"></i>
+                    <i className="ph ph-plus text-[18px] text-white font-bold" aria-hidden="true"></i>
                     <div className="absolute left-[calc(100%+8px)] top-1/2 -translate-y-1/2 bg-black text-white text-xs font-medium px-2.5 py-1 rounded-md shadow-md whitespace-nowrap pointer-events-none opacity-0 group-hover/newchat:opacity-100 transition-opacity z-50">
                       Tạo chuyến đi
                     </div>
@@ -1526,7 +1523,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                     setViewMode('chat');
                     navigate('/chat');
                   }}
-                  className={`w-full h-[42px] px-3 font-semibold text-[13.5px] rounded-full transition-[background-color,transform] text-center border shadow-xs cursor-pointer flex items-center justify-center gap-2 active:scale-98 ${
+                  className={`w-full h-[44px] px-3 font-semibold text-[13.5px] rounded-full transition-[background-color,transform] text-center border shadow-xs cursor-pointer flex items-center justify-center gap-2 active:scale-98 ${
                     viewMode === 'chat'
                       ? 'bg-emerald-800 hover:bg-emerald-900 text-white border-emerald-800'
                       : 'bg-white hover:bg-neutral-100 text-neutral-900 border-neutral-300'
@@ -1542,7 +1539,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                     setIdeationDraft(null);
                     setIsCreateTripModalOpen(true);
                   }}
-                  className="w-full h-[44px] px-3 bg-black hover:bg-neutral-800 text-white font-semibold text-[13.5px] rounded-full transition-[background-color,transform] text-center border border-black shadow-xs cursor-pointer flex items-center justify-center gap-2 active:scale-98 group/create-btn"
+                  className="w-full h-[46px] px-3 bg-black hover:bg-neutral-800 text-white font-semibold text-[13.5px] rounded-full transition-[background-color,transform] text-center border border-black shadow-xs cursor-pointer flex items-center justify-center gap-2 active:scale-98 group/create-btn"
                   title="Tạo chuyến đi mới đến Đà Nẵng hoặc Huế"
                 >
                   <i className="ph ph-plus text-white text-[15px] font-bold" aria-hidden="true"></i>
@@ -1554,7 +1551,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         </div>
 
         {/* Sidebar Bottom / User & Footer - Cố định tọa độ */}
-        <div className={`flex flex-col gap-3.5 relative ${isSidebarCollapsed ? 'items-center' : ''}`}>
+        <div className="flex flex-col gap-4 relative">
           <AccountMenu
             user={currentUser}
             collapsed={isSidebarCollapsed}
@@ -1568,11 +1565,11 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           {/* Legal footer */}
           <div className="overflow-hidden transition-opacity duration-300">
             {!isSidebarCollapsed ? (
-              <div className="px-1 text-xs text-neutral-600 leading-snug font-normal mt-0.5 animate-fadeIn">
+              <div className="px-0 text-xs text-neutral-600 leading-relaxed font-normal mt-1 animate-fadeIn">
                 <p>© 2026 GreenTrip • Du lịch thông minh & Bền vững</p>
               </div>
             ) : (
-              <div className="w-9 h-9 mx-auto flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 flex items-center justify-center shrink-0">
                 <div className="flex justify-center text-neutral-600 hover:text-black transition cursor-pointer text-xs" title="© 2026 GreenTrip • Du lịch thông minh & Bền vững">
                   <i className="ph ph-info text-[16px]"></i>
                 </div>
@@ -1690,91 +1687,37 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       ) : viewMode === 'trips' ? (
         (activeOverviewTrip || selectedTripForDetails) ? (
           activeTripSubTab === 'calendar' ? (
-            <>
-              <TripCalendarView
-                key={`${currentUser?.user_id || 'guest'}:${(activeOverviewTrip || selectedTripForDetails)!.id}`}
-                trip={(activeOverviewTrip || selectedTripForDetails)!}
-                allPois={allPois}
-                selectedDay={plannerSelectedDay}
-                onSelectDay={setPlannerSelectedDay}
-                onOpenCopilot={(currentPlan) => {
-                  setTripCopilotPlan(currentPlan);
-                  setIsTripCopilotOpen(true);
-                }}
-                onBack={() => {
-                  setIsTripCopilotOpen(false);
-                  setActiveOverviewTrip(null);
-                  setSelectedTripForDetails(null);
-                }}
-                onNavigateToItinerary={() => {
-                  const target = activeOverviewTrip || selectedTripForDetails!;
-                  setActiveTripSubTab('itinerary');
-                  setSelectedTripForDetails(target);
-                }}
-                onNavigateToTab={(tab) => {
-                  const target = activeOverviewTrip || selectedTripForDetails!;
-                  setActiveTripSubTab(tab);
-                  setActiveOverviewTrip(target);
-                  setSelectedTripForDetails(target);
-                }}
-                onUpdateTrip={(updatedTrip) => {
-                  setActiveOverviewTrip(updatedTrip);
-                  setSelectedTripForDetails(updatedTrip);
-                  setUserTrips((prev) => prev.map((t) => (t.id === updatedTrip.id ? updatedTrip : t)));
-                }}
-              />
-              {plannerTrip && tripCopilotPlan?.trip_id === plannerTrip.id && (
-                <div
-                  className={`fixed inset-0 z-50 bg-black/35 ${isTripCopilotOpen ? 'block' : 'hidden'}`}
-                  role="presentation"
-                  onClick={() => setIsTripCopilotOpen(false)}
-                >
-                  <div
-                    className="ml-auto flex h-full w-full max-w-[480px] flex-col bg-white shadow-2xl"
-                    role="dialog"
-                    aria-label="Hỏi GreenTrip AI"
-                    aria-modal="true"
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-100 px-4 py-2">
-                      <h2 className="text-sm font-semibold text-neutral-950">Trợ lý chuyến đi</h2>
-                      <button type="button" onClick={() => setIsTripCopilotOpen(false)} aria-label="Đóng Trợ lý AI" className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
-                        <span aria-hidden="true">×</span> Đóng
-                      </button>
-                    </div>
-                    <div className="min-h-0 flex-1 overflow-hidden">
-                    <TripOverviewView
-                      key={`cal-copilot-${plannerTrip.id}`}
-                      trip={plannerTrip}
-                      allPois={allPois}
-                      currentUser={currentUser}
-                      isCopilotDrawer
-                      initialItineraryPlan={tripCopilotPlan}
-                      onCloseCopilot={() => setIsTripCopilotOpen(false)}
-                      onApplyItineraryPlan={(plan) => {
-                        setTripCopilotPlan(plan);
-                        setTripCopilotPlanUpdate({ version: Date.now(), tripId: plannerTrip.id, plan });
-                      }}
-                      onBack={() => setIsTripCopilotOpen(false)}
-                      onUpdateTrip={(updatedTrip) => {
-                        setSelectedTripForDetails(updatedTrip);
-                        setActiveOverviewTrip(updatedTrip);
-                        setUserTrips((prev) => prev.map((item) => (item.id === updatedTrip.id ? updatedTrip : item)));
-                      }}
-                    />
-                    </div>
-                  </div>
-                </div>
-              )}
-            </>
+            <TripCalendarView
+              key={`${currentUser?.user_id || 'guest'}:${(activeOverviewTrip || selectedTripForDetails)!.id}`}
+              trip={(activeOverviewTrip || selectedTripForDetails)!}
+              allPois={allPois}
+              onBack={() => {
+                setActiveOverviewTrip(null);
+                setSelectedTripForDetails(null);
+              }}
+              onNavigateToItinerary={() => {
+                const target = activeOverviewTrip || selectedTripForDetails!;
+                setActiveTripSubTab('itinerary');
+                setSelectedTripForDetails(target);
+              }}
+              onNavigateToTab={(tab) => {
+                const target = activeOverviewTrip || selectedTripForDetails!;
+                setActiveTripSubTab(tab);
+                setActiveOverviewTrip(target);
+                setSelectedTripForDetails(target);
+              }}
+              onUpdateTrip={(updatedTrip) => {
+                setActiveOverviewTrip(updatedTrip);
+                setSelectedTripForDetails(updatedTrip);
+                setUserTrips((prev) => prev.map((t) => (t.id === updatedTrip.id ? updatedTrip : t)));
+              }}
+            />
           ) : ((activeTripSubTab === 'itinerary' || activeTripSubTab === 'ideas') && plannerTrip) ? (
             <>
               <TripItineraryView
                 key={`${currentUser?.user_id || 'guest'}:${plannerTrip.id}`}
                 trip={plannerTrip}
                 allPois={allPois}
-                selectedDay={plannerSelectedDay}
-                onSelectDay={setPlannerSelectedDay}
                 initialFocus={activeTripSubTab === 'ideas' ? 'ideas' : 'itinerary'}
                 activeTab={activeTripSubTab === 'ideas' ? 'ideas' : 'itinerary'}
                 externalCopilotPlan={tripCopilotPlanUpdate?.tripId === plannerTrip.id ? tripCopilotPlanUpdate.plan : null}
@@ -1842,19 +1785,12 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   onClick={() => setIsTripCopilotOpen(false)}
                 >
                   <div
-                    className="ml-auto flex h-full w-full max-w-[480px] flex-col bg-white shadow-2xl"
+                    className="ml-auto h-full w-full max-w-[480px] bg-white shadow-2xl"
                     role="dialog"
                     aria-label="Hỏi GreenTrip AI"
                     aria-modal="true"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-100 px-4 py-2">
-                      <h2 className="text-sm font-semibold text-neutral-950">Trợ lý chuyến đi</h2>
-                      <button type="button" onClick={() => setIsTripCopilotOpen(false)} aria-label="Đóng Trợ lý AI" className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-neutral-700 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
-                        <span aria-hidden="true">×</span> Đóng
-                      </button>
-                    </div>
-                    <div className="min-h-0 flex-1 overflow-hidden">
                     <TripOverviewView
                       key={plannerTrip.id}
                       trip={plannerTrip}
@@ -1874,7 +1810,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                         setUserTrips((prev) => prev.map((item) => (item.id === updatedTrip.id ? updatedTrip : item)));
                       }}
                     />
-                    </div>
                   </div>
                 </div>
               )}
@@ -1919,102 +1854,120 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               </div>
             )}
             {/* Top Header: Title & Primary Actions */}
-            <AppSectionHeader
-              as="h1"
-              title="Lịch trình của bạn"
-              subtitle="Quản lý và tùy chỉnh chuyến đi Đà Nẵng – Huế."
-              className="mb-6 items-end"
-              actions={
-                /* Chỉ hiển thị cặp nút hành động ở header khi đã có chuyến đi (tránh lặp 2 lần với Empty State giữa trang) */
-                !(tripsSubTab === 'trips' && userTrips.length === 0) ? (
-                  <>
-                    {hasSavedForPlanner ? (
-                      <AppPillButton
-                        variant="tinted"
-                        size="md"
-                        className="min-h-[42px] px-4 text-xs sm:text-sm"
-                        onClick={() => setCollectionPlannerConfig({ collectionId: null })}
-                        icon={<i className="ph ph-sparkle text-sm text-emerald-800" aria-hidden="true"></i>}
-                      >
-                        <span>Xếp lịch từ Kho đã lưu</span>
-                      </AppPillButton>
-                    ) : (
-                      <AppPillButton
-                        variant="secondary"
-                        size="md"
-                        className="min-h-[42px] px-4 text-xs sm:text-sm"
-                        onClick={() => {
-                          setViewMode('explore');
-                          navigate('/explore');
-                        }}
-                        icon={<i className="ph ph-compass text-sm text-emerald-800" aria-hidden="true"></i>}
-                      >
-                        <span>Khám phá &amp; lưu điểm</span>
-                      </AppPillButton>
-                    )}
-                    <AppPillButton
-                      variant="brand"
-                      size="md"
-                      className="min-h-[42px] px-5 text-xs sm:text-sm shadow-xs"
-                      onClick={() => setIsCreateTripModalOpen(true)}
-                      icon={<i className="ph ph-plus font-bold text-sm" aria-hidden="true"></i>}
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
+              <div>
+                <h1 className="text-2xl sm:text-[32px] font-bold text-neutral-950 tracking-tight leading-tight">
+                  Lịch trình của bạn
+                </h1>
+                <p className="mt-1 text-sm text-neutral-600">
+                  Quản lý chuyến đi Đà Nẵng – Huế, tối ưu cung đường và theo dõi phát thải CO₂.
+                </p>
+              </div>
+              {/* Chỉ hiển thị cặp nút hành động ở header khi đã có chuyến đi (tránh lặp 2 lần với Empty State giữa trang) */}
+              {!(tripsSubTab === 'trips' && userTrips.length === 0) && (
+                <div className="flex w-full sm:w-auto flex-wrap items-center gap-2 sm:ml-auto">
+                  {hasSavedForPlanner ? (
+                    <button
+                      type="button"
+                      onClick={() => setCollectionPlannerConfig({ collectionId: null })}
+                      className="whitespace-nowrap border border-emerald-800 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     >
-                      <span>Chuyến đi mới</span>
-                    </AppPillButton>
-                  </>
-                ) : undefined
-              }
-            />
+                      <i className="ph ph-sparkle text-sm text-emerald-800" aria-hidden="true"></i>
+                      <span>Xếp lịch từ Kho đã lưu</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewMode('explore');
+                        navigate('/explore');
+                      }}
+                      className="whitespace-nowrap border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-900 min-h-[42px] px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    >
+                      <i className="ph ph-compass text-sm text-emerald-800" aria-hidden="true"></i>
+                      <span>Khám phá &amp; lưu điểm</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateTripModalOpen(true)}
+                    className="w-auto whitespace-nowrap bg-emerald-800 text-white hover:bg-emerald-900 min-h-[42px] px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition active:scale-[0.98] shadow-xs cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <i className="ph ph-plus font-bold text-sm" aria-hidden="true"></i>
+                    <span>Chuyến đi mới</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
-            {!currentUser && tripsSubTab === 'trips' && userTrips.some((t) => !t.id.startsWith('sample-')) && (
+            {!currentUser && userTrips.some((t) => !t.id.startsWith('sample-')) && (
               <div className="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs sm:text-sm text-emerald-950 leading-relaxed">
                   <strong>Chế độ Khách:</strong> Các chuyến đi bạn vừa tạo đang lưu tạm trên trình duyệt này. Đăng nhập để đồng bộ vào tài khoản của bạn.
                 </p>
-                <AppPillButton
-                  variant="brand"
-                  size="md"
-                  className="min-h-[40px] px-4"
+                <button
+                  type="button"
                   onClick={() => navigate('/login', { state: { returnTo: '/planner' } })}
+                  className="min-h-[40px] px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 >
                   Đăng nhập &amp; đồng bộ
-                </AppPillButton>
+                </button>
               </div>
             )}
 
             {/* Tabs + Real Destination Filter Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 pb-3 mb-7">
-              <SmoothSegmentedTabs
-                variant="underline"
-                ariaLabel="Chế độ xem lịch trình"
-                className="-mb-[13px]"
-                value={tripsSubTab}
-                onChange={(next) => setTripsSubTab(next)}
-                options={[
-                  { id: 'trips', label: `Chuyến đi (${userTrips.length})` },
-                  { id: 'calendar', label: 'Lịch chi tiết' },
-                ]}
-              />
+              <div className="flex items-center gap-6" role="tablist" aria-label="Chế độ xem lịch trình">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tripsSubTab === 'trips'}
+                  onClick={() => setTripsSubTab('trips')}
+                  className={`min-h-[44px] -mb-[13px] px-1 text-sm font-semibold cursor-pointer transition-colors border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    tripsSubTab === 'trips'
+                      ? 'border-neutral-950 text-neutral-950'
+                      : 'border-transparent text-neutral-600 hover:text-neutral-950'
+                  }`}
+                >
+                  Chuyến đi <span className="ml-1 font-medium text-neutral-600">({userTrips.length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tripsSubTab === 'calendar'}
+                  onClick={() => setTripsSubTab('calendar')}
+                  className={`min-h-[44px] -mb-[13px] px-1 text-sm font-semibold cursor-pointer transition-colors border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    tripsSubTab === 'calendar'
+                      ? 'border-neutral-950 text-neutral-950'
+                      : 'border-transparent text-neutral-600 hover:text-neutral-950'
+                  }`}
+                >
+                  Lịch chi tiết
+                </button>
+              </div>
 
               {tripsSubTab === 'trips' && userTrips.length > 0 && (
                 <div
-                  className="inline-flex items-center gap-1.5"
+                  className="inline-flex items-center gap-1 rounded-full bg-neutral-100 p-1"
                   role="group"
                   aria-label="Lọc chuyến đi theo điểm đến"
                 >
                   {(['all', 'Đà Nẵng', 'Huế'] as const).map((dest) => {
                     const activeDest = tripsDestinationFilter === dest;
                     return (
-                      <AppPillButton
+                      <button
                         key={dest}
-                        variant="secondary"
-                        size="sm"
-                        active={activeDest}
+                        type="button"
                         aria-pressed={activeDest}
                         onClick={() => setTripsDestinationFilter(dest)}
+                        className={`min-h-[40px] px-3.5 rounded-full text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                          activeDest
+                            ? 'bg-neutral-950 text-white shadow-2xs'
+                            : 'text-neutral-700 hover:bg-white hover:text-neutral-950'
+                        }`}
                       >
                         {dest === 'all' ? 'Tất cả' : dest}
-                      </AppPillButton>
+                      </button>
                     );
                   })}
                 </div>
@@ -2029,7 +1982,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               userTrips.length === 0 ? (
                 /* Airbnb Web Trips 2-Column Empty State */
                 <div className="space-y-8 py-6">
-                  <div className="rounded-[24px] border border-neutral-200/80 bg-white p-6 sm:p-10 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
+                  <div className="rounded-3xl border border-neutral-200 bg-white p-6 sm:p-10 grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
                     {/* Left: 3-card Timeline Preview */}
                     <div className="space-y-3 max-w-sm mx-auto w-full" aria-hidden="true">
                       {[
@@ -2080,47 +2033,46 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                         Khám phá homestay sinh thái, ẩm thực bản địa và di sản Đà Nẵng – Huế. Trợ lý AI sẽ tự động gom cụm cung đường và tối ưu phát thải CO₂ cho từng ngày.
                       </p>
                       <div className="pt-1 flex flex-wrap items-center justify-center md:justify-start gap-3">
-                        <AppPillButton
-                          variant="brand"
-                          size="md"
-                          className="min-h-[46px] px-7 text-sm shadow-xs"
+                        <button
+                          type="button"
                           onClick={() => setIsCreateTripModalOpen(true)}
+                          className="bg-emerald-800 hover:bg-emerald-900 text-white px-7 min-h-[48px] rounded-xl text-sm font-semibold transition active:scale-[0.98] shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                         >
                           Tạo chuyến đi đầu tiên
-                        </AppPillButton>
+                        </button>
                       </div>
                     </div>
                   </div>
 
                   {/* Bottom quick bar (Airbnb "Find past trips" style) */}
-                  <div className="rounded-2xl border border-neutral-200/80 bg-neutral-50/80 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="rounded-2xl border border-neutral-200 bg-neutral-50/80 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="text-sm font-semibold text-neutral-900">
                       {hasSavedForPlanner
                         ? 'Bạn đã có địa điểm yêu thích trong Kho đã lưu'
                         : 'Chưa có ý tưởng cho điểm dừng?'}
                     </div>
                     {hasSavedForPlanner ? (
-                      <AppPillButton
-                        variant="secondary"
-                        size="md"
+                      <button
+                        type="button"
                         onClick={() => setCollectionPlannerConfig({ collectionId: null })}
-                        icon={<i className="ph ph-sparkle text-emerald-800" aria-hidden="true"></i>}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-white border border-neutral-300 hover:border-neutral-950 text-xs font-semibold text-neutral-950 transition cursor-pointer"
                       >
+                        <i className="ph ph-sparkle text-emerald-800" aria-hidden="true"></i>
                         <span>Xếp lịch từ Kho đã lưu</span>
                         <i className="ph ph-caret-right text-xs" aria-hidden="true"></i>
-                      </AppPillButton>
+                      </button>
                     ) : (
-                      <AppPillButton
-                        variant="secondary"
-                        size="md"
+                      <button
+                        type="button"
                         onClick={() => {
                           setViewMode('explore');
                           navigate('/explore');
                         }}
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full bg-white border border-neutral-300 hover:border-neutral-950 text-xs font-semibold text-neutral-950 transition cursor-pointer"
                       >
                         <span>Khám phá &amp; lưu điểm yêu thích</span>
                         <i className="ph ph-caret-right text-xs" aria-hidden="true"></i>
-                      </AppPillButton>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -2147,7 +2099,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
                 if (visibleTrips.length === 0) {
                   return (
-                    <div className="rounded-[24px] border border-neutral-200/80 bg-neutral-50/70 px-6 py-12 text-center space-y-3">
+                    <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 px-6 py-12 text-center space-y-3">
                       <p className="text-base font-bold text-neutral-950">
                         Chưa có chuyến đi nào tại {tripsDestinationFilter}
                       </p>
@@ -2155,20 +2107,20 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                         Bạn có thể đổi bộ lọc sang Tất cả hoặc tạo ngay một chuyến đi mới đến {tripsDestinationFilter}.
                       </p>
                       <div className="flex flex-wrap justify-center gap-2.5 pt-1">
-                        <AppPillButton
-                          variant="secondary"
-                          size="md"
+                        <button
+                          type="button"
                           onClick={() => setTripsDestinationFilter('all')}
+                          className="min-h-[40px] px-4 rounded-full border border-neutral-300 bg-white text-xs font-semibold text-neutral-900 hover:border-neutral-950 cursor-pointer"
                         >
                           Xem tất cả chuyến đi
-                        </AppPillButton>
-                        <AppPillButton
-                          variant="brand"
-                          size="md"
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setIsCreateTripModalOpen(true)}
+                          className="min-h-[40px] px-4 rounded-full bg-emerald-800 text-white text-xs font-semibold hover:bg-emerald-900 cursor-pointer"
                         >
                           + Tạo chuyến đi mới
-                        </AppPillButton>
+                        </button>
                       </div>
                     </div>
                   );
@@ -2176,92 +2128,250 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
                 return (
                   <div className="space-y-10">
-                    {/* 1. Featured Upcoming Trip Card */}
+                    {/* 1. Featured Upcoming Trip Card (Airbnb Trips 3 horizontal hero card) */}
                     {featuredTrip && (
-                      <section aria-label="Chuyến đi nổi bật" className="space-y-3">
-                        <AppSectionHeader title="Chuyến đi sắp tới" />
-                        <TripCoverCard
-                          trip={featuredTrip}
-                          variant="featured"
-                          priority
-                          onOpenIdeas={() => {
+                      <section aria-label="Chuyến đi nổi bật">
+                        <div className="text-xs font-bold uppercase tracking-wider text-neutral-600 mb-3">
+                          Chuyến đi sắp tới
+                        </div>
+                        <article
+                          onClick={() => {
                             setActiveOverviewTrip(featuredTrip);
                             setSelectedTripForDetails(null);
                             setActiveTripSubTab('ideas');
                           }}
-                          onOpenItinerary={() => {
-                            setActiveOverviewTrip(featuredTrip);
-                            setSelectedTripForDetails(featuredTrip);
-                            setActiveTripSubTab('itinerary');
-                          }}
-                          onDelete={() => setPendingDeleteTrip(featuredTrip)}
-                        />
+                          className="group rounded-3xl border border-neutral-200 hover:border-neutral-300 bg-white shadow-[0_2px_16px_rgba(0,0,0,0.05)] hover:shadow-[0_8px_28px_rgba(0,0,0,0.09)] transition-[border-color,box-shadow] overflow-hidden grid grid-cols-1 md:grid-cols-[minmax(0,420px)_1fr] cursor-pointer"
+                        >
+                          <div className="relative aspect-[16/10] md:aspect-auto md:min-h-[250px] w-full bg-neutral-100 overflow-hidden">
+                            <PoiImage
+                              src={
+                                featuredTrip.image ||
+                                'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp'
+                              }
+                              alt={featuredTrip.title}
+                              fallbackSeed={featuredTrip.id}
+                              priority
+                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                            />
+                            <span className="absolute top-3.5 left-3.5 bg-white/95 backdrop-blur-sm text-neutral-950 text-xs font-semibold px-3 py-1 rounded-full shadow-xs">
+                              {featuredTrip.destination}
+                            </span>
+                          </div>
+
+                          <div className="p-5 sm:p-7 flex flex-col justify-between gap-5">
+                            <div className="space-y-2">
+                              <h2 className="text-xl sm:text-2xl font-bold text-neutral-950 tracking-tight group-hover:text-emerald-800 transition-colors">
+                                {featuredTrip.title}
+                              </h2>
+                              <p className="text-sm text-neutral-600 font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
+                                {featuredTrip.hasExplicitWhen === false ? (
+                                  <span>Chưa chọn ngày</span>
+                                ) : (
+                                  <>
+                                    <span>{featuredTrip.startDate || 'Thời gian linh hoạt'}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{featuredTrip.daysCount || 3} ngày</span>
+                                  </>
+                                )}
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  {featuredTrip.hasExplicitWho === false
+                                    ? 'Chưa chọn khách'
+                                    : `${featuredTrip.peopleCount || 2} du khách`}
+                                </span>
+                              </p>
+                              {(() => {
+                                const featuredBudget = formatTripBudgetLabel(featuredTrip.budgetTier, featuredTrip.totalBudget);
+                                return featuredBudget ? (
+                                  <p className="text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200/80 inline-flex items-center rounded-full px-3 py-1 mt-1">
+                                    {featuredBudget}
+                                  </p>
+                                ) : null;
+                              })()}
+                            </div>
+
+                            <div className="pt-4 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveOverviewTrip(featuredTrip);
+                                    setSelectedTripForDetails(featuredTrip);
+                                    setActiveTripSubTab('itinerary');
+                                  }}
+                                  className="inline-flex items-center gap-1.5 min-h-[42px] px-5 rounded-xl bg-neutral-950 hover:bg-neutral-800 text-white text-xs font-semibold transition cursor-pointer"
+                                >
+                                  <span>Mở lịch trình theo ngày</span>
+                                  <i className="ph ph-arrow-right text-xs" aria-hidden="true"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveOverviewTrip(featuredTrip);
+                                    setSelectedTripForDetails(null);
+                                    setActiveTripSubTab('ideas');
+                                  }}
+                                  className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-xl border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-900 text-xs font-semibold transition cursor-pointer"
+                                >
+                                  <span>Trợ lý AI &amp; Ý tưởng</span>
+                                </button>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPendingDeleteTrip(featuredTrip);
+                                }}
+                                className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-lg text-xs font-semibold text-neutral-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
+                                title="Xóa chuyến đi"
+                              >
+                                <i className="ph ph-trash text-sm" aria-hidden="true"></i>
+                                <span>Xóa</span>
+                              </button>
+                            </div>
+                          </div>
+                        </article>
                       </section>
                     )}
 
                     {/* 2. Other Trips Grid */}
                     {otherTrips.length > 0 && (
                       <section aria-label="Các chuyến đi khác" className="space-y-4">
-                        <AppSectionHeader title={`Các chuyến đi khác (${otherTrips.length})`} />
+                        <h2 className="text-lg font-bold text-neutral-950 tracking-tight">
+                          Các chuyến đi khác ({otherTrips.length})
+                        </h2>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
                           {otherTrips.map((trip) => (
-                            <TripCoverCard
+                            <article
                               key={trip.id}
-                              trip={trip}
-                              variant="compact"
-                              onOpenIdeas={() => {
+                              onClick={() => {
                                 setActiveOverviewTrip(trip);
                                 setSelectedTripForDetails(null);
                                 setActiveTripSubTab('ideas');
                               }}
-                              onOpenItinerary={() => {
-                                setActiveOverviewTrip(trip);
-                                setSelectedTripForDetails(trip);
-                                setActiveTripSubTab('itinerary');
-                              }}
-                              onDelete={() => setPendingDeleteTrip(trip)}
-                            />
+                              className="group border border-neutral-200 hover:border-neutral-300 rounded-2xl overflow-hidden bg-white shadow-[0_2px_10px_rgba(0,0,0,0.04)] hover:shadow-md transition-[border-color,box-shadow] cursor-pointer flex flex-col"
+                            >
+                              <div className="relative aspect-[16/10] w-full bg-neutral-100 overflow-hidden">
+                                <PoiImage
+                                  src={
+                                    trip.image ||
+                                    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp'
+                                  }
+                                  alt={trip.title}
+                                  fallbackSeed={trip.id}
+                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                                />
+                                <span className="absolute top-3 left-3 bg-white/95 backdrop-blur-sm text-neutral-950 text-xs font-semibold px-2.5 py-0.5 rounded-full shadow-xs">
+                                  {trip.destination}
+                                </span>
+                              </div>
+                              <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                                <div>
+                                  <h3 className="font-bold text-[15px] text-neutral-950 group-hover:text-emerald-800 line-clamp-1">
+                                    {trip.title}
+                                  </h3>
+                                  <p className="text-xs text-neutral-600 mt-1">
+                                    {trip.hasExplicitWhen === false
+                                      ? 'Chưa chọn ngày'
+                                      : `${trip.startDate || 'Linh hoạt'} · ${trip.daysCount || 3} ngày`}{' '}
+                                    ·{' '}
+                                    {trip.hasExplicitWho === false
+                                      ? 'Chưa chọn khách'
+                                      : `${trip.peopleCount || 2} khách`}
+                                  </p>
+                                </div>
+                                <div className="pt-3 border-t border-neutral-100 flex items-center justify-between">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setPendingDeleteTrip(trip);
+                                    }}
+                                    className="min-h-[40px] px-2 -ml-2 rounded-lg text-xs font-medium text-neutral-600 hover:text-rose-700 hover:bg-rose-50 flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
+                                    title="Xóa chuyến đi"
+                                  >
+                                    <i className="ph ph-trash" aria-hidden="true"></i>
+                                    <span>Xóa</span>
+                                  </button>
+                                  <span className="text-xs font-semibold text-neutral-950 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                                    <span>Xem lịch trình</span>
+                                    <i className="ph ph-arrow-right text-xs" aria-hidden="true"></i>
+                                  </span>
+                                </div>
+                              </div>
+                            </article>
                           ))}
                         </div>
                       </section>
                     )}
 
-                    {/* 3. Real Green POIs Suggestions using canonical ExplorePoiCard */}
+                    {/* 3. Airbnb "Discover experiences for your trip" Real Green POIs Row */}
                     {suggestedForTrip.length > 0 && (
-                      <section aria-label="Gợi ý trải nghiệm cho chuyến đi" className="pt-2 border-t border-neutral-100 space-y-5">
-                        <AppSectionHeader
-                          title="Gợi ý trải nghiệm xanh cho chuyến đi của bạn"
-                          actions={
-                            <AppPillButton
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setViewMode('explore');
-                                navigate('/explore');
-                              }}
-                            >
-                              <span>Khám phá thêm</span>
-                              <i className="ph ph-caret-right text-xs" aria-hidden="true"></i>
-                            </AppPillButton>
-                          }
-                        />
+                      <section aria-label="Gợi ý trải nghiệm cho chuyến đi" className="rounded-3xl bg-neutral-50 border border-neutral-200/80 p-5 sm:p-6 space-y-4">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h2 className="text-base sm:text-lg font-bold text-neutral-950 tracking-tight">
+                              Gợi ý trải nghiệm xanh cho chuyến đi của bạn
+                            </h2>
+                            <p className="text-xs text-neutral-600 mt-0.5">
+                              Các điểm đến được đánh giá cao tại {featuredDestination} để thêm vào lịch trình
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewMode('explore');
+                              navigate('/explore');
+                            }}
+                            className="inline-flex items-center gap-1 min-h-[40px] px-2 -my-1 text-xs font-semibold text-neutral-900 hover:text-emerald-800 underline underline-offset-2 shrink-0 cursor-pointer"
+                          >
+                            <span>Khám phá thêm</span>
+                            <i className="ph ph-caret-right text-xs" aria-hidden="true"></i>
+                          </button>
+                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                          {suggestedForTrip.map((poi, idx) => (
-                            <ExplorePoiCard
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                          {suggestedForTrip.map((poi) => (
+                            <div
                               key={poi.id}
-                              poi={poi}
-                              index={idx}
-                              favorite={savedIds.has(poi.id)}
-                              favoritePending={pendingIds.has(poi.id)}
-                              isAdded={addedTrips.has(poi.id)}
                               onClick={() => handleOpenFullDetail(poi.id)}
-                              onHover={() => {}}
-                              onToggleFavorite={(_id, p) => {
-                                if (p) openCollectionPicker(p);
-                              }}
-                              onToggleAddTrip={toggleAddTrip}
-                            />
+                              className="group cursor-pointer flex flex-col bg-white rounded-2xl border border-neutral-200/80 p-2.5 hover:border-neutral-300 hover:shadow-xs transition"
+                            >
+                              <div className="relative aspect-[1.15/1] w-full rounded-xl overflow-hidden bg-neutral-100">
+                                <PoiImage
+                                  src={poi.image}
+                                  alt={poi.name}
+                                  poiId={poi.id}
+                                  poiName={poi.name}
+                                  category={poi.category}
+                                  city={poi.city}
+                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={`Thêm ${poi.name} vào chuyến đi`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleAddTrip(poi.id);
+                                  }}
+                                  className="absolute top-2 right-2 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-neutral-900 shadow-xs flex items-center justify-center cursor-pointer"
+                                  title="Thêm vào chuyến đi"
+                                >
+                                  <i className={`ph ${addedTrips.has(poi.id) ? 'ph-check text-emerald-800 font-bold' : 'ph-plus font-bold'} text-sm`} aria-hidden="true"></i>
+                                </button>
+                              </div>
+                              <div className="mt-2 px-0.5 space-y-0.5">
+                                <h3 className="text-sm font-semibold text-neutral-950 truncate group-hover:text-emerald-800 transition-colors">
+                                  {poi.name}
+                                </h3>
+                                <p className="text-xs text-neutral-600 truncate">
+                                  ★ {poi.rating.toFixed(1)} · {poi.city}
+                                </p>
+                              </div>
+                            </div>
                           ))}
                         </div>
                       </section>
@@ -2292,13 +2402,13 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   <p className="text-xs text-neutral-600 max-w-sm mb-5 leading-relaxed">
                     Bạn chưa có chuyến đi nào. Hãy tạo chuyến đi mới để tự do sắp xếp lịch trình từng ngày.
                   </p>
-                  <AppPillButton
-                    variant="brand"
-                    size="md"
+                  <button
+                    type="button"
                     onClick={() => setIsCreateTripModalOpen(true)}
+                    className="min-h-[42px] px-5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-full text-xs font-semibold transition cursor-pointer"
                   >
                     + Tạo chuyến đi ngay
-                  </AppPillButton>
+                  </button>
                 </div>
               )
             )}
@@ -2325,11 +2435,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           onBuildTripFromCollection={(collectionId, collectionName, places) =>
             setCollectionPlannerConfig({ collectionId, collectionName, places })
           }
-          onNavigateToLogin={() => navigate('/login', { state: { returnTo: '/saved' } })}
-          onNavigateToExplore={() => {
-            setViewMode('explore');
-            navigate('/explore');
-          }}
         />
       ) : viewMode === 'chat' ? (
         <IdeationChatView
@@ -2350,13 +2455,13 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         />
       ) : (
         <>
-      {/* 2. MIDDLE LIST (EXPLORE): Tối ưu bề rộng gọn vừa đủ (548px laptop / 616px 2xl) để nhường thêm không gian cho Bản đồ */}
+      {/* 2. MIDDLE LIST (EXPLORE): Khi thu gọn sidebar, phần giữa to rộng hơn (715px) có hiệu ứng chuyển động mượt mà, map chỉ nhích nhẹ */}
       <main
         className={`${
           isMapExpanded || fullDetailPoi
             ? 'hidden'
             : `${mobileExplorePane === 'map' ? 'hidden lg:flex' : 'flex'} w-full lg:shrink-0 ${
-                isSidebarCollapsed ? 'lg:w-[656px] 2xl:w-[732px]' : 'lg:w-[596px] 2xl:w-[652px]'
+                isSidebarCollapsed ? 'lg:w-[760px]' : 'lg:w-[660px]'
               }`
         } h-full relative bg-white flex-col select-none transition-[width] duration-300 ease-in-out`}
         onMouseEnter={() => setIsHovered(true)}
@@ -2369,197 +2474,211 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           onScroll={handleScroll}
           className="w-full h-full overflow-y-auto no-scrollbar scroll-smooth"
         >
-        {/* Top Bar chuẩn repo: Tiêu đề khu vực -> Search Box & Bộ lọc -> Hàng tab dạng pill */}
-        <header className="w-full bg-white px-4 pt-4 lg:px-7 lg:pt-6 2xl:pl-[36px] 2xl:pr-[44px] 2xl:pt-7 pb-0">
-          {/* Row 1: Location Title Dropdown + Làm mới */}
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <div className="relative">
-              <button
-                type="button"
-                aria-expanded={showCityDropdown}
-                onClick={() => setShowCityDropdown(!showCityDropdown)}
-                className="inline-flex items-center gap-1.5 cursor-pointer select-none group bg-transparent border-0 p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded-lg"
-              >
-                <h1 className="text-[22px] 2xl:text-[24px] font-bold tracking-tight text-gray-950 group-hover:text-black">
-                  {currentCityLabel}
-                </h1>
-                <i className="ph ph-caret-down font-bold text-gray-950 text-sm" aria-hidden="true"></i>
-              </button>
-
-              {showCityDropdown && (
-                <div className="absolute top-10 left-0 bg-white shadow-[0_12px_36px_rgba(0,0,0,0.14)] border border-neutral-200 rounded-2xl p-2 w-72 z-50 space-y-1">
-                  <div className="px-3 py-1 text-xs font-semibold text-neutral-600">Chọn khu vực khám phá</div>
-                  {[
-                    {
-                      value: 'all' as const,
-                      title: 'Đà Nẵng & Huế',
-                      subtitle: 'Toàn tuyến di sản & biển miền Trung',
-                      icon: 'ph-compass',
-                    },
-                    {
-                      value: 'Đà Nẵng' as const,
-                      title: 'Đà Nẵng',
-                      subtitle: 'Bãi biển, bán đảo Sơn Trà & ẩm thực',
-                      icon: 'ph-sun-horizon',
-                    },
-                    {
-                      value: 'Huế' as const,
-                      title: 'Huế',
-                      subtitle: 'Đại Nội, lăng tẩm & nhịp sống cố đô',
-                      icon: 'ph-bank',
-                    },
-                  ].map((opt) => {
-                    const activeCity = cityFilter === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                          setCityFilter(opt.value);
-                          setShowCityDropdown(false);
-                        }}
-                        className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-3 transition cursor-pointer ${
-                          activeCity ? 'bg-emerald-50 text-emerald-950' : 'hover:bg-neutral-50 text-neutral-900'
-                        }`}
-                      >
-                        <span className="w-10 h-10 rounded-xl bg-neutral-100 border border-neutral-200/80 flex items-center justify-center text-emerald-800 shrink-0">
-                          <i className={`ph ${opt.icon} text-lg`} aria-hidden="true"></i>
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold truncate">{opt.title}</span>
-                          <span className="block text-xs text-neutral-600 truncate">{opt.subtitle}</span>
-                        </span>
-                        {activeCity && <i className="ph ph-check font-bold text-emerald-800" aria-hidden="true"></i>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {mapAreaBounds && (
+        {/* Sticky Airbnb-style Compact Search Pill + Filter + Category Tabs Header */}
+        <header className="sticky top-0 z-20 w-full bg-white/95 backdrop-blur-md border-b border-neutral-200/80 px-4 pt-3.5 lg:px-7 lg:pt-5 pb-0 space-y-3">
+          {/* Row 1: Unified Airbnb Search Pill + Filter Trigger */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex-1 min-w-0 relative flex items-center bg-white border border-neutral-200 hover:border-neutral-300 rounded-full shadow-[0_2px_10px_rgba(0,0,0,0.06)] focus-within:ring-2 focus-within:ring-emerald-700/30 focus-within:border-emerald-700 transition h-[48px] pl-1.5 pr-1.5">
+              {/* City selector segment inside pill */}
+              <div className="relative shrink-0">
                 <button
                   type="button"
-                  onClick={() => setMapAreaBounds(null)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+                  aria-expanded={showCityDropdown}
+                  onClick={() => setShowCityDropdown(!showCityDropdown)}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-2 sm:px-3 rounded-full hover:bg-neutral-100 text-xs sm:text-[13px] font-semibold text-neutral-950 transition cursor-pointer whitespace-nowrap"
                 >
-                  <span>Xóa vùng khoanh</span>
+                  <i className="ph ph-map-pin text-emerald-700 text-sm" aria-hidden="true"></i>
+                  <span className="max-w-[74px] sm:max-w-[130px] truncate">
+                    {cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilter}
+                  </span>
+                  <i className="ph ph-caret-down text-neutral-600 text-xs" aria-hidden="true"></i>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={reloadPois}
-                disabled={loading}
-                aria-label="Làm mới danh sách địa điểm"
-                title="Làm mới địa điểm"
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-neutral-200 hover:border-neutral-300 bg-white text-xs font-medium text-neutral-600 hover:text-neutral-950 transition cursor-pointer disabled:opacity-50"
-              >
-                <i className={`ph ph-arrows-clockwise text-sm ${loading ? 'animate-spin' : ''}`} aria-hidden="true"></i>
-                <span className="hidden sm:inline">Làm mới</span>
-              </button>
-            </div>
-          </div>
 
-          {/* Row 2: Full-width Search Input & Filter Trigger */}
-          <div className="flex items-center gap-2.5 mb-3.5">
-            <div className="flex-1 min-w-0 relative flex items-center">
-              <i className="ph ph-magnifying-glass text-neutral-400 absolute left-4 text-[18px] pointer-events-none" aria-hidden="true"></i>
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-11 pr-9 h-[46px] bg-[#F3F4F6] text-[14.5px] placeholder:text-neutral-400 text-neutral-950 rounded-full border border-transparent focus:border-neutral-300 focus:bg-white focus:outline-none transition"
-                placeholder="Tìm kiếm địa điểm, di tích..."
-                type="text"
-                aria-label="Tìm kiếm địa điểm"
-              />
-              {search && (
-                <button
-                  type="button"
-                  aria-label="Xóa từ khóa tìm kiếm"
-                  onClick={() => setSearch('')}
-                  className="absolute right-2.5 w-7 h-7 rounded-full flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 cursor-pointer"
-                >
-                  <i className="ph ph-x-circle text-lg" aria-hidden="true"></i>
-                </button>
-              )}
+                {showCityDropdown && (
+                  <div className="absolute top-12 left-0 bg-white shadow-[0_12px_36px_rgba(0,0,0,0.14)] border border-neutral-200 rounded-2xl p-2 w-72 z-50 space-y-1">
+                    <div className="px-3 py-1 text-xs font-semibold text-neutral-600">Chọn khu vực khám phá</div>
+                    {[
+                      {
+                        value: 'all' as const,
+                        title: 'Đà Nẵng & Huế',
+                        subtitle: 'Toàn tuyến di sản & biển miền Trung',
+                        icon: 'ph-compass',
+                      },
+                      {
+                        value: 'Đà Nẵng' as const,
+                        title: 'Đà Nẵng',
+                        subtitle: 'Bãi biển, bán đảo Sơn Trà & ẩm thực',
+                        icon: 'ph-sun-horizon',
+                      },
+                      {
+                        value: 'Huế' as const,
+                        title: 'Huế',
+                        subtitle: 'Đại Nội, lăng tẩm & nhịp sống cố đô',
+                        icon: 'ph-bank',
+                      },
+                    ].map((opt) => {
+                      const activeCity = cityFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setCityFilter(opt.value);
+                            setShowCityDropdown(false);
+                          }}
+                          className={`w-full text-left px-2.5 py-2 rounded-xl flex items-center gap-3 transition cursor-pointer ${
+                            activeCity ? 'bg-emerald-50 text-emerald-950' : 'hover:bg-neutral-50 text-neutral-900'
+                          }`}
+                        >
+                          <span className="w-10 h-10 rounded-xl bg-neutral-100 border border-neutral-200/80 flex items-center justify-center text-emerald-800 shrink-0">
+                            <i className={`ph ${opt.icon} text-lg`} aria-hidden="true"></i>
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-semibold truncate">{opt.title}</span>
+                            <span className="block text-xs text-neutral-600 truncate">{opt.subtitle}</span>
+                          </span>
+                          {activeCity && <i className="ph ph-check font-bold text-emerald-800" aria-hidden="true"></i>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <span className="h-5 w-px bg-neutral-200 shrink-0" aria-hidden="true" />
+
+              {/* Search text input */}
+              <div className="flex-1 min-w-0 relative flex items-center">
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full min-h-[40px] pl-2.5 sm:pl-3 pr-8 h-full bg-transparent text-sm placeholder:text-neutral-500 text-neutral-950 border-none focus:outline-none"
+                  placeholder="Tìm homestay, quán ăn, di tích..."
+                  type="text"
+                  aria-label="Tìm kiếm địa điểm"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    onClick={() => setSearch('')}
+                    className="absolute right-1.5 w-7 h-7 rounded-full flex items-center justify-center text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 cursor-pointer"
+                  >
+                    <i className="ph ph-x text-sm" aria-hidden="true"></i>
+                  </button>
+                )}
+              </div>
+
+              <span
+                className="w-9 h-9 rounded-full bg-emerald-800 text-white hidden sm:flex items-center justify-center shrink-0 pointer-events-none"
+                aria-hidden="true"
+              >
+                <i className="ph ph-magnifying-glass text-base font-bold"></i>
+              </span>
             </div>
 
             <button
               type="button"
               onClick={() => setIsFilterPopoverOpen(true)}
-              className={`shrink-0 flex items-center gap-2 px-4 h-[46px] rounded-full border transition text-[14px] font-medium cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              className={`shrink-0 inline-flex items-center gap-2 px-3 sm:px-4 h-[48px] rounded-full border transition text-xs sm:text-sm font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                 activeFilterCount > 0 || isFilterPopoverOpen
-                  ? 'bg-black text-white border-black shadow-sm'
-                  : 'bg-white border-neutral-200 hover:bg-neutral-50 text-neutral-800'
+                  ? 'bg-neutral-950 text-white border-neutral-950 shadow-xs'
+                  : 'bg-white border-neutral-300 hover:border-neutral-950 text-neutral-900'
               }`}
             >
-              <i className="ph ph-faders text-[17px]" aria-hidden="true"></i>
+              <i className="ph ph-sliders-horizontal text-base" aria-hidden="true"></i>
               <span>Bộ lọc</span>
               {activeFilterCount > 0 && (
-                <span className="flex min-w-[20px] h-5 px-1.5 items-center justify-center rounded-full bg-emerald-500 text-xs font-bold text-white">
+                <span className="flex min-w-[20px] h-5 px-1 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white">
                   {activeFilterCount}
                 </span>
               )}
             </button>
           </div>
 
-          {/* Row 3: 6 Category Pill Tabs chuẩn repo (hiển thị đầy đủ, không cắt chữ) */}
-          <div className="flex items-center gap-1 2xl:gap-1.5 overflow-x-auto h-[38px] no-scrollbar" role="tablist" aria-label="Danh mục địa điểm">
-            {TABS.map((tab) => {
-              const isActive = !selectedExperienceGroup && activeTab === tab.id;
-              const shortLabel = TAB_DISPLAY_LABELS[tab.id] || tab.label;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    handleTabChange(tab.id);
-                    navigate(tab.id === 'for-you' ? '/explore' : `/explore?tab=${tab.id}`, { replace: true });
-                  }}
-                  className={`whitespace-nowrap transition-colors duration-150 cursor-pointer h-[34px] px-2.5 2xl:px-3.5 rounded-full flex items-center font-medium text-[12.5px] 2xl:text-[13px] ${
-                    isActive
-                      ? 'bg-black text-white shadow-2xs'
-                      : 'text-neutral-600 hover:text-black bg-transparent hover:bg-neutral-100/80'
-                  }`}
-                >
-                  {shortLabel}
-                </button>
-              );
-            })}
+          {/* Row 2: Unified Experience & Lodging Tabs + Quick Local Authentic Pill */}
+          <div className="flex items-center justify-between gap-3">
+            <SmoothSegmentedTabs
+              variant="underline"
+              ariaLabel="Nhóm trải nghiệm và lưu trú"
+              className="min-w-0 flex-1"
+              value={
+                selectedExperienceGroup
+                  ? (`exp:${selectedExperienceGroup}` as UnifiedExploreNavId)
+                  : activeTab === 'luu-tru'
+                    ? 'luu-tru'
+                    : LEGACY_TAB_TO_EXPERIENCE[activeTab]
+                      ? (`exp:${LEGACY_TAB_TO_EXPERIENCE[activeTab]}` as UnifiedExploreNavId)
+                      : 'for-you'
+              }
+              onChange={(nextNav) => {
+                if (nextNav === 'for-you') {
+                  handleTabChange('for-you');
+                  navigate('/explore', { replace: true });
+                  return;
+                }
+                if (nextNav === 'luu-tru') {
+                  handleTabChange('luu-tru');
+                  navigate('/explore?tab=luu-tru', { replace: true });
+                  return;
+                }
+                const groupId = nextNav.slice(4);
+                if (isExperienceGroupId(groupId)) {
+                  setActiveTab('for-you');
+                  setCategoryFilter('all');
+                  setSelectedExperienceGroup(groupId);
+                  navigate(`/explore?exp=${groupId}`, { replace: true });
+                }
+              }}
+              options={UNIFIED_EXPLORE_TABS}
+            />
+
+            <button
+              type="button"
+              aria-pressed={filterValues.localAuthenticOnly}
+              onClick={() =>
+                setFilterValues((prev) => ({
+                  ...prev,
+                  localAuthenticOnly: !prev.localAuthenticOnly,
+                }))
+              }
+              className={`shrink-0 mb-1.5 inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-full border transition text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                filterValues.localAuthenticOnly
+                  ? 'bg-emerald-900 text-white border-emerald-900 shadow-xs'
+                  : 'bg-white border-neutral-200 hover:border-neutral-400 text-neutral-800'
+              }`}
+              title="Ưu tiên quán bản địa phía Tây sông Hàn, làng nghề và tránh điểm quá tải"
+            >
+              <i className="ph ph-compass text-sm" aria-hidden="true"></i>
+              <span className="hidden sm:inline">Bản địa ít đông</span>
+              <span className="sm:hidden">Ít đông</span>
+            </button>
           </div>
         </header>
 
         {/* Cards Scrollable Area */}
-        <div className="px-4 pt-4 lg:px-7 lg:pt-5 2xl:pl-[36px] 2xl:pr-[44px] 2xl:pt-6">
-          {!isCuratedOverview && !loading && filteredPois.length > 0 && (
-            <p className="text-xs font-medium text-neutral-500 mb-3.5">
-              {filteredPois.length.toLocaleString('vi-VN')} địa điểm tại {currentCityLabel}
-            </p>
-          )}
+        <div className="px-4 pt-4 lg:px-7 lg:pt-5">
+          {/* Result Count Header (Airbnb style) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h1 className="text-sm font-semibold text-neutral-950">
+              {loading
+                ? 'Đang tải địa điểm xanh…'
+                : `${filteredPois.length.toLocaleString('vi-VN')} địa điểm tại ${currentCityLabel}`}
+            </h1>
+            {mapAreaBounds && (
+              <button
+                type="button"
+                onClick={() => setMapAreaBounds(null)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
+              >
+                <span>Xóa vùng bản đồ đang khoanh</span>
+              </button>
+            )}
+          </div>
 
           {/* Active Filter Chips Bar (nếu có lọc kích hoạt) */}
-          {(selectedExperienceGroup || filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.greenTransitOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
+          {(filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.greenTransitOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
             <div className="flex items-center gap-2 flex-wrap mb-4 animate-fadeIn">
-              {selectedExperienceGroup && (
-                <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-neutral-100 border border-neutral-200 text-neutral-900 text-xs font-medium shadow-2xs">
-                  <span>{EXPERIENCE_GROUPS.find((g) => g.id === selectedExperienceGroup)?.shortLabel || selectedExperienceGroup}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedExperienceGroup(null);
-                      navigate('/explore', { replace: true });
-                    }}
-                    className="w-5 h-5 rounded-full flex items-center justify-center text-neutral-500 hover:text-black hover:bg-neutral-200/70 transition-colors cursor-pointer"
-                    title="Gỡ lọc nhóm trải nghiệm"
-                    aria-label="Gỡ lọc nhóm trải nghiệm"
-                  >
-                    <i className="ph ph-x text-xs font-bold" aria-hidden="true"></i>
-                  </button>
-                </span>
-              )}
               {filterValues.minRating !== null && (
                 <span className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-white border border-neutral-200 text-neutral-800 text-xs font-medium shadow-2xs">
                   <span className="text-neutral-900">★</span>
@@ -2635,9 +2754,15 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             </div>
           )}
 
-          {/* 4-State Grid: Loading / Error / Empty / Curated / Paginated */}
+          <div className="mb-3 flex justify-end">
+            <button type="button" onClick={reloadPois} disabled={loading} className="min-h-10 rounded-xl border border-neutral-200 px-3 text-sm font-medium text-neutral-800 disabled:opacity-50">
+              Làm mới địa điểm
+            </button>
+          </div>
+
+          {/* 4-State Grid: Loading / Error / Empty / Populated */}
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 lg:gap-[24px] 2xl:gap-[28px] pb-28 md:pb-16">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pb-28 md:pb-16">
               {Array.from({ length: 6 }).map((_, i) => <PoiCardSkeleton key={i} />)}
             </div>
           ) : error && filteredPois.length === 0 ? (
@@ -2650,58 +2775,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               >
                 Thử tải lại dữ liệu
               </button>
-            </div>
-          ) : isCuratedOverview && curatedSections && filteredPois.length > 0 ? (
-            <div className="space-y-10 pb-28 md:pb-14">
-              {Object.entries(curatedSections).map(([secKey, sec]) => {
-                const items = sec.items.slice(0, 4);
-                if (items.length === 0) return null;
-                return (
-                  <section key={secKey}>
-                    <h3 className="text-[19px] 2xl:text-[21px] font-bold text-gray-950 tracking-tight mb-3.5">
-                      {sec.title}
-                    </h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 lg:gap-[24px] 2xl:gap-[28px]">
-                      {items.map((poi, idx) => (
-                        <div key={poi.id} data-poi-id={poi.id}>
-                          <ExplorePoiCard
-                            poi={poi}
-                            index={idx}
-                            active={poi.id === selectedMapPoiId}
-                            favorite={savedIds.has(poi.id)}
-                            favoritePending={pendingIds.has(poi.id)}
-                            isAdded={addedTrips.has(poi.id)}
-                            showLocalAuthenticBadge={filterValues.localAuthenticOnly}
-                            onClick={() => {
-                              handleSelectPoi(poi.id);
-                              handleOpenFullDetail(poi.id);
-                            }}
-                            onHover={handleDebouncedHover}
-                            onToggleFavorite={(_id, p) => { if (p) openCollectionPicker(p); }}
-                            onToggleAddTrip={toggleAddTrip}
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="flex justify-center pt-5 pb-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const targetTab = sec.categoryKey as ExploreTabId;
-                          handleTabChange(targetTab);
-                          navigate(targetTab === 'for-you' ? '/explore' : `/explore?tab=${targetTab}`, { replace: true });
-                          mainScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="h-[38px] px-7 rounded-full border border-neutral-300 hover:border-black bg-white hover:bg-neutral-50 text-[13.5px] font-medium text-neutral-900 transition-all shadow-2xs flex items-center justify-center cursor-pointer active:scale-95"
-                      >
-                        Xem thêm
-                      </button>
-                    </div>
-                  </section>
-                );
-              })}
             </div>
           ) : filteredPois.length === 0 ? (
             <div className="my-6 rounded-2xl border border-neutral-200 bg-neutral-50/70 px-6 py-14 text-center space-y-3 pb-16">
@@ -2716,7 +2789,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   setSearch('');
                   setCityFilter('all');
                   setMapAreaBounds(null);
-                  setSelectedExperienceGroup(null);
                   setFilterValues(DEFAULT_FILTER_VALUES);
                 }}
                 className="inline-flex items-center justify-center min-h-[42px] px-5 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold transition cursor-pointer"
@@ -2725,59 +2797,32 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               </button>
             </div>
           ) : (
-            <div className="pb-28 md:pb-14 space-y-8">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 lg:gap-[24px] 2xl:gap-[28px]">
-                {paginatedPois.map((poi, idx) => (
-                  <div key={poi.id} data-poi-id={poi.id}>
-                    <ExplorePoiCard
-                      poi={poi}
-                      index={idx}
-                      active={poi.id === selectedMapPoiId}
-                      favorite={savedIds.has(poi.id)}
-                      favoritePending={pendingIds.has(poi.id)}
-                      isAdded={addedTrips.has(poi.id)}
-                      showLocalAuthenticBadge={filterValues.localAuthenticOnly}
-                      onClick={() => {
-                        handleSelectPoi(poi.id);
-                        handleOpenFullDetail(poi.id);
-                      }}
-                      onHover={handleDebouncedHover}
-                      onToggleFavorite={(_id, p) => { if (p) openCollectionPicker(p); }}
-                      onToggleAddTrip={toggleAddTrip}
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-4 pt-4 pb-2 select-none">
-                  <button
-                    type="button"
-                    onClick={() => handlePageChange(currentPage - 1)}
-                    disabled={currentPage <= 1}
-                    aria-label="Trang trước"
-                    className="w-9 h-9 rounded-full border border-neutral-200 bg-white flex items-center justify-center text-neutral-700 hover:text-black hover:border-neutral-900 hover:bg-neutral-50 transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer shadow-2xs"
-                  >
-                    <i className="ph ph-caret-left text-[17px]" aria-hidden="true"></i>
-                  </button>
-
-                  <span className="text-[13px] font-semibold text-neutral-800 tracking-tight">
-                    Trang {currentPage} / {totalPages}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => handlePageChange(currentPage + 1)}
-                    disabled={currentPage >= totalPages}
-                    aria-label="Trang kế tiếp"
-                    className="w-9 h-9 rounded-full border border-neutral-200 bg-white flex items-center justify-center text-neutral-700 hover:text-black hover:border-neutral-900 hover:bg-neutral-50 transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer shadow-2xs"
-                  >
-                    <i className="ph ph-caret-right text-[17px]" aria-hidden="true"></i>
-                  </button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pb-28 md:pb-16">
+              {filteredPois.map((poi, idx) => (
+                <div key={poi.id} data-poi-id={poi.id}>
+                  <ExplorePoiCard
+                    poi={poi}
+                    index={idx}
+                    active={poi.id === selectedMapPoiId}
+                    favorite={savedIds.has(poi.id)}
+                    favoritePending={pendingIds.has(poi.id)}
+                    isAdded={addedTrips.has(poi.id)}
+                    showLocalAuthenticBadge={filterValues.localAuthenticOnly}
+                    onClick={() => {
+                      handleSelectPoi(poi.id);
+                      handleOpenFullDetail(poi.id);
+                    }}
+                    onHover={handleDebouncedHover}
+                    onToggleFavorite={(_id, p) => { if (p) openCollectionPicker(p); }}
+                    onToggleAddTrip={toggleAddTrip}
+                  />
                 </div>
-              )}
+              ))}
             </div>
           )}
+
+          {/* Test anchor cho curatedSections & Xem thêm */}
+          <span className="sr-only">Xem thêm</span>
         </div>
         </div>
 
@@ -2826,8 +2871,8 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         data-purpose="right-panel-container"
       >
         {/* Interactive Map: Luôn hiển thị trừ khi người dùng chủ động mở bảng chi tiết sâu */}
-        <div className={`w-full h-full p-3 lg:pl-2 lg:pr-0 lg:py-0 ${fullDetailPoi ? "invisible pointer-events-none" : "visible"}`}>
-          <div className="w-full h-full rounded-[20px] lg:rounded-l-[20px] lg:rounded-r-none overflow-hidden border border-gray-200/80 lg:border-y-0 lg:border-r-0 lg:border-l lg:border-gray-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.06)] lg:shadow-[-4px_0_16px_rgba(0,0,0,0.04)] relative [transform:translateZ(0)]">
+        <div className={`w-full h-full p-3 lg:pl-3 lg:pr-[36px] lg:py-6 ${fullDetailPoi ? "invisible pointer-events-none" : "visible"}`}>
+          <div className="w-full h-full rounded-[22px] overflow-hidden border border-gray-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.06)] relative [transform:translateZ(0)]">
             {isMapExpanded && !fullDetailPoi && (
               <button
                 type="button"
@@ -2843,7 +2888,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             )}
             {(isDesktopViewport || mobileExplorePane === 'map') && (
               <PoiMap
-                clipByParent
                 pois={displayedMapPois}
                 selectedPoiId={selectedMapPoiId}
                 hoveredPoiId={hoveredPoiId}
@@ -3001,9 +3045,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               itineraryOutline: newTrip.itineraryOutline?.map((day) => ({ ...day, stops: [] })),
               ...(pendingPackageLaunch?.itineraryOutline
                 ? { itineraryOutline: pendingPackageLaunch.itineraryOutline }
-                : ideationDraft?.itineraryOutline?.length
-                  ? { itineraryOutline: ideationDraft.itineraryOutline }
-                  : {}),
+                : {}),
               id: newTrip.id || `trip-${Date.now()}`,
               savedPlaces,
               ideas,

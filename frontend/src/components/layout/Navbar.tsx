@@ -6,8 +6,6 @@ import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
 import { clearAuthSession } from '@/services/auth';
 import { cancelGuestSaveIntent, readGuestSaveIntent } from '@/services/guestSaveIntent';
-import '@/styles/greentrip-tokens.css';
-import '@/styles/home-presentation.css';
 
 const navItems = [
   { to: '/explore', label: 'Khám Phá', icon: Compass },
@@ -123,32 +121,32 @@ export default function Navbar() {
 
   return (
     <>
-      <div className={`fixed top-0 left-0 right-0 z-40 transition-all duration-500 ease-out flex justify-center ${scrolled ? 'pt-2 px-4' : 'pt-0 px-0'}`}>
+      <div className={`fixed top-0 left-0 right-0 z-40 transition-all duration-500 ease-out flex justify-center ${scrolled ? 'pt-[7px] px-4' : 'pt-0 px-0'}`}>
         <header
           className={`
             w-full transition-all duration-500 ease-out
-            ${scrolled
-              ? 'max-w-[1400px] gt-home-composer-pill rounded-full'
+            ${scrolled 
+              ? 'max-w-[1400px] bg-white/95 backdrop-blur-md shadow-card border border-gray-100 rounded-full' 
               : 'max-w-full bg-transparent rounded-none border-transparent'
             }
           `}
         >
-          <nav className={`mx-auto w-full max-w-[1400px] flex items-center justify-between transition-all duration-500 ${scrolled ? 'h-[52px]' : 'h-[60px]'} px-6 lg:px-8`}>
+          <nav className={`mx-auto w-full max-w-[1400px] flex items-center justify-between transition-all duration-500 ${scrolled ? 'h-[50px]' : 'h-[60px]'} px-6 lg:px-8`}>
             <Link to="/" className="flex items-center min-h-[40px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
               <Logo size="md" />
             </Link>
 
             {/* Desktop nav */}
-            <div className="hidden items-center gap-1 md:flex">
+            <div className="hidden items-center gap-1.5 md:flex">
               {navItems.map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   className={({ isActive }) =>
-                    `rounded-full px-3.5 min-h-[40px] inline-flex items-center text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    `rounded-full px-4 min-h-[40px] inline-flex items-center text-[14px] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                       isActive
-                        ? 'text-neutral-950 bg-neutral-950/[0.06] font-semibold'
-                        : 'text-neutral-700 hover:text-neutral-950 hover:bg-neutral-950/[0.04] font-medium'
+                        ? 'text-black bg-black/5 font-medium'
+                        : 'text-black hover:bg-black/5 font-normal'
                     }`
                   }
                 >
@@ -157,20 +155,19 @@ export default function Navbar() {
               ))}
             </div>
 
-            {/* Right side - Unified primary pill */}
+            {/* Right side - Wanderlog style pill buttons */}
             <div className="hidden items-center gap-2.5 md:flex">
               {isAuthenticated ? (
                 <button
-                  type="button"
                   onClick={handleLogout}
-                  className="px-4 min-h-[40px] inline-flex items-center text-[13px] text-neutral-600 hover:text-red-600 hover:bg-red-50 font-semibold rounded-full transition-colors active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  className="px-4 min-h-[40px] inline-flex items-center text-[14px] text-charcoal/60 hover:text-red-600 hover:bg-red-50 font-medium rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 >
                   Đăng xuất
                 </button>
               ) : (
                 <Link
                   to="/login"
-                  className="px-4 min-h-[40px] inline-flex items-center text-[13px] font-semibold bg-neutral-950 text-white hover:bg-neutral-800 rounded-full active:scale-[0.97] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
+                  className="px-4 min-h-[40px] inline-flex items-center text-[14px] border border-black/20 hover:border-black/50 text-black hover:bg-black/5 font-medium rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
                 >
                   Đăng nhập
                 </Link>
@@ -179,13 +176,12 @@ export default function Navbar() {
 
             {/* Mobile toggle */}
             <button
-              type="button"
               onClick={() => setMobileOpen((o) => !o)}
-              className="flex items-center justify-center min-w-[40px] min-h-[40px] rounded-full p-2 text-neutral-950 hover:bg-neutral-950/[0.05] md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className="flex items-center justify-center min-w-[40px] min-h-[40px] rounded-full p-2 text-charcoal hover:bg-black/5 md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
               aria-expanded={mobileOpen}
             >
-              {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+              {mobileOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
           </nav>
         </header>
@@ -193,35 +189,33 @@ export default function Navbar() {
 
       {/* Mobile menu (renders below the sticky pill) */}
       {mobileOpen && (
-        <div className="fixed top-20 left-4 right-4 z-40 rounded-3xl gt-liquid-glass-popover md:hidden animate-fadeIn overflow-hidden">
+        <div className="fixed top-24 left-4 right-4 z-40 rounded-3xl border border-beige bg-cream shadow-2xl md:hidden animate-fadeIn overflow-hidden">
           <div className="space-y-1 px-4 py-4">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-2xl px-4 py-3 text-[14px] transition-colors ${
-                    isActive
-                      ? 'bg-neutral-950/[0.06] text-neutral-950 font-semibold'
-                      : 'text-neutral-700 hover:bg-neutral-950/[0.04] hover:text-neutral-950 font-medium'
+                  `flex items-center gap-3 rounded-2xl px-4 py-3 text-[15px] transition-colors ${isActive
+                    ? 'bg-black/5 text-black font-medium'
+                    : 'text-black hover:bg-black/5 font-normal'
                   }`
                 }
               >
-                <item.icon size={18} strokeWidth={2.2} />
+                <item.icon size={18} strokeWidth={2.5} />
                 {item.label}
               </NavLink>
             ))}
 
             {isAuthenticated ? (
               <button
-                type="button"
                 onClick={() => {
                   setMobileOpen(false);
                   handleLogout();
                 }}
-                className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-[14px] text-red-600 hover:bg-red-50 font-semibold transition-colors cursor-pointer"
+                className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-[15px] text-red-600 hover:bg-red-50 font-medium transition-colors cursor-pointer"
               >
-                <LogOut size={18} strokeWidth={2.2} />
+                <LogOut size={18} strokeWidth={2.5} />
                 Đăng xuất
               </button>
             ) : (
@@ -229,9 +223,9 @@ export default function Navbar() {
                 <Link
                   to="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-950 text-white hover:bg-neutral-800 px-4 py-2.5 text-[14px] font-semibold transition-colors cursor-pointer"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-black/20 text-black hover:bg-black/5 px-4 py-2.5 text-[15px] font-medium transition-colors cursor-pointer"
                 >
-                  <LogIn size={18} strokeWidth={2.2} />
+                  <LogIn size={18} strokeWidth={2.5} />
                   Đăng nhập
                 </Link>
               </div>

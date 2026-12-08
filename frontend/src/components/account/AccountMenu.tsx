@@ -154,7 +154,7 @@ export default function AccountMenu({ user, collapsed, onOpenProfile, onLogout }
             {user?.full_name || 'Khách'}
           </span>
           <span className="block truncate text-xs leading-5 text-neutral-600">
-            {user?.email || 'Đăng nhập ngay'}
+            {user?.email || 'Đăng nhập để quản lý tài khoản'}
           </span>
         </span>
         {!collapsed && (

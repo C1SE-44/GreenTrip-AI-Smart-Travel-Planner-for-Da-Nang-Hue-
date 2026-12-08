@@ -23,7 +23,6 @@ export default function GoogleSignInButton({
     <button
       type="button"
       className={`gt-gbtn ${busy ? 'is-busy' : ''} ${success ? 'is-ok' : ''}`.trim()}
-      aria-label={busy ? busyLabel : success ? successLabel : label}
       aria-busy={busy}
       disabled={disabled || busy}
       onClick={onClick}
@@ -59,10 +58,14 @@ export default function GoogleSignInButton({
           <path d="M4.8 10.4l3.4 3.4 7-7.4" />
         </svg>
       </span>
-      <span className="gt-gbtn-lb" aria-hidden="true">
+      <span className="gt-gbtn-lb">
         <span className="s0">{label}</span>
-        <span className="s1">{busyLabel}</span>
-        <span className="s2">{successLabel}</span>
+        <span className="s1" aria-hidden={!busy}>
+          {busyLabel}
+        </span>
+        <span className="s2" aria-hidden={!success}>
+          {successLabel}
+        </span>
       </span>
     </button>
   );

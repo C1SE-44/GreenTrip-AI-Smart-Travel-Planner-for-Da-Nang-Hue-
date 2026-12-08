@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2, XCircle, Loader2, ArrowRight, Home, RefreshCw } from 'lucide-react';
 import AuthLayout from '@/components/layout/AuthLayout';
-import { AppPillButton } from '@/components/ui';
+import Button from '@/components/ui/Button';
 import { verifyEmail, ApiError } from '@/services/auth';
 
 type VerificationState = 'loading' | 'success' | 'error' | 'missing_token';
@@ -99,14 +99,15 @@ export default function VerifyEmailPage() {
               Bạn có thể đăng nhập ngay bây giờ để bắt đầu lên kế hoạch cho chuyến đi của mình.
             </p>
 
-            <AppPillButton
-              variant="brand"
-              className="w-full min-h-12 text-sm"
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full min-h-12 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white"
               onClick={() => navigate('/login', { state: { verifiedEmail: userEmail } })}
             >
               <span>Đăng nhập ngay</span>
               <ArrowRight size={16} className="ml-1" aria-hidden="true" />
-            </AppPillButton>
+            </Button>
           </div>
         )}
 
@@ -129,22 +130,24 @@ export default function VerifyEmailPage() {
             </p>
 
             <div className="space-y-3">
-              <AppPillButton
-                variant="brand"
-                icon={<RefreshCw size={16} aria-hidden="true" />}
-                className="w-full min-h-12 text-sm"
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full min-h-12 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white"
                 onClick={() => navigate('/register')}
               >
-                Đăng ký tài khoản mới
-              </AppPillButton>
+                <RefreshCw size={16} className="mr-1" aria-hidden="true" />
+                <span>Đăng ký tài khoản mới</span>
+              </Button>
 
-              <AppPillButton
-                variant="secondary"
-                className="w-full min-h-12 text-sm border-neutral-300"
+              <Button
+                variant="ghostDark"
+                size="lg"
+                className="w-full min-h-12 rounded-xl border-neutral-300"
                 onClick={() => navigate('/login')}
               >
                 Về trang Đăng nhập
-              </AppPillButton>
+              </Button>
             </div>
           </div>
         )}
@@ -161,13 +164,10 @@ export default function VerifyEmailPage() {
               Không tìm thấy mã xác nhận trong đường dẫn. Vui lòng mở lại email và nhấn vào nút kích hoạt tài khoản.
             </p>
             <Link to="/" className="block">
-              <AppPillButton
-                variant="secondary"
-                icon={<Home size={16} aria-hidden="true" />}
-                className="w-full min-h-12 text-sm border-neutral-300"
-              >
-                Về Trang chủ
-              </AppPillButton>
+              <Button variant="ghostDark" size="lg" className="w-full min-h-12 rounded-xl border-neutral-300">
+                <Home size={16} className="mr-1" aria-hidden="true" />
+                <span>Về Trang chủ</span>
+              </Button>
             </Link>
           </div>
         )}

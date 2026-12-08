@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components -- Static helper tests inspect markdown helpers inside this module. */
 import { MapPin } from 'lucide-react';
 import type {
   CopilotExtractedPlace,
@@ -238,32 +237,6 @@ export function FormattedCopilotMessage({
         const trimmed = line.trim();
         if (!trimmed) {
           return <div key={idx} className="h-1" />;
-        }
-
-        // Markdown Heading (#, ##, ###, ####)
-        const headingMatch = trimmed.match(/^#{1,4}\s+(.*)$/);
-        if (headingMatch) {
-          return (
-            <h4
-              key={idx}
-              className="font-bold text-[14px] text-neutral-950 mt-3 mb-1.5 pt-2 border-t border-neutral-100 first:border-0 first:pt-0 first:mt-0 tracking-tight"
-            >
-              {renderInlineMarkdown(headingMatch[1], entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
-            </h4>
-          );
-        }
-
-        // Sub-bullet lines starting with "+ " (e.g. orchestrator itinerary reasons/KG lines)
-        if (trimmed.startsWith('+ ')) {
-          const content = trimmed.substring(2);
-          return (
-            <div key={idx} className="flex items-start gap-2 pl-4 my-0.5 text-[12.5px] text-neutral-700">
-              <span className="w-1.5 h-1.5 rounded-full border border-emerald-600 mt-2 shrink-0" />
-              <div className="flex-1 leading-normal">
-                {renderInlineMarkdown(content, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
-              </div>
-            </div>
-          );
         }
 
         // Numbered list item (takes precedence so '1. 📍 **Đà Nẵng**' renders as a crisp numbered row)

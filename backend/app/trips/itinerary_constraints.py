@@ -112,51 +112,16 @@ def _format_vnd(amount: float) -> str:
     return f"{int(round(max(0.0, amount))):,} ₫".replace(",", ".")
 
 
-_FREE_PRICE_EXACT = {"miễn phí", "mien phi", "free", "0", "0 đ", "0đ", "0 vnd", "0 vnđ"}
-_UNKNOWN_PRICE_PHRASES = (
-    "theo vé niêm yết",
-    "theo ve niem yet",
-    "liên hệ",
-    "lien he",
-    "chưa cập nhật",
-    "chua cap nhat",
-    "chưa rõ",
-    "chua ro",
-    "tùy chọn",
-    "thỏa thuận",
-    "n/a",
-)
-
-
-def is_unknown_price_text(raw: Any) -> bool:
-    """Return True when price value indicates an unknown/unverified amount (not confirmed free)."""
+def parse_vnd_amount(raw: Any) -> float:
+    """Parse numeric or Vietnamese currency string ('150.000 đ', '110.000 – 180.000 ₫') to VND float."""
     if raw is None or isinstance(raw, bool):
-        return True
+        return 0.0
     if isinstance(raw, (int, float)):
         val = float(raw)
-        return not (val == val and val >= 0.0)
-    text = str(raw).strip().lower()
-    if not text:
-        return True
-    if text in _FREE_PRICE_EXACT:
-        return False
-    if any(phrase in text for phrase in _UNKNOWN_PRICE_PHRASES):
-        return True
-    return not bool(re.search(r"\d", text))
-
-
-def parse_vnd_amount_optional(raw: Any) -> float | None:
-    """Parse numeric or Vietnamese currency string to VND float; return None when price is unknown."""
-    if raw is None or isinstance(raw, bool):
-        return None
-    if isinstance(raw, (int, float)):
-        val = float(raw)
-        return max(0.0, val) if val == val else None
+        return max(0.0, val) if val == val else 0.0
 
     text = str(raw).strip().lower()
-    if not text or any(phrase in text for phrase in _UNKNOWN_PRICE_PHRASES):
-        return None
-    if text in _FREE_PRICE_EXACT or text == "miễn phí vào cửa":
+    if not text or any(k in text for k in ("miễn phí", "free", "0 đ", "0đ", "theo vé niêm yết")):
         return 0.0
 
     multiplier = 1.0
@@ -172,15 +137,9 @@ def parse_vnd_amount_optional(raw: Any) -> float | None:
 
     plain = re.findall(r"\d+(?:[.,]\d+)?", text)
     if not plain:
-        return None
+        return 0.0
     nums = [float(p.replace(",", ".")) * multiplier for p in plain[:2]]
     return sum(nums) / len(nums)
-
-
-def parse_vnd_amount(raw: Any) -> float:
-    """Parse numeric or Vietnamese currency string ('150.000 đ', '110.000 – 180.000 ₫') to VND float."""
-    parsed = parse_vnd_amount_optional(raw)
-    return parsed if parsed is not None else 0.0
 
 
 @lru_cache(maxsize=1)
@@ -609,12 +568,6 @@ def _sync_stop_times_after_reorder(
                 stop["end_time"] = e_str
             if "timeSlot" in stop or ("start_time" not in stop and idx < len(orig_windows)):
                 stop["timeSlot"] = f"{s_str} - {e_str}"
-            if "time_slot" in stop:
-                stop["time_slot"] = f"{s_str} - {e_str}"
-            if "arrival_time" in stop:
-                stop["arrival_time"] = s_str
-            if "departure_time" in stop:
-                stop["departure_time"] = e_str
 
     merged = list(reordered_places)
     for rest in rest_stops:
@@ -632,8 +585,6 @@ def _sync_stop_times_after_reorder(
 
     for seq_idx, stop in enumerate(merged):
         stop["sequence"] = seq_idx
-        if "order" in stop:
-            stop["order"] = seq_idx + 1
     return merged
 
 
@@ -735,23 +686,16 @@ def resolve_max_budget(trip_context: TripContextPayload) -> float | None:
     return None
 
 
-def _resolve_stop_unit_cost(stop: dict[str, Any]) -> tuple[float, bool]:
-    """Return (unit_cost_vnd, is_unknown_price). Does not treat 'theo vé niêm yết' as free 0đ."""
-    for key in ("estimated_cost", "estimatedCost"):
-        raw = stop.get(key)
-        if raw is not None:
-            parsed = parse_vnd_amount_optional(raw)
-            if parsed is not None:
-                return parsed, False
-    ref = _lookup_poi_reference(stop.get("poi_id"), stop.get("title") or stop.get("name"))
-    if ref and ref.get("estimated_cost") is not None:
-        return float(ref["estimated_cost"]), False
-    return 0.0, True
-
-
 def _get_stop_unit_cost(stop: dict[str, Any]) -> float:
-    unit_cost, _ = _resolve_stop_unit_cost(stop)
-    return unit_cost
+    for key in ("estimated_cost", "estimatedCost"):
+        if stop.get(key) is not None:
+            parsed = parse_vnd_amount(stop.get(key))
+            if parsed > 0 or str(stop.get(key)).strip().lower() in {"0", "miễn phí", "free"}:
+                return parsed
+    ref = _lookup_poi_reference(stop.get("poi_id"), stop.get("title") or stop.get("name"))
+    if ref and ref.get("estimated_cost"):
+        return float(ref["estimated_cost"])
+    return 0.0
 
 
 def _find_cheaper_poi_candidate(
@@ -868,21 +812,18 @@ def enforce_budget_constraint(
     max_budget = resolve_max_budget(trip_context)
     protected = [k.lower() for k in (protected_keywords or []) if k]
 
-    def calc_total() -> tuple[float, int]:
+    def calc_total() -> float:
         total = 0.0
-        unknown_count = 0
         for d in outline:
             for st in d.get("stops") or []:
                 if st.get("stop_type") == "rest":
                     continue
-                unit, is_unknown = _resolve_stop_unit_cost(st)
-                if is_unknown:
-                    unknown_count += 1
-                st["estimated_cost"] = None if is_unknown else unit
+                unit = _get_stop_unit_cost(st)
+                st["estimated_cost"] = unit
                 total += unit * num_people
-        return round(total, 2), unknown_count
+        return round(total, 2)
 
-    total_cost, unknown_cost_stops = calc_total()
+    total_cost = calc_total()
     adjusted_notes: list[str] = []
 
     if max_budget is not None and total_cost > max_budget:
@@ -933,7 +874,6 @@ def enforce_budget_constraint(
             st["category"] = cand.get("category") or st.get("category")
             st["address"] = cand.get("address") or st.get("address")
             st["estimated_cost"] = new_cost
-            st["cost_vnd"] = new_cost
             st["estimatedCost"] = _format_vnd(new_cost) if new_cost > 0 else "Miễn phí"
             st["green_score"] = cand.get("green_score") or st.get("green_score") or 85
             if cand.get("lat") and cand.get("lng"):
@@ -943,7 +883,7 @@ def enforce_budget_constraint(
             adjusted_notes.append(
                 f"Đổi **{old_name}** ({_format_vnd(unit)}/người) → **{cand['name']}** ({_format_vnd(new_cost)}/người)"
             )
-            total_cost, unknown_cost_stops = calc_total()
+            total_cost = calc_total()
 
     within_budget = True if max_budget is None else total_cost <= max_budget
     over_amount = 0.0 if (max_budget is None or within_budget) else round(total_cost - max_budget, 2)
@@ -954,7 +894,6 @@ def enforce_budget_constraint(
         "within_budget": within_budget,
         "over_budget_amount": over_amount,
         "num_people": num_people,
-        "unknown_cost_stops": unknown_cost_stops,
         "adjusted_stops": adjusted_notes,
     }
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime
 import logging
-import re
 from typing import Any
 import httpx
 from psycopg import Connection
@@ -23,30 +22,6 @@ from app.trips.schemas import (
 logger = logging.getLogger(__name__)
 
 MAX_TOOL_ITERATIONS = 3
-
-_RAG_SOURCE_LABELS: dict[str, str] = {
-    "data/raw/notebooklm_pois.csv": "Cẩm nang điểm đến Đà Nẵng – Huế",
-    "data/raw/eco_places_danang_hue_60.json": "Cẩm nang du lịch xanh Đà Nẵng – Huế",
-    "data/raw/food_beverage_danang_hue_phase1.json": "Cẩm nang ẩm thực & quán bản địa",
-    "data/raw/nature_heritage_danang_hue_phase2.json": "Dữ liệu di sản & thiên nhiên Đà Nẵng – Huế",
-    "data/processed/curated_stays_160.csv": "Danh mục lưu trú xanh chọn lọc",
-}
-
-
-def _format_rag_source_label(source: str) -> str:
-    """Chuyển đường dẫn tệp dữ liệu nội bộ sang tên nguồn thân thiện cho người dùng."""
-    normalized = (source or "").strip().replace("\\", "/")
-    if normalized in _RAG_SOURCE_LABELS:
-        return _RAG_SOURCE_LABELS[normalized]
-    if normalized.endswith((".json", ".csv")) or "/" in normalized:
-        return "Cẩm nang du lịch xanh Đà Nẵng – Huế"
-    return normalized or "Cẩm nang du lịch xanh Đà Nẵng – Huế"
-
-
-def _requested_recommendation_limit(message: str, default: int = 4) -> int:
-    """Giới hạn số điểm gợi ý nếu người dùng yêu cầu số lượng cụ thể (vd: 'gợi ý 1 quán')."""
-    match = re.search(r"\b([1-4])\s*(?:quán|điểm|địa điểm|chỗ|nơi|nhà hàng)\b", (message or "").lower())
-    return int(match.group(1)) if match else default
 
 
 class ChatbotOrchestrator:
@@ -88,16 +63,15 @@ class ChatbotOrchestrator:
                 top_k=3,
             )
             for chunk in rag_res.chunks:
-                friendly_source = _format_rag_source_label(chunk.source)
                 sources.append({
                     "title": chunk.title,
                     "city": chunk.city,
                     "category": chunk.category,
                     "snippet": chunk.snippet,
-                    "source": friendly_source,
+                    "source": chunk.source,
                     "score": chunk.score,
                 })
-                rag_snippets.append(f"[{chunk.title} - {friendly_source}]: {chunk.snippet}")
+                rag_snippets.append(f"[{chunk.title} - {chunk.source}]: {chunk.snippet}")
 
         # Step 3: Bounded Tool Calling
         iterations = 0
@@ -215,10 +189,10 @@ class ChatbotOrchestrator:
             city=p.get("city", ""),
             lat=p.get("lat"),
             lng=p.get("lng"),
-            image_url=str(p.get("image_url") or ""),
+            image_url="",
             green_score=gs_int,
-            rating=round(float(p.get("satisfaction_score") or p.get("rating") or 4.5), 1),
-            address=str(p.get("address") or ""),
+            rating=4.5,
+            address=p.get("address", ""),
             swap_reason="Địa điểm phù hợp với tìm kiếm của bạn",
         )
 
@@ -230,12 +204,10 @@ class ChatbotOrchestrator:
             name=rec.get("name", ""),
             category=rec.get("category", ""),
             city=rec.get("city", ""),
-            lat=rec.get("lat"),
-            lng=rec.get("lng"),
-            image_url=str(rec.get("image_url") or ""),
+            image_url="",
             green_score=gs_int,
-            rating=round(float(rec.get("satisfaction_score") or rec.get("rating") or 4.7), 1),
-            address=str(rec.get("address") or ""),
+            rating=4.7,
+            address="",
             swap_reason=rec.get("reason", "Đề xuất theo sở thích xanh"),
         )
 
@@ -249,10 +221,10 @@ class ChatbotOrchestrator:
             city=city,
             lat=st.get("lat"),
             lng=st.get("lng"),
-            image_url=str(st.get("image_url") or ""),
+            image_url="",
             green_score=gs_int,
-            rating=round(float(st.get("rating") or 4.8), 1),
-            address=str(st.get("address") or ""),
+            rating=4.8,
+            address=st.get("address", ""),
             swap_reason=st.get("selection_reason", "Điểm đến trong hành trình xanh"),
             kg_explanation=st.get("kg_explanation"),
             estimated_cost=st.get("cost_vnd"),
@@ -409,10 +381,7 @@ class ChatbotOrchestrator:
                     for w in warnings:
                         lines.append(f"- {w}")
             else:
-                target_day = context.current_day or 1
-                lines.append(
-                    f"Mình đã ghi nhận yêu cầu điều chỉnh cho Ngày {target_day} để lịch trình thư thái và hợp lý hơn."
-                )
+                lines.append(f"Dạ vâng! Em sẽ giữ nguyên lịch trình ngày 1 và tiến hành điều chỉnh lại ngày thứ hai cho thư thái, giãn cách các điểm dừng hơn.")
                 rec_data = tool_results.get("recommend_pois", {})
                 recs = rec_data.get("recommendations", [])
                 if recs:
@@ -423,10 +392,8 @@ class ChatbotOrchestrator:
         elif plan.case_type == "recommendation":
             rec_data = tool_results.get("recommend_pois", {})
             recs = rec_data.get("recommendations", [])
-            limit = _requested_recommendation_limit(message, default=4)
-            lead = "Dưới đây là gợi ý phù hợp nhất với yêu cầu của bạn" if limit == 1 else "Dưới đây là các địa điểm phù hợp nhất với sở thích của bạn"
-            lines.append(f"{lead} tại {plan.resolved_city}:")
-            for r in recs[:limit]:
+            lines.append(f"Dưới đây là các địa điểm phù hợp nhất với sở thích của bạn tại {plan.resolved_city}:")
+            for r in recs[:4]:
                 lines.append(f"- **{r.get('name')}** ({r.get('category')}): {r.get('reason')} (Điểm xanh: {r.get('green_score')}/100).")
 
             if rag_snippets:
@@ -437,12 +404,7 @@ class ChatbotOrchestrator:
             if any("social_gratitude" in note for note in plan.context_notes):
                 lines.append("Rất vui được hỗ trợ bạn! Chúc bạn có một chuyến du lịch xanh thật nhiều trải nghiệm ý nghĩa tại Đà Nẵng – Huế. Nếu cần thêm thông tin hoặc điều chỉnh bất kỳ điểm dừng nào, bạn cứ nhắn cho em nhé!")
             elif any("social_greeting" in note for note in plan.context_notes):
-                if context.conversation_history:
-                    lines.append(
-                        f"Mình vẫn đang theo dõi hành trình **{plan.resolved_city}** cùng bạn đây! Bạn muốn hỏi thêm địa điểm, chi phí hay điều chỉnh lịch ngày nào?"
-                    )
-                else:
-                    lines.append("Xin chào! Mình là GreenTrip Copilot — trợ lý thiết kế hành trình du lịch xanh tại Đà Nẵng và Huế. Bạn đang dự định khám phá Đà Nẵng, Huế hay cả hai?")
+                lines.append("Xin chào bạn! Em là GreenTrip Copilot – trợ lý thiết kế hành trình du lịch xanh tại Đà Nẵng và Huế. Em có thể hỗ trợ bạn lên lịch trình, dự toán ngân sách, gợi ý điểm đến sinh thái và tối ưu phát thải. Bạn đang dự định khám phá Đà Nẵng hay cố đô Huế ạ?")
             # Check if out-of-scope city was detected in context notes
             elif any("ngoài phạm vi địa bàn" in note for note in plan.context_notes):
                 lines.append("GreenTrip hiện chuyên sâu hỗ trợ thiết kế hành trình du lịch xanh tại khu vực **Đà Nẵng – Huế**. Yêu cầu của bạn về địa danh này hiện nằm ngoài phạm vi phủ sóng của hệ thống. Bạn có muốn em hỗ trợ lên kế hoạch khám phá vẻ đẹp xanh của Đà Nẵng hoặc cố đô Huế không?")
@@ -463,7 +425,7 @@ class ChatbotOrchestrator:
 
         # Add citation footnote if RAG sources were utilized
         if sources:
-            source_names = list(dict.fromkeys([_format_rag_source_label(s["source"]) for s in sources]))
+            source_names = list(dict.fromkeys([s["source"] for s in sources]))
             lines.append(f"\n*(Nguồn tham khảo đã kiểm chứng: {', '.join(source_names)})*")
 
         return "\n".join(lines)
@@ -478,14 +440,12 @@ class ChatbotOrchestrator:
     ) -> str | None:
         """Call Gemini to synthesize a natural answer incorporating verified tools and RAG."""
         settings = get_settings()
-        model_name = settings.GEMINI_MODEL or "gemini-2.5-flash"
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={settings.GEMINI_API_KEY}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
 
         system_instruction = (
             "Bạn là GreenTrip AI Assistant, trợ lý du lịch xanh chuyên nghiệp cho Đà Nẵng và Huế.\n"
             "Chỉ sử dụng dữ liệu thực tế được cung cấp trong [TÀI LIỆU RAG] và [KẾT QUẢ TOOL].\n"
             "Tuyệt đối không bịa đặt địa danh, giá vé hay thông tin sai sự thật.\n"
-            "Nếu khách hỏi số lượng cụ thể (ví dụ '1 quán' hoặc 'gần điểm X'), hãy trả lời gọn đúng số lượng và nêu rõ khoảng cách/khu vực lân cận.\n"
             "Trả lời bằng tiếng Việt tự nhiên, ấm áp, súc tích và có dẫn nguồn."
         )
 
@@ -499,17 +459,11 @@ class ChatbotOrchestrator:
         payload = {
             "system_instruction": {"parts": [{"text": system_instruction}]},
             "contents": [{"parts": [{"text": context_prompt}]}],
-            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 900},
+            "generationConfig": {"temperature": 0.2, "maxOutputTokens": 600},
         }
 
-        with httpx.Client(timeout=12.0) as client:
+        with httpx.Client(timeout=4.0) as client:
             resp = client.post(url, json=payload)
-            if resp.status_code != 200 and model_name != "gemini-2.5-flash":
-                fallback_url = (
-                    f"https://generativelanguage.googleapis.com/v1beta/models/"
-                    f"gemini-2.5-flash:generateContent?key={settings.GEMINI_API_KEY}"
-                )
-                resp = client.post(fallback_url, json=payload)
             if resp.status_code == 200:
                 data = resp.json()
                 candidates = data.get("candidates", [])

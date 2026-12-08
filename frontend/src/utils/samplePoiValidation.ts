@@ -130,8 +130,8 @@ export function assessSamplePoiAvailability(
 
   if (hasUnknown) {
     const warning = catalogStatus === 'incomplete'
-      ? 'Một số điểm dừng đang dùng dữ liệu tóm tắt từ gói gợi ý và sẽ được đối chiếu lại khi bạn tạo chuyến đi.'
-      : 'Hệ thống sẽ kiểm tra lại trạng thái mở cửa của các điểm dừng khi bạn tạo chuyến đi.';
+      ? 'Danh mục POI hiện chỉ tải một phần hoặc đang lọc nên chưa thể xác minh toàn bộ điểm dừng; hệ thống sẽ kiểm tra lại khi lưu.'
+      : 'Chưa thể đối chiếu trạng thái hoạt động của các điểm dừng do danh mục POI chưa sẵn sàng; hệ thống sẽ kiểm tra lại khi lưu.';
     return {
       catalogStatus,
       verificationStatus: 'unverified',

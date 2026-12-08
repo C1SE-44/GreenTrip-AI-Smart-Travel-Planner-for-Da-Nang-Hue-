@@ -45,9 +45,7 @@ export function RagSourceCard({
           </div>
           <p className="text-[11px] text-neutral-600 truncate flex items-center gap-1">
             <FileText size={12} className="shrink-0 text-neutral-500" />
-            <span className="truncate">
-              {/\.json$|\.csv$/i.test(source.source) ? 'Cẩm nang du lịch xanh Đà Nẵng – Huế' : source.source}
-            </span>
+            <span className="truncate">{source.source}</span>
           </p>
         </div>
 

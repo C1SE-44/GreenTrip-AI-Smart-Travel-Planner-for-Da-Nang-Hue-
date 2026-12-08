@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Loader2 } from 'lucide-react';
-import { AppPillButton } from '@/components/ui';
+import Button from '@/components/ui/Button';
 import PasswordStrengthField from '@/components/auth/PasswordStrengthField';
 import { changePassword } from '@/services/profile';
 
@@ -60,27 +59,27 @@ export default function ChangePasswordForm({ hasPassword }: ChangePasswordFormPr
   return (
     <div>
       {!expanded ? (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-neutral-200/85 bg-white px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-neutral-200/90 bg-white px-4 py-4 sm:px-5">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold text-neutral-950">Mật khẩu</p>
             <p className="mt-0.5 text-sm text-neutral-600">
               Dùng mật khẩu tối thiểu 8 ký tự để bảo vệ tài khoản của bạn.
             </p>
           </div>
-          <AppPillButton
-            variant="secondary"
-            size="md"
-            className="min-h-11 border-neutral-300 hover:border-neutral-950 px-5 text-sm"
+          <Button
+            type="button"
+            variant="ghostDark"
+            className="min-h-11 rounded-full border-neutral-300 hover:border-neutral-950 px-5 shrink-0"
             onClick={() => {
               setExpanded(true);
               setSuccess(null);
             }}
           >
             Đổi mật khẩu
-          </AppPillButton>
+          </Button>
         </div>
       ) : (
-        <form className="rounded-[20px] border border-neutral-200/85 bg-neutral-50/50 p-4 sm:p-6 space-y-4" onSubmit={onSubmit}>
+        <form className="rounded-2xl border border-neutral-200/90 bg-neutral-50/50 p-4 sm:p-6 space-y-4" onSubmit={onSubmit}>
           <PasswordStrengthField
             id="current-password"
             name="current-password"
@@ -111,27 +110,20 @@ export default function ChangePasswordForm({ hasPassword }: ChangePasswordFormPr
           />
           {error && <p role="alert" className="text-sm font-medium text-rose-700">{error}</p>}
           <div className="flex flex-wrap gap-2.5 pt-1">
-            <AppPillButton
-              type="submit"
-              variant="primary"
-              size="md"
-              disabled={loading}
-              className="min-h-11 px-6 text-sm"
-              icon={loading ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : undefined}
-            >
+            <Button type="submit" variant="dark" loading={loading} className="min-h-11 rounded-full px-6">
               {loading ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}
-            </AppPillButton>
-            <AppPillButton
-              variant="secondary"
-              size="md"
-              className="min-h-11 border-neutral-300 bg-white px-5 text-sm"
+            </Button>
+            <Button
+              type="button"
+              variant="ghostDark"
+              className="min-h-11 rounded-full border-neutral-300 bg-white px-5"
               onClick={() => {
                 setExpanded(false);
                 setError(null);
               }}
             >
               Hủy
-            </AppPillButton>
+            </Button>
           </div>
         </form>
       )}

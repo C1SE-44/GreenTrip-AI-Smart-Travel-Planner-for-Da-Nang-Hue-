@@ -144,25 +144,24 @@ def classify_intent_with_gemini(
             f"recent_history={json.dumps(history_snippet, ensure_ascii=False)}\n"
             f"USER_MESSAGE: {message}"
         )
-        body = {
-            "system_instruction": {"parts": [{"text": _HYBRID_NLU_SYSTEM_PROMPT}]},
-            "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
-            "generationConfig": {
-                "temperature": 0.0,
-                "maxOutputTokens": 256,
-                "responseMimeType": "application/json",
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
+        )
+        resp = httpx.post(
+            url,
+            json={
+                "system_instruction": {"parts": [{"text": _HYBRID_NLU_SYSTEM_PROMPT}]},
+                "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
+                "generationConfig": {
+                    "temperature": 0.0,
+                    "maxOutputTokens": 256,
+                    "responseMimeType": "application/json",
+                },
             },
-        }
-        resp = None
-        for model_name in dict.fromkeys([settings.GEMINI_MODEL, "gemini-2.5-flash"]):
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{model_name}:generateContent?key={settings.GEMINI_API_KEY}"
-            )
-            resp = httpx.post(url, json=body, timeout=4.0)
-            if resp.status_code == 200:
-                break
-        if resp is None or resp.status_code != 200:
+            timeout=4.0,
+        )
+        if resp.status_code != 200:
             logger.warning("Gemini NLU returned HTTP %s, falling back to regex", resp.status_code)
             return None
 
@@ -250,16 +249,7 @@ def classify_copilot_request_hybrid(
 
             final_category: IntentCategoryType = regex_category
             final_intent = regex_intent
-            soft_regex_intents = {
-                "general_chat",
-                "cafe_culture",
-                "culinary_guide",
-                "travel_tips_budget",
-                "poi_advice",
-            }
-            if regex_intent == "general_chat" or (
-                regex_intent in soft_regex_intents and gemini_res.confidence >= 0.82
-            ):
+            if regex_intent == "general_chat":
                 if not (gemini_res.sub_intent == "itinerary_mutation" and gemini_res.mutation_action == "none"):
                     final_category = gemini_res.intent_category
                     final_intent = gemini_res.sub_intent

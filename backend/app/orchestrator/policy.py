@@ -179,20 +179,8 @@ def decide_orchestration_plan(
         "chuyen sang xe buyt", "di buyt", "ngan sach chi con", "ngan sach con",
         "them cac dia diem an chay", "an chay", "mon chay", "quan chay", "co so kinh doanh dia phuong",
     ]
-    is_explicit_create = any(
-        k in norm_msg
-        for k in ["tao lich", "lap lich", "len lich", "thiet ke lich", "xep lich", "goi y lich trinh"]
-    )
-    has_existing_stops = bool(
-        context.current_itinerary_state
-        and any(isinstance(d, dict) and (d.get("stops") or []) for d in context.current_itinerary_state)
-    )
-    if (
-        not (is_explicit_create and not has_existing_stops)
-        and any(k in norm_msg for k in mutation_refs)
-        and (
-            context.current_itinerary_state or context.conversation_history or "ngay" in norm_msg or "bo" in norm_msg or "them" in norm_msg or "xe" in norm_msg or "ngan sach" in norm_msg
-        )
+    if any(k in norm_msg for k in mutation_refs) and (
+        context.current_itinerary_state or context.conversation_history or "ngay" in norm_msg or "bo" in norm_msg or "them" in norm_msg or "xe" in norm_msg or "ngan sach" in norm_msg
     ):
         target_day = 2 if any(k in norm_msg for k in ["ngay thu hai", "ngay 2", "ngay thu 2"]) else context.current_day
 
@@ -239,7 +227,6 @@ def decide_orchestration_plan(
     # -------------------------------------------------------------
     itinerary_gen_keywords = [
         "tao lich trinh", "lap lich trinh", "len lich trinh", "thiet ke lich trinh",
-        "goi y lich trinh", "tao lich ", "lap lich ", "len lich ", "xep lich ",
         "chuyen di", "ngan sach", "chi phi", "ke hoach du lich", "lich trinh du lich",
     ]
     is_budget_query = any(k in norm_msg for k in ["trieu", "vnd", "dong", "ngan sach", "chi phi"])

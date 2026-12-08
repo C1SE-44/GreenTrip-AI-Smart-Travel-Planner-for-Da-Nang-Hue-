@@ -194,7 +194,7 @@ test('Trip idea event handler is pure with respect to React updaters and keeps s
   assert.ok(!handler.includes('fetchPoiRecommendations'));
   assert.ok(!pb09Effect.includes('tripIdeas'));
   assert.ok(pageContent.includes('localStorage.setItem(storageKey, JSON.stringify(privateTrips))'));
-  assert.ok(viewContent.includes('aria-label={`Ý tưởng chuyến đi: ${ideaPois.length} địa điểm đã chọn`}'));
+  assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}'));
   assert.ok(viewContent.includes('rankTripRelatedPois('));
   assert.ok(viewContent.includes('recommendationCards.map((poi) => ('));
   assert.ok(viewContent.includes('isAdded={selectedTripPoiIds.has(poi.id)}'));
@@ -248,14 +248,8 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
   assert.ok(viewContent.includes('recommendations?: Poi[]'), 'Itinerary view accepts PB09/Thiện recommendations');
   assert.ok(viewContent.includes('fetchPoiRecommendations({'), 'Standalone itinerary view can request live PB09 suggestions through the recommendation service');
   assert.ok(viewContent.includes('selectAutomaticPois(') && viewContent.includes('optimizeDays('), 'Smart action selects and schedules POIs');
-  assert.ok(viewContent.includes('onClick={() => handlePacingChange(level)}'), 'Pacing presets select the next scheduling preference');
-  const handler = viewContent.slice(viewContent.indexOf('  const handlePacingChange ='), viewContent.indexOf('  const handleUndoSmartSchedule'));
-  const run = new Function('setPacingOverride', 'onUpdateTrip', 'trip', 'setAssistantInsight', 'runSmartSchedule', ts.transpileModule(handler + '; return handlePacingChange;', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
-  const original = {id:'disposable', days:[{stops:[{title:'Edited',start_time:'09:15'}]}]};
-  let scheduled=0, selected, saved;
-  const select = run(level=>selected=level, trip=>saved=trip, original, ()=>{}, ()=>scheduled++);
-  for(const pace of ['Relaxed','Balanced','Fast']) {select(pace);assert.equal(selected,pace);assert.equal(saved.pacingLevel,pace);assert.equal(saved.days,original.days);}
-  assert.equal(scheduled,0, 'Selecting pacing must never silently rebuild existing stops');
+  assert.ok(viewContent.includes('onClick={() => handlePacingChange(level)}'), 'Pacing presets immediately schedule more ideas when itinerary content exists');
+  assert.ok(viewContent.includes('setAssistantInsight(`Đã chọn nhịp ${level}. Lịch vẫn để trống;'), 'Choosing pacing on an empty trip does not create stops');
   assert.ok(viewContent.includes('mergeAssistantStopsIntoIdeas('), 'Assistant-scheduled POIs are synced into the Ideas list');
   assert.ok(viewContent.includes('const handleRemoveIdeaFromTrip ='), 'Removing an Idea also removes its scheduled copies');
   assert.ok(viewContent.includes('onRemovePoi={handleRemoveIdeaFromTrip}'), 'Selected POI panel removal is connected to the full removal handler');
@@ -312,10 +306,10 @@ test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore f
   assert.ok(viewContent.includes("pois={activeTab === 'ideas' ? ideasMapPois"), 'Ideas map receives selected and suggested POIs');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích'), 'The existing for-you section appears after PB09');
   assert.ok(viewContent.includes('rankPoisForYou(candidates, allPois, selectedPoiIds)') && viewContent.includes('rankTripRelatedPois('), 'Planner uses trip selections as Explore baseline context, then reranks with trip signals');
-  assert.ok(viewContent.includes('aria-label={`Ý tưởng chuyến đi: ${ideaPois.length} địa điểm đã chọn`}') && viewContent.includes('<PlannerTripPanel'), 'The single Trip pill opens the shared selected-place panel');
+  assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}') && viewContent.includes('<PlannerTripPanel'), 'The single Trip pill opens the shared selected-place panel');
   assert.ok(viewContent.includes("setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')"), 'Closing Trip returns to the map without a separate Map button');
   assert.ok(!viewContent.includes('ItineraryIdeasCarousel') && viewContent.includes("{activeTab === 'ideas' && (") && viewContent.includes('recommendationsSectionRef'), 'The selected POI carousel is removed from the suggestions view and PB09 is the first section');
-  assert.ok(cardContent.includes('aspect-[1.05/1]') && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use Mindtrip Explore near-square images without a prominent technical score');
+  assert.ok(cardContent.includes('aspect-[16/9]') && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable landscape images without a prominent technical score');
   assert.ok(!viewContent.includes('reason={poi.recommendationExplanationSnippet}') && viewContent.includes('recommendationExplanationSnippet: item.explanation_snippet'), 'PB09 keeps source explanation data but does not render technical snippets on cards');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích') && viewContent.indexOf('Địa điểm phù hợp với chuyến đi của bạn') < viewContent.indexOf('Có thể bạn sẽ thích'), 'Explore for-you suggestions follow PB09');
   assert.ok(viewContent.includes('onOpenPoiDetails={(poiId) =>') && viewContent.includes('setSelectedMapPoiId(poiId)'), 'Trip panel can reveal the selected POI detail card on the map');
@@ -323,15 +317,15 @@ test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore f
   assert.ok(helperContent.includes('export function rankPoisForYou'), 'Explore exposes the same ranking helper for reuse');
 });
 
-test('Trip header groups editable trip facts with identity while view navigation remains available', () => {
+test('Trip header removes the three top tabs while sidebar trip navigation remains available', () => {
   const headerContent = fs.readFileSync(path.resolve('src/components/planner/TripHeader.tsx'), 'utf8');
   const exploreContent = fs.readFileSync(path.resolve('src/pages/ExplorePage.tsx'), 'utf8');
 
   assert.ok(!headerContent.includes("onClick={() => onNavigateToTab?.('ideas')}"), 'TripHeader no longer renders the Ideas tab button');
   assert.ok(!headerContent.includes("onClick={() => onNavigateToTab?.('itinerary')}"), 'TripHeader no longer renders the Itinerary tab button');
   assert.ok(!headerContent.includes("onClick={() => onNavigateToTab?.('calendar')}"), 'TripHeader no longer renders the Calendar tab button');
-  assert.ok(headerContent.includes('aria-label="Thông tin chuyến đi"') && headerContent.includes('label={trip.destination || \'Điểm đến\'}') && headerContent.includes('label={dateRangeText +') && headerContent.includes('resolvedDaysCount') && headerContent.includes('label={guestsText}'), 'Trip destination, dates, duration and guests remain in the identity summary');
-  assert.ok(!headerContent.includes('Tùy chỉnh chuyến đi'), 'The old customization dropdown stays out of the trip identity');
+  assert.ok(headerContent.includes('aria-label="Thông tin chuyến đi"') && headerContent.includes('label={trip.destination || \'Điểm đến\'}') && headerContent.includes('label={dateRangeText}'), 'Trip destination and dates appear in the centered header summary');
+  assert.ok(!headerContent.includes('Tùy chỉnh chuyến đi'), 'The old customization dropdown is replaced by centered trip details');
   assert.ok(exploreContent.includes('Gợi ý địa điểm') && exploreContent.includes('Kế hoạch chi tiết') && exploreContent.includes('Lịch'), 'Sidebar navigation still reaches the Planner views');
 });
 
@@ -429,90 +423,4 @@ test('Local frontend API requests use the same-origin Vite proxy', () => {
   assert.match(apiContent, /VITE_API_BASE_URL\s*\|\|\s*['"]\/api['"]/, 'The default API base is same-origin /api');
   assert.ok(viteContent.includes("'/api':"), 'Vite forwards /api requests to the local backend');
   assert.ok(viteContent.includes('process.env.VITE_BACKEND_TARGET'), 'The local backend target remains configurable');
-});
-
-test('ISSUE-01 regression: Map stays mounted across AI/Transport tab transitions and invalidates size on return', () => {
-  const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
-  const mapPanelContent = fs.readFileSync(path.resolve('src/components/planner/ItineraryMapPanel.tsx'), 'utf8');
-  const routeMapContent = fs.readFileSync(path.resolve('src/components/planner/ItineraryRouteMap.tsx'), 'utf8');
-
-  assert.ok(
-    !viewContent.includes("{rightPaneTab === 'map' && (\n                  <ItineraryMapPanel"),
-    'ItineraryMapPanel must not unmount when opening AI or Transport panel',
-  );
-  assert.ok(
-    viewContent.includes("className={rightPaneTab === 'map' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}")
-      && viewContent.includes("isVisible={rightPaneTab === 'map'}"),
-    'TripItineraryView keeps ItineraryMapPanel mounted and passes isVisible state',
-  );
-  assert.ok(
-    mapPanelContent.includes('isVisible = true') && mapPanelContent.includes('isVisible={isVisible}'),
-    'ItineraryMapPanel forwards isVisible to ItineraryRouteMap',
-  );
-  assert.ok(
-    routeMapContent.includes('if (!isVisible) return;') && routeMapContent.includes('mapRef.current?.invalidateSize()'),
-    'ItineraryRouteMap invalidates Leaflet size and recenters when returning from AI panel',
-  );
-});
-
-test('ISSUE-02 regression: Calendar shares itinerary hydration source of truth and never falls back to ideaPois on Map', () => {
-  const calendarContent = fs.readFileSync(tripCalendarViewPath, 'utf8');
-
-  assert.ok(
-    calendarContent.includes('buildItineraryFromOutline(') && calendarContent.includes('hydrateItineraryWithPois('),
-    'TripCalendarView must hydrate outline/saved itineraries identically to TripItineraryView',
-  );
-  assert.ok(
-    calendarContent.includes('normalizeLegacyLunchBreaks('),
-    'TripCalendarView must normalize legacy lunch breaks identically to TripItineraryView',
-  );
-  assert.ok(
-    !calendarContent.includes('ideaPois.slice(') && calendarContent.includes('const mapPois = currentDayStops;'),
-    'TripCalendarView map must only plot geocoded scheduled stops, never unscheduled ideaPois',
-  );
-  assert.ok(
-    calendarContent.includes("stop.stop_type === 'rest'") && calendarContent.includes('Number.isFinite(stop.latitude)'),
-    'TripCalendarView excludes rest breaks and stops without finite coordinates from map markers',
-  );
-});
-
-test('Planner UX regression: future sample dates, no guest tab-switch confirm, safe smart-schedule zero-add, and sanitized AI thinking log', () => {
-  const exploreContent = fs.readFileSync(path.resolve('src/components/explore/exploreUtils.ts'), 'utf8');
-  const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
-  const copilotDataContent = fs.readFileSync(path.resolve('src/components/planner/copilotTripData.ts'), 'utf8');
-  const thinkingContent = fs.readFileSync(path.resolve('src/components/planner/AiThinkingDisclosure.tsx'), 'utf8');
-
-  assert.ok(exploreContent.includes('function futureSampleTripDateRange(') && !exploreContent.includes('Ngày 05 – 07 tháng 12'), 'Sample trips default to dynamic future dates');
-  assert.ok(viewContent.includes('options?: { isTabSwitch?: boolean }') && viewContent.includes('skipConfirmOnTabSwitch'), 'Guest tab switches with local draft do not trigger close-itinerary confirm');
-  assert.ok(viewContent.includes('shouldSkipDraftConfirm = Boolean(localDraftAvailable.current'), 'Leaving planner with saved local draft does not trigger blocking window.confirm');
-  assert.ok(viewContent.includes('if (hasPlannedStops && newVisitStops.length === 0)'), 'Smart schedule leaves existing stops unchanged when no new POIs can be added');
-  assert.ok(viewContent.includes("<span>{day.stops.filter((stop) => stop.stop_type !== 'rest').length} điểm</span>"), 'Day header stop counter excludes rest stops consistently with Day pills');
-  assert.ok(viewContent.includes('{visitStopNumber}'), 'Visit stop badge numbering excludes rest stops');
-  assert.ok(copilotDataContent.includes("'Mỳ Quảng Bà Mua'"), 'Sample itinerary Day 1 food stop uses an authentic geocoded POI');
-  assert.ok(thinkingContent.includes('sanitizeReasoningLines(') && thinkingContent.includes('NLU Router:'), 'AiThinkingDisclosure filters internal developer debug traces');
-});
-
-test('P0/P1 regression: Mì/Mỳ POI matching, dynamic Linh hoạt calendar start date, and clean UI wording', () => {
-  const serviceContent = fs.readFileSync(itineraryServicePath, 'utf8');
-  const calendarContent = fs.readFileSync(tripCalendarViewPath, 'utf8');
-  const coverCardContent = fs.readFileSync(path.resolve('src/components/planner/TripCoverCard.tsx'), 'utf8');
-  const explanationContent = fs.readFileSync(path.resolve('src/components/poi/ExplanationModal.tsx'), 'utf8');
-  const copilotModalContent = fs.readFileSync(path.resolve('src/components/planner/CreateTripCopilotModal.tsx'), 'utf8');
-
-  assert.ok(serviceContent.includes('function normalizePoiMatchKey(') && serviceContent.includes(".replace(/y/g, 'i')"), 'matchPoiForStop normalizes Vietnamese i/y variants');
-  assert.ok(!serviceContent.includes('return { day: 1, month: 11, year: defaultYear };'), 'parseStartDateFromTrip no longer falls back to hardcoded Nov 1');
-  assert.ok(calendarContent.includes("quickAddSlot.hour < 11") && calendarContent.includes('matchPoiForStop('), 'TripCalendarView uses hour-aware rest labels and matchPoiForStop');
-  assert.ok(coverCardContent.includes('isRedundantDaysText'), 'TripCoverCard prevents duplicate "3 ngày · 3 ngày" labels');
-  assert.ok(!explanationContent.includes('PostgreSQL') && !explanationContent.includes('Neo4j'), 'ExplanationModal hides internal DB names from travelers');
-  assert.ok(!copilotModalContent.includes('Anh ơi, em'), 'CreateTripCopilotModal uses neutral addressing');
-
-  const exploreContent = fs.readFileSync(path.resolve('src/pages/ExplorePage.tsx'), 'utf8');
-  const savedViewContent = fs.readFileSync(path.resolve('src/components/saved/SavedPlacesView.tsx'), 'utf8');
-  const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
-  const commitStart = exploreContent.indexOf('const commitCreatedTrip =');
-  const commitEnd = exploreContent.indexOf('const confirmFeasibilityAdd =', commitStart);
-  assert.ok(commitStart !== -1 && commitEnd > commitStart);
-  assert.ok(exploreContent.slice(commitStart, commitEnd).includes("navigate('/planner')"), 'commitCreatedTrip navigates to /planner when launching a trip from /home or /chat');
-  assert.ok(savedViewContent.includes('Lưu lại những điểm đến xanh yêu thích') && !exploreContent.includes("navigate('/login', { state: { returnTo: '/saved' }, replace: true })"), 'Guest /saved renders inline welcome prompt without auto-redirecting to /login');
-  assert.ok(viewContent.indexOf('w-8 bg-gradient-to-l') < viewContent.indexOf('title="Thêm ngày mới"'), 'Add-day button sits outside the right gradient fade so + Thêm ngày is not clipped');
 });

@@ -23,8 +23,6 @@ import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import PoiMap from '@/components/poi/PoiMap';
 import PoiImage from '@/components/ui/PoiImage';
-import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack, SmoothSegmentedTabs } from '@/components/ui';
-import '@/styles/discovery-workspaces.css';
 import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
@@ -88,7 +86,7 @@ function CollectionCoverCollage({
 
   if (count === 0) {
     return (
-      <span className="flex gt-collection-cover aspect-[4/3] w-full items-center justify-center rounded-2xl bg-neutral-100 border border-neutral-200/80 text-neutral-500 transition group-hover:bg-neutral-200/60">
+      <span className="flex aspect-square w-full items-center justify-center rounded-2xl bg-neutral-100 border border-neutral-200/80 text-neutral-500 transition group-hover:bg-neutral-200/60">
         <Heart size={32} strokeWidth={1.6} aria-hidden="true" />
       </span>
     );
@@ -96,7 +94,7 @@ function CollectionCoverCollage({
 
   if (count === 1) {
     return (
-      <span className="block gt-collection-cover aspect-[4/3] w-full overflow-hidden rounded-2xl bg-neutral-100 ">
+      <span className="block aspect-square w-full overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-neutral-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.05)] group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.09)] transition-shadow">
         <PoiImage
           src={validImages[0]}
           alt=""
@@ -109,7 +107,7 @@ function CollectionCoverCollage({
 
   if (count === 2) {
     return (
-      <span className="grid gt-collection-cover aspect-[4/3] w-full grid-cols-2 gap-0.5 overflow-hidden rounded-2xl bg-white ">
+      <span className="grid aspect-square w-full grid-cols-2 gap-0.5 overflow-hidden rounded-2xl bg-white ring-1 ring-neutral-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.05)] group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.09)] transition-shadow">
         {validImages.map((src, index) => (
           <PoiImage
             key={`${src}-${index}`}
@@ -125,7 +123,7 @@ function CollectionCoverCollage({
 
   if (count === 3) {
     return (
-      <span className="grid gt-collection-cover aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-white ">
+      <span className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-white ring-1 ring-neutral-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.05)] group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.09)] transition-shadow">
         {validImages.map((src, index) => (
           <span
             key={`${src}-${index}`}
@@ -144,7 +142,7 @@ function CollectionCoverCollage({
   }
 
   return (
-    <span className="grid gt-collection-cover aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-white ">
+    <span className="grid aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-white ring-1 ring-neutral-200/90 shadow-[0_2px_10px_rgba(0,0,0,0.05)] group-hover:shadow-[0_8px_22px_rgba(0,0,0,0.09)] transition-shadow">
       {validImages.map((src, index) => (
         <PoiImage
           key={`${src}-${index}`}
@@ -175,43 +173,35 @@ function CollectionNameDialog({
 }) {
   const [name, setName] = useState(initialName);
   return (
-    <AppModalShell
-      title={title}
-      titleId="collection-dialog-title"
-      maxWidthClass="max-w-md"
-      onClose={onCancel}
-      footer={
-        <>
-          <AppPillButton
-            variant="ghost"
-            size="md"
-            onClick={onCancel}
-            disabled={saving}
-            className="min-h-11 px-4 text-sm"
-          >
-            Hủy
-          </AppPillButton>
-          <AppPillButton
-            type="submit"
-            form="saved-collection-name-form"
-            variant="primary"
-            size="md"
-            disabled={saving || !name.trim()}
-            className="min-h-11 px-5 text-sm"
-            icon={saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : undefined}
-          >
-            Lưu
-          </AppPillButton>
-        </>
-      }
+    <div
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4 animate-fadeIn"
+      role="presentation"
+      onClick={onCancel}
     >
       <form
-        id="saved-collection-name-form"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="collection-dialog-title"
+        onClick={(e) => e.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
           onSave(name.trim());
         }}
+        className="w-full max-w-md rounded-3xl border border-neutral-200 bg-white p-6 shadow-2xl"
       >
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <h2 id="collection-dialog-title" className="text-lg font-bold text-neutral-950">
+            {title}
+          </h2>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label="Đóng"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            <X size={19} aria-hidden="true" />
+          </button>
+        </div>
         <label htmlFor="collection-name" className="mb-1.5 block text-sm font-semibold text-neutral-800">
           Tên bộ sưu tập
         </label>
@@ -229,8 +219,26 @@ function CollectionNameDialog({
             {error}
           </p>
         )}
+        <div className="mt-6 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={saving}
+            className="min-h-11 rounded-xl px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50"
+          >
+            Hủy
+          </button>
+          <button
+            type="submit"
+            disabled={saving || !name.trim()}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-neutral-950 px-5 text-sm font-semibold text-white hover:bg-neutral-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50"
+          >
+            {saving && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+            <span>Lưu</span>
+          </button>
+        </div>
       </form>
-    </AppModalShell>
+    </div>
   );
 }
 
@@ -239,15 +247,11 @@ export default function SavedPlacesView({
   onToggleAddTrip,
   onAddAlbumToTrip,
   onBuildTripFromCollection,
-  onNavigateToLogin,
-  onNavigateToExplore,
 }: {
   addedTrips?: Set<string>;
   onToggleAddTrip?: (poiId: string) => void;
   onAddAlbumToTrip?: (poiIds: string[], albumName: string) => void;
   onBuildTripFromCollection?: (collectionId: string, collectionName: string, places: Poi[]) => void;
-  onNavigateToLogin?: () => void;
-  onNavigateToExplore?: () => void;
 }) {
   const {
     places,
@@ -269,6 +273,7 @@ export default function SavedPlacesView({
   const [fullDetailPoi, setFullDetailPoi] = useState<Poi | null>(null);
   const [hoveredPoiId, setHoveredPoiId] = useState<string | null>(null);
   const [modalCity, setModalCity] = useState<'all' | 'Đà Nẵng' | 'Huế'>('all');
+  const [showModalCityDropdown, setShowModalCityDropdown] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
   const [modalCategory, setModalCategory] = useState<string>('for-you');
   const [showAddPlaceDialog, setShowAddPlaceDialog] = useState(false);
@@ -296,7 +301,6 @@ export default function SavedPlacesView({
   const naming = useRef<ReturnType<typeof requests.current.start> | null>(null);
   const deleting = useRef<ReturnType<typeof requests.current.start> | null>(null);
   const [collectionScope, setCollectionScope] = useState('');
-  const [hasSessionToken, setHasSessionToken] = useState(() => Boolean(getSavedAccessToken()));
   const currentCollectionScope = JSON.stringify([getSavedAccessToken(), selectedCollectionId]);
 
   useEffect(() => {
@@ -304,7 +308,6 @@ export default function SavedPlacesView({
     let accountToken = getSavedAccessToken();
     const onAuthChange = () => {
       accountToken = getSavedAccessToken();
-      setHasSessionToken(Boolean(accountToken));
       scope.reset();
       setSelectedCollectionId(null); setCollectionPlaces([]); setSelectedPoiId(null);
       setFullDetailPoi(null); setHoveredPoiId(null); setDialog(null); setDeleteConfirm(null);
@@ -573,12 +576,12 @@ export default function SavedPlacesView({
   const title = isCollectionDetail ? selectedCollection?.name : 'Đã lưu';
 
   return (
-    <main className="gt-saved-workspace relative h-full min-w-0 flex-1 bg-white flex overflow-hidden">
+    <main className="relative h-full min-w-0 flex-1 bg-white flex overflow-hidden">
       {/* 1. LEFT / MAIN CONTENT COLUMN */}
       <div
         className={
           isCollectionDetail
-            ? `${mobileMapOpen ? 'hidden lg:flex' : 'flex'} gt-saved-detail-list w-full shrink-0 h-full bg-white flex-col border-r border-neutral-200/80 overflow-y-auto auto-hide-scrollbar`
+            ? `${mobileMapOpen ? 'hidden lg:flex' : 'flex'} w-full lg:w-[640px] shrink-0 h-full bg-white flex-col border-r border-neutral-200/80 overflow-y-auto auto-hide-scrollbar select-none`
             : 'mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8 xl:px-10 lg:py-9 overflow-y-auto auto-hide-scrollbar pb-28 md:pb-16'
         }
       >
@@ -743,52 +746,78 @@ export default function SavedPlacesView({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc danh mục trong bộ sưu tập">
-                <AppPillButton
-                  variant="secondary"
-                  size="sm"
-                  active={categoryFilter === 'all'}
-                  aria-pressed={categoryFilter === 'all'}
-                  className="gt-tabular"
-                  onClick={() => setCategoryFilter('all')}
-                >
-                  Tất cả ({normalizedCollectionPlaces.length})
-                </AppPillButton>
+              <select
+                aria-label="Lọc danh mục trong bộ sưu tập"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value as PoiCategory | 'all')}
+                className="h-10 rounded-full border border-neutral-300 bg-white px-3.5 text-xs font-medium text-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
+              >
+                <option value="all">Tất cả ({normalizedCollectionPlaces.length})</option>
                 {categories.map((c) => (
-                  <AppPillButton
-                    key={c}
-                    variant="secondary"
-                    size="sm"
-                    active={categoryFilter === c}
-                    aria-pressed={categoryFilter === c}
-                    onClick={() => setCategoryFilter((current) => (current === c ? 'all' : c))}
-                  >
+                  <option key={c} value={c}>
                     {categoryLabels[c]}
-                  </AppPillButton>
+                  </option>
                 ))}
-              </div>
+              </select>
             </div>
           </header>
         ) : (
           /* ─── AIRBNB WISHLISTS TOP HEADER ─── */
           <header className="mb-6 space-y-5">
-            <AppSectionHeader as="h1" title="Đã lưu"
-              subtitle={`${places.length} địa điểm yêu thích · ${collections.length} bộ sưu tập`}
-              actions={<AppPillButton variant="primary" onClick={openCreateDialog} icon={<Plus size={16} />}>Tạo bộ sưu tập</AppPillButton>}
-            />
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-neutral-950 leading-tight">
+                  Đã lưu
+                </h1>
+                <p className="mt-1 text-sm text-neutral-600" aria-live="polite">
+                  {places.length} địa điểm yêu thích trong {collections.length} bộ sưu tập
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openCreateDialog}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+              >
+                <Plus size={18} aria-hidden="true" />
+                <span>Tạo bộ sưu tập</span>
+              </button>
+            </div>
 
             {/* Tabs + Pill Search Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-200 pb-3">
-              <div className="gt-saved-tabs overflow-x-auto no-scrollbar">
-                <SmoothSegmentedTabs<SavedTab> variant="underline" ariaLabel="Nội dung đã lưu" value={tab} onChange={setTab}
-                  options={[{ id: 'collections', label: `Bộ sưu tập (${collections.length})` }, { id: 'places', label: `Tất cả địa điểm (${places.length})` }]} />
+              <div className="flex items-center gap-6" role="tablist" aria-label="Nội dung đã lưu">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'collections'}
+                  onClick={() => setTab('collections')}
+                  className={`min-h-[44px] -mb-[13px] border-b-2 px-1 text-sm font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    tab === 'collections'
+                      ? 'border-neutral-950 text-neutral-950'
+                      : 'border-transparent text-neutral-600 hover:text-neutral-950'
+                  }`}
+                >
+                  Bộ sưu tập <span className="ml-1 font-medium text-neutral-600">({collections.length})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === 'places'}
+                  onClick={() => setTab('places')}
+                  className={`min-h-[44px] -mb-[13px] border-b-2 px-1 text-sm font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    tab === 'places'
+                      ? 'border-neutral-950 text-neutral-950'
+                      : 'border-transparent text-neutral-600 hover:text-neutral-950'
+                  }`}
+                >
+                  Tất cả địa điểm <span className="ml-1 font-medium text-neutral-600">({places.length})</span>
+                </button>
               </div>
 
-              <label className="flex min-h-[42px] w-full sm:w-80 items-center gap-2.5 rounded-2xl border border-neutral-200 bg-white px-4 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/20">
+              <label className="flex min-h-[42px] w-full sm:w-80 items-center gap-2.5 rounded-full border border-neutral-200 bg-white px-4 shadow-2xs focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/20">
                 <Search size={16} className="shrink-0 text-neutral-600" aria-hidden="true" />
                 <span className="sr-only">Tìm trong mục đã lưu</span>
                 <input
-                  aria-label="Tìm trong mục đã lưu"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={tab === 'collections' ? 'Tìm bộ sưu tập...' : 'Tìm địa điểm đã lưu...'}
@@ -813,43 +842,45 @@ export default function SavedPlacesView({
         {!isCollectionDetail && tab === 'places' && (
           <section
             aria-label="Bộ lọc địa điểm đã lưu"
-            className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+            className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <AppSegmentedTrack<SavedPlacesCityFilter>
-              ariaLabel="Lọc theo thành phố"
-              fullWidth={false}
-              size="md"
-              value={cityFilter}
-              onChange={setCityFilter}
-              options={[
-                { id: 'all', label: 'Tất cả' },
-                { id: 'danang', label: 'Đà Nẵng' },
-                { id: 'hue', label: 'Huế' },
-              ]}
-            />
+            <div className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-full bg-neutral-100 p-1" role="group" aria-label="Lọc theo thành phố">
+              {([['all', 'Tất cả'], ['danang', 'Đà Nẵng'], ['hue', 'Huế']] as const).map(
+                ([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={cityFilter === value}
+                    onClick={() => setCityFilter(value)}
+                    className={`min-h-[38px] rounded-full px-4 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      cityFilter === value
+                        ? 'bg-neutral-950 text-white shadow-2xs'
+                        : 'text-neutral-700 hover:bg-white hover:text-neutral-950'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </div>
 
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo danh mục">
-              <AppPillButton
-                variant="secondary"
-                size="sm"
-                active={categoryFilter === 'all'}
-                aria-pressed={categoryFilter === 'all'}
-                onClick={() => setCategoryFilter('all')}
+            <div className="flex items-center gap-2.5">
+              <label className="text-xs font-semibold text-neutral-700 shrink-0" htmlFor="saved-category-filter">
+                Danh mục:
+              </label>
+              <select
+                id="saved-category-filter"
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value as PoiCategory | 'all')}
+                className="min-h-[40px] w-full sm:w-auto sm:min-w-48 rounded-full border border-neutral-300 bg-white px-4 text-xs font-medium text-neutral-900 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
               >
-                Tất cả danh mục
-              </AppPillButton>
-              {categories.map((category) => (
-                <AppPillButton
-                  key={category}
-                  variant="secondary"
-                  size="sm"
-                  active={categoryFilter === category}
-                  aria-pressed={categoryFilter === category}
-                  onClick={() => setCategoryFilter((current) => (current === category ? 'all' : category))}
-                >
-                  {categoryLabels[category]}
-                </AppPillButton>
-              ))}
+                <option value="all">Tất cả danh mục</option>
+                {categories.map((category) => (
+                  <option key={category} value={category}>
+                    {categoryLabels[category]}
+                  </option>
+                ))}
+              </select>
             </div>
           </section>
         )}
@@ -858,7 +889,7 @@ export default function SavedPlacesView({
         <div className={isCollectionDetail ? 'px-4 sm:px-7 py-5 pb-28 lg:pb-12' : ''}>
           {loading ? (
             <div
-              className="gt-saved-collections grid"
+              className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
               aria-label="Đang tải nội dung đã lưu"
               aria-busy="true"
             >
@@ -988,36 +1019,6 @@ export default function SavedPlacesView({
                 })}
               </div>
             )
-          ) : !hasSessionToken && collections.length === 0 && places.length === 0 ? (
-            <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/45 flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
-              <div className="w-12 h-12 rounded-full bg-white border border-emerald-200 flex items-center justify-center mb-3 text-emerald-800">
-                <Heart size={22} aria-hidden="true" />
-              </div>
-              <h2 className="text-base font-bold text-neutral-950">
-                Lưu lại những điểm đến xanh yêu thích
-              </h2>
-              <p className="mt-1.5 max-w-md text-sm text-neutral-700 leading-relaxed">
-                Bạn đang xem ở chế độ Khách. Hãy đăng nhập để tạo bộ sưu tập riêng, đồng bộ điểm đã thích và xếp nhanh thành lịch trình.
-              </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                <AppPillButton
-                  variant="brand"
-                  size="md"
-                  className="min-h-[44px] px-5"
-                  onClick={() => (onNavigateToLogin ? onNavigateToLogin() : window.location.assign('/login'))}
-                >
-                  Đăng nhập để lưu &amp; đồng bộ
-                </AppPillButton>
-                <AppPillButton
-                  variant="secondary"
-                  size="md"
-                  className="min-h-[44px] px-5"
-                  onClick={() => (onNavigateToExplore ? onNavigateToExplore() : window.location.assign('/explore'))}
-                >
-                  Khám phá điểm đến
-                </AppPillButton>
-              </div>
-            </div>
           ) : tab === 'collections' ? (
             visibleCollections.length === 0 ? (
               <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
@@ -1039,8 +1040,8 @@ export default function SavedPlacesView({
                 </button>
               </div>
             ) : (
-              /* Responsive collection covers, separate from the POI grid. */
-              <div className="gt-saved-collections grid">
+              /* Airbnb Wishlists 4-column Square Card Grid */
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {visibleCollections.map((collection) => (
                   <button
                     key={collection.collection_id}
@@ -1058,7 +1059,7 @@ export default function SavedPlacesView({
                       collectionId={collection.collection_id}
                       images={collection.cover_images}
                     />
-                    <span className="gt-collection-name mt-3 block text-[15px] font-semibold text-neutral-950 group-hover:text-emerald-800 transition-colors">
+                    <span className="mt-2.5 block truncate text-[15px] font-semibold text-neutral-950 group-hover:text-emerald-800 transition-colors">
                       {collection.name}
                     </span>
                     <span className="mt-0.5 block text-xs font-medium text-neutral-600">
@@ -1108,7 +1109,7 @@ export default function SavedPlacesView({
               <p className="mb-4 text-xs font-semibold text-neutral-600" aria-live="polite">
                 Hiển thị {filteredPlaces.length} / {places.length} địa điểm đã lưu
               </p>
-              <div className="gt-saved-pois grid">
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {filteredPlaces.map((poi, index) => (
                   <ExplorePoiCard
                     key={poi.id}
@@ -1261,69 +1262,114 @@ export default function SavedPlacesView({
 
       {/* ─── MODAL: ADD PLACES TO COLLECTION (Airbnb-aligned, Responsive & WCAG Compliant) ─── */}
       {showAddPlaceDialog && selectedCollection && (
-        <AppModalShell
-          title={`Thêm địa điểm vào ${selectedCollection.name}`}
-          titleId="add-place-modal-title"
-          maxWidthClass="max-w-[780px]"
-          onClose={() => setShowAddPlaceDialog(false)}
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/50 backdrop-blur-[2px] py-4 px-3 sm:py-6 sm:px-4 animate-fadeIn select-none"
+          onClick={() => setShowAddPlaceDialog(false)}
         >
-          <div className="space-y-4">
-            {/* Search Pill + Unified City Track */}
-            <div className="sticky -top-5 z-10 bg-white/95 backdrop-blur-md -mx-5 sm:-mx-7 px-5 sm:px-7 pt-1 pb-3 space-y-3 border-b border-neutral-100">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                <AppSegmentedTrack<'all' | 'Đà Nẵng' | 'Huế'>
-                  ariaLabel="Chọn thành phố trong kho địa điểm"
-                  fullWidth={false}
-                  size="md"
-                  value={modalCity}
-                  onChange={setModalCity}
-                  options={[
-                    { id: 'all', label: 'Tất cả' },
-                    { id: 'Đà Nẵng', label: 'Đà Nẵng' },
-                    { id: 'Huế', label: 'Huế' },
-                  ]}
-                />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-place-modal-title"
+            className="relative bg-white w-[780px] max-w-[calc(100vw-24px)] h-[calc(100vh-48px)] max-h-[820px] rounded-3xl shadow-2xl flex flex-col border border-neutral-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="relative h-16 shrink-0 border-b border-neutral-200 bg-white flex items-center justify-between px-5 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setShowAddPlaceDialog(false)}
+                aria-label="Đóng"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100 transition cursor-pointer"
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+              <h3 id="add-place-modal-title" className="font-bold text-base text-neutral-950 truncate max-w-[70%]">
+                Thêm địa điểm vào {selectedCollection.name}
+              </h3>
+              <span className="w-10" aria-hidden="true" />
+            </div>
 
-                <div className="flex-1 min-w-[200px] relative flex items-center">
-                  <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 pointer-events-none" aria-hidden="true" />
-                  <input
-                    type="text"
-                    name="add_place_search"
-                    aria-label="Tìm kiếm địa điểm để thêm vào bộ sưu tập"
-                    value={modalSearch}
-                    onChange={(e) => setModalSearch(e.target.value)}
-                    placeholder="Tìm kiếm địa điểm, homestay, quán ăn…"
-                    className="w-full h-[40px] pl-10 pr-9 bg-neutral-100 focus:bg-white text-sm placeholder:text-neutral-500 text-neutral-950 rounded-full border border-transparent focus:border-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 transition"
-                  />
-                  {modalSearch && (
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 pb-10 auto-hide-scrollbar">
+              {/* Search Pill + City Dropdown */}
+              <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-md pt-4 pb-3 space-y-3 border-b border-neutral-100">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
                     <button
                       type="button"
-                      aria-label="Xóa từ khóa"
-                      onClick={() => setModalSearch('')}
-                      className="absolute right-3 text-neutral-500 hover:text-neutral-900 cursor-pointer"
+                      onClick={() => setShowModalCityDropdown((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-full border border-neutral-300 bg-white hover:border-neutral-950 text-xs font-semibold text-neutral-900 transition cursor-pointer"
                     >
-                      <X size={15} aria-hidden="true" />
+                      <span>{modalCity === 'all' ? 'Đà Nẵng & Huế' : modalCity}</span>
+                      <i className="ph ph-caret-down text-xs text-neutral-600" aria-hidden="true" />
                     </button>
-                  )}
+                    {showModalCityDropdown && (
+                      <div className="absolute top-12 left-0 bg-white shadow-xl border border-neutral-200 rounded-2xl py-1.5 w-52 z-50">
+                        {(['all', 'Đà Nẵng', 'Huế'] as const).map((cityOpt) => (
+                          <button
+                            key={cityOpt}
+                            type="button"
+                            onClick={() => {
+                              setModalCity(cityOpt);
+                              setShowModalCityDropdown(false);
+                            }}
+                            className={`w-full text-left px-4 py-2.5 text-xs hover:bg-neutral-50 flex items-center justify-between cursor-pointer ${
+                              modalCity === cityOpt ? 'font-bold text-neutral-950' : 'text-neutral-700'
+                            }`}
+                          >
+                            <span>{cityOpt === 'all' ? 'Tất cả (Đà Nẵng & Huế)' : cityOpt}</span>
+                            {modalCity === cityOpt && <Check size={14} className="text-emerald-800" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 min-w-[200px] relative flex items-center">
+                    <Search className="w-4 h-4 text-neutral-500 absolute left-3.5 pointer-events-none" aria-hidden="true" />
+                    <input
+                      type="text"
+                      name="add_place_search"
+                      aria-label="Tìm kiếm địa điểm để thêm vào bộ sưu tập"
+                      value={modalSearch}
+                      onChange={(e) => setModalSearch(e.target.value)}
+                      placeholder="Tìm kiếm địa điểm, homestay, quán ăn…"
+                      className="w-full h-[42px] pl-10 pr-9 bg-neutral-100 focus:bg-white text-sm placeholder:text-neutral-500 text-neutral-950 rounded-full border border-transparent focus:border-neutral-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 transition"
+                    />
+                    {modalSearch && (
+                      <button
+                        type="button"
+                        aria-label="Xóa từ khóa"
+                        onClick={() => setModalSearch('')}
+                        className="absolute right-3 text-neutral-500 hover:text-neutral-900 cursor-pointer"
+                      >
+                        <X size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Category Tabs */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5 no-scrollbar">
+                  {MODAL_CATEGORY_TABS.map((tabItem) => {
+                    const isActive = modalCategory === tabItem.id;
+                    return (
+                      <button
+                        key={tabItem.id}
+                        type="button"
+                        onClick={() => setModalCategory(tabItem.id)}
+                        className={`whitespace-nowrap min-h-[36px] px-3.5 text-xs rounded-full transition cursor-pointer shrink-0 flex items-center justify-center ${
+                          isActive
+                            ? 'bg-neutral-950 text-white font-semibold shadow-2xs'
+                            : 'bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-950 font-medium'
+                        }`}
+                      >
+                        {tabItem.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-
-              {/* Category Tabs */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-                {MODAL_CATEGORY_TABS.map((tabItem) => (
-                  <AppPillButton
-                    key={tabItem.id}
-                    variant="secondary"
-                    size="sm"
-                    active={modalCategory === tabItem.id}
-                    aria-pressed={modalCategory === tabItem.id}
-                    onClick={() => setModalCategory(tabItem.id)}
-                  >
-                    {tabItem.label}
-                  </AppPillButton>
-                ))}
-              </div>
-            </div>
 
               {/* Loading / Error Banner inside Add Modal */}
               {directoryLoading && (
@@ -1429,8 +1475,9 @@ export default function SavedPlacesView({
                   })
                 )}
               </div>
+            </div>
           </div>
-        </AppModalShell>
+        </div>
       )}
 
       {dialog && (

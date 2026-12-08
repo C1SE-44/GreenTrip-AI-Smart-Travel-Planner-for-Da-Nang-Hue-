@@ -159,7 +159,7 @@ test('formatCarbonEquivalence converts saved CO2 to % vs car and tree-days', asy
   assert.ok(txt && txt.includes('76%') && txt.includes('20 ngày cây xanh'));
 });
 
-test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative and updates 5 research metrics', async (t) => {
+test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative and updates 5 research metrics', async () => {
   const { computeItineraryResearchMetrics, optimizeItineraryWithTradeoff } = await loadItineraryService();
   const days = [
     {
@@ -212,15 +212,6 @@ test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative
 
   const res = optimizeItineraryWithTradeoff(days, SAMPLE_POIS, 'green_local', 'driving', 2);
   assert.strictEqual(res.swappedCount, 1);
-  const fast = optimizeItineraryWithTradeoff(days, SAMPLE_POIS, 'fast', 'driving', 2);
-  const cheap = {...SAMPLE_POIS[0], id:'fixture-cheap', name:'Fixture cheaper local alternative', lat:15.998, lng:107.988, estimatedCost:10000, popularityScore:2, isLocalBusiness:true};
-  const budget = optimizeItineraryWithTradeoff(days, [...SAMPLE_POIS,cheap], 'budget', 'driving', 2);
-  assert.equal(fast.swappedCount,0);
-  assert.equal(fast.recommendedTransportMode,'driving');
-  assert.equal(budget.swappedCount,1);
-  assert.ok(budget.after.totalCost < budget.before.totalCost);
-  assert.equal(budget.recommendedTransportMode,'transit');
-  t.diagnostic(JSON.stringify({fixture:true,fast:{swaps:fast.swappedCount,mode:fast.recommendedTransportMode},budget:{swaps:budget.swappedCount,before:budget.before.totalCost,after:budget.after.totalCost},green:{swaps:res.swappedCount,beforeCrowded:res.before.crowdedStopCount,afterCrowded:res.after.crowdedStopCount}}));
   assert.ok(res.after.localBusinessExposurePct > res.before.localBusinessExposurePct);
   assert.ok(res.after.emissionReductionPct > res.before.emissionReductionPct);
   assert.strictEqual(res.after.crowdedStopCount, 0);

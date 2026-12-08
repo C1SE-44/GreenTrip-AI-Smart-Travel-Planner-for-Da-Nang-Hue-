@@ -76,7 +76,7 @@ const PACKAGE_DEFINITIONS: TripPackageDefinition[] = [
     days: [
       { city: 'Đà Nẵng', theme: 'Ẩm thực địa phương và chợ truyền thống', stops: [
         { names: ['Chợ Cồn'], timeSlot: '08:30 - 10:00' },
-        { names: ['Mì Quảng Bà Mua', 'Mỳ Quảng Bà Mua'], timeSlot: '11:00 - 12:00' },
+        { names: ['Mì Quảng Bà Mua'], timeSlot: '11:00 - 12:00' },
         { names: ['Bánh Tráng Kẹp Dì Hoa'], timeSlot: '15:30 - 16:30' },
       ] },
       { city: 'Đà Nẵng', theme: 'Biển và hải sản', stops: [
@@ -663,7 +663,7 @@ const PACKAGE_DEFINITIONS: TripPackageDefinition[] = [
       ] },
       { city: 'Đà Nẵng', theme: 'Biển và món ăn địa phương', stops: [
         { names: ['Bãi Biển Non Nước'], timeSlot: '08:00 - 10:00' },
-        { names: ['Mì Quảng Bà Mua', 'Mỳ Quảng Bà Mua'], timeSlot: '11:30 - 12:30' },
+        { names: ['Mì Quảng Bà Mua'], timeSlot: '11:30 - 12:30' },
         { names: ['Cầu Rồng'], timeSlot: '17:00 - 18:00' },
       ] },
     ],
@@ -682,9 +682,6 @@ function destinationCoverImage(destination: TripPackageDefinition['destination']
 }
 
 const CURATED_PACKAGE_POIS = normalizePois(curatedPackagePoiRecords as unknown as BackendPoiItem[]);
-const CURATED_POI_ID_BY_CITY_NAME = new Map<string, string>(
-  CURATED_PACKAGE_POIS.map((poi) => [`${poi.city}::${normalizeName(poi.name)}`, poi.id]),
-);
 
 /** Keeps package source records available when a local API/DB has not loaded them yet. */
 export function mergeTripPackagePois(pois: Poi[]): Poi[] {
@@ -703,22 +700,11 @@ export function mergeTripPackagePois(pois: Poi[]): Poi[] {
     const apiImages = [poi.image, ...(poi.gallery || [])].filter((image) => !isGenericFallbackImage(image));
     const image = curatedImages[0] || apiImages[0] || poi.image;
     const gallery = [...new Set([...curatedImages.slice(1), ...apiImages.filter((candidate) => candidate !== image)])];
-    const phoneNumber = poi.phone_number?.trim() ? poi.phone_number : curatedPoi.phone_number;
-    const websiteUrl = poi.website_url?.trim() ? poi.website_url : curatedPoi.website_url;
-    const email = poi.email?.trim() ? poi.email : curatedPoi.email;
-    const socialLinks =
-      poi.social_links && Object.keys(poi.social_links).length > 0
-        ? poi.social_links
-        : curatedPoi.social_links;
     mergedById.set(poi.id, {
       ...curatedPoi,
       ...poi,
       image,
       gallery: gallery.length > 0 ? gallery : undefined,
-      phone_number: phoneNumber,
-      website_url: websiteUrl,
-      email,
-      social_links: socialLinks,
     });
   });
 
@@ -731,32 +717,14 @@ function normalizeName(value: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
-    .replace(/y/g, 'i')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .replace(/\s+/g, ' ');
 }
 
-function findPoiByName(
-  pois: Poi[],
-  city: PoiCity,
-  names: string[],
-  poisById?: Map<string, Poi>,
-): Poi | undefined {
-  const normalizedNames = names.map(normalizeName);
-  const normalizedSet = new Set(normalizedNames);
-  const exactMatch = pois.find((poi) => poi.city === city && normalizedSet.has(normalizeName(poi.name)));
-  if (exactMatch) return exactMatch;
-
-  for (const candidateName of normalizedNames) {
-    const curatedId = CURATED_POI_ID_BY_CITY_NAME.get(`${city}::${candidateName}`);
-    if (!curatedId) continue;
-    const byId = poisById?.get(curatedId) ?? pois.find((poi) => poi.id === curatedId);
-    if (byId && byId.city === city) {
-      return byId;
-    }
-  }
-  return undefined;
+function findPoiByName(pois: Poi[], city: PoiCity, names: string[]): Poi | undefined {
+  const normalizedNames = new Set(names.map(normalizeName));
+  return pois.find((poi) => poi.city === city && normalizedNames.has(normalizeName(poi.name)));
 }
 
 function hasContactInfo(poi: Poi): boolean {
@@ -786,16 +754,13 @@ export function resolveTripPackages(
   });
 
   const availablePois = mergeTripPackagePois(pois);
-  const availablePoisById = new Map(availablePois.map((poi) => [poi.id, poi]));
   const resolvedPackages = PACKAGE_DEFINITIONS.flatMap((definition) => {
-    const stays = definition.stays.map((stay) =>
-      findPoiByName(availablePois, stay.city, stay.names, availablePoisById),
-    );
+    const stays = definition.stays.map((stay) => findPoiByName(availablePois, stay.city, stay.names));
     if (stays.some((stay) => !stay || stay.category !== 'luu-tru' || !hasContactInfo(stay))) return [];
 
     const resolvedDays = definition.days.map((day) => {
       const stops = day.stops.map((stop) => {
-        const poi = findPoiByName(availablePois, day.city, stop.names, availablePoisById);
+        const poi = findPoiByName(availablePois, day.city, stop.names);
         return poi && poi.category !== 'luu-tru' ? { ...stop, poi } : null;
       });
       if (stops.some((stop) => !stop)) return null;

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   getDeterministicImage,
-  isBlockedExternalImageUrl,
   type PoiCategory,
   type PoiCity,
 } from '@/data/pois';
@@ -65,8 +64,7 @@ export default function PoiImage({
     [poiName, alt, fallbackSeed, poiId, category, city]
   );
 
-  const rawSrc = src?.trim() || '';
-  const normalizedSrc = rawSrc && !isBlockedExternalImageUrl(rawSrc) ? rawSrc : '';
+  const normalizedSrc = src?.trim() || '';
   const [errorTier, setErrorTier] = useState<0 | 1 | 2>(() =>
     normalizedSrc ? 0 : fallbackMode === 'neutral' ? 2 : 1
   );

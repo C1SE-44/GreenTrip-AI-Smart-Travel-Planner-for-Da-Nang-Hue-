@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Heart, Loader2, Plus, X } from 'lucide-react';
 import type { Poi } from '@/data/pois';
-import { AppPillButton } from '@/components/ui';
+import Button from '@/components/ui/Button';
 import PoiImage from '@/components/ui/PoiImage';
 import {
   addPlaceToCollection,
@@ -209,14 +209,13 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
           ) : error && visibleCollections.length === 0 ? (
             <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-sm text-rose-950">
               <p>{error}</p>
-              <AppPillButton
-                variant="primary"
-                size="md"
+              <button
+                type="button"
                 onClick={() => void loadCollections()}
-                className="mt-3"
+                className="mt-3 min-h-[40px] px-4 rounded-full bg-neutral-950 text-white text-xs font-semibold hover:bg-neutral-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               >
                 Thử tải lại
-              </AppPillButton>
+              </button>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -307,38 +306,34 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-neutral-300 px-3.5 text-sm text-neutral-950 placeholder:text-neutral-500 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               />
               <div className="flex gap-2">
-                <AppPillButton
+                <Button
+                  type="button"
                   variant="ghost"
-                  size="md"
                   onClick={() => setCreating(false)}
                   disabled={creatingCollection}
-                  className="min-h-11 px-4 text-sm"
                 >
                   Hủy
-                </AppPillButton>
-                <AppPillButton
+                </Button>
+                <button
                   type="submit"
-                  variant="primary"
-                  size="md"
                   disabled={creatingCollection || !collectionName.trim()}
-                  className="min-h-11 px-5 text-sm"
-                  icon={creatingCollection ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : undefined}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50"
                 >
-                  Tạo &amp; lưu
-                </AppPillButton>
+                  {creatingCollection && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+                  <span>Tạo &amp; lưu</span>
+                </button>
               </div>
             </form>
           ) : (
-            <AppPillButton
-              variant="primary"
-              size="md"
+            <button
+              type="button"
               onClick={() => setCreating(true)}
               disabled={loading || creatingCollection}
-              className="min-h-12 w-full text-sm"
-              icon={<Plus size={18} aria-hidden="true" />}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-neutral-950 hover:bg-neutral-800 px-4 text-sm font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50"
             >
-              Tạo bộ sưu tập mới
-            </AppPillButton>
+              <Plus size={18} aria-hidden="true" />
+              <span>Tạo bộ sưu tập mới</span>
+            </button>
           )}
         </footer>
       </section>

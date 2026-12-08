@@ -152,7 +152,7 @@ test('GreenTrip planner flows in a real Chromium browser', { timeout: 180000 }, 
       await waitFor('document.body.innerText.includes("Vui chơi dưới nước")');
       let text = await evaluate('document.querySelector("[role=dialog]").innerText');
       assert.ok(text.includes('Bạn chọn Biển'));
-      assert.ok(text.includes('Thông tin được đối chiếu từ hệ thống điểm đến xanh GreenTrip.'));
+      assert.ok(text.includes('Nguồn dữ kiện: quan hệ được đọc từ Neo4j Knowledge Graph.'));
       assert.ok(!/PB09|TF-IDF|Cosine/i.test(text));
       assert.ok(text.indexOf('Bạn chọn Biển') < text.indexOf('Thông tin về địa điểm'), 'Evidence appears before general graph facts');
       assert.equal(await evaluate('document.querySelector("details")?.open'), false, 'Score details start collapsed');
@@ -192,8 +192,8 @@ test('GreenTrip planner flows in a real Chromium browser', { timeout: 180000 }, 
       await navigate('component=personalized&source=POSTGRESQL_FALLBACK');
       await waitFor('document.body.innerText.includes("Ẩm thực")');
       const text = await evaluate('document.querySelector("[role=dialog]").innerText');
-      assert.ok(text.includes('Thông tin tổng hợp từ danh mục điểm đến Đà Nẵng – Huế đã rà soát.'));
-      assert.ok(!text.includes('Thông tin được đối chiếu từ hệ thống điểm đến xanh GreenTrip.'));
+      assert.ok(text.includes('Nguồn dự phòng: dữ liệu PostgreSQL.'));
+      assert.ok(!text.includes('Nguồn dữ kiện: quan hệ được đọc từ Neo4j Knowledge Graph.'));
       assert.ok(!text.includes('Bạn chọn Biển'));
     });
     await t.test('Planner uses PB09 ID and snippet for the selected POI', async () => {

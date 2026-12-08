@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Check, Coffee, Compass, Loader2, MapPin, Utensils } from 'lucide-react';
+import { Calendar, Check, Coffee, Compass, Loader2, MapPin, Sparkles, Utensils, X } from 'lucide-react';
 import { evaluateLocalAuthentic, normalizePoi, type Poi } from '@/data/pois';
-import { AppModalShell, AppPillButton } from '@/components/ui';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { getCollectionPlaces, type SavedPlaceCollection } from '@/services/savedPlaces';
 import type { TripItinerary } from '@/services/itineraryService';
@@ -255,38 +254,45 @@ export default function BuildTripFromCollectionModal({
   };
 
   return (
-    <AppModalShell
-      title="Sắp xếp đúng các địa điểm bạn đã thích"
-      titleId="build-from-collection-title"
-      eyebrow="Xếp lịch từ Kho đã lưu"
-      subtitle="Không tự bịa điểm tham quan ngoài bộ sưu tập · Tự gom cụm theo thành phố & quãng đường ngắn nhất"
-      maxWidthClass="max-w-[700px]"
-      closeLabel="Đóng hộp thoại xếp lịch từ bộ sưu tập"
-      onClose={onClose}
-      footer={
-        <div className="flex w-full items-center justify-between gap-3">
-          <AppPillButton
-            variant="secondary"
-            size="md"
-            onClick={onClose}
-            className="min-h-[42px] px-4"
-          >
-            Hủy
-          </AppPillButton>
-          <AppPillButton
-            variant="brand"
-            size="md"
-            disabled={submitting || loadingPlaces || collectionPois.length === 0}
-            onClick={() => void handleConfirm()}
-            className="min-h-[42px] px-5 font-bold"
-            icon={submitting ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : undefined}
-          >
-            Tạo lịch trình từ bộ sưu tập
-          </AppPillButton>
-        </div>
-      }
+    <div
+      className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-2 sm:p-4"
+      role="presentation"
+      onClick={onClose}
     >
-      <div className="space-y-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="build-from-collection-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[700px] max-h-[92vh] bg-white rounded-3xl border border-neutral-200 shadow-2xl flex flex-col overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-neutral-200 bg-emerald-50/40 flex items-start justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-800">
+              <Sparkles size={14} aria-hidden="true" />
+              <span>Xếp lịch từ Kho đã lưu</span>
+            </span>
+            <h2
+              id="build-from-collection-title"
+              className="text-lg font-extrabold text-neutral-950 mt-0.5 leading-snug"
+            >
+              Sắp xếp đúng các địa điểm bạn đã thích
+            </h2>
+            <p className="text-xs text-neutral-600 mt-0.5">
+              Không tự bịa điểm tham quan ngoài bộ sưu tập · Tự gom cụm theo thành phố &amp; quãng đường ngắn nhất
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng hộp thoại xếp lịch từ bộ sưu tập"
+            className="min-h-[44px] min-w-[44px] rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-700 hover:text-neutral-950 flex items-center justify-center transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
           {collections.length === 0 && collectionPois.length === 0 ? (
             <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-6 text-center space-y-3">
               <p className="text-sm font-bold text-neutral-900">
@@ -296,16 +302,15 @@ export default function BuildTripFromCollectionModal({
                 Hãy khám phá các điểm đến xanh tại Đà Nẵng &amp; Huế và bấm thả tim để gom vào bộ sưu tập trước nhé.
               </p>
               {onNavigateToExplore && (
-                <div className="pt-1 flex justify-center">
-                  <AppPillButton
-                    variant="brand"
-                    size="md"
+                <div className="pt-1">
+                  <button
+                    type="button"
                     onClick={onNavigateToExplore}
-                    className="min-h-[42px] px-5"
-                    icon={<Compass size={14} aria-hidden="true" />}
+                    className="min-h-[44px] px-5 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    Đi tới trang Khám phá
-                  </AppPillButton>
+                    <Compass size={14} aria-hidden="true" />
+                    <span>Đi tới trang Khám phá</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -636,7 +641,27 @@ export default function BuildTripFromCollectionModal({
               )}
             </>
           )}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50/80 flex items-center justify-between gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-4 rounded-full border border-neutral-300 bg-white hover:bg-neutral-100 text-xs font-semibold text-neutral-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            disabled={submitting || loadingPlaces || collectionPois.length === 0}
+            onClick={() => void handleConfirm()}
+            className="min-h-[44px] px-5 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            {submitting && <Loader2 size={15} className="animate-spin" />}
+            <span>Tạo lịch trình từ bộ sưu tập</span>
+          </button>
+        </div>
       </div>
-    </AppModalShell>
+    </div>
   );
 }

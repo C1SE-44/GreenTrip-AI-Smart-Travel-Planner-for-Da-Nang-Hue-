@@ -1,11 +1,4 @@
-import PlannerSwitch from './PlannerSwitch';
-import PlannerModeNavigation from './PlannerModeNavigation';
-import PlannerEmptyOnboardingCard from './PlannerEmptyOnboardingCard';
-import type { PlannerPreviewStopData } from './PlannerMapPoiSheet';
-import { buildAutoDayTheme, getDayColor, stepPreviewStopIndex } from './plannerDayPalette';
-import { AppPillButton } from '@/components/ui';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -28,9 +21,13 @@ import {
   FileText,
   Pencil,
   Lightbulb,
+  ExternalLink,
   MapPin,
   AlertTriangle,
   Route as RouteIcon,
+  Bike,
+  Bus,
+  Footprints,
   CloudRain,
   RotateCcw,
   Share2,
@@ -38,7 +35,6 @@ import {
   Sparkles,
   Briefcase,
   SlidersHorizontal,
-  Search,
 } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
 import { rankPoisForYou } from '@/components/explore/exploreUtils';
@@ -57,6 +53,7 @@ import {
   type Poi,
   type PoiCategory,
   type PoiCity,
+  computeGreenScoreBreakdown,
   evaluateCrowdProfile,
   evaluateLocalAuthentic,
   getDeterministicImage,
@@ -69,9 +66,8 @@ import {
 import { getPoisByIds } from '@/services/poi';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
-import EcoPackingChecklistModal from '@/components/planner/EcoPackingChecklistModal';
-import { downloadTripIcs } from '@/utils/tripExportAndChecklist';
-import TripNotificationsButton from '@/components/planner/TripNotificationsButton';
+import { TripExportToolbar } from '@/components/planner/EcoPackingChecklistModal';
+import CentralVietnamAdvisoryBanner from '@/components/planner/CentralVietnamAdvisoryBanner';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
 import { extractTripMetadata } from '@/utils/accountTrips';
 import {
@@ -91,6 +87,7 @@ import {
   stopFromPoi,
   alignItineraryToTrip,
   normalizeLegacyLunchBreaks,
+  distanceKm,
   minutesFromTime,
   findRestSlot,
   insertRestInOrder,
@@ -110,6 +107,7 @@ import {
   isPoiOutdoor,
   suggestIndoorAlternativesForDay,
   suggestNearbyAlternativesForStop,
+  getStopShortReason,
   computeTripBudgetSummary,
   computeTripBudgetBreakdown,
   computeDayFatigue,
@@ -131,18 +129,16 @@ import {
 import {
   getPoiImage,
   getPoiVisitDurationMinutes,
+  getGoogleMapsDirectionsUrl,
   displayDateVi,
-  formatCategoryLabel,
   formatTripDateRange,
 } from './tripItineraryUtils';
 import ItineraryCarbonBudgetPanel from './ItineraryCarbonBudgetPanel';
-import TransportOptionsPanel, { useTransportWorkspace } from './TransportOptionsPanel';
-import { TransportContext } from './transportContext';
-import TransportSegmentRow from './TransportSegmentRow';
-import { computeTripHybridMetrics, type DayMeasuredRoute } from './tripRouteMetrics';
+import TransportOptionsPanel from './TransportOptionsPanel';
 import ItineraryMapPanel from './ItineraryMapPanel';
 import ItineraryAddPlacesModal from './ItineraryAddPlacesModal';
 import TripDayEditorModal from './TripDayEditorModal';
+import ExpiredTripBanner from './ExpiredTripBanner';
 import TripHeader from './TripHeader';
 import { TripWhereModal, TripWhenModal, TripWhoModal } from './TripParameterModals';
 import TripBudgetModal from './TripBudgetModal';
@@ -155,6 +151,7 @@ import type { RecommendationScoreBreakdown } from '@/services/recommendations';
 import { exportTripPdf, type ValidatedTripData } from '@/services/tripService';
 import RecommendationPoiCard from './RecommendationPoiCard';
 import PlannerTripPanel from './PlannerTripPanel';
+import PlannerOutlineRail, { type PlannerOutlineDay } from './PlannerOutlineRail';
 import {
   addSubmittedTripSearch,
   addViewedTripPoi,
@@ -291,44 +288,6 @@ function poiMatchesDestination(poi: Poi, destination: string): boolean {
   return (!includesDaNang && !includesHue) || (includesDaNang && inDaNang) || (includesHue && inHue);
 }
 
-type IdeasCategoryFilter = 'all' | 'sightseeing' | 'dining' | 'cafe' | 'lodging';
-
-const IDEAS_CATEGORY_PILLS: Array<{ id: IdeasCategoryFilter; label: string }> = [
-  { id: 'all', label: 'Dành cho bạn' },
-  { id: 'sightseeing', label: 'Tham quan' },
-  { id: 'dining', label: 'Ẩm thực' },
-  { id: 'cafe', label: 'Cà phê' },
-  { id: 'lodging', label: 'Lưu trú' },
-];
-
-function matchesIdeasFilter(poi: Poi, categoryFilter: IdeasCategoryFilter, searchQuery: string): boolean {
-  const query = searchQuery.trim().toLocaleLowerCase('vi-VN');
-  if (query) {
-    const haystack = `${poi.name} ${poi.city} ${poi.address || ''}`.toLocaleLowerCase('vi-VN');
-    if (!haystack.includes(query)) return false;
-  }
-  if (categoryFilter === 'all') return true;
-  const isCafe = poi.category !== 'luu-tru' && Boolean(
-    poi.sub_category?.includes('cafe')
-      || poi.sub_category?.includes('coffee')
-      || /coffee|cafe|cà phê|tiệm trà|workspace/i.test(poi.name),
-  );
-  if (categoryFilter === 'cafe') return isCafe;
-  if (categoryFilter === 'dining') return poi.category === 'quan-an' && !isCafe;
-  if (categoryFilter === 'lodging') return poi.category === 'luu-tru';
-  return poi.category === 'canh-quan' || poi.category === 'di-tich' || poi.category === 'chua';
-}
-
-function dayPeriodLabel(startTime?: string | null): string | null {
-  if (!startTime) return null;
-  const hour = Number(startTime.split(':')[0]);
-  if (!Number.isFinite(hour)) return null;
-  if (hour < 11) return 'Buổi sáng';
-  if (hour < 14) return 'Buổi trưa';
-  if (hour < 18) return 'Buổi chiều';
-  return 'Buổi tối';
-}
-
 export interface TripItineraryViewProps {
   trip: UserTrip;
   allPois?: Poi[];
@@ -344,8 +303,6 @@ export interface TripItineraryViewProps {
   onClose?: () => void;
   initialFocus?: 'ideas' | 'itinerary';
   activeTab?: 'ideas' | 'itinerary';
-  selectedDay?: number | 'all';
-  onSelectDay?: (day: number | 'all') => void;
   onOpenCopilot?: (plan: TripItinerary) => void;
   renderCopilotPanel?: (currentPlan: TripItinerary, onClose: () => void) => React.ReactNode;
   externalCopilotPlan?: TripItinerary | null;
@@ -366,8 +323,6 @@ export default function TripItineraryView({
   onClose,
   initialFocus,
   activeTab = 'itinerary',
-  selectedDay,
-  onSelectDay,
   onOpenCopilot,
   renderCopilotPanel,
   externalCopilotPlan,
@@ -429,8 +384,6 @@ export default function TripItineraryView({
   });
   // Keep the latest selection available to another click before React commits this render.
   const tripIdeasRef = useRef(tripIdeas);
-  const [ideasSearchQuery, setIdeasSearchQuery] = useState('');
-  const [ideasCategoryFilter, setIdeasCategoryFilter] = useState<IdeasCategoryFilter>('all');
   const [tripRecommendationSession, setTripRecommendationSession] = useState<{
     tripId: string;
     signals: TripRecommendationSignals;
@@ -459,7 +412,7 @@ export default function TripItineraryView({
   const detailReturnFocusRef = useRef<HTMLElement | null>(null);
   const detailDialogRef = useRef<HTMLDivElement | null>(null);
   const [isMobileDetailViewport, setIsMobileDetailViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false,
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false,
   );
   const [pacingOverride, setPacingOverride] = useState<'Relaxed' | 'Balanced' | 'Fast' | null>(null);
   const [assistantInsight, setAssistantInsight] = useState('');
@@ -629,18 +582,6 @@ export default function TripItineraryView({
 
   const [collapsedDays, setCollapsedDays] = useState<Set<number>>(new Set());
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
-
-  // Đóng Drawer Tùy chỉnh bằng phím Escape
-  useEffect(() => {
-    if (!showAdvancedOptions) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setShowAdvancedOptions(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showAdvancedOptions]);
   const [showEmptySchedulePrompt, setShowEmptySchedulePrompt] = useState(false);
   const [showDistances, setShowDistances] = useState(true);
   const [preferLocalAuthentic, setPreferLocalAuthentic] = useState(false);
@@ -662,43 +603,6 @@ export default function TripItineraryView({
   const [selectedMapPoiId, setSelectedMapPoiId] = useState<string | null>(null);
   const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [rightPaneTab, setRightPaneTab] = useState<'map' | 'transport' | 'ai'>('map');
-  const [showTripMenu, setShowTripMenu] = useState(false);
-  const [showDayPickerMenu, setShowDayPickerMenu] = useState(false);
-  const [showDrawerTransport, setShowDrawerTransport] = useState(false);
-  const [dayRouteMetrics, setDayRouteMetrics] = useState<Record<number, DayMeasuredRoute>>({});
-
-  useEffect(() => {
-    setDayRouteMetrics({});
-  }, [trip.id]);
-
-  const handleDayRouteMetrics = useCallback(
-    (dayNumber: number, metrics: DayMeasuredRoute) => {
-      setDayRouteMetrics((prev) => {
-        const current = prev[dayNumber];
-        const sameSegments =
-          (current?.segmentDistancesKm?.length ?? 0) === (metrics.segmentDistancesKm?.length ?? 0) &&
-          (current?.segmentDistancesKm ?? []).every((v, i) => v === metrics.segmentDistancesKm?.[i]);
-        if (
-          current &&
-          current.distanceKm === metrics.distanceKm &&
-          current.durationSec === metrics.durationSec &&
-          current.stopsCount === metrics.stopsCount &&
-          current.isFallback === metrics.isFallback &&
-          sameSegments
-        ) {
-          return prev;
-        }
-        return { ...prev, [dayNumber]: metrics };
-      });
-    },
-    []
-  );
-  const transportWorkspace = useTransportWorkspace({
-    trip,
-    itinerary: plan,
-    disabled: isLoading || isSaving,
-    onTripUpdate: onUpdateTrip,
-  });
   const [ideasRightPanelMode, setIdeasRightPanelMode] = useState<'map' | 'trip'>('map');
   const [tripPanelSection, setTripPanelSection] = useState<'ideas' | 'itinerary'>('ideas');
   const [showCustomSettings, setShowCustomSettings] = useState(false);
@@ -761,31 +665,8 @@ export default function TripItineraryView({
   const recommendationContextKeyRef = useRef(recommendationContextKey);
   recommendationContextKeyRef.current = recommendationContextKey;
 
-  // Bộ lọc xem ngày đồng bộ xuyên suốt 3 chế độ Planner (Gợi ý / Kế hoạch chi tiết / Lịch)
-  const [mapDayFilter, setMapDayFilterState] = useState<number | 'all'>(() =>
-    selectedDay !== undefined ? selectedDay : 1
-  );
-  const mapDayFilterRef = useRef(mapDayFilter);
-  mapDayFilterRef.current = mapDayFilter;
-  const setMapDayFilter = useCallback(
-    (next: number | 'all' | ((prev: number | 'all') => number | 'all')) => {
-      const resolved = typeof next === 'function' ? next(mapDayFilterRef.current) : next;
-      setMapDayFilterState(resolved);
-      onSelectDay?.(resolved);
-    },
-    [onSelectDay]
-  );
-  useEffect(() => {
-    if (selectedDay !== undefined) {
-      setMapDayFilterState(selectedDay);
-    }
-  }, [selectedDay]);
-
-  // Ref cuộn cột chính: tự reset về top=0 khi đổi tab hoặc đổi ngày để không bị cắt thanh điều hướng
-  const mainScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    mainScrollRef.current?.scrollTo({ top: 0 });
-  }, [activeTab, mapDayFilter]);
+  // Bộ lọc xem ngày nổi trên Bản đồ (đặt góc trên bên phải)
+  const [mapDayFilter, setMapDayFilter] = useState<number | 'all'>(1);
 
   // Thao tác nhanh cho từng thẻ Ideas & Ngày
   const recommendationsSectionRef = useRef<HTMLDivElement>(null);
@@ -883,19 +764,16 @@ export default function TripItineraryView({
     ? recommendationPageInfo
     : null;
   const recommendationHasMore = recommendations === undefined && currentRecommendationPage?.hasMore === true;
-  const tripRecommendationSignals = useMemo(
-    () => (tripRecommendationSession.tripId === trip.id
-      ? tripRecommendationSession.signals
-      : { submittedSearches: [], viewedPoiIds: [] }),
-    [tripRecommendationSession, trip.id],
-  );
+  const tripRecommendationSignals = tripRecommendationSession.tripId === trip.id
+    ? tripRecommendationSession.signals
+    : { submittedSearches: [], viewedPoiIds: [] };
   const hasForYouSignals = hasTripRecommendationSignals(
     tripRecommendationSignals,
     ideaPois.length,
   );
   const forYouSignalSources = [
-    ideaPois.length > 0 ? 'địa điểm bạn đã thêm' : '',
-    tripRecommendationSignals.viewedPoiIds.length > 0 ? 'địa điểm bạn đã xem' : '',
+    ideaPois.length > 0 ? 'POI bạn đã thêm' : '',
+    tripRecommendationSignals.viewedPoiIds.length > 0 ? 'POI bạn đã mở' : '',
     tripRecommendationSignals.submittedSearches.length > 0 ? 'từ khóa tìm kiếm đã gửi' : '',
   ].filter(Boolean);
   const forYouDescription = forYouSignalSources.length > 0
@@ -929,8 +807,8 @@ export default function TripItineraryView({
       selectedPoiIds,
       new Set(tripRecommendationSignals.viewedPoiIds),
       tripRecommendationSignals.submittedSearches,
-    ).filter(({ poi }) => matchesIdeasFilter(poi, ideasCategoryFilter, ideasSearchQuery));
-  }, [allPois, ideaPois, recommendationResults, trip.destination, tripRecommendationSignals, ideasCategoryFilter, ideasSearchQuery]);
+    );
+  }, [allPois, ideaPois, recommendationResults, trip.destination, tripRecommendationSignals]);
   const ideasMapPois = useMemo(() => {
     const byId = new Map<string, Poi>();
     [...ideaPois, ...recommendationResults, ...forYouPois.map((item) => item.poi)].forEach((poi) => {
@@ -940,10 +818,8 @@ export default function TripItineraryView({
   }, [ideaPois, recommendationResults, forYouPois]);
   const hasPlannedStops = plan.days.some((day) => day.stops.some((stop) => stop.stop_type !== 'rest'));
   const recommendationCards = useMemo(() => {
-    return uniqueTripRecommendationPois(recommendationResults).filter((poi) =>
-      matchesIdeasFilter(poi, ideasCategoryFilter, ideasSearchQuery),
-    );
-  }, [recommendationResults, ideasCategoryFilter, ideasSearchQuery]);
+    return uniqueTripRecommendationPois(recommendationResults);
+  }, [recommendationResults]);
   const selectedTripPoiIds = useMemo(() => new Set([
     ...tripIdeas,
     ...ideaPois.map((poi) => poi.id),
@@ -1565,10 +1441,15 @@ export default function TripItineraryView({
   }, [hasPlannedStops, isLoading, persistPlan, trip, plan.days.length]);
 
   useEffect(() => {
-    if (initialFocus === 'ideas' || (initialFocus === 'itinerary' && !isLoading && hasPlannedStops)) {
+    if (initialFocus === 'ideas') {
       const timer = setTimeout(() => {
-        mainScrollRef.current?.scrollTo({ top: 0 });
-      }, 80);
+        recommendationsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 150);
+      return () => clearTimeout(timer);
+    } else if (initialFocus === 'itinerary' && !isLoading && hasPlannedStops) {
+      const timer = setTimeout(() => {
+        itinerarySectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 150);
       return () => clearTimeout(timer);
     }
   }, [initialFocus, isLoading, hasPlannedStops]);
@@ -1819,11 +1700,6 @@ export default function TripItineraryView({
     [plan.days]
   );
 
-  const unscheduledIdeas = useMemo(
-    () => ideaPois.filter((poi) => poi.category !== 'luu-tru' && !usedPoiIds.has(poi.id)),
-    [ideaPois, usedPoiIds]
-  );
-
   const budgetSummary = useMemo(
     () =>
       computeTripBudgetSummary(
@@ -1856,18 +1732,20 @@ export default function TripItineraryView({
     [trip, plan, allPois],
   );
 
-  const formatShortStopLocation = useCallback((address?: string | null, city?: string | null): string => {
-    const cleanCity = city?.trim() || trip.destination || '';
-    const raw = address?.trim();
-    if (!raw) return cleanCity;
-    const parts = raw
-      .split(',')
-      .map((part) => part.trim().replace(/\s+\d{5,6}$/, ''))
-      .filter((part) => part && !/^(việt\s*nam|vietnam|\d{5,6})$/i.test(part));
-    if (parts.length <= 2) return parts.join(', ');
-    // Show neighborhood/district + city (last 2 meaningful segments)
-    return parts.slice(-2).join(', ');
-  }, [trip.destination]);
+  const outlineDays = useMemo<PlannerOutlineDay[]>(
+    () =>
+      plan.days.map((day) => ({
+        dayNumber: day.day_number,
+        title: day.title || undefined,
+        dateLabel: day.date ? displayDateVi(day.date) : undefined,
+        stopsCount: day.stops.filter((stop) => stop.stop_type !== 'rest').length,
+        roadKm: calculateStopsPathKm(day.stops, poiById, true),
+        hasOutdoorStop: day.stops.some(
+          (stop) => stop.stop_type !== 'rest' && isPoiOutdoor(stop.poi_id ? poiById.get(stop.poi_id) : undefined, stop),
+        ),
+      })),
+    [plan.days, poiById],
+  );
 
   const handleSelectOutlineDay = (dayChoice: number | 'all') => {
     setMapDayFilter(dayChoice);
@@ -1878,15 +1756,25 @@ export default function TripItineraryView({
         next.delete(dayChoice);
         return next;
       });
+      if (typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          document.getElementById(`planner-day-${dayChoice}`)?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        });
+      }
     }
   };
 
-  // Thống kê tổng quãng đường, phát thải CO₂ (Hybrid SSOT) và cảnh báo giờ mở cửa toàn chuyến
+  // Thống kê tổng quãng đường, phát thải CO₂ và cảnh báo giờ mở cửa toàn chuyến
   const tripRouteSummary = useMemo(() => {
+    let totalRoadKm = 0;
     let openingConflictCount = 0;
     let intercityConflictCount = 0;
 
     for (const day of plan.days) {
+      totalRoadKm += calculateStopsPathKm(day.stops, poiById, true);
       if (detectSameDayIntercityConflict(day, poiById)) {
         intercityConflictCount += 1;
       }
@@ -1900,46 +1788,28 @@ export default function TripItineraryView({
       }
     }
 
-    const hybrid = computeTripHybridMetrics(
-      plan.days,
-      poiById,
-      transportMode,
-      dayRouteMetrics,
-      transportWorkspace.response,
-      transportWorkspace.confirmed,
-      trip.peopleCount || 1,
-    );
+    const carbon = estimateCarbonFootprint(totalRoadKm * 1000, transportMode);
     const routeCoverage = getRouteCoordinateCoverage(plan.days, poiById);
     return {
-      totalRoadKm: hybrid.totalRoadKm,
-      carbon: hybrid.carbon,
-      perDay: hybrid.perDay,
-      hasSavedLegOverrides: hybrid.hasSavedLegOverrides,
-      hasUnavailableLegEmissions: hybrid.hasUnavailableLegEmissions,
+      totalRoadKm: Math.round(totalRoadKm * 10) / 10,
+      carbon,
       routeCoverage,
       hasMeasurableDistance: routeCoverage.measurableLegs > 0,
       openingConflictCount,
       intercityConflictCount,
     };
-  }, [
-    plan.days,
-    poiById,
-    transportMode,
-    dayRouteMetrics,
-    transportWorkspace.response,
-    transportWorkspace.confirmed,
-    trip.peopleCount,
-  ]);
+  }, [plan.days, poiById, transportMode]);
 
   const [tradeoffMode, setTradeoffMode] = useState<OptimizationTradeoffMode>('fast');
   const [lastOptimizeUndo, setLastOptimizeUndo] = useState<{
     days: ItineraryDay[];
     transportMode: RouteTransportMode;
   } | null>(null);
+  const [explainPoiTarget, setExplainPoiTarget] = useState<Poi | null>(null);
 
   const researchMetrics = useMemo(
-    () => computeItineraryResearchMetrics(plan.days, poiById, transportMode, trip.peopleCount || 1),
-    [plan.days, poiById, transportMode, trip.peopleCount]
+    () => computeItineraryResearchMetrics(plan.days, poiById, transportMode),
+    [plan.days, poiById, transportMode]
   );
 
   // Tối ưu cụm điểm giảm zig-zag cho toàn bộ các ngày (có lưu snapshot Hoàn tác)
@@ -1959,10 +1829,9 @@ export default function TripItineraryView({
     };
     const res = optimizeItineraryRouteOrder(plan.days, poiById);
     if (res.reorderedDaysCount > 0) {
-      if (!window.confirm('Xem trước thứ tự và giờ đề xuất:\n' + res.days.map(day => 'Ngày ' + day.day_number + ': ' + day.stops.map(stop => stop.title + ' ' + (stop.start_time || '') + '–' + (stop.end_time || '')).join(' → ')).join('\n') + '\nÁp dụng tối ưu?')) return;
       setLastOptimizeUndo(prevSnapshot);
       persistPlan({ ...plan, days: res.days });
-      const savedCarbon = estimateCarbonFootprint(res.totalSavedKm * 1000, transportMode, trip.peopleCount || 1);
+      const savedCarbon = estimateCarbonFootprint(res.totalSavedKm * 1000, transportMode);
       setOptimizeFeedback(
         `Đã gom cụm tránh đi zig-zag ở ${res.reorderedDaysCount} ngày: ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km (giảm ${res.totalSavedKm.toFixed(1)} km · ${formatCarbonAmount(savedCarbon.co2Grams)}).`
       );
@@ -1973,6 +1842,7 @@ export default function TripItineraryView({
 
   // Tối ưu đa mục tiêu theo chế độ đánh đổi (Nhanh nhất / Tiết kiệm / Xanh & Ít đông) + Hoàn tác
   const handleApplyTradeoffOptimize = (mode: OptimizationTradeoffMode) => {
+    setTradeoffMode(mode);
     const prevSnapshot = {
       days: plan.days.map((d) => ({ ...d, stops: d.stops.map((s) => ({ ...s })) })),
       transportMode,
@@ -1984,9 +1854,6 @@ export default function TripItineraryView({
       transportMode,
       trip.peopleCount || 2
     );
-    const changed = res.days.flatMap((day) => day.stops.filter((stop, index) => JSON.stringify(stop) !== JSON.stringify(plan.days.find((old) => old.day_number === day.day_number)?.stops[index])).map((stop) => 'Ngày ' + day.day_number + ': ' + stop.title));
-    if (!window.confirm('Xem trước phương án ' + (mode === 'fast' ? 'Nhanh nhất' : mode === 'budget' ? 'Tiết kiệm' : 'Xanh & ít đông') + '\n' + res.summaryText + '\nSố liệu là mô hình ước tính, chưa gồm phương tiện riêng từng chặng.\n' + (changed.join('\n') || 'Không đổi địa điểm.') + '\nMặc định đề xuất: ' + res.recommendedTransportMode + '\nÁp dụng thay đổi? Các lựa chọn từng chặng không bị ghi đè; cần xác nhận lại nếu lịch đổi.')) return;
-    setTradeoffMode(mode);
     setLastOptimizeUndo(prevSnapshot);
     if (res.recommendedTransportMode !== transportMode) {
       setTransportMode(res.recommendedTransportMode);
@@ -2041,10 +1908,9 @@ export default function TripItineraryView({
     }
     const res = optimizeDayRouteOrder(targetDay, poiById);
     if (res.reordered) {
-      if (!window.confirm('Thứ tự / giờ mới: ' + res.day.stops.map(stop => stop.title + ' ' + (stop.start_time || '') + '–' + (stop.end_time || '')).join(' → ') + '\nÁp dụng thay đổi ngày này?')) return;
       const nextDays = plan.days.map((d) => (d.day_number === dayNumber ? res.day : d));
       persistPlan({ ...plan, days: nextDays });
-      const savedCarbon = estimateCarbonFootprint(res.savedKm * 1000, transportMode, trip.peopleCount || 1);
+      const savedCarbon = estimateCarbonFootprint(res.savedKm * 1000, transportMode);
       setOptimizeFeedback(
         `Đã tối ưu Ngày ${dayNumber}: ${res.beforeKm.toFixed(1)} → ${res.afterKm.toFixed(1)} km (giảm ${res.savedKm.toFixed(1)} km · ${formatCarbonAmount(savedCarbon.co2Grams)}).`
       );
@@ -2120,28 +1986,18 @@ export default function TripItineraryView({
   const handleSwapRainyDay = (dayNumber: number) => {
     const targetDay = plan.days.find((d) => d.day_number === dayNumber);
     if (!targetDay) return;
-    const maxAdditionalCostPerPerson =
-      budgetSummary.maxBudget !== null
-        ? Math.max(0, (budgetSummary.remaining ?? 0) / Math.max(1, trip.peopleCount || 1))
-        : null;
     const swaps = suggestIndoorAlternativesForDay(
       targetDay,
       allPois,
       usedPoiIds,
-      trip.destination,
-      { maxAdditionalCostPerPerson }
+      trip.destination
     );
     if (swaps.length === 0) {
       setOptimizeFeedback(
-        `Ngày ${dayNumber} chưa tìm thấy điểm trong nhà phù hợp (giờ mở cửa/nhịp độ) chưa có trong lịch trình.`
+        `Ngày ${dayNumber} chưa tìm thấy điểm trong nhà khác chưa có trong lịch trình.`
       );
       return;
     }
-
-    const farSwap = swaps.find((s) => s.distanceKm > 10);
-    const farWarning = farSwap
-      ? ` Lưu ý: điểm thay thế cách khoảng ${farSwap.distanceKm.toFixed(1)} km — kiểm tra thêm đường đi nếu mưa lớn.`
-      : '';
 
     const swapByStopId = new Map(swaps.map((s) => [s.originalStop.stop_id, s]));
     const nextDays = plan.days.map((d) => {
@@ -2173,7 +2029,7 @@ export default function TripItineraryView({
     setRainSwapBackup({
       dayNumber,
       previousStops: targetDay.stops,
-      message: `Đã đổi ${swaps.length} điểm ngoài trời sang không gian trong nhà cho Ngày ${dayNumber}.${farWarning}`,
+      message: `Đã đổi ${swaps.length} điểm ngoài trời sang không gian trong nhà cho Ngày ${dayNumber}.`,
     });
     persistPlan({ ...plan, days: nextDays });
   };
@@ -2412,20 +2268,7 @@ export default function TripItineraryView({
       requestedPacing,
       capacity,
     );
-    const pacingText = requestedPacing === 'Relaxed' ? 'Thong thả' : requestedPacing === 'Fast' ? 'Dày đặc' : 'Cân bằng';
-    const targetPerDay = requestedPacing === 'Relaxed' ? 2 : requestedPacing === 'Fast' ? 5 : 3;
-    const limitingReasons = [
-      selection.limits.target > 0 ? `Đã đạt mục tiêu khoảng ${selection.targetStops} địa điểm cho ${plan.days.length} ngày ở nhịp ${pacingText}.` : '',
-      selection.limits.budget > 0 ? `${selection.limits.budget} gợi ý vượt ngân sách hoạt động còn lại.` : '',
-      selection.limits.time > 0 ? `${selection.limits.time} gợi ý vượt thời lượng tham quan còn lại theo nhịp ${pacingText}.` : '',
-      selection.limits.destination > 0 ? `${selection.limits.destination} gợi ý nằm ngoài điểm đến của chuyến đi.` : '',
-      selection.limits.category > 0 ? `${selection.limits.category} gợi ý bị lược bớt để giữ lịch đa dạng.` : '',
-    ].filter(Boolean).join(' ');
-
     const previousStopIds = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.stop_id)));
-    const previousPoiIds = new Set(
-      plan.days.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id))),
-    );
     const result = optimizeDays(
       baseDays,
       selection.selected,
@@ -2434,21 +2277,6 @@ export default function TripItineraryView({
       dailyVisitStopTarget(requestedPacing),
       trip.destination,
     );
-    const newVisitStops = result.days
-      .flatMap((day) => day.stops)
-      .filter(
-        (stop) =>
-          stop.stop_type !== 'rest'
-          && !previousStopIds.has(stop.stop_id)
-          && (!stop.poi_id || !previousPoiIds.has(stop.poi_id)),
-      );
-    if (hasPlannedStops && newVisitStops.length === 0) {
-      setAssistantInsight(
-        `Chưa thể tự xếp thêm địa điểm mới — lịch hiện tại vẫn được giữ nguyên.${limitingReasons ? ` ${limitingReasons}` : ` Nhịp ${pacingText} hiện giới hạn khoảng ${targetPerDay} điểm/ngày và tối đa ${(capacity / 60).toLocaleString('vi-VN')} giờ tham quan.`} Bạn có thể bấm “+ Thêm” trực tiếp ở mục Ý tưởng chưa xếp hoặc chuyển nhịp sang “Dày đặc” trong Tùy chỉnh.`,
-      );
-      return;
-    }
-
     const nextPlan = { ...plan, days: result.days };
     persistPlan(nextPlan);
     setSmartScheduleUndoPlan(previousPlan);
@@ -2456,6 +2284,9 @@ export default function TripItineraryView({
     const placedCount = result.days.reduce((total, day) => total + day.stops.filter((stop) => stop.stop_type !== 'rest').length, 0);
     const restCount = result.days.reduce((total, day) => total + day.stops.filter((stop) => stop.stop_type === 'rest').length, 0);
     const addedRecommendationIds = new Set(selection.added.map((poi) => poi.id));
+    const newVisitStops = result.days
+      .flatMap((day) => day.stops)
+      .filter((stop) => stop.stop_type !== 'rest' && !previousStopIds.has(stop.stop_id));
     const nextIdeas = mergeAssistantStopsIntoIdeas(
       tripIdeas,
       result.days.flatMap((day) => day.stops),
@@ -2475,6 +2306,14 @@ export default function TripItineraryView({
         ? ` Có dữ liệu giá cho ${knownCostPois.length} địa điểm, khoảng ${selection.selectedCost.toLocaleString('vi-VN')} VNĐ cho ${groupSize} người; ${unknownCostCount} địa điểm chưa có dữ liệu giá nên chi phí thực tế có thể cao hơn.`
         : ` Chưa có dữ liệu giá cho ${unknownCostCount} địa điểm nên GreenTrip chưa thể ước tính tổng chi phí.`
       : ` Ước tính ${selection.selectedCost.toLocaleString('vi-VN')} VNĐ cho ${groupSize} người theo dữ liệu giá hiện có.`;
+    const pacingText = requestedPacing === 'Relaxed' ? 'Thong thả' : requestedPacing === 'Fast' ? 'Dày đặc' : 'Cân bằng';
+    const limitingReasons = [
+      selection.limits.target > 0 ? `Đã đạt mục tiêu khoảng ${selection.targetStops} địa điểm cho ${plan.days.length} ngày ở nhịp ${pacingText}.` : '',
+      selection.limits.budget > 0 ? `${selection.limits.budget} gợi ý vượt ngân sách hoạt động còn lại.` : '',
+      selection.limits.time > 0 ? `${selection.limits.time} gợi ý vượt thời lượng tham quan còn lại theo nhịp ${pacingText}.` : '',
+      selection.limits.destination > 0 ? `${selection.limits.destination} gợi ý nằm ngoài điểm đến của chuyến đi.` : '',
+      selection.limits.category > 0 ? `${selection.limits.category} gợi ý bị lược bớt để giữ lịch đa dạng.` : '',
+    ].filter(Boolean).join(' ');
     const newSelectionSummary = [
       placedIdeaCount ? `${placedIdeaCount} ý tưởng của bạn` : '',
       placedRecommendationCount ? `${placedRecommendationCount} gợi ý mới` : '',
@@ -2484,7 +2323,7 @@ export default function TripItineraryView({
       : selection.selected.length
         ? ` Không có điểm mới phù hợp để thêm; ${selection.selected.length} địa điểm trong Ý tưởng đã được giữ nguyên.${costMessage}`
       : ' Không có địa điểm mới để thêm; GreenTrip giữ các hoạt động hiện tại.';
-    const paceMessage = `Nhịp ${pacingText} đặt mục tiêu khoảng ${targetPerDay} điểm/ngày và tối đa ${(capacity / 60).toLocaleString('vi-VN')} giờ tham quan; lịch vẫn giới hạn 1 quán cà phê/ngày.`;
+    const paceMessage = `Nhịp ${pacingText} đặt mục tiêu khoảng ${requestedPacing === 'Relaxed' ? 2 : requestedPacing === 'Fast' ? 5 : 3} điểm/ngày và tối đa ${(capacity / 60).toLocaleString('vi-VN')} giờ tham quan; lịch vẫn giới hạn 1 quán cà phê/ngày.`;
     setAssistantInsight(
       `Đã xếp ${placedCount} địa điểm${restCount ? ` và giữ ${restCount} khoảng nghỉ` : ''}.${pickedMessage} GreenTrip ưu tiên khung giờ phù hợp, gom các điểm gần nhau và giữ giờ bạn đã tự đặt. ${paceMessage}${result.unassignedCount ? ` Còn ${result.unassignedCount} địa điểm chưa xếp do giới hạn số điểm/ngày, giờ tham quan hoặc số quán cà phê.` : ''}${limitingReasons ? ` ${limitingReasons}` : ''} Khoảng cách gần nhau là đường chim bay; thời gian di chuyển thực tế có thể lâu hơn.`,
     );
@@ -2492,8 +2331,13 @@ export default function TripItineraryView({
 
   const handlePacingChange = (level: 'Relaxed' | 'Balanced' | 'Fast') => {
     setPacingOverride(level);
+    const hasVisitIdea = ideaPois.some((poi) => poi.category !== 'luu-tru');
+    if (hasPlannedStops || hasVisitIdea) {
+      runSmartSchedule(level);
+      return;
+    }
     onUpdateTrip?.({ ...trip, pacingLevel: level });
-    setAssistantInsight('Đã chọn nhịp độ. Bấm “Xếp thêm địa điểm” để áp dụng; các điểm và giờ bạn đã sửa được giữ nguyên.');
+    setAssistantInsight(`Đã chọn nhịp ${level}. Lịch vẫn để trống; bấm “Gợi ý & xếp lịch” nếu bạn muốn GreenTrip đề xuất địa điểm.`);
   };
 
   const handleUndoSmartSchedule = () => {
@@ -2567,30 +2411,6 @@ export default function TripItineraryView({
     persistPlan(latestPlan.current);
   };
 
-  // Dời nhanh toàn bộ lịch trình sang bắt đầu từ ngày mai (giải quyết lỗi giờ quá khứ 1 chạm)
-  const handleShiftTripToTomorrow = () => {
-    const todayIso = vietnamNow().date;
-    const tomorrowIso = dateAt(todayIso, 1);
-    const nextDays = plan.days.map((day, idx) => ({
-      ...day,
-      date: dateAt(tomorrowIso, idx),
-    }));
-    const nextPlan: TripItinerary = {
-      ...plan,
-      start_date: tomorrowIso,
-      days: nextDays,
-    };
-    setErrorMessage('');
-    setSaveErrorAction(null);
-    persistPlan(nextPlan);
-    if (onUpdateTrip) {
-      onUpdateTrip({
-        ...trip,
-        startDate: formatTripDateRange(tomorrowIso, nextDays.length),
-      });
-    }
-  };
-
   const reloadLatestAfterConflict = async () => {
     setIsSaving(true);
     try {
@@ -2657,15 +2477,13 @@ export default function TripItineraryView({
     persistPlan(repaired.plan);
   };
 
-  const finishAfterSaving = async (leave: () => void, options?: { isTabSwitch?: boolean }) => {
+  const finishAfterSaving = async (leave: () => void) => {
     if (isSchedulePreviewRef.current) {
       if (isSaving || isSavingTripMetadata) return;
       cancelSchedulePreview();
     }
     await flushPendingSave();
-    const skipConfirmOnTabSwitch = Boolean(options?.isTabSwitch && localDraftAvailable.current);
-    const shouldSkipDraftConfirm = Boolean(localDraftAvailable.current || skipConfirmOnTabSwitch);
-    if (hasUnsyncedDraft.current && !shouldSkipDraftConfirm) {
+    if (hasUnsyncedDraft.current) {
       const draftMessage = localDraftAvailable.current
         ? 'Lịch chưa đồng bộ lên máy chủ. Bản nháp vẫn được giữ trên trình duyệt này; khi mở lại lịch, bạn có thể thử đồng bộ lần nữa. Đóng lịch trình?'
         : 'Lịch chưa đồng bộ lên máy chủ và không lưu được bản nháp trên thiết bị. Đóng có thể làm mất thay đổi. Đóng lịch trình?';
@@ -2755,105 +2573,6 @@ export default function TripItineraryView({
     });
     return orderMap;
   }, [currentFilteredStops]);
-
-  const dayColorByPoiId = useMemo(() => {
-    const colorMap = new Map<string, string>();
-    const scopedDays =
-      mapDayFilter === 'all'
-        ? plan.days
-        : plan.days.filter((d) => d.day_number === mapDayFilter);
-    scopedDays.forEach((day) => {
-      const hex = getDayColor(day.day_number).hex;
-      day.stops.forEach((stop) => {
-        if (stop.stop_type === 'rest') return;
-        if (stop.poi_id) colorMap.set(String(stop.poi_id), hex);
-        if (stop.stop_id) colorMap.set(String(stop.stop_id), hex);
-        if (stop.title) colorMap.set(stop.title, hex);
-      });
-    });
-    return colorMap;
-  }, [plan.days, mapDayFilter]);
-
-  const navigablePreviewStops = useMemo(() => {
-    const scopedDays =
-      mapDayFilter === 'all'
-        ? plan.days
-        : plan.days.filter((d) => d.day_number === mapDayFilter);
-    const items: Array<{
-      poi: Poi;
-      stop: ItineraryDay['stops'][number];
-      dayNumber: number;
-      orderInDay: number;
-      stopKey: string;
-    }> = [];
-    scopedDays.forEach((day) => {
-      let order = 0;
-      day.stops.forEach((stop) => {
-        if (stop.stop_type === 'rest') return;
-        order += 1;
-        const matched =
-          (stop.poi_id ? poiById.get(stop.poi_id) : undefined) ??
-          matchPoiForStop(stop.poi_id, stop.title, allPois) ??
-          mapPois.find((p) => p.id === stop.poi_id || p.id === stop.stop_id || p.name === stop.title);
-        if (matched) {
-          items.push({
-            poi: matched,
-            stop,
-            dayNumber: day.day_number,
-            orderInDay: order,
-            stopKey: stop.poi_id || stop.stop_id,
-          });
-        }
-      });
-    });
-    return items;
-  }, [plan.days, mapDayFilter, poiById, allPois, mapPois]);
-
-  const activePreviewStop = useMemo<PlannerPreviewStopData | null>(() => {
-    if (!selectedMapPoiId || navigablePreviewStops.length === 0) return null;
-    const idx = navigablePreviewStops.findIndex(
-      (item) =>
-        item.poi.id === selectedMapPoiId ||
-        item.stop.poi_id === selectedMapPoiId ||
-        item.stop.stop_id === selectedMapPoiId,
-    );
-    if (idx < 0) return null;
-    const hit = navigablePreviewStops[idx];
-    return {
-      poi: hit.poi,
-      stop: hit.stop,
-      dayNumber: hit.dayNumber,
-      orderInDay: hit.orderInDay,
-      index: idx,
-      total: navigablePreviewStops.length,
-    };
-  }, [selectedMapPoiId, navigablePreviewStops]);
-
-  const handleStepPreview = useCallback(
-    (delta: -1 | 1) => {
-      if (!activePreviewStop || navigablePreviewStops.length === 0) return;
-      const nextIdx = stepPreviewStopIndex(activePreviewStop.index, delta, navigablePreviewStops.length);
-      const nextItem = navigablePreviewStops[nextIdx];
-      if (!nextItem) return;
-      setSelectedMapPoiId(nextItem.poi.id);
-      recordViewedTripPoi(nextItem.poi.id);
-      setCollapsedDays((prev) => {
-        if (!prev.has(nextItem.dayNumber)) return prev;
-        const next = new Set(prev);
-        next.delete(nextItem.dayNumber);
-        return next;
-      });
-      if (typeof window !== 'undefined') {
-        window.requestAnimationFrame(() => {
-          document.getElementById(`planner-stop-${nextItem.stopKey}`)?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'center',
-          });
-        });
-      }
-    },
-    [activePreviewStop, navigablePreviewStops, recordViewedTripPoi],
-  );
 
   // Tọa độ vẽ đường Polyline thực tế (chuẩn OSRM / backend)
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][]>([]);
@@ -3033,17 +2752,14 @@ export default function TripItineraryView({
   ) : undefined;
 
   return (
-    <TransportContext.Provider value={transportWorkspace}>
     <div
       onClick={() => {
         setActiveMenuStopId(null);
-        setShowTripMenu(false);
-        setShowDayPickerMenu(false);
       }}
       className={
         isDrawerMode
           ? "no-print fixed inset-y-0 right-0 w-full sm:w-[620px] lg:w-[calc(50vw)] xl:w-[calc(50vw)] z-50 bg-white rounded-l-[24px] border-l border-gray-200/90 shadow-[-16px_0_40px_rgba(0,0,0,0.08),-4px_0_12px_rgba(0,0,0,0.04)] flex flex-col overflow-hidden animate-slideInRight select-none"
-          : "planner-workspace flex flex-col flex-1 min-w-0 min-h-0 h-full w-full bg-white text-gray-900 select-none overflow-hidden animate-fadeIn print-scroll-unlock"
+          : "flex flex-col flex-1 min-w-0 min-h-0 h-full w-full bg-white text-gray-900 select-none overflow-hidden animate-fadeIn print-scroll-unlock"
       }
     >
       {/* ─── TOP HEADER (DRAWER MODE HOẶC FULL PAGE CHUẨN MINDTRIP) ─── */}
@@ -3141,7 +2857,7 @@ export default function TripItineraryView({
             void finishAfterSaving(() => {
               if (tab === 'calendar' && onNavigateToCalendar) onNavigateToCalendar();
               else onNavigateToTab?.(tab);
-            }, { isTabSwitch: true });
+            });
           }}
           onBack={() => void finishAfterSaving(onBack)}
           onOpenWhere={isSchedulePreview ? undefined : () => openTripMetadataModal('where')}
@@ -3157,239 +2873,107 @@ export default function TripItineraryView({
             (saveErrorAction === 'login' ? null : errorMessage) ||
             null
           }
-          onRetrySave={
-            saveErrorAction === 'retry'
-              ? retrySave
-              : /quá khứ/i.test(errorMessage)
-                ? handleShiftTripToTomorrow
-                : undefined
-          }
           daysCount={plan.days.length}
           rightActions={
-            <div className="flex items-center gap-1.5 shrink-0">
-              {(activeTab === 'itinerary' || activeTab === 'ideas') && (
-                <label className="planner-context-picker lg:hidden relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.08] bg-white text-[#37664f]" title="Danh sách, bản đồ và di chuyển">
-                  <MapPin size={15} aria-hidden="true" />
-                  <select aria-label="Không gian làm việc" value={!isMapExpanded ? 'list' : activeTab === 'itinerary' && rightPaneTab === 'transport' ? 'transport' : 'map'}
-                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    onChange={(event) => {
-                      const pane = event.target.value;
-                      if (activeTab === 'ideas') setIdeasRightPanelMode('map');
-                      setIsMapExpanded(pane !== 'list');
-                      if (pane !== 'list') setRightPaneTab(pane === 'transport' ? 'transport' : 'map');
-                      setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
-                    }}>
-                    <option value="list">Danh sách</option>
-                    <option value="map">Bản đồ</option>
-                    {activeTab === 'itinerary' && <option value="transport">Di chuyển</option>}
-                  </select>
-                </label>
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {(renderCopilotPanel || onOpenCopilot) && !(activeTab === 'itinerary' && renderCopilotPanel) && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCopilot?.(latestPlan.current)}
+                  className="min-h-[40px] flex items-center gap-1.5 rounded-full border border-gray-200 px-2.5 2xl:px-3 text-xs font-semibold text-neutral-800 hover:border-emerald-700 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  aria-label="Hỏi GreenTrip AI"
+                >
+                  <MessageCircle size={14} aria-hidden="true" />
+                  <span className="hidden 2xl:inline">Hỏi GreenTrip AI</span>
+                </button>
               )}
+
+              {activeTab === 'ideas' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip');
+                    if (window.matchMedia('(max-width: 767px)').matches) setIsMapExpanded(true);
+                    setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
+                  }}
+                  aria-pressed={ideasRightPanelMode === 'trip'}
+                  aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-full border-2 border-neutral-900 bg-white px-3 text-sm font-semibold text-neutral-950 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  <Briefcase size={15} aria-hidden="true" />
+                  <span>Trip</span>
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-600 px-1 text-[11px] font-bold text-white">
+                    {ideaPois.length}
+                  </span>
+                </button>
+              )}
+
               {activeTab === 'ideas' && ideasRightPanelMode === 'map' && isMapExpanded && (
                 <button
                   type="button"
                   onClick={() => setIsMapExpanded(false)}
-                  className="md:hidden min-h-9 rounded-full border border-black/[0.08] px-2.5 text-xs font-semibold text-[#1D1D1F] hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  className="md:hidden min-h-10 rounded-full border border-gray-200 px-2.5 text-xs font-bold text-gray-800 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   aria-label="Quay lại danh sách địa điểm"
-                  title="Quay lại danh sách địa điểm"
                 >
-                  <ChevronLeft size={16} aria-hidden="true" />
+                  Danh sách
                 </button>
               )}
 
-              {(renderCopilotPanel || onOpenCopilot) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activeTab === 'itinerary' && renderCopilotPanel) {
-                      setRightPaneTab((prev) => (prev === 'ai' ? 'map' : 'ai'));
-                      if (window.matchMedia('(max-width: 1023px)').matches) setIsMapExpanded(true);
-                    } else {
-                      onOpenCopilot?.(latestPlan.current);
-                    }
-                  }}
-                  aria-pressed={activeTab === 'itinerary' && rightPaneTab === 'ai'}
-                  className={`min-h-10 lg:min-h-9 min-w-10 lg:min-w-0 inline-flex items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                    activeTab === 'itinerary' && rightPaneTab === 'ai'
-                      ? 'bg-[#047857] text-white shadow-xs'
-                      : 'bg-[#F5F5F7] text-[#1D1D1F] border border-black/[0.06] hover:bg-neutral-200/70'
-                  }`}
-                  aria-label="Trợ lý AI"
-                  title="Mở Trợ lý AI"
-                >
-                  <MessageCircle size={13} aria-hidden="true" />
-                  <span className="hidden sm:inline">Trợ lý AI</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                disabled={isSchedulePreview || isExportingPdf}
+                className="min-h-[40px] flex items-center gap-1.5 px-3 rounded-full border border-gray-200 bg-white hover:border-black hover:bg-gray-50 text-xs font-bold text-gray-900 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                title="Xuất lịch trình PDF"
+                aria-label="Xuất lịch trình PDF"
+              >
+                <Download size={13} aria-hidden="true" />
+                <span className="hidden 2xl:inline">{isExportingPdf ? 'Đang xuất...' : 'Xuất PDF'}</span>
+              </button>
 
-              <TripNotificationsButton
-                trip={trip}
-                plan={plan}
-                onUpdateTrip={onUpdateTrip}
-                onPlanUpdated={(next) => {
-                  latestPlan.current = next;
-                  setPlan(next);
-                }}
-                advisories={advisories}
-                onOpenChecklist={() => setIsChecklistModalOpen(true)}
-                onAddHueDay={handleAddDay}
-                onSwapOutdoorForRain={() => {
-                  const targetDay =
-                    plan.days.find(
-                      (d) =>
-                        suggestIndoorAlternativesForDay(d, allPois, usedPoiIds, trip.destination).length > 0
-                    ) || plan.days[0];
-                  if (targetDay) {
-                    handleSwapRainyDay(targetDay.day_number);
-                  }
-                }}
-              />
-
-              {/* Single clean Trip Menu (Budget, Preferences, Packing, Export PDF, Share) */}
-              <div className="relative" onClick={(e) => e.stopPropagation()}>
-                <button
-                  type="button"
-                  onClick={() => setShowTripMenu((prev) => !prev)}
-                  aria-expanded={showTripMenu}
-                  aria-label="Chi tiết và thao tác chuyến đi"
-                  title="Chi tiết chuyến đi, Xuất PDF & Chia sẻ"
-                  className={`w-10 h-10 lg:w-9 lg:h-9 rounded-full border flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                    showTripMenu
-                      ? 'bg-[#1D1D1F] text-white border-[#1D1D1F]'
-                      : 'bg-white border-black/[0.08] text-[#1D1D1F] hover:bg-[#F5F5F7]'
-                  }`}
-                >
-                  <MoreHorizontal size={16} aria-hidden="true" />
-                </button>
-
-                {showTripMenu && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 top-11 z-50 w-56 rounded-2xl bg-white border border-black/[0.08] shadow-[0_14px_38px_rgba(0,0,0,0.16)] p-1.5 text-xs animate-fadeIn"
-                  >
-                    <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-neutral-600">
-                      Chi tiết chuyến đi
-                    </div>
-                    {!isSchedulePreview && (
-                      <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowTripMenu(false);
-                            openTripMetadataModal('budget');
-                          }}
-                          className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
-                        >
-                          <Briefcase size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                          <span>Ngân sách chuyến đi</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setShowTripMenu(false);
-                            openTripMetadataModal('preferences');
-                          }}
-                          className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
-                        >
-                          <Sparkles size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                          <span>Sở thích &amp; phong cách</span>
-                        </button>
-                      </>
-                    )}
-                    <div className="my-1 border-t border-black/[0.06]" />
-                    <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-neutral-600">
-                      Công cụ chuyến đi
-                    </div>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowTripMenu(false);
-                        setIsChecklistModalOpen(true);
-                      }}
-                      className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
-                    >
-                      <Check size={13} className="text-[#047857]" aria-hidden="true" />
-                      <span>Hành trang xanh</span>
-                    </button>
-                    {hasPlannedStops && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setShowTripMenu(false);
-                          handleOptimizeAllDays();
-                        }}
-                        className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
-                      >
-                        <RouteIcon size={13} className="text-[#047857]" aria-hidden="true" />
-                        <span>Tối ưu đường đi</span>
-                      </button>
-                    )}
-                    <div className="my-1 border-t border-black/[0.06]" />
-                    <div className="px-3 py-1 text-xs font-semibold uppercase tracking-wider text-neutral-600">
-                      Xuất lịch trình
-                    </div>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={isSchedulePreview || isExportingPdf}
-                      onClick={() => {
-                        setShowTripMenu(false);
-                        void handleExportPdf();
-                      }}
-                      className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] disabled:opacity-50 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Download size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                      <span>{isExportingPdf ? 'Đang xuất PDF…' : 'Xuất file PDF'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={isSchedulePreview}
-                      onClick={() => {
-                        setShowTripMenu(false);
-                        downloadTripIcs(plan, trip);
-                      }}
-                      className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] disabled:opacity-50 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Download size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                      <span>Xuất lịch (.ics)</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowTripMenu(false);
-                        setCollapsedDays(new Set());
-                        setTimeout(() => window.print(), 120);
-                      }}
-                      className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
-                    >
-                      <FileText size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                      <span>In lịch trình</span>
-                    </button>
-                    <div className="my-1 border-t border-black/[0.06]" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={isSchedulePreview}
-                      onClick={() => {
-                        setShowTripMenu(false);
-                        void handleSaveAndShare();
-                      }}
-                      className="w-full min-h-9 px-3 rounded-xl text-left font-semibold text-[#047857] hover:bg-emerald-50 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
-                    >
-                      <Share2 size={13} aria-hidden="true" />
-                      <span>Lưu &amp; Chia sẻ</span>
-                    </button>
-                  </div>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={handleSaveAndShare}
+                disabled={isSchedulePreview}
+                className="min-h-[40px] flex items-center gap-1.5 px-3.5 rounded-full border border-emerald-700/30 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                title="Lưu & Chia sẻ lịch trình"
+              >
+                <Share2 size={13} aria-hidden="true" />
+                <span className="hidden 2xl:inline">Lưu &amp; Chia sẻ</span>
+              </button>
             </div>
           }
+        />
+      )}
+
+      {!isDrawerMode && (
+        <ExpiredTripBanner
+          trip={trip}
+          plan={plan}
+          onUpdateTrip={onUpdateTrip}
+          onPlanUpdated={(next) => {
+            latestPlan.current = next;
+            setPlan(next);
+          }}
+        />
+      )}
+
+      {!isDrawerMode && (
+        <CentralVietnamAdvisoryBanner
+          advisories={advisories}
+          onOpenChecklist={() => setIsChecklistModalOpen(true)}
+          onAddHueDay={handleAddDay}
+          onSwapOutdoorForRain={() => {
+            const targetDay =
+              plan.days.find(
+                (d) =>
+                  suggestIndoorAlternativesForDay(d, allPois, usedPoiIds, trip.destination).length > 0
+              ) || plan.days[0];
+            if (targetDay) {
+              handleSwapRainyDay(targetDay.day_number);
+            }
+          }}
+          className="px-4 sm:px-6 py-1.5 bg-white border-b border-gray-100 shrink-0"
         />
       )}
 
@@ -3446,17 +3030,9 @@ export default function TripItineraryView({
       )}
 
       {errorMessage && (
-        <div role="alert" className="mx-4 sm:mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3.5 py-2 text-xs text-amber-950">
-          <span className="min-w-0 flex-1 leading-snug">{errorMessage}</span>
-          {/quá khứ/i.test(errorMessage) ? (
-            <button
-              type="button"
-              onClick={handleShiftTripToTomorrow}
-              className="min-h-8 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 px-3.5 font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            >
-              Dời lịch sang ngày mai
-            </button>
-          ) : saveErrorAction === 'repair' ? (
+        <div role="alert" className="mx-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <span className="min-w-0 flex-1">{errorMessage}</span>
+          {saveErrorAction === 'repair' ? (
             <button type="button" onClick={repairConflictingTimes} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Sửa giờ trùng</button>
           ) : saveErrorAction === 'retry' ? (
             <button type="button" onClick={retrySave} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Thử lưu lại</button>
@@ -3468,16 +3044,8 @@ export default function TripItineraryView({
               <button type="button" onClick={discardConflictDraft} className="min-h-10 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Bỏ bản nháp</button>
             </div>
           ) : saveErrorAction === 'login' ? (
-            <button type="button" onClick={() => setShowGuestSyncPrompt(true)} className="min-h-8 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Đăng nhập để đồng bộ</button>
+            <button type="button" onClick={() => setShowGuestSyncPrompt(true)} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Đăng nhập để đồng bộ</button>
           ) : null}
-          <button
-            type="button"
-            onClick={() => setErrorMessage('')}
-            aria-label="Đóng thông báo lỗi"
-            className="h-7 w-7 shrink-0 rounded-full text-amber-800 hover:bg-amber-200/60 inline-flex items-center justify-center transition cursor-pointer"
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
         </div>
       )}
 
@@ -3495,83 +3063,95 @@ export default function TripItineraryView({
         </div>
       )}
 
-          {/* Thanh chuyển chế độ xem workspace gọn gàng (thay thế sidebar Planner thứ 2) */}
-          {!isDrawerMode && (
-            <div className="planner-mode-row no-print px-4 sm:px-6 shrink-0 flex flex-wrap items-center justify-between gap-2.5">
-              <PlannerModeNavigation activeMode={activeTab} onNavigate={(mode) => void finishAfterSaving(() => {
-                if (mode === 'calendar' && onNavigateToCalendar) onNavigateToCalendar();
-                else onNavigateToTab?.(mode);
-              }, { isTabSwitch: true })} />
-
-              {activeTab === 'ideas' && (
-                <div className="planner-mode-actions flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip');
-                      if (window.matchMedia('(max-width: 1023px)').matches) setIsMapExpanded(true);
-                      setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
-                    }}
-                    aria-pressed={ideasRightPanelMode === 'trip'}
-                    aria-label={`Ý tưởng chuyến đi: ${ideaPois.length} địa điểm đã chọn`}
-                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                      ideasRightPanelMode === 'trip'
-                        ? 'bg-neutral-950 text-white border border-neutral-950 shadow-xs'
-                        : 'bg-white text-neutral-900 border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50'
-                    }`}
-                  >
-                    <Briefcase size={13} aria-hidden="true" />
-                    <span>Ý tưởng</span>
-                    <span className={`inline-flex h-[20px] min-w-[20px] items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums ${
-                      ideasRightPanelMode === 'trip' ? 'bg-white/20 text-white' : 'bg-emerald-700 text-white'
-                    }`}>
-                      {ideaPois.length}
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {activeTab === 'itinerary' && (
-                <div className="planner-mode-actions flex items-center gap-2">
-                  <AppPillButton
-                    variant="primary"
-                    size="md"
-                    onClick={handleSmartScheduleClick}
-                    disabled={isLoading || isSaving || (isScheduleRecommendationsLoading && (ideaPois.length > 0 || hasPlannedStops))}
-                    aria-describedby="smart-schedule-help"
-                    aria-busy={isScheduleRecommendationsLoading && (ideaPois.length > 0 || hasPlannedStops)}
-                    icon={<Sparkles size={13} aria-hidden="true" />}
-                  >
-                    <span>{hasPlannedStops ? 'Xếp thêm địa điểm' : ideaPois.length ? 'Sắp xếp thông minh' : 'Gợi ý & xếp lịch'}</span>
-                  </AppPillButton>
-                  <AppPillButton
-                    variant={showAdvancedOptions ? 'tinted' : 'secondary'}
-                    size="md"
-                    onClick={() => setShowAdvancedOptions((current) => !current)}
-                    aria-expanded={showAdvancedOptions}
-                    aria-controls="itinerary-advanced-options"
-                    icon={<SlidersHorizontal size={13} aria-hidden="true" />}
-                  >
-                    <span>Tùy chỉnh</span>
-                    <ChevronDown size={13} className={showAdvancedOptions ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden="true" />
-                  </AppPillButton>
-                </div>
-              )}
-              <p className="sr-only" id="smart-schedule-help">
-                Xếp các địa điểm bạn đã chọn. Bấm lại để xếp các ý tưởng mới; địa điểm đã có trong lịch được giữ nguyên. Nếu chưa có ý tưởng, GreenTrip sẽ hỏi trước khi thêm gợi ý vào lịch.
-              </p>
-            </div>
-          )}
-
-      {/* ─── NỘI DUNG CHÍNH: 2 CỘT TRAVEL WORKSPACE ─── */}
-      <div className={isDrawerMode ? "flex-1 w-full min-h-0 overflow-hidden flex flex-col" : `flex-1 min-h-0 flex flex-col lg:flex-row items-stretch overflow-hidden ${activeTab === 'ideas' || activeTab === 'itinerary' ? 'bg-white' : 'bg-[#F5F5F7]'} print-scroll-unlock`}>
-        {/* ════════════════════════════════════════════════════════
-            CỘT CHÍNH: ĐIỀU HƯỚNG WORKSPACE + LỊCH TRÌNH / GỢI Ý
-        ════════════════════════════════════════════════════════ */}
+      {/* Mobile 4-mode Holy Grail bar (< 768px) */}
+      {!isDrawerMode && activeTab === 'itinerary' && (
         <div
-          ref={mainScrollRef}
-          className={`planner-list-pane ${isDrawerMode ? 'w-full bg-[#F5F5F7]' : (isMapExpanded ? 'hidden' : (activeTab === 'ideas' || activeTab === 'itinerary') ? 'w-full lg:w-[596px] 2xl:w-[652px] shrink-0 bg-white' : 'w-full flex-1 min-w-0 bg-[#F5F5F7] lg:border-r lg:border-black/[0.06]')} flex flex-col h-full overflow-y-auto px-4 sm:px-6 lg:px-7 py-4 ${isDrawerMode ? '' : 'pb-28 lg:pb-6'} auto-hide-scrollbar select-none transition-[width] duration-300 ease-in-out print-scroll-unlock print-full-width`}
+          className="no-print md:hidden shrink-0 border-b border-neutral-200/80 bg-neutral-50/80 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+          role="tablist"
+          aria-label="Chuyển chế độ xem trên di động"
         >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!isMapExpanded}
+            onClick={() => setIsMapExpanded(false)}
+            className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              !isMapExpanded ? 'bg-neutral-950 text-white' : 'bg-white border border-neutral-200 text-neutral-800'
+            }`}
+          >
+            Lịch trình
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isMapExpanded && rightPaneTab === 'map'}
+            onClick={() => {
+              setRightPaneTab('map');
+              setIsMapExpanded(true);
+              setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
+            }}
+            className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              isMapExpanded && rightPaneTab === 'map' ? 'bg-neutral-950 text-white' : 'bg-white border border-neutral-200 text-neutral-800'
+            }`}
+          >
+            Bản đồ
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={isMapExpanded && rightPaneTab === 'transport'}
+            onClick={() => {
+              setRightPaneTab('transport');
+              setIsMapExpanded(true);
+            }}
+            className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              isMapExpanded && rightPaneTab === 'transport' ? 'bg-neutral-950 text-white' : 'bg-white border border-neutral-200 text-neutral-800'
+            }`}
+          >
+            Phương tiện
+          </button>
+          {renderCopilotPanel && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isMapExpanded && rightPaneTab === 'ai'}
+              onClick={() => {
+                setRightPaneTab('ai');
+                setIsMapExpanded(true);
+              }}
+              className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                isMapExpanded && rightPaneTab === 'ai' ? 'bg-emerald-900 text-white' : 'bg-white border border-neutral-200 text-neutral-800'
+              }`}
+            >
+              Trợ lý AI
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ─── NỘI DUNG CHÍNH (HOLY GRAIL 3 VÙNG HOẶC 1 CỘT CHO DRAWER) ─── */}
+      <div className={isDrawerMode ? "flex-1 w-full min-h-0 overflow-hidden flex flex-col" : "flex-1 min-h-0 flex flex-col md:flex-row items-stretch overflow-hidden bg-white print-scroll-unlock"}>
+        {!isDrawerMode && (
+          <PlannerOutlineRail
+            activeTab={activeTab}
+            onNavigateToTab={(tab) => {
+              void finishAfterSaving(() => {
+                if (tab === 'calendar' && onNavigateToCalendar) onNavigateToCalendar();
+                else onNavigateToTab?.(tab);
+              });
+            }}
+            days={outlineDays}
+            selectedDay={mapDayFilter}
+            onSelectDay={handleSelectOutlineDay}
+            onAddDay={handleAddDay}
+            canAddDay={plan.days.length < 31}
+            ideasCount={ideaPois.length}
+          />
+        )}
+        {/* ════════════════════════════════════════════════════════
+            CỘT GIỮA: Ý TƯỞNG + LỊCH THEO NGÀY (NỘI DUNG CHÍNH)
+        ════════════════════════════════════════════════════════ */}
+        <div className={`${isDrawerMode ? 'w-full' : (isMapExpanded ? 'hidden' : 'w-full flex-1 min-w-0')} flex flex-col h-full bg-white overflow-y-auto px-4 sm:px-5 py-3 ${isDrawerMode ? '' : 'pb-24 md:pb-4'} border-r border-neutral-200/80 auto-hide-scrollbar select-none transition-[width] duration-300 ease-in-out print-scroll-unlock print-full-width`}>
           {/* Header chỉ hiển thị khi In / Lưu PDF */}
           <div className="hidden print:block mb-5 pb-3 border-b-2 border-neutral-900">
             <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">
@@ -3583,137 +3163,70 @@ export default function TripItineraryView({
 
           {/* PB09 recommendations and the existing Explore for-you suggestions */}
           {activeTab === 'ideas' && (
-            <section ref={recommendationsSectionRef} className="no-print shrink-0 space-y-5" aria-label="Gợi ý địa điểm">
-              {/* Thanh tìm kiếm & pill lọc danh mục chuẩn Mindtrip Explore */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="relative flex min-w-0 flex-1 items-center">
-                    <Search size={17} className="pointer-events-none absolute left-4 text-neutral-500" aria-hidden="true" />
-                    <input
-                      type="text"
-                      value={ideasSearchQuery}
-                      onChange={(e) => setIdeasSearchQuery(e.target.value)}
-                      placeholder="Tìm kiếm địa điểm gợi ý..."
-                      aria-label="Tìm kiếm địa điểm gợi ý"
-                      className="h-[44px] w-full rounded-full border border-transparent bg-[#F3F4F6] pl-11 pr-10 text-[14px] text-neutral-950 placeholder:text-neutral-500 transition focus:border-neutral-300 focus:bg-white focus:outline-none"
-                    />
-                    {ideasSearchQuery && (
-                      <button
-                        type="button"
-                        aria-label="Xóa từ khóa tìm kiếm gợi ý"
-                        onClick={() => setIdeasSearchQuery('')}
-                        className="absolute right-2 flex h-8 w-8 items-center justify-center rounded-full text-neutral-600 transition hover:bg-neutral-200/70 hover:text-neutral-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                      >
-                        <X size={15} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveDayAddModal(null);
-                      setModalTab('search');
-                      setShowAddIdeasModal(true);
-                    }}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-4 text-[13px] font-semibold text-neutral-900 transition hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                  >
-                    <SlidersHorizontal size={15} aria-hidden="true" />
-                    <span>Khám phá thêm</span>
-                  </button>
+            <section ref={recommendationsSectionRef} className="no-print shrink-0 space-y-4" aria-label="Gợi ý địa điểm">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-base font-extrabold text-neutral-950">Gợi ý địa điểm</h2>
                 </div>
-
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar" role="group" aria-label="Lọc nhanh loại địa điểm">
-                  {IDEAS_CATEGORY_PILLS.map((pill) => {
-                    const isActive = ideasCategoryFilter === pill.id;
-                    return (
-                      <button
-                        key={pill.id}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => setIdeasCategoryFilter(pill.id)}
-                        className={`inline-flex min-h-[40px] shrink-0 items-center rounded-full px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                          isActive
-                            ? 'bg-neutral-950 text-white shadow-2xs'
-                            : 'text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950'
-                        }`}
-                      >
-                        {pill.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveDayAddModal(null);
+                    setModalTab('search');
+                    setShowAddIdeasModal(true);
+                  }}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-900 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  Khám phá thêm địa điểm
+                </button>
               </div>
 
-              <section aria-label="Địa điểm phù hợp với chuyến đi của bạn" aria-live="polite">
-                <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-[18px] font-bold tracking-tight text-neutral-950">Đề xuất cho chuyến đi</h3>
-                  <span className="text-xs font-medium text-neutral-600">
-                    Tham quan, ẩm thực &amp; trải nghiệm xanh
-                  </span>
+              <section className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3 sm:p-4" aria-label="Địa điểm phù hợp với chuyến đi của bạn" aria-live="polite">
+                <div className="mb-3">
+                  <h3 className="text-sm font-bold text-neutral-900">Địa điểm phù hợp với chuyến đi của bạn</h3>
+                  <p className="mt-1 text-xs text-neutral-700">Chỉ gợi ý điểm tham quan, ẩm thực &amp; trải nghiệm — nơi lưu trú được tách riêng tại mục Lưu trú. Chọn địa điểm để thêm vào Trip.</p>
                 </div>
 
                 {isScheduleRecommendationsLoading ? (
-                  <div className="planner-recommendation-grid" role="status" aria-label="Đang tải gợi ý địa điểm">
-                    <span className="sr-only">Đang tải gợi ý địa điểm…</span>
-                    {[0, 1, 2, 3].map((slot) => (
-                      <div key={slot} className="space-y-2.5">
-                        <div className="aspect-[1.05/1] w-full animate-pulse rounded-[20px] bg-neutral-100" />
-                        <div className="space-y-1.5">
-                          <div className="h-4 w-3/4 animate-pulse rounded-full bg-neutral-100" />
-                          <div className="h-3.5 w-1/2 animate-pulse rounded-full bg-neutral-100" />
-                          <div className="h-3.5 w-1/3 animate-pulse rounded-full bg-neutral-100" />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <p className="flex min-h-16 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm text-neutral-700" role="status">
+                    <RefreshCw size={15} className="animate-spin" aria-hidden="true" />
+                    Đang tải gợi ý địa điểm…
+                  </p>
                 ) : recommendationFetchError ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-3">
                     <p className="text-sm text-amber-950">Chưa tải được gợi ý địa điểm phù hợp. Bạn có thể thử lại hoặc tự khám phá thêm.</p>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => setRecommendationRetryKey((value) => value + 1)}
-                        className="min-h-10 rounded-full border border-amber-800 px-3.5 text-sm font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
+                        className="min-h-10 rounded-full border border-amber-800 px-3 text-sm font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"
                       >
                         Thử tải lại gợi ý
                       </button>
                       <button
                         type="button"
                         onClick={() => { setModalTab('search'); setShowAddIdeasModal(true); }}
-                        className="min-h-10 rounded-full bg-neutral-950 px-3.5 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                        className="min-h-10 rounded-full bg-neutral-900 px-3 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                       >
                         Khám phá địa điểm
                       </button>
                     </div>
                   </div>
                 ) : recommendationResults.length === 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-neutral-50/70 px-4 py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 bg-white px-3 py-3">
                     <p className="text-sm text-neutral-700">Chưa có địa điểm phù hợp với thông tin chuyến đi này. Bạn vẫn có thể tìm và chọn địa điểm khác.</p>
                     <button
                       type="button"
                       onClick={() => { setModalTab('search'); setShowAddIdeasModal(true); }}
-                      className="min-h-10 rounded-full bg-neutral-950 px-4 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-10 rounded-full bg-neutral-900 px-3 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     >
                       Khám phá địa điểm
                     </button>
                   </div>
-                ) : recommendationCards.length === 0 ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-200 bg-neutral-50/70 px-4 py-3.5">
-                    <p className="text-sm text-neutral-700">Không có địa điểm gợi ý nào khớp bộ lọc hiện tại.</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIdeasSearchQuery('');
-                        setIdeasCategoryFilter('all');
-                      }}
-                      className="min-h-10 rounded-full border border-neutral-300 bg-white px-4 text-sm font-semibold text-neutral-900 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer"
-                    >
-                      Xóa bộ lọc
-                    </button>
-                  </div>
                 ) : (
                   <>
-                    <div className="planner-recommendation-grid">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {recommendationCards.map((poi) => (
                         <RecommendationPoiCard
                           key={poi.id}
@@ -3721,7 +3234,6 @@ export default function TripItineraryView({
                           estimatedCost={poi.recommendationEstimatedCost}
                           isAdded={selectedTripPoiIds.has(poi.id)}
                           onOpenDetail={(poiId, trigger) => openPoiDetail(poiId, trigger)}
-                          onHover={setHoveredStopId}
                           onExplain={() => {
                             recordViewedTripPoi(poi.id);
                             setExplanationPoi(poi);
@@ -3736,7 +3248,7 @@ export default function TripItineraryView({
                       </p>
                     )}
                     {recommendationHasMore ? (
-                      <div className="mt-5 flex flex-col items-center gap-2">
+                      <div className="mt-3 flex flex-col items-center gap-2">
                         {recommendationMoreError && (
                           <p className="text-sm text-amber-900" role="alert">
                             Chưa tải được các địa điểm tiếp theo. Những kết quả đã tải vẫn được giữ nguyên.
@@ -3747,7 +3259,7 @@ export default function TripItineraryView({
                           onClick={() => { void handleLoadMoreRecommendations(); }}
                           disabled={isFetchingMoreRecommendations}
                           aria-busy={isFetchingMoreRecommendations}
-                          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 text-sm font-semibold text-neutral-900 hover:border-neutral-950 hover:bg-neutral-50 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 cursor-pointer transition"
+                          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-800 bg-white px-5 text-sm font-semibold text-emerald-950 hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                         >
                           {isFetchingMoreRecommendations && <RefreshCw size={15} className="animate-spin" aria-hidden="true" />}
                           {isFetchingMoreRecommendations
@@ -3756,7 +3268,7 @@ export default function TripItineraryView({
                         </button>
                       </div>
                     ) : currentRecommendationPage && currentRecommendationPage.total > 0 ? (
-                      <p className="mt-4 text-center text-xs text-neutral-600" role="status">
+                      <p className="mt-3 text-center text-sm text-neutral-700" role="status">
                         Đã hiển thị hết các địa điểm đủ điều kiện.
                       </p>
                     ) : null}
@@ -3764,27 +3276,25 @@ export default function TripItineraryView({
                 )}
               </section>
 
-              <section className="border-t border-neutral-200/80 pt-5" aria-label="Có thể bạn sẽ thích">
-                <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-[18px] font-bold tracking-tight text-neutral-950">Có thể bạn sẽ thích</h3>
-                  {hasForYouSignals && forYouPois.length > 0 && (
-                    <span className="text-xs text-neutral-600 truncate">{forYouDescription}</span>
-                  )}
+              <section className="rounded-2xl border border-neutral-200 bg-white p-3 sm:p-4" aria-label="Có thể bạn sẽ thích">
+                <div className="mb-3">
+                  <h3 className="text-sm font-bold text-neutral-900">Có thể bạn sẽ thích</h3>
+                  <p className="mt-1 text-xs text-neutral-700">{forYouDescription}</p>
                 </div>
                 {allPois.length === 0 ? (
-                  <p className="text-xs text-neutral-600" role="status">
+                  <p className="rounded-xl bg-neutral-50 px-3 py-3 text-sm text-neutral-700" role="status">
                     Chưa có dữ liệu địa điểm để hiển thị gợi ý.
                   </p>
                 ) : !hasForYouSignals ? (
-                  <p className="text-xs text-neutral-600" role="status">
-                    Chọn thêm vài địa điểm ở trên để GreenTrip gợi ý các điểm liên quan gần đó.
+                  <p className="rounded-xl bg-neutral-50 px-3 py-3 text-sm text-neutral-700" role="status">
+                    Tìm kiếm hoặc thêm một vài POI để nhận gợi ý liên quan trong chuyến đi này.
                   </p>
                 ) : forYouPois.length === 0 ? (
-                  <p className="text-xs text-neutral-600" role="status">
-                    Chưa tìm thấy địa điểm liên quan thêm cho chuyến đi này.
+                  <p className="rounded-xl bg-neutral-50 px-3 py-3 text-sm text-neutral-700" role="status">
+                    Chưa tìm thấy POI có dữ liệu liên quan với các địa điểm hoặc từ khóa bạn đã chọn.
                   </p>
                 ) : (
-                  <div className="planner-recommendation-grid">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {forYouPois.map(({ poi, reason }) => (
                       <RecommendationPoiCard
                         key={poi.id}
@@ -3793,7 +3303,6 @@ export default function TripItineraryView({
                         reason={reason}
                         isAdded={selectedTripPoiIds.has(poi.id)}
                         onOpenDetail={(poiId, trigger) => openPoiDetail(poiId, trigger)}
-                        onHover={setHoveredStopId}
                         onExplain={() => setExplanationPoi(poi)}
                         onAdd={() => handleToggleIdeaInTrip(poi.id, 'add')}
                       />
@@ -3807,313 +3316,79 @@ export default function TripItineraryView({
               2. PHẦN LỊCH TRÌNH THEO NGÀY (ITINERARY TIMELINE)
           ──────────────────────────────────────────────────────── */}
           {activeTab === 'itinerary' && (
-          <section ref={itinerarySectionRef} className={`shrink-0 flex flex-col ${isDrawerMode ? 'mt-5' : 'mt-0'}`}>
-            {isDrawerMode && (
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
-                <h2 className="flex items-center gap-2 text-lg font-bold text-neutral-950 tracking-tight">
-                  <span>Lịch trình</span>
-                  <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-700">
-                    {plan.days.length} ngày
-                  </span>
-                </h2>
-                <div className="no-print flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSmartScheduleClick}
-                    disabled={isLoading || isSaving || (isScheduleRecommendationsLoading && (ideaPois.length > 0 || hasPlannedStops))}
-                    aria-busy={isScheduleRecommendationsLoading && (ideaPois.length > 0 || hasPlannedStops)}
-                    className="flex min-h-9 items-center gap-1.5 rounded-full bg-[#1D1D1F] px-3.5 text-xs font-semibold text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer transition"
-                  >
-                    <Sparkles size={13} aria-hidden="true" />
-                    <span>{hasPlannedStops ? 'Xếp thêm địa điểm' : ideaPois.length ? 'Sắp xếp thông minh' : 'Gợi ý & xếp lịch'}</span>
-                  </button>
-                  {hasPlannedStops && (
-                    <button
-                      type="button"
-                      onClick={() => setShowDrawerTransport((current) => !current)}
-                      aria-expanded={showDrawerTransport}
-                      className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold cursor-pointer transition ${
-                        showDrawerTransport
-                          ? 'border-[#047857] bg-emerald-50 text-[#047857]'
-                          : 'border-black/[0.08] bg-white text-[#1D1D1F] hover:bg-neutral-50'
-                      }`}
-                    >
-                      <Car size={13} aria-hidden="true" />
-                      <span>Di chuyển</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowAdvancedOptions((current) => !current)}
-                    aria-expanded={showAdvancedOptions}
-                    aria-controls="itinerary-advanced-options"
-                    className="flex min-h-9 items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 text-xs font-semibold text-[#1D1D1F] hover:bg-neutral-50 cursor-pointer transition"
-                  >
-                    <SlidersHorizontal size={13} aria-hidden="true" />
-                    <span>Tùy chỉnh</span>
-                    <ChevronDown size={13} className={showAdvancedOptions ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Dải tab ngày 1 hàng duy nhất, cuộn ngang mượt có fade mép phải + Chọn ngày nhanh */}
-            {(!isDrawerMode || plan.days.length > 1) && (
-              <div className="planner-day-toolbar no-print shrink-0 mb-4 flex items-center gap-2" aria-label="Chọn nhanh ngày">
-                <div className="relative flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 pr-8 auto-hide-scrollbar">
-                    <button
-                      type="button"
-                      aria-pressed={mapDayFilter === 'all'}
-                      onClick={() => handleSelectOutlineDay('all')}
-                      style={mapDayFilter === 'all' ? { backgroundColor: '#111827', color: '#FFFFFF' } : undefined}
-                      className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                        mapDayFilter === 'all'
-                          ? 'bg-neutral-950 text-white shadow-xs'
-                          : 'bg-white border border-neutral-200 text-neutral-700 hover:border-neutral-300 hover:text-neutral-950'
-                      }`}
-                    >
-                      Tất cả ngày
-                    </button>
-                    {plan.days.map((d) => {
-                      const stopCount = d.stops.filter((s) => s.stop_type !== 'rest').length;
-                      const active = mapDayFilter === d.day_number;
-                      const dayColor = getDayColor(d.day_number);
-                      return (
-                        <button
-                          key={`jump-${d.day_number}`}
-                          type="button"
-                          aria-pressed={active}
-                          title={`Ngày ${d.day_number}${d.title ? ` · ${d.title}` : ''} (${stopCount} điểm dừng)`}
-                          onClick={() => handleSelectOutlineDay(d.day_number)}
-                          style={active ? { backgroundColor: dayColor.hex, color: '#FFFFFF' } : undefined}
-                          className={`min-h-[40px] shrink-0 rounded-full px-3.5 text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                            active
-                              ? 'text-white shadow-xs'
-                              : 'bg-white border border-neutral-200 text-neutral-800 hover:border-neutral-300 hover:bg-neutral-50'
-                          }`}
-                        >
-                          <i
-                            aria-hidden="true"
-                            className="planner-day-dot"
-                            style={{ backgroundColor: active ? '#FFFFFF' : dayColor.hex }}
-                          />
-                          <span>Ngày {d.day_number}</span>
-                          {stopCount > 0 && (
-                            <span
-                              className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums ${
-                                active ? 'bg-white/20 text-white' : 'bg-neutral-100 text-neutral-700'
-                              }`}
-                            >
-                              {stopCount}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {/* Fade mờ tự nhiên ở mép phải để không bị cắt cụt chữ "Ngày 7" */}
-                  <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white via-white/85 to-transparent" />
-                </div>
-
-                {plan.days.length < 31 && (
-                  <button
-                    type="button"
-                    onClick={handleAddDay}
-                    title="Thêm ngày mới"
-                    className="min-h-[40px] shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 transition cursor-pointer inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                  >
-                    <Plus size={13} aria-hidden="true" />
-                    <span>Thêm ngày</span>
-                  </button>
-                )}
-
-                {/* Công tắc Khoảng cách (Mindtrip/Wanderlog) + Thu gọn/Mở rộng tất cả */}
-                {hasPlannedStops && (
-                  <div className="planner-day-quick-toggles flex items-center gap-1.5 shrink-0 pl-2 border-l border-neutral-200">
-                    <button
-                      type="button"
-                      aria-pressed={showDistances}
-                      onClick={() => setShowDistances((prev) => !prev)}
-                      title={showDistances ? 'Ẩn khoảng cách giữa các điểm' : 'Hiện khoảng cách giữa các điểm'}
-                      style={showDistances ? { backgroundColor: '#ECFDF5', color: '#065F46', borderColor: '#A7F3D0' } : undefined}
-                      className="min-h-[40px] inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                    >
-                      <RouteIcon size={13} aria-hidden="true" />
-                      <span>Khoảng cách</span>
-                    </button>
-                    {plan.days.length > 1 && mapDayFilter === 'all' && (() => {
-                      const allDaysCollapsed = plan.days.every((d) => collapsedDays.has(d.day_number));
-                      return (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCollapsedDays(
-                              allDaysCollapsed ? new Set() : new Set(plan.days.map((d) => d.day_number)),
-                            )
-                          }
-                          title={allDaysCollapsed ? 'Mở rộng tất cả ngày' : 'Thu gọn tất cả ngày'}
-                          className="min-h-[36px] inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                        >
-                          {allDaysCollapsed ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronUp size={13} aria-hidden="true" />}
-                          <span>{allDaysCollapsed ? 'Mở rộng' : 'Thu gọn'}</span>
-                        </button>
-                      );
-                    })()}
-                  </div>
-                )}
-
-                {/* Nút nhảy nhanh ngày (khi chuyến đi dài 6-20+ ngày) */}
-                {plan.days.length > 5 && (
-                  <div className="relative shrink-0 pl-2 border-l border-neutral-200" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => setShowDayPickerMenu((prev) => !prev)}
-                      aria-expanded={showDayPickerMenu}
-                      className="min-h-[36px] inline-flex items-center gap-1 rounded-full bg-white border border-neutral-200 px-3 text-xs font-semibold text-neutral-900 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                      title="Chọn nhanh ngày bất kỳ"
-                    >
-                      <span>Chọn ngày</span>
-                      <ChevronDown size={13} aria-hidden="true" />
-                    </button>
-                    {showDayPickerMenu && (
-                      <div className="absolute right-0 top-11 z-50 w-56 max-h-72 overflow-y-auto auto-hide-scrollbar rounded-2xl bg-white border border-neutral-200 shadow-[0_14px_38px_rgba(0,0,0,0.14)] p-1.5 text-xs animate-fadeIn">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleSelectOutlineDay('all');
-                            setShowDayPickerMenu(false);
-                          }}
-                          className={`w-full min-h-9 px-3 rounded-xl text-left font-semibold flex items-center justify-between cursor-pointer ${
-                            mapDayFilter === 'all' ? 'bg-neutral-950 text-white' : 'text-neutral-900 hover:bg-neutral-100'
-                          }`}
-                        >
-                          <span>Tất cả ngày</span>
-                          <span className="text-xs opacity-80">{plan.days.length} ngày</span>
-                        </button>
-                        <div className="my-1 border-t border-neutral-100" />
-                        {plan.days.map((d) => {
-                          const stopCount = d.stops.filter((s) => s.stop_type !== 'rest').length;
-                          const active = mapDayFilter === d.day_number;
-                          return (
-                            <button
-                              key={`pick-${d.day_number}`}
-                              type="button"
-                              onClick={() => {
-                                handleSelectOutlineDay(d.day_number);
-                                setShowDayPickerMenu(false);
-                              }}
-                              className={`w-full min-h-9 px-3 rounded-xl text-left font-medium flex items-center justify-between gap-2 cursor-pointer ${
-                                active ? 'bg-emerald-50 text-emerald-800 font-semibold' : 'text-neutral-900 hover:bg-neutral-100'
-                              }`}
-                            >
-                              <span className="truncate">
-                                Ngày {d.day_number}{d.title ? ` · ${d.title}` : ''}
-                              </span>
-                              <span className="text-xs text-neutral-600 shrink-0 tabular-nums">{stopCount} điểm</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Dải Ý tưởng chưa xếp vào lịch (chuẩn Wanderlog — bấm 1 chạm đưa vào ngày đang xem) */}
-            {!isDrawerMode && unscheduledIdeas.length > 0 && (() => {
-              const targetDayNum = typeof mapDayFilter === 'number' ? mapDayFilter : (plan.days[0]?.day_number || 1);
-              return (
-                <section
-                  aria-label="Ý tưởng chưa xếp vào lịch"
-                  className="no-print mb-4 rounded-2xl border border-neutral-200/90 bg-neutral-50/75 p-3.5 space-y-2.5"
+          <section ref={itinerarySectionRef} className={`flex-1 flex flex-col min-h-0 ${isDrawerMode ? 'mt-5' : 'mt-0.5'}`}>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2.5">
+              <h2 className="flex items-center gap-2 text-lg font-bold text-neutral-950 tracking-tight">
+                <span>Lịch trình</span>
+                <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-semibold text-neutral-700">
+                  {plan.days.length} ngày
+                </span>
+              </h2>
+              <div className="no-print flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSmartScheduleClick}
+                  disabled={isLoading || isSaving || (isScheduleRecommendationsLoading && (ideaPois.length > 0 || hasPlannedStops))}
+                  aria-describedby="smart-schedule-help"
+                  aria-busy={isScheduleRecommendationsLoading && (ideaPois.length > 0 || hasPlannedStops)}
+                  className="flex min-h-10 items-center gap-1.5 rounded-full bg-neutral-950 px-4 text-xs font-semibold text-white hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Lightbulb size={15} className="shrink-0 text-emerald-700" aria-hidden="true" />
-                      <h3 className="text-xs font-bold text-neutral-900">
-                        Ý tưởng chưa xếp vào lịch ({unscheduledIdeas.length})
-                      </h3>
-                    </div>
-                    <span className="text-xs text-neutral-600">
-                      Bấm 1 chạm để đưa vào <strong className="text-neutral-900">Ngày {targetDayNum}</strong>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {unscheduledIdeas.slice(0, 6).map((idea) => {
-                      const costText = idea.estimatedCost === 0
-                        ? 'Miễn phí'
-                        : idea.estimatedCost && idea.estimatedCost > 0
-                          ? `~${formatVnd(idea.estimatedCost)}`
-                          : null;
-                      return (
-                        <div
-                          key={idea.id}
-                          className="inline-flex max-w-full items-center gap-2 rounded-full border border-neutral-200 bg-white py-1 pl-3 pr-1.5 text-xs shadow-2xs"
-                        >
-                          <button
-                            type="button"
-                            onClick={(e) => openPoiDetail(idea.id, e.currentTarget)}
-                            className="min-w-0 truncate font-semibold text-neutral-900 hover:text-emerald-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
-                            title={`Xem chi tiết ${idea.name}`}
-                          >
-                            {idea.name}
-                          </button>
-                          {costText && (
-                            <span className="hidden sm:inline shrink-0 text-neutral-600">· {costText}</span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleAddIdeaToDay(targetDayNum, idea)}
-                            aria-label={`Thêm ${idea.name} vào Ngày ${targetDayNum}`}
-                            className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-full bg-emerald-700 px-2.5 text-xs font-semibold text-white transition hover:bg-emerald-800 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                          >
-                            <Plus size={12} aria-hidden="true" />
-                            <span>Ngày {targetDayNum}</span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                    {unscheduledIdeas.length > 6 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveDayAddModal(targetDayNum);
-                          setModalTab('ideas');
-                          setShowAddIdeasModal(true);
-                        }}
-                        className="inline-flex min-h-[34px] items-center rounded-full border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-800 hover:bg-neutral-100 cursor-pointer"
-                      >
-                        +{unscheduledIdeas.length - 6} điểm khác
-                      </button>
-                    )}
-                  </div>
-                </section>
-              );
-            })()}
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>{hasPlannedStops ? 'Xếp thêm địa điểm' : ideaPois.length ? 'Sắp xếp thông minh' : 'Gợi ý & xếp lịch'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedOptions((current) => !current)}
+                  aria-expanded={showAdvancedOptions}
+                  aria-controls="itinerary-advanced-options"
+                  className="flex min-h-10 items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-800 hover:border-neutral-950 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span>Tùy chọn</span>
+                  <ChevronDown size={14} className={showAdvancedOptions ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="sr-only" id="smart-schedule-help">
+                Xếp các địa điểm bạn đã chọn. Bấm lại để xếp các ý tưởng mới; địa điểm đã có trong lịch được giữ nguyên. Nếu chưa có ý tưởng, GreenTrip sẽ hỏi trước khi thêm gợi ý vào lịch.
+              </p>
+            </div>
+
+            {!isDrawerMode && (
+              <div className="no-print lg:hidden mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-1 auto-hide-scrollbar" aria-label="Chọn nhanh ngày">
+                <button
+                  type="button"
+                  aria-pressed={mapDayFilter === 'all'}
+                  onClick={() => handleSelectOutlineDay('all')}
+                  className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    mapDayFilter === 'all'
+                      ? 'bg-neutral-950 text-white'
+                      : 'border border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'
+                  }`}
+                >
+                  Tất cả
+                </button>
+                {plan.days.map((d) => (
+                  <button
+                    key={`jump-${d.day_number}`}
+                    type="button"
+                    aria-pressed={mapDayFilter === d.day_number}
+                    onClick={() => handleSelectOutlineDay(d.day_number)}
+                    className={`min-h-9 shrink-0 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      mapDayFilter === d.day_number
+                        ? 'bg-emerald-900 text-white'
+                        : 'border border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50'
+                    }`}
+                  >
+                    Ngày {d.day_number}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {!hasPlannedStops && !showEmptySchedulePrompt && (
-              <PlannerEmptyOnboardingCard
-                destination={trip.destination}
-                isBusy={isLoading || isSaving}
-                onPickStarter={(scenario) => {
-                  setPreferLocalAuthentic(scenario === 'hue-heritage');
-                  handleSmartScheduleClick();
-                }}
-                onBrowseSuggestions={() => {
-                  if (onNavigateToTab) {
-                    onNavigateToTab('ideas');
-                  } else {
-                    handleOpenPlacesFromEmptyPrompt();
-                  }
-                }}
-                onSmartSchedule={handleSmartScheduleClick}
-                onAddManual={() => {
-                  setActiveDayAddModal(plan.days[0]?.day_number || 1);
-                  setShowAddIdeasModal(true);
-                }}
-              />
+              <p className="mb-3 rounded-xl bg-neutral-50 border border-neutral-200/70 px-3.5 py-3 text-sm leading-5 text-neutral-700" role="status">
+                Lịch đang để trống. Thêm địa điểm vào Ý tưởng hoặc bấm “Gợi ý &amp; xếp lịch” để GreenTrip hỏi bạn trước.
+              </p>
             )}
 
             {showEmptySchedulePrompt && (
@@ -4157,40 +3432,21 @@ export default function TripItineraryView({
             )}
 
             {assistantInsight && (
-              <div className="mb-3 rounded-2xl bg-white border border-black/[0.05] shadow-[0_1px_3px_rgba(0,0,0,0.05)] px-3.5 py-2.5 text-xs text-[#1D1D1F]" aria-live="polite">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <details className="min-w-0 flex-1 group">
-                    <summary className="cursor-pointer list-none inline-flex items-center gap-1.5 font-semibold text-[#1D1D1F] hover:text-[#047857] [&::-webkit-details-marker]:hidden">
-                      <span className="inline-block h-2 w-2 rounded-full bg-[#047857]" aria-hidden="true" />
-                      <span>Đã xếp lịch</span>
-                      <span className="font-medium text-[#047857]">· Vì sao GreenTrip xếp như vậy?</span>
-                    </summary>
-                    <p className="mt-2 pt-2 border-t border-black/[0.05] text-xs leading-relaxed text-[#6E6E73]">
-                      {assistantInsight}
-                    </p>
-                  </details>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {smartScheduleUndoPlan && (
-                      <button
-                        type="button"
-                        onClick={handleUndoSmartSchedule}
-                        disabled={isLoading}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-[#F5F5F7] hover:bg-neutral-200/80 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                      >
-                        <RotateCcw size={12} aria-hidden="true" />
-                        <span>Hoàn tác</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setAssistantInsight('')}
-                      aria-label="Đóng thông báo xếp lịch"
-                      className="min-h-10 min-w-10 rounded-full text-neutral-600 hover:bg-black/[0.05] hover:text-[#1D1D1F] inline-flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3 rounded-xl bg-emerald-50 px-3.5 py-3 text-sm leading-5 text-emerald-950" aria-live="polite">
+                <p className="min-w-0 flex-1">
+                  <strong>Vì sao GreenTrip xếp như vậy?</strong> {assistantInsight}
+                </p>
+                {smartScheduleUndoPlan && (
+                  <button
+                    type="button"
+                    onClick={handleUndoSmartSchedule}
+                    disabled={isLoading}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-emerald-800/25 bg-white px-3 font-semibold text-emerald-950 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800"
+                  >
+                    <RotateCcw size={14} aria-hidden="true" />
+                    <span>Hoàn tác lần xếp</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -4221,171 +3477,135 @@ export default function TripItineraryView({
               </section>
             )}
 
-            {/* Slide-over Drawer Tùy chỉnh: Portal ra document.body với z-50 trên lớp Map đã isolate */}
-            {typeof document !== 'undefined' &&
-              createPortal(
-                <div
-                  hidden={!showAdvancedOptions}
-                  id="itinerary-advanced-options"
-                  role="dialog"
-                  aria-modal={showAdvancedOptions ? 'true' : undefined}
-                  aria-label="Tùy chỉnh hành trình" data-planner-surface="customization"
-                  className={`${showAdvancedOptions ? 'flex' : 'hidden'} no-print fixed inset-0 z-50 justify-end bg-black/30 backdrop-blur-[2px]`}
-                  onClick={() => setShowAdvancedOptions(false)}
-                >
-                  <section
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-[400px] h-full bg-white shadow-[-16px_0_48px_rgba(0,0,0,0.16)] border-l border-black/[0.06] flex flex-col overflow-hidden animate-slideInRight"
-                  >
-                <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-4 border-b border-black/[0.06]">
+            <section hidden={!showAdvancedOptions} id="itinerary-advanced-options" className="mb-4 space-y-3 rounded-2xl border border-gray-200 bg-gray-50/80 p-3.5" aria-label="Tùy chọn lịch trình">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-[#1D1D1F]">Tùy chỉnh hành trình</h3>
-                    <p className="text-xs text-neutral-600 mt-0.5">Nhịp độ, phương tiện và ưu tiên xếp lịch</p>
+                    <h3 className="text-sm font-bold text-gray-950">Tùy chỉnh lịch trình</h3>
+                    <p className="mt-1 text-sm leading-5 text-gray-700">Chọn nhịp và công cụ bổ sung. Thay đổi nhịp chỉ được áp dụng khi bạn xếp lịch.</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowAdvancedOptions(false)}
-                    aria-label="Đóng bảng tùy chỉnh"
-                    className="w-8 h-8 rounded-full hover:bg-black/[0.05] inline-flex items-center justify-center text-[#6E6E73] hover:text-[#1D1D1F] transition cursor-pointer"
+                    onClick={handleAddDay}
+                    disabled={plan.days.length >= 31}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-gray-300 bg-white px-3 text-xs font-semibold text-gray-800 hover:border-gray-500 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    <X size={16} aria-hidden="true" />
+                    <Plus size={14} aria-hidden="true" /> Thêm ngày
                   </button>
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 auto-hide-scrollbar">
-                  {/* ─── NHÓM 1: NHỊP ĐỘ ─── */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1D1D1F]">Nhịp độ</span>
-                      <span className="text-xs text-neutral-600" id="pacing-help">
-                        {pacingLevel === 'Relaxed' ? 'Thêm đến 2 điểm/ngày' : pacingLevel === 'Fast' ? 'Thêm đến 5 điểm/ngày' : 'Thêm đến 3 điểm/ngày'}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1 rounded-full bg-black/[0.06] p-1" role="group" aria-label="Chọn nhịp chuyến đi">
-                      {([
-                        ['Relaxed', 'Thong thả', 'Thêm đến 2 điểm/ngày'],
-                        ['Balanced', 'Cân bằng', 'Thêm đến 3 điểm/ngày'],
-                        ['Fast', 'Dày đặc', 'Thêm đến 5 điểm/ngày'],
-                      ] as const).map(([level, label, target]) => (
-                        <button
-                          key={level}
-                          type="button"
-                          aria-pressed={pacingLevel === level}
-                          disabled={isLoading || isSaving}
-                          onClick={() => handlePacingChange(level)}
-                          title={target}
-                          aria-describedby="pacing-help"
-                          className={`min-h-8 rounded-full px-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${
-                            pacingLevel === level
-                              ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.09)]'
-                              : 'text-[#6E6E73] hover:text-[#1D1D1F]'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="planner-setting-toggles">
-                      <label className="planner-setting-row"><span>Hiện chặng di chuyển</span><PlannerSwitch label="Hiện chặng di chuyển" checked={showDistances} onToggle={() => setShowDistances((current) => !current)} /></label>
-                      <label className="planner-setting-row"><span>Ưu tiên bản địa, ít đông</span><PlannerSwitch label="Ưu tiên bản địa, ít đông" checked={preferLocalAuthentic} onToggle={() => setPreferLocalAuthentic((current) => !current)} /></label>
-                    </div>
-                  </div>
-
-                  {/* ─── NHÓM 2 & 3: DI CHUYỂN + ƯU TIÊN + PHÂN TÍCH (TÁCH RIÊNG) ─── */}
-                  {hasPlannedStops ? (
-                    <ItineraryCarbonBudgetPanel
-                      totalRoadKm={tripRouteSummary.totalRoadKm}
-                      carbon={tripRouteSummary.carbon}
-                      hasMeasurableDistance={tripRouteSummary.hasMeasurableDistance}
-                      routeCoordinateCount={tripRouteSummary.routeCoverage.coordinateStops}
-                      routeStopCount={tripRouteSummary.routeCoverage.totalStops}
-                      openingConflictCount={tripRouteSummary.openingConflictCount}
-                      transportMode={transportMode}
-                      onChangeTransportMode={setTransportMode}
-                      onOptimizeAllDays={handleOptimizeAllDays}
-                      intercityConflictCount={tripRouteSummary.intercityConflictCount}
-                      tradeoffMode={tradeoffMode}
-                      onApplyTradeoffOptimize={handleApplyTradeoffOptimize}
-                      canUndoOptimize={Boolean(lastOptimizeUndo)}
-                      onUndoOptimize={handleUndoOptimize}
-                      researchMetrics={researchMetrics}
-                      budgetSummary={budgetSummary}
-                      budgetBreakdown={budgetBreakdown}
-                      onOpenBudget={isSchedulePreview ? undefined : () => {
-                        setShowAdvancedOptions(false);
-                        openTripMetadataModal('budget');
-                      }}
-                      peopleCount={trip.peopleCount || 1}
-                      formatVnd={formatVnd}
-                      optimizeFeedback={optimizeFeedback}
-                      onDismissOptimizeFeedback={() => setOptimizeFeedback(null)}
-                    />
-                  ) : (
-                    <p className="text-xs leading-5 text-[#6E6E73] border-t border-black/[0.06] pt-3">
-                      Thông tin phương tiện, ưu tiên tuyến và chi phí sẽ hiện sau khi lịch có địa điểm.
-                    </p>
-                  )}
-
-                  {!isDrawerMode && (
-                    <div className="border-t border-black/[0.06] pt-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAdvancedOptions(false);
-                          setRightPaneTab('transport');
-                          if (window.matchMedia('(max-width: 1023px)').matches) setIsMapExpanded(true);
-                        }}
-                        className="w-full min-h-9 inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5F5F7] hover:bg-neutral-200/70 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer"
-                      >
-                        <Car size={13} className="text-[#047857]" aria-hidden="true" />
-                        <span>Mở bảng so sánh phương tiện chi tiết</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="shrink-0 px-5 py-3 border-t border-black/[0.06] bg-white flex justify-end">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-gray-700">Khoảng cách</span>
                   <button
                     type="button"
-                    onClick={() => setShowAdvancedOptions(false)}
-                    className="min-h-9 px-5 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 text-white text-xs font-semibold transition cursor-pointer"
+                    onClick={() => setShowDistances((current) => !current)}
+                    className={`relative inline-flex h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${showDistances ? 'bg-gray-950' : 'bg-gray-300'}`}
+                    role="switch"
+                    aria-checked={showDistances}
+                    title="Bật hoặc tắt khoảng cách giữa các điểm"
                   >
-                    Xong
+                    <span className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${showDistances ? 'translate-x-4' : 'translate-x-0'}`} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={preferLocalAuthentic}
+                    onClick={() => setPreferLocalAuthentic((current) => !current)}
+                    className={`min-h-10 rounded-full border px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${preferLocalAuthentic ? 'border-emerald-800 bg-emerald-50 text-emerald-950' : 'border-gray-300 bg-white text-gray-800 hover:border-gray-500'}`}
+                    title="Ưu tiên gợi ý quán bản địa, làng nghề và điểm ít đông"
+                  >
+                    {preferLocalAuthentic ? 'Đang ưu tiên bản địa ít đông' : 'Ưu tiên bản địa ít đông'}
                   </button>
                 </div>
-              </section>
-            </div>,
-                document.body
-              )}
 
-            {/* Trong isDrawerMode chỉ mở TransportOptionsPanel khi người dùng bấm nút Di chuyển để Ngày 1 hiện ngay đầu khung */}
-            {isDrawerMode && showDrawerTransport && hasPlannedStops && (
-              <div className="mb-3">
-                <TransportOptionsPanel
+                <TripExportToolbar
                   trip={trip}
-                  itinerary={plan}
-                  disabled={isLoading || isSaving}
-                  onTripUpdate={onUpdateTrip}
+                  plan={plan}
+                  isChecklistOpen={isChecklistModalOpen}
+                  onChecklistOpenChange={setIsChecklistModalOpen}
+                  onBeforePrint={() => setCollapsedDays(new Set())}
                 />
-              </div>
+                <div className="rounded-xl border border-neutral-200 bg-white p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-neutral-950">Nhịp chuyến đi</h3>
+                      <p className="mt-1 text-sm leading-5 text-neutral-700" id="pacing-help">
+                        {hasPlannedStops || ideaPois.some((poi) => poi.category !== 'luu-tru')
+                          ? 'Đổi nhịp sẽ áp dụng ngay, thêm điểm theo sức chứa mới và giữ các điểm đã có.'
+                          : 'Chọn nhịp trước; lịch vẫn trống cho đến khi bạn chủ động yêu cầu gợi ý và xếp lịch.'}
+                      </p>
+                    </div>
+                    <p className="text-xs font-medium text-neutral-700">Đề xuất ban đầu: {pacingForTrip(trip) === 'Relaxed' ? 'Thong thả' : pacingForTrip(trip) === 'Fast' ? 'Dày đặc' : 'Cân bằng'}</p>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Chọn nhịp chuyến đi">
+                    {([
+                      ['Relaxed', '🌿 Thong thả', 'Tối đa 2 điểm/ngày'],
+                      ['Balanced', '⚖️ Cân bằng', 'Tối đa 3 điểm/ngày'],
+                      ['Fast', '⚡ Dày đặc', 'Tối đa 5 điểm/ngày'],
+                    ] as const).map(([level, label, target]) => (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={pacingLevel === level}
+                        disabled={isLoading || isSaving}
+                        onClick={() => handlePacingChange(level)}
+                        aria-describedby="pacing-help"
+                        className={`min-h-11 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${pacingLevel === level ? 'border-emerald-800 bg-emerald-100 text-emerald-950' : 'border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-100'}`}
+                      >
+                        <span className="block">{label}</span>
+                        <span className="mt-0.5 block font-normal">{target}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {hasPlannedStops ? (
+                  <ItineraryCarbonBudgetPanel
+                    totalRoadKm={tripRouteSummary.totalRoadKm}
+                    carbon={tripRouteSummary.carbon}
+                    hasMeasurableDistance={tripRouteSummary.hasMeasurableDistance}
+                    routeCoordinateCount={tripRouteSummary.routeCoverage.coordinateStops}
+                    routeStopCount={tripRouteSummary.routeCoverage.totalStops}
+                    openingConflictCount={tripRouteSummary.openingConflictCount}
+                    transportMode={transportMode}
+                    onChangeTransportMode={setTransportMode}
+                    onOptimizeAllDays={handleOptimizeAllDays}
+                    intercityConflictCount={tripRouteSummary.intercityConflictCount}
+                    tradeoffMode={tradeoffMode}
+                    onApplyTradeoffOptimize={handleApplyTradeoffOptimize}
+                    canUndoOptimize={Boolean(lastOptimizeUndo)}
+                    onUndoOptimize={handleUndoOptimize}
+                    researchMetrics={researchMetrics}
+                    budgetSummary={budgetSummary}
+                    budgetBreakdown={budgetBreakdown}
+                    onOpenBudget={isSchedulePreview ? undefined : () => openTripMetadataModal('budget')}
+                    peopleCount={trip.peopleCount || 1}
+                    formatVnd={formatVnd}
+                    optimizeFeedback={optimizeFeedback}
+                    onDismissOptimizeFeedback={() => setOptimizeFeedback(null)}
+                  />
+                ) : (
+                  <p className="text-sm leading-5 text-neutral-700">Thông tin khoảng cách, phương tiện và chi phí sẽ hiện sau khi lịch có địa điểm.</p>
+                )}
+            </section>
+
+            {/* Danh sách các ngày theo chiều dọc (TransportOptionsPanel được đưa sang tab Phương tiện ở cột phải trong Holy Grail mode) */}
+            {isDrawerMode && hasPlannedStops && (
+              <TransportOptionsPanel
+                trip={trip}
+                itinerary={plan}
+                disabled={isLoading || isSaving}
+                onTripUpdate={onUpdateTrip}
+              />
             )}
 
             <div className="space-y-4 pb-10">
-              {(typeof mapDayFilter === 'number'
-                ? plan.days.filter((d) => d.day_number === mapDayFilter)
-                : plan.days
-              ).map((day) => {
+              {plan.days.map((day) => {
                 const hasStops = day.stops.length > 0;
                 const isCollapsed = collapsedDays.has(day.day_number);
                 const hasLunchBreak = day.stops.some((s) => s.stop_type === 'rest');
                 const nonRestCount = day.stops.filter((s) => s.stop_type !== 'rest').length;
-                const dayHybrid = tripRouteSummary.perDay[day.day_number];
-                const dayRoadKm = dayHybrid?.totalRoadKm ?? calculateStopsPathKm(day.stops, poiById, true);
-                const dayCo2Grams = dayHybrid?.co2Grams ?? estimateCarbonFootprint(dayRoadKm * 1000, transportMode, trip.peopleCount || 1).co2Grams;
+                const dayRoadKm = calculateStopsPathKm(day.stops, poiById, true);
+                const dayCarbon = estimateCarbonFootprint(dayRoadKm * 1000, transportMode);
                 const dayFatigue = computeDayFatigue(day, poiById);
-                const dayColor = getDayColor(day.day_number);
-                const autoTheme = !day.title ? buildAutoDayTheme(day.stops, poiById) : null;
                 const hasOutdoorStop = day.stops.some(
                   (s) => s.stop_type !== 'rest' && isPoiOutdoor(s.poi_id ? poiById.get(s.poi_id) : undefined, s)
                 );
@@ -4396,93 +3616,92 @@ export default function TripItineraryView({
                     id={`planner-day-${day.day_number}`}
                     className="scroll-mt-3 border-b border-neutral-100 pb-4"
                   >
-                    {/* Header Ngày chuẩn Apple tối giản — không cục đen, không nút trùng lặp */}
+                    {/* Header Ngày kiểu Mindtrip */}
                     <div
                       onClick={() => toggleDayCollapse(day.day_number)}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2 cursor-pointer group select-none"
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 cursor-pointer group select-none"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <button
                           type="button"
                           onClick={(event) => { event.stopPropagation(); toggleDayCollapse(day.day_number); }}
                           aria-label={isCollapsed ? `Mở rộng Ngày ${day.day_number}` : `Thu gọn Ngày ${day.day_number}`}
-                          className="h-10 w-10 -ml-2 rounded-full text-neutral-600 hover:bg-neutral-100 group-hover:text-neutral-950 inline-flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                          className="h-8 w-8 rounded-full text-neutral-600 hover:bg-neutral-100 group-hover:text-neutral-950 inline-flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                           title={isCollapsed ? 'Mở rộng ngày' : 'Thu gọn ngày'}
                           aria-expanded={!isCollapsed}
                         >
-                          {isCollapsed ? <ChevronRight size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+                          {isCollapsed ? <ChevronRight size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
                         </button>
-                        <h3 className="planner-day-title text-[16px] font-bold tracking-tight text-neutral-950 flex flex-wrap items-center gap-2">
-                          <span
-                            className="inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold text-white"
-                            style={{ backgroundColor: dayColor.hex }}
-                          >
+                        <h3 className="font-bold text-[15px] text-neutral-950 flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-neutral-950 text-white text-xs font-bold">
                             Ngày {day.day_number}
                           </span>
-                          {day.title && <span className="font-bold text-[15px] text-neutral-950">{day.title}</span>}
-                          {!day.title && autoTheme && (
-                            <button
-                              type="button"
-                              onClick={(event) => { event.stopPropagation(); openDayEditor(day.day_number, 'title'); }}
-                              title="Bấm để đặt tiêu đề riêng cho ngày này"
-                              className="font-bold text-[15px] text-neutral-950 hover:text-emerald-800 text-left cursor-pointer transition"
-                            >
-                              {autoTheme}
-                            </button>
-                          )}
-                          {!day.title && !autoTheme && (
-                            <button type="button" onClick={(event) => { event.stopPropagation(); openDayEditor(day.day_number, 'title'); }} className="font-medium text-xs text-neutral-600 hover:text-neutral-950 cursor-pointer">
-                              + Thêm tiêu đề
+                          {day.title && <span className="font-semibold text-neutral-900">{day.title}</span>}
+                          {!day.title && (
+                            <button type="button" onClick={(event) => { event.stopPropagation(); openDayEditor(day.day_number, 'title'); }} className="font-medium text-xs text-neutral-600 underline decoration-neutral-300 underline-offset-4 hover:text-neutral-950">
+                              Thêm tiêu đề
                             </button>
                           )}
                           {day.date && (
                             <span className="font-medium text-xs text-neutral-600">
-                              · {displayDateVi(day.date)}
+                              {displayDateVi(day.date)}
                             </span>
                           )}
                         </h3>
                       </div>
 
-                      <div className="flex w-full lg:w-auto items-center justify-between lg:justify-end gap-1.5">
-                        {day.stops.filter((stop) => stop.stop_type !== 'rest').length > 0 && (
-                          <div
-                            className="planner-day-metrics-inline min-w-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-full bg-neutral-100/90 px-3 py-1 text-xs font-medium text-neutral-700 tabular-nums"
-                            onClick={(event) => event.stopPropagation()}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {day.stops.length > 0 && (
+                          <span
+                            className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                              dayFatigue.needsRest && !dayFatigue.hasRestBlock
+                                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                                : 'bg-neutral-100/90 border-neutral-200/80 text-neutral-800'
+                            }`}
+                            title="Chỉ số nhịp độ trong ngày F(d) = giờ hoạt động + 0.5 × điểm ngoài trời"
                           >
-                            <span>{day.stops.filter((stop) => stop.stop_type !== 'rest').length} điểm</span>
-                            {dayRoadKm > 0 && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setMapDayFilter(day.day_number);
-                                  }}
-                                  title={`Lọc bản đồ theo Ngày ${day.day_number} · Nhịp ${dayFatigue.fatigueHours.toFixed(1)}h`}
-                                  className="inline-flex items-center gap-1 rounded px-1 font-semibold text-emerald-800 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                                >
-                                  <span>{dayRoadKm.toFixed(1)} km</span>
-                                  <span aria-hidden="true">·</span>
-                                  <span>{formatCarbonAmount(dayCo2Grams)}</span>
-                                </button>
-                              </>
-                            )}
-                            {(() => {
-                              const dayBudget = budgetBreakdown.perDayCosts.find((item) => item.dayNumber === day.day_number)?.cost || 0;
-                              if (dayBudget <= 0) return null;
-                              return (
-                                <>
-                                  <span aria-hidden="true">·</span>
-                                  <span>
-                                    ~{formatVnd(dayBudget)}
-                                    {trip.peopleCount && trip.peopleCount > 1 ? ` (${trip.peopleCount} khách)` : ''}
-                                  </span>
-                                </>
-                              );
-                            })()}
-                          </div>
+                            Nhịp {dayFatigue.fatigueHours.toFixed(1)}h
+                          </span>
                         )}
+                        {dayFatigue.needsRest && !dayFatigue.hasRestBlock && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddLunchBreak(day.day_number);
+                            }}
+                            className="no-print min-h-10 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3 text-xs font-bold text-amber-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                            title="Thêm khoảng nghỉ trưa 90 phút để giảm mệt mỏi"
+                          >
+                            <Coffee size={12} aria-hidden="true" />
+                            <span>+ Thêm nghỉ</span>
+                          </button>
+                        )}
+                        {dayRoadKm > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMapDayFilter(day.day_number);
+                            }}
+                            title={`Lọc bản đồ theo Ngày ${day.day_number}`}
+                            className="text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 px-2.5 py-1 rounded-full transition cursor-pointer"
+                          >
+                            ~{dayRoadKm.toFixed(1)} km · {formatCarbonAmount(dayCarbon.co2Grams)}
+                          </button>
+                        )}
+                        {(() => {
+                          const dayBudget = budgetBreakdown.perDayCosts.find((item) => item.dayNumber === day.day_number)?.cost || 0;
+                          if (dayBudget <= 0) return null;
+                          return (
+                            <span className="text-xs font-semibold text-neutral-700 bg-neutral-100 border border-neutral-200/80 px-2.5 py-1 rounded-full">
+                              ~{formatVnd(dayBudget)}
+                            </span>
+                          );
+                        })()}
+                        <span className="text-xs text-neutral-600 font-semibold px-1">
+                          {day.stops.length > 0 ? `${day.stops.length} điểm` : ''}
+                        </span>
                         <div className="relative" onClick={(event) => event.stopPropagation()}>
                           <button
                             type="button"
@@ -4508,19 +3727,6 @@ export default function TripItineraryView({
                               <button type="button" role="menuitem" disabled={plan.days.length >= 31} onClick={() => insertDay(day.day_number, 'after')} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-gray-800 hover:bg-gray-100 disabled:opacity-50">
                                 <ChevronDown size={16} /> Thêm ngày sau
                               </button>
-                              {hasOutdoorStop && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    handleSwapRainyDay(day.day_number);
-                                    setActiveDayMenuNumber(null);
-                                  }}
-                                  className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-gray-800 hover:bg-gray-100"
-                                >
-                                  <CloudRain size={16} className="text-[#047857]" /> Đổi điểm trong nhà
-                                </button>
-                              )}
                               <button type="button" role="menuitem" disabled={!hasStops} onClick={() => clearDay(day.day_number)} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-gray-700 hover:bg-gray-100 disabled:opacity-50">
                                 <Eraser size={16} /> Xóa hoạt động trong ngày
                               </button>
@@ -4555,21 +3761,32 @@ export default function TripItineraryView({
 
                     {/* Nội dung ngày khi mở rộng */}
                     {!isCollapsed && (
-                      <div className="planner-day-timeline mt-2 space-y-1">
+                      <div className="mt-1 space-y-3 pl-2">
+                        {/* 1-tap Rainy Day Switch + Inline Undo */}
+                        {hasOutdoorStop && (
+                          <div className="no-print flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSwapRainyDay(day.day_number)}
+                              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white hover:bg-neutral-50 px-3.5 text-xs font-semibold text-neutral-900 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                            >
+                              <CloudRain size={14} className="text-emerald-800 shrink-0" aria-hidden="true" />
+                              <span>Trời mưa? Đổi điểm trong nhà</span>
+                            </button>
+                          </div>
+                        )}
+
                         {rainSwapBackup?.dayNumber === day.day_number && (
                           <div
                             role="status"
                             aria-live="polite"
-                            className="no-print flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-black/[0.05] bg-white px-3.5 py-2 text-xs text-[#1D1D1F] font-medium shadow-[0_1px_3px_rgba(0,0,0,0.05)]"
+                            className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950 font-medium"
                           >
-                            <span className="inline-flex items-center gap-1.5">
-                              <span className="h-2 w-2 rounded-full bg-[#047857]" aria-hidden="true" />
-                              {rainSwapBackup.message}
-                            </span>
+                            <span>{rainSwapBackup.message}</span>
                             <button
                               type="button"
                               onClick={handleUndoRainSwap}
-                              className="min-h-8 inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] hover:bg-neutral-200/80 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                              className="min-h-[40px] inline-flex items-center gap-1 rounded-full bg-neutral-900 hover:bg-neutral-800 px-3.5 text-xs font-bold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                             >
                               <RotateCcw size={12} aria-hidden="true" />
                               <span>Hoàn tác</span>
@@ -4598,9 +3815,6 @@ export default function TripItineraryView({
                           <>
                             {day.stops.map((stop, sIdx) => {
                               const isRest = stop.stop_type === 'rest';
-                              const visitStopNumber = isRest
-                                ? 0
-                                : day.stops.slice(0, sIdx + 1).filter((candidate) => candidate.stop_type !== 'rest').length;
                               const matchedPoi = isRest
                                 ? undefined
                                 : (stop.poi_id ? poiById.get(stop.poi_id) : undefined) ??
@@ -4610,51 +3824,43 @@ export default function TripItineraryView({
                               const isEditingNote = editingNoteStopId === stop.stop_id;
                               const isMenuOpen = activeMenuStopId === stop.stop_id;
 
-                              const nextStop = day.stops.slice(sIdx + 1).find((candidate) => candidate.stop_type !== 'rest');
-                              const nextMatchedPoi = nextStop
-                                ? (nextStop.poi_id ? poiById.get(nextStop.poi_id) : undefined) ??
-                                  matchPoiForStop(nextStop.poi_id, nextStop.title, allPois)
-                                : undefined;
-                              const nonRestLegIndex = day.stops.slice(0, sIdx).filter((candidate) => candidate.stop_type !== 'rest').length;
-                              const transitDistKm =
-                                nextStop && !isRest && nextStop.stop_type !== 'rest'
-                                  ? dayHybrid?.legs[nonRestLegIndex]?.distanceKm ?? null
-                                  : null;
+                              const nextStop = day.stops[sIdx + 1];
+                              const nextMatchedPoi = nextStop?.poi_id ? poiById.get(nextStop.poi_id) : undefined;
+                              let transitDistKm: number | null = null;
+                              if (nextStop && !isRest && nextStop.stop_type !== 'rest') {
+                                const straightKm = distanceKm(
+                                  {
+                                    latitude: stop.latitude ?? matchedPoi?.lat ?? null,
+                                    longitude: stop.longitude ?? matchedPoi?.lng ?? null,
+                                  },
+                                  {
+                                    latitude: nextStop.latitude ?? nextMatchedPoi?.lat ?? null,
+                                    longitude: nextStop.longitude ?? nextMatchedPoi?.lng ?? null,
+                                  }
+                                );
+                                transitDistKm = straightKm != null ? Math.round(straightKm * 1.18 * 10) / 10 : null;
+                              }
 
-                              const stopKey = stop.poi_id || stop.stop_id;
-                              const isSelectedStop = Boolean(selectedMapPoiId && (selectedMapPoiId === stop.poi_id || selectedMapPoiId === stop.stop_id));
                               return (
                                 <React.Fragment key={stop.stop_id || `stop-${sIdx}`}>
-                                  {/* Thẻ lịch trình trong ngày (Chuẩn Wanderlog + Traveloka: Ảnh 68px + Số thứ tự + Khung giờ + Buổi/Danh mục/Giá + Chi tiết) */}
+                                  {/* Thẻ lịch trình trong ngày (Mindtrip + Airbnb tinh gọn) */}
                                   <div
-                                    id={`planner-stop-${stopKey}`}
-                                    data-selected={isSelectedStop}
-                                    onClick={() => {
-                                      if (!isRest) {
-                                        setSelectedMapPoiId(stopKey);
-                                        if (mapDayFilter !== day.day_number) {
-                                          setMapDayFilter(day.day_number);
-                                        }
-                                      }
-                                    }}
-                                    onMouseEnter={() => setHoveredStopId(stopKey)}
+                                    onMouseEnter={() => setHoveredStopId(stop.poi_id || stop.stop_id)}
                                     onMouseLeave={() => setHoveredStopId(null)}
-                                    className={`planner-stop-card print-avoid-break scroll-mt-24 min-h-[84px] rounded-2xl p-3 flex items-center gap-3.5 transition-[background-color,border-color,box-shadow] relative group ${
+                                    className={`print-avoid-break min-h-[108px] rounded-[20px] border p-3.5 flex items-start gap-3.5 transition-[border-color,box-shadow] relative group ${
                                       isRest
-                                        ? 'bg-amber-50/75 border border-amber-200/70'
-                                        : isSelectedStop
-                                          ? 'bg-emerald-50/40 border border-emerald-700/45 ring-2 ring-emerald-700/15 cursor-pointer'
-                                          : 'bg-white border border-neutral-200/90 hover:border-neutral-300 hover:bg-neutral-50/60 cursor-pointer'
+                                        ? 'bg-amber-50/65 border-amber-200/90'
+                                        : 'bg-white border-neutral-200/90 hover:border-neutral-400 shadow-[0_1px_3px_rgba(28,25,23,0.03)] hover:shadow-[0_6px_20px_rgba(28,25,23,0.06)]'
                                     }`}
                                   >
-                                    {/* Ảnh nhỏ trong thẻ: 68 x 68px + huy hiệu số thứ tự >= 12px */}
+                                    {/* Ảnh nhỏ trong thẻ: 84 x 84px + huy hiệu số thứ tự đồng bộ pin bản đồ */}
                                     {isRest ? (
-                                      <div className="w-[68px] h-[68px] rounded-xl bg-amber-100 flex items-center justify-center text-amber-800 shrink-0">
-                                        <Coffee size={22} />
+                                      <div className="w-[84px] h-[84px] rounded-[14px] bg-amber-100 flex items-center justify-center text-amber-800 shrink-0">
+                                        <Coffee size={26} />
                                       </div>
                                     ) : (
-                                      <div className="relative w-[68px] h-[68px] shrink-0">
-                                        <div className="w-full h-full rounded-xl overflow-hidden bg-neutral-100 border border-neutral-200/70">
+                                      <div className="relative w-[84px] h-[84px] shrink-0">
+                                        <div className="w-full h-full rounded-[14px] overflow-hidden bg-neutral-100 border border-neutral-200/70">
                                           <PoiImage
                                             src={getPoiImage(matchedPoi)}
                                             alt={stop.title}
@@ -4665,45 +3871,24 @@ export default function TripItineraryView({
                                             className="w-full h-full object-cover pointer-events-none"
                                           />
                                         </div>
-                                        <span
-                                          className="planner-stop-number no-print absolute top-1 left-1 min-w-[22px] h-[22px] px-1 rounded-md text-white text-xs font-bold flex items-center justify-center ring-2 ring-white shadow-xs tabular-nums"
-                                          style={{ backgroundColor: dayColor.hex, color: '#FFFFFF' }}
-                                        >
-                                          {visitStopNumber}
+                                        <span className="no-print absolute -top-1.5 -left-1.5 min-w-[22px] h-[22px] px-1 rounded-full bg-neutral-950 text-white text-xs font-bold flex items-center justify-center ring-2 ring-white shadow-xs">
+                                          {sIdx + 1}
                                         </span>
                                       </div>
                                     )}
 
                                     {/* Nội dung điểm dừng */}
-                                    <div className="flex-1 min-w-0 flex flex-col justify-center self-stretch">
+                                    <div className="flex-1 min-w-0 flex flex-col justify-between self-stretch">
                                       <div>
-                                        <div className="flex items-center justify-between gap-2">
-                                          <h4 className="planner-stop-title min-w-0 flex-1 font-bold text-[14.5px] text-neutral-950 truncate leading-snug">
+                                        <div className="flex items-center gap-1.5 mb-0.5">
+                                          <h4 className="font-bold text-[15px] text-neutral-950 truncate leading-snug">
                                             {stop.title}
                                           </h4>
-                                          {!isEditingTime && (
-                                            <button
-                                              type="button"
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setEditingStopId(stop.stop_id);
-                                                setEditStartTime(stop.start_time || '08:00');
-                                                setEditEndTime(stop.end_time || '09:30');
-                                              }}
-                                              className="shrink-0 inline-flex items-center gap-1 rounded-full bg-neutral-100 hover:bg-neutral-200/80 px-2.5 py-0.5 text-xs text-neutral-800 hover:text-neutral-950 font-semibold cursor-pointer group/time tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 transition"
-                                              title="Bấm để sửa khung giờ"
-                                            >
-                                              <Clock size={12} className="text-neutral-500 group-hover/time:text-neutral-950" aria-hidden="true" />
-                                              <span>
-                                                {stop.start_time || '08:00'} – {stop.end_time || '09:30'}
-                                              </span>
-                                            </button>
-                                          )}
                                         </div>
 
-                                        {/* Giờ tham quan khi đang sửa */}
-                                        {isEditingTime && (
-                                          <div className="flex flex-wrap items-center gap-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
+                                        {/* Giờ tham quan */}
+                                        {isEditingTime ? (
+                                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
                                             <input
                                               type="time"
                                               name="stop_start_time"
@@ -4736,49 +3921,43 @@ export default function TripItineraryView({
                                               Hủy
                                             </button>
                                           </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setEditingStopId(stop.stop_id);
+                                              setEditStartTime(stop.start_time || '08:00');
+                                              setEditEndTime(stop.end_time || '09:30');
+                                            }}
+                                            className="inline-flex items-center gap-1.5 text-xs text-neutral-700 hover:text-neutral-950 font-semibold mt-0.5 cursor-pointer group/time tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                                            title="Bấm để sửa khung giờ"
+                                          >
+                                            <Clock size={12} className="text-neutral-500 group-hover/time:text-neutral-950" />
+                                            <span>
+                                              {stop.start_time || '08:00'} – {stop.end_time || '09:30'}
+                                            </span>
+                                            <Pencil size={11} className="text-neutral-400 group-hover/time:text-neutral-700 opacity-0 group-hover/time:opacity-100 transition-opacity" />
+                                          </button>
                                         )}
 
-                                        <p
-                                          className="text-xs text-neutral-600 mt-0.5 truncate"
-                                          title={stop.address || stop.city || trip.destination}
-                                        >
-                                          {formatShortStopLocation(stop.address, stop.city)}
+                                        <p className="text-xs text-neutral-600 mt-1 truncate">
+                                          {stop.address || stop.city || trip.destination}
                                         </p>
 
-                                        {!isRest && (() => {
-                                          const periodText = dayPeriodLabel(stop.start_time);
-                                          const categoryText = matchedPoi ? formatCategoryLabel(matchedPoi.category) : (stop.category ? formatCategoryLabel(stop.category) : null);
-                                          const costText = matchedPoi?.estimatedCost === 0
-                                            ? 'Miễn phí'
-                                            : matchedPoi?.estimatedCost && matchedPoi.estimatedCost > 0
-                                              ? `~${formatVnd(matchedPoi.estimatedCost)}`
-                                              : null;
-                                          if (!periodText && !categoryText && !costText) return null;
-                                          return (
-                                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-                                              {periodText && (
-                                                <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-medium text-neutral-700">
-                                                  {periodText}
-                                                </span>
-                                              )}
-                                              {categoryText && (
-                                                <span className="rounded-full bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 font-medium text-emerald-900">
-                                                  {categoryText}
-                                                </span>
-                                              )}
-                                              {costText && (
-                                                <span className="font-semibold text-neutral-900 tabular-nums">
-                                                  {costText}
-                                                </span>
-                                              )}
-                                            </div>
-                                          );
-                                        })()}
+                                        {!stop.comment && !isRest && (
+                                          <p className="text-xs text-neutral-600 mt-0.5 truncate">
+                                            {getStopShortReason(
+                                              stop,
+                                              matchedPoi,
+                                              sIdx > 0 ? day.stops[sIdx - 1] : null
+                                            )}
+                                          </p>
+                                        )}
 
                                         {(openingCheck.status === 'closed' || openingCheck.status === 'outside_hours') &&
                                           openingCheck.warningMessage && (
                                             <div
-                                              role="status" title={openingCheck.warningMessage}
+                                              role="status"
                                               className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-950"
                                             >
                                               <AlertTriangle size={13} className="text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
@@ -4790,32 +3969,31 @@ export default function TripItineraryView({
                                           const crowd = evaluateCrowdProfile(matchedPoi);
                                           const inPeak = isTimeInCrowdPeakWindow(stop.start_time, crowd);
                                           const isCrowded = crowd.level === 'high' || evaluateLocalAuthentic(matchedPoi).isCrowded;
-                                          if (!isCrowded && !inPeak) return null;
                                           return (
-                                            <div className="no-print mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                                            <div className="no-print mt-2 pt-2 border-t border-neutral-100 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                                               {isCrowded && (
                                                 <span
-                                                  className={`inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                                                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                                                     inPeak
                                                       ? 'border-rose-300 bg-rose-50 text-rose-900'
                                                       : 'border-amber-200 bg-amber-50/90 text-amber-900'
                                                   }`}
-                                                  title={crowd.offPeakTip || (crowd.peakHours ? `Đông khách (${crowd.peakHours})` : 'Điểm phổ biến thường đông vào khung giờ cao điểm')}
+                                                  title={crowd.offPeakTip || 'Điểm phổ biến thường đông vào khung giờ cao điểm'}
                                                 >
                                                   {inPeak
-                                                    ? `Đông ${crowd.peakHours?.split('(')[0]?.trim() || 'cao điểm'}`
+                                                    ? `Quá tải giờ cao điểm (${crowd.peakHours})`
                                                     : crowd.peakHours
-                                                      ? `Đông ${crowd.peakHours.split('(')[0].trim()}`
-                                                      : 'Đông khách'}
+                                                      ? `Đông khách (${crowd.peakHours})`
+                                                      : 'Khu vực đông khách'}
                                                 </span>
                                               )}
                                               {inPeak && (
                                                 <button
                                                   type="button"
                                                   onClick={() => handleShiftStopOffPeak(day.day_number, stop.stop_id)}
-                                                  className="text-xs font-medium text-amber-900 hover:text-neutral-950 cursor-pointer"
+                                                  className="text-xs font-semibold text-amber-900 hover:text-neutral-950 underline underline-offset-2 cursor-pointer"
                                                 >
-                                                  Dời sang 07:30
+                                                  Dời sang 07:30 (giờ vắng)
                                                 </button>
                                               )}
                                               {isCrowded && (
@@ -4828,11 +4006,18 @@ export default function TripItineraryView({
                                                       stopId: stop.stop_id,
                                                     });
                                                   }}
-                                                  className="text-xs font-medium text-[#047857] hover:text-[#065F46] cursor-pointer"
+                                                  className="text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
                                                 >
-                                                  Đổi điểm ít đông
+                                                  Đổi điểm bản địa ít đông
                                                 </button>
                                               )}
+                                              <button
+                                                type="button"
+                                                onClick={() => setExplainPoiTarget(matchedPoi)}
+                                                className="text-xs font-semibold text-neutral-600 hover:text-emerald-900 underline underline-offset-2 cursor-pointer"
+                                              >
+                                                Vì sao chọn?
+                                              </button>
                                             </div>
                                           );
                                         })()}
@@ -4868,14 +4053,14 @@ export default function TripItineraryView({
                                             <button
                                               type="button"
                                               onClick={() => setEditingNoteStopId(null)}
-                                              className="min-h-10 text-xs px-3 py-1 rounded-lg text-neutral-700 hover:bg-gray-100 cursor-pointer"
+                                              className="text-[11px] px-2.5 py-1 rounded-lg text-gray-600 hover:bg-gray-100 cursor-pointer"
                                             >
                                               Hủy
                                             </button>
                                             <button
                                               type="button"
                                               onClick={() => handleSaveNote(day.day_number, stop.stop_id)}
-                                              className="min-h-10 text-xs px-3.5 py-1 rounded-lg bg-black text-white font-bold cursor-pointer"
+                                              className="text-[11px] px-3 py-1 rounded-lg bg-black text-white font-bold cursor-pointer"
                                             >
                                               Lưu ghi chú
                                             </button>
@@ -4884,43 +4069,28 @@ export default function TripItineraryView({
                                       )}
                                     </div>
 
-                                    {/* Menu thao tác góc phải (Chi tiết + ↑ ↓ khi hover + Menu khác) */}
-                                    <div className="planner-stop-actions relative shrink-0 flex items-center gap-1 self-start">
-                                      {!isRest && matchedPoi && (
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            openPoiDetail(matchedPoi.id, e.currentTarget);
-                                          }}
-                                          className="no-print hidden sm:inline-flex min-h-[36px] items-center rounded-full border border-neutral-200 bg-white px-3 text-xs font-semibold text-neutral-800 hover:border-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                                          title={`Xem chi tiết ${stop.title}`}
-                                        >
-                                          Chi tiết
-                                        </button>
-                                      )}
-                                      {sIdx > 0 && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleMoveStop(day.day_number, sIdx, 'up')}
-                                          aria-label="Di chuyển lên trên"
-                                          className="w-8 h-8 rounded-full border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50 flex items-center justify-center text-neutral-600 hover:text-neutral-950 cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                                          title="Lên trên"
-                                        >
-                                          <ArrowUp size={13} aria-hidden="true" />
-                                        </button>
-                                      )}
-                                      {sIdx < day.stops.length - 1 && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleMoveStop(day.day_number, sIdx, 'down')}
-                                          aria-label="Di chuyển xuống dưới"
-                                          className="w-8 h-8 rounded-full border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50 flex items-center justify-center text-neutral-600 hover:text-neutral-950 cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                                          title="Xuống dưới"
-                                        >
-                                          <ArrowDown size={13} aria-hidden="true" />
-                                        </button>
-                                      )}
+                                    {/* Menu thao tác góc phải (ẩn nhẹ nút sắp xếp ↑ ↓ khi chưa hover để giảm nhiễu thị giác) */}
+                                    <div className="relative shrink-0 flex items-center gap-1 self-start">
+                                      <button
+                                        type="button"
+                                        disabled={sIdx === 0}
+                                        onClick={() => handleMoveStop(day.day_number, sIdx, 'up')}
+                                        aria-label="Di chuyển lên trên"
+                                        className="w-8 h-8 rounded-full border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50 flex items-center justify-center text-neutral-600 hover:text-neutral-950 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                                        title="Lên trên"
+                                      >
+                                        <ArrowUp size={13} aria-hidden="true" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={sIdx === day.stops.length - 1}
+                                        onClick={() => handleMoveStop(day.day_number, sIdx, 'down')}
+                                        aria-label="Di chuyển xuống dưới"
+                                        className="w-8 h-8 rounded-full border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50 flex items-center justify-center text-neutral-600 hover:text-neutral-950 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                                        title="Xuống dưới"
+                                      >
+                                        <ArrowDown size={13} aria-hidden="true" />
+                                      </button>
 
                                       <button
                                         type="button"
@@ -4929,7 +4099,7 @@ export default function TripItineraryView({
                                           setActiveMenuStopId(isMenuOpen ? null : stop.stop_id);
                                         }}
                                         aria-label="Tùy chọn khác"
-                                        className="min-w-[44px] min-h-[44px] lg:min-w-[40px] lg:min-h-[40px] rounded-full text-neutral-600 hover:bg-black/[0.05] hover:text-[#1D1D1F] flex items-center justify-center cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                                        className="min-w-[40px] min-h-[40px] rounded-full border border-neutral-200 hover:border-neutral-950 hover:bg-neutral-50 flex items-center justify-center text-neutral-700 hover:text-neutral-950 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                                         title="Tùy chọn khác"
                                       >
                                         <MoreHorizontal size={15} aria-hidden="true" />
@@ -5055,7 +4225,7 @@ export default function TripItineraryView({
                                                 type="button"
                                                 aria-pressed={preferLocalAuthentic}
                                                 onClick={() => setPreferLocalAuthentic((p) => !p)}
-                                                className={`min-h-[40px] px-3 rounded-full border text-xs font-semibold cursor-pointer ${
+                                                className={`min-h-[36px] px-2.5 rounded-full border text-xs font-semibold cursor-pointer ${
                                                   preferLocalAuthentic
                                                     ? 'border-emerald-800 bg-emerald-800 text-white'
                                                     : 'border-neutral-300 bg-white text-neutral-800'
@@ -5112,30 +4282,61 @@ export default function TripItineraryView({
                                       );
                                     })()}
 
-                                  {/* Dòng di chuyển giữa 2 thẻ: ưu tiên thời gian di chuyển + chỉ đường Google Maps 1 chạm */}
-                                  {showDistances && nextStop && !isRest && nextStop.stop_type !== 'rest' ? (
-                                    <TransportSegmentRow
-                                      originName={stop.title}
-                                      destinationName={nextStop.title}
-                                      originLat={matchedPoi?.lat ?? stop.latitude ?? undefined}
-                                      originLng={matchedPoi?.lng ?? stop.longitude ?? undefined}
-                                      destinationLat={nextMatchedPoi?.lat ?? nextStop.latitude ?? undefined}
-                                      destinationLng={nextMatchedPoi?.lng ?? nextStop.longitude ?? undefined}
-                                      day={day.day_number}
-                                      originId={stop.stop_id || stop.poi_id || ''}
-                                      destinationId={nextStop.stop_id || nextStop.poi_id || ''}
-                                      distanceKm={transitDistKm}
-                                      defaultMode={transportMode}
-                                    />
-                                  ) : sIdx < day.stops.length - 1 ? (
-                                    <div className="ml-[46px] h-2.5 border-l-2 border-neutral-200" aria-hidden="true" />
-                                  ) : null}
+                                  {/* Dòng khoảng cách & CO₂ giữa 2 thẻ */}
+                                  {showDistances && transitDistKm !== null && (() => {
+                                    const legCarbon = estimateCarbonFootprint(transitDistKm * 1000, transportMode);
+                                    const LegIcon =
+                                      transportMode === 'driving'
+                                        ? Car
+                                        : transportMode === 'motorcycle'
+                                          ? Bike
+                                          : transportMode === 'transit'
+                                            ? Bus
+                                            : Footprints;
+                                    return (
+                                      <div className="ml-9 pl-5 py-1 border-l-2 border-dashed border-neutral-200 flex items-center animate-fadeIn">
+                                        <div className="inline-flex flex-wrap items-center gap-2 rounded-full bg-neutral-50 border border-neutral-200/80 px-3 py-1.5 text-xs text-neutral-700 font-semibold">
+                                          <LegIcon size={13} className="text-emerald-700 shrink-0" aria-hidden="true" />
+                                          <span>
+                                            {transportMode === 'driving'
+                                              ? 'Ô tô'
+                                              : transportMode === 'motorcycle'
+                                                ? 'Xe máy'
+                                                : transportMode === 'transit'
+                                                  ? 'Xe buýt điện'
+                                                  : 'Đi bộ'}
+                                          </span>
+                                          <span className="text-neutral-400" aria-hidden="true">·</span>
+                                          <span className="tabular-nums">~{transitDistKm.toFixed(1)} km</span>
+                                          <span className="text-neutral-400" aria-hidden="true">·</span>
+                                          <span className="text-emerald-800 tabular-nums">{formatCarbonAmount(legCarbon.co2Grams)}</span>
+                                          <span className="text-neutral-400" aria-hidden="true">·</span>
+                                          <a
+                                            href={getGoogleMapsDirectionsUrl(
+                                              stop.latitude ?? matchedPoi?.lat,
+                                              stop.longitude ?? matchedPoi?.lng,
+                                              nextStop.latitude ?? nextMatchedPoi?.lat,
+                                              nextStop.longitude ?? nextMatchedPoi?.lng,
+                                              transportMode
+                                            )}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-emerald-800 hover:text-emerald-950 hover:underline inline-flex items-center gap-1 font-bold"
+                                            title="Mở chỉ đường trên Google Maps"
+                                          >
+                                            <span>Chỉ đường</span>
+                                            <ExternalLink size={12} aria-hidden="true" />
+                                          </a>
+                                        </div>
+                                      </div>
+                                    );
+                                  })()}
                                 </React.Fragment>
                               );
                             })}
 
-                            {/* Nút hành động ở cuối ngày — đồng bộ nền trắng sạch */}
-                            <div className="pt-2.5 flex flex-wrap items-center gap-2">
+                            {/* Nút hành động ở cuối ngày khi đã có điểm */}
+                            <div className="pt-2 pl-4 flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -5145,20 +4346,20 @@ export default function TripItineraryView({
                                   setModalSearch('');
                                   setShowAddIdeasModal(true);
                                 }}
-                                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-black/[0.06] text-xs font-semibold text-[#1D1D1F] transition cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
+                                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-800 transition cursor-pointer shadow-2xs"
                               >
-                                <Plus size={13} className="text-[#047857]" />
-                                <span>Thêm điểm</span>
+                                <Plus size={13} />
+                                <span>Thêm</span>
                               </button>
 
                               {!hasLunchBreak && !dayFatigue.needsRest && (
                                 <button
                                   type="button"
                                   onClick={() => handleAddLunchBreak(day.day_number)}
-                                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-black/[0.06] text-xs font-semibold text-[#1D1D1F] transition cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-900 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                                 >
-                                  <Coffee size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                                  <span>Nghỉ trưa</span>
+                                  <Coffee size={13} className="text-amber-700" aria-hidden="true" />
+                                  <span>+ Nghỉ trưa (90 phút)</span>
                                 </button>
                               )}
 
@@ -5166,10 +4367,10 @@ export default function TripItineraryView({
                                 <button
                                   type="button"
                                   onClick={() => handleOptimizeSingleDay(day.day_number)}
-                                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-white hover:bg-neutral-50 border border-black/[0.06] text-xs font-semibold text-[#047857] transition cursor-pointer shadow-[0_1px_2px_rgba(0,0,0,0.05)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-900 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                                   title="Tối ưu thứ tự các điểm trong ngày này để giảm đi vòng"
                                 >
-                                  <RouteIcon size={13} aria-hidden="true" />
+                                  <RouteIcon size={13} className="text-emerald-700" aria-hidden="true" />
                                   <span>Tối ưu ngày</span>
                                 </button>
                               )}
@@ -5182,131 +4383,128 @@ export default function TripItineraryView({
                 );
               })}
 
-              {/* Thanh thêm ngày cuối danh sách (bỏ cụm điều hướng Ngày trước/Ngày tiếp theo thừa) */}
-              {typeof mapDayFilter !== 'number' && (
-                <div className="no-print pt-2 flex items-center justify-center">
-                  <button
-                    type="button"
-                    onClick={handleAddDay}
-                    className="inline-flex items-center gap-2 min-h-10 px-5 rounded-full border border-dashed border-neutral-300 hover:border-neutral-950 bg-neutral-50/70 hover:bg-neutral-100 text-xs font-semibold text-neutral-800 transition cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                  >
-                    <Plus size={14} aria-hidden="true" />
-                    <span>Thêm Ngày {plan.days.length + 1}</span>
-                  </button>
-                </div>
-              )}
+              {/* Nút thêm ngày mới ở cuối danh sách ngày */}
+              <div className="no-print pt-2 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={handleAddDay}
+                  className="inline-flex items-center gap-2 min-h-10 px-5 rounded-full border border-dashed border-neutral-300 hover:border-neutral-950 bg-neutral-50/70 hover:bg-neutral-100 text-xs font-semibold text-neutral-800 transition cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  <span>Thêm Ngày {plan.days.length + 1}</span>
+                </button>
+              </div>
             </div>
           </section>
           )}
         </div>
 
         {/* ════════════════════════════════════════════════════════
-            CỘT PHẢI (~41%): BẢN ĐỒ HÀNH TRÌNH (MẶC ĐỊNH) / DI CHUYỂN / TRỢ LÝ AI
+            CỘT PHẢI HOLY GRAIL: BẢN ĐỒ | PHƯƠNG TIỆN | TRỢ LÝ AI
         ════════════════════════════════════════════════════════ */}
         {!isDrawerMode && (activeTab === 'itinerary' || activeTab === 'ideas') && (
-          activeTab === 'ideas' ? (
+          activeTab === 'ideas' && ideasRightPanelMode === 'trip' ? (
             <div
-              className={`${isMapExpanded ? 'flex flex-1 w-full pb-24 lg:pb-0' : 'hidden lg:flex lg:flex-1 min-w-[380px] lg:rounded-l-[20px] lg:border-l lg:border-neutral-200/80'} isolate z-0 h-full min-w-0 flex-col overflow-hidden bg-white`}
-              data-purpose="right-panel-container" data-planner-map-surface="true"
+              className={`${isMapExpanded ? 'block pb-20 md:pb-0' : 'hidden md:block md:w-[340px] lg:w-[380px] xl:w-[440px] 2xl:w-[500px] shrink-0'} h-full min-w-0 overflow-hidden border-l border-neutral-200 bg-white`}
+              data-purpose="right-panel-container"
             >
-              {ideasRightPanelMode === 'trip' && (
-                <div className="flex-1 min-h-0 flex flex-col overflow-hidden border-l border-black/[0.06] bg-white">
-                  <PlannerTripPanel
-                    trip={trip}
-                    pois={ideaPois}
-                    days={plan.days}
-                    section={tripPanelSection}
-                    onChangeSection={setTripPanelSection}
-                    onRemovePoi={handleRemoveIdeaFromTrip}
-                    onOpenPoiDetails={(poiId) => {
-                      setIdeasRightPanelMode('map');
-                      setSelectedMapPoiId(poiId);
-                      recordViewedTripPoi(poiId);
-                      setIsMapExpanded(window.matchMedia('(max-width: 1023px)').matches);
-                      setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
-                    }}
-                    onCreateSchedule={() => {
-                      runSmartSchedule();
-                      onNavigateToTab?.('itinerary');
-                    }}
-                    onOpenItinerary={() => onNavigateToTab?.('itinerary')}
-                    onReturnToSuggestions={() => {
-                      setIdeasRightPanelMode('map');
-                      setIsMapExpanded(false);
-                      setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
-                    }}
-                    isBusy={isLoading || isSaving}
-                  />
-                </div>
-              )}
-              <div className={ideasRightPanelMode === 'map' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
-                <ItineraryMapPanel
-                  embeddedInRightColumn
-                  isVisible={ideasRightPanelMode === 'map'}
-                  tripId={trip.id}
-                  mapPurpose="ideas"
-                  isDetailOpen={Boolean(selectedDetailPoiId)}
-                  detailPanel={detailPanel}
-                  isMapExpanded={isMapExpanded}
-                  onToggleExpand={() => {
-                    setIsMapExpanded((prev) => !prev);
-                    setTimeout(() => {
-                      window.dispatchEvent(new Event('resize'));
-                    }, 200);
-                  }}
-                  mapDayFilter={mapDayFilter}
-                  onChangeMapDayFilter={setMapDayFilter}
-                  days={plan.days}
-                  pois={activeTab === 'ideas' ? ideasMapPois : mapPois}
-                  selectedMapPoiId={selectedMapPoiId}
-                  hoveredStopId={hoveredStopId}
-                  onSelectPoi={(id) => {
-                    setSelectedMapPoiId(id);
-                    if (id) recordViewedTripPoi(id);
-                  }}
-                  onHoverPoi={(id) => setHoveredStopId(id)}
-                  savedIds={savedIds}
-                  pendingIds={pendingIds}
-                  onToggleFavorite={(_id, p) => {
-                    if (p) openCollectionPicker(p);
-                  }}
-                  tripIdeas={tripIdeas}
-                  onToggleAddTrip={handleToggleIdeaInTrip}
-                  routeCoordinates={[]}
-                  numberedOrderMap={new Map()}
-                />
-              </div>
+              <PlannerTripPanel
+                trip={trip}
+                pois={ideaPois}
+                days={plan.days}
+                section={tripPanelSection}
+                onChangeSection={setTripPanelSection}
+                onRemovePoi={handleRemoveIdeaFromTrip}
+                onOpenPoiDetails={(poiId) => {
+                  setIdeasRightPanelMode('map');
+                  setSelectedMapPoiId(poiId);
+                  recordViewedTripPoi(poiId);
+                  setIsMapExpanded(window.matchMedia('(max-width: 767px)').matches);
+                  setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
+                }}
+                onCreateSchedule={() => {
+                  runSmartSchedule();
+                  onNavigateToTab?.('itinerary');
+                }}
+                onOpenItinerary={() => onNavigateToTab?.('itinerary')}
+                onReturnToSuggestions={() => {
+                  setIdeasRightPanelMode('map');
+                  setIsMapExpanded(false);
+                }}
+                isBusy={isLoading || isSaving}
+              />
             </div>
           ) : activeTab === 'itinerary' ? (
             <aside
-              className={`${isMapExpanded ? 'flex flex-1 w-full pb-24 lg:pb-0' : 'hidden lg:flex lg:flex-1 min-w-[380px] lg:rounded-l-[20px] lg:border-l lg:border-neutral-200/80'} isolate z-0 h-full min-w-0 flex-col bg-white overflow-hidden`}
-              aria-label="Bản đồ hành trình và công cụ hỗ trợ" data-planner-map-surface="true"
+              className={`${isMapExpanded ? 'flex flex-1 w-full pb-20 md:pb-0' : 'hidden md:flex md:w-[340px] lg:w-[380px] xl:w-[440px] 2xl:w-[500px] shrink-0'} h-full min-w-0 flex-col border-l border-neutral-200/80 bg-white overflow-hidden`}
+              aria-label="Công cụ lộ trình, phương tiện và trợ lý AI"
             >
-              {rightPaneTab !== 'map' && (
-                <div className="planner-pane-heading no-print shrink-0 flex items-center justify-between gap-2 px-3 pt-3 pb-1.5">
+              <div className="no-print shrink-0 flex items-center justify-between gap-2 border-b border-neutral-200/80 bg-neutral-50/70 px-3 py-2">
+                <div className="flex items-center gap-1" role="tablist" aria-label="Bảng công cụ bên phải">
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={rightPaneTab === 'map'}
                     onClick={() => {
                       setRightPaneTab('map');
                       setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
                     }}
-                    className="min-h-9 inline-flex items-center gap-1.5 rounded-full bg-white border border-black/[0.06] px-3 text-xs font-semibold text-[#1D1D1F] hover:bg-neutral-50 transition cursor-pointer shadow-2xs whitespace-nowrap"
+                    className={`min-h-9 inline-flex items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      rightPaneTab === 'map'
+                        ? 'bg-neutral-950 text-white shadow-xs'
+                        : 'text-neutral-700 hover:bg-neutral-200/70 hover:text-neutral-950'
+                    }`}
                   >
-                    <ChevronLeft size={13} aria-hidden="true" />
-                    <span>Quay lại bản đồ</span>
+                    <MapPin size={13} aria-hidden="true" />
+                    <span>Bản đồ</span>
                   </button>
-                  <span className="text-xs font-semibold text-[#6E6E73] whitespace-nowrap">
-                    {rightPaneTab === 'transport' ? 'Di chuyển' : 'Trợ lý AI'}
-                  </span>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rightPaneTab === 'transport'}
+                    onClick={() => setRightPaneTab('transport')}
+                    className={`min-h-9 inline-flex items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      rightPaneTab === 'transport'
+                        ? 'bg-neutral-950 text-white shadow-xs'
+                        : 'text-neutral-700 hover:bg-neutral-200/70 hover:text-neutral-950'
+                    }`}
+                  >
+                    <Car size={13} aria-hidden="true" />
+                    <span>Phương tiện</span>
+                  </button>
+                  {renderCopilotPanel && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={rightPaneTab === 'ai'}
+                      onClick={() => setRightPaneTab('ai')}
+                      className={`min-h-9 inline-flex items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                        rightPaneTab === 'ai'
+                          ? 'bg-emerald-900 text-white shadow-xs'
+                          : 'text-neutral-700 hover:bg-emerald-50 hover:text-emerald-950'
+                      }`}
+                    >
+                      <MessageCircle size={13} aria-hidden="true" />
+                      <span>Trợ lý AI</span>
+                    </button>
+                  )}
                 </div>
-              )}
+
+                {isMapExpanded && (
+                  <button
+                    type="button"
+                    onClick={() => setIsMapExpanded(false)}
+                    className="md:hidden min-h-9 rounded-full border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-900 hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    Lịch trình
+                  </button>
+                )}
+              </div>
 
               <div className="min-h-0 flex-1 flex flex-col overflow-hidden">
-                {/* Giữ nguyên instance Map khi mở Trợ lý AI / Phương tiện để không mất marker, tuyến và số liệu khi quay lại */}
-                <div className={rightPaneTab === 'map' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}>
+                {rightPaneTab === 'map' && (
                   <ItineraryMapPanel
                     embeddedInRightColumn
-                    isVisible={rightPaneTab === 'map'}
                     tripId={trip.id}
                     mapPurpose="itinerary"
                     isDetailOpen={Boolean(selectedDetailPoiId)}
@@ -5319,39 +4517,15 @@ export default function TripItineraryView({
                       }, 200);
                     }}
                     mapDayFilter={mapDayFilter}
-                    onChangeMapDayFilter={handleSelectOutlineDay}
+                    onChangeMapDayFilter={setMapDayFilter}
                     days={plan.days}
-                    pois={mapPois}
+                    pois={mapPois.length > 0 ? mapPois : allPois.slice(0, 10)}
                     selectedMapPoiId={selectedMapPoiId}
                     hoveredStopId={hoveredStopId}
                     onSelectPoi={(id) => {
                       setSelectedMapPoiId(id);
-                      if (id) {
-                        recordViewedTripPoi(id);
-                        if (typeof window !== 'undefined') {
-                          window.requestAnimationFrame(() => {
-                            document.getElementById(`planner-stop-${id}`)?.scrollIntoView({
-                              behavior: 'smooth',
-                              block: 'center',
-                            });
-                          });
-                        }
-                      }
+                      if (id) recordViewedTripPoi(id);
                     }}
-                    transportMode={transportMode}
-                    resolvedDayMetrics={
-                      typeof mapDayFilter === 'number' && tripRouteSummary.perDay[mapDayFilter]
-                        ? {
-                            dayNumber: mapDayFilter,
-                            distanceKm: tripRouteSummary.perDay[mapDayFilter].totalRoadKm,
-                            durationSec: tripRouteSummary.perDay[mapDayFilter].totalDurationSec,
-                            co2Grams: tripRouteSummary.perDay[mapDayFilter].co2Grams,
-                            isEstimated: tripRouteSummary.perDay[mapDayFilter].isEstimated,
-                            hasUnavailableLegEmissions: tripRouteSummary.perDay[mapDayFilter].hasUnavailableLegEmissions,
-                          }
-                        : undefined
-                    }
-                    onDayRouteMetrics={handleDayRouteMetrics}
                     onHoverPoi={(id) => setHoveredStopId(id)}
                     savedIds={savedIds}
                     pendingIds={pendingIds}
@@ -5362,29 +4536,20 @@ export default function TripItineraryView({
                     onToggleAddTrip={handleToggleIdeaInTrip}
                     routeCoordinates={routeCoordinates}
                     numberedOrderMap={numberedOrderMap}
-                    poiColorMap={dayColorByPoiId}
                     routeDurationText={routeDurationText}
-                    activePreviewStop={activePreviewStop}
-                    onStepPreview={handleStepPreview}
-                    onOpenPoiDetail={(poiId, trigger) => openPoiDetail(poiId, trigger)}
-                    onDismissPreview={() => setSelectedMapPoiId(null)}
                   />
-                </div>
+                )}
 
                 {rightPaneTab === 'transport' && (
                   <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 auto-hide-scrollbar space-y-3">
                     {hasPlannedStops ? (
                       <>
                         <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2.5 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold tabular-nums">
-                            {tripRouteSummary.hasSavedLegOverrides ? 'Tổng lộ trình (đã gồm chặng đã lưu)' : 'Mô hình mặc định'}: ~{tripRouteSummary.totalRoadKm.toFixed(1)} km
+                          <span className="font-semibold">
+                            Tổng lộ trình: {tripRouteSummary.totalRoadKm.toFixed(1)} km
                           </span>
-                          <span className="font-semibold tabular-nums">
-                            {tripRouteSummary.hasUnavailableLegEmissions
-                              ? 'Ước tính (chưa gồm chặng thiếu CO₂)'
-                              : tripRouteSummary.hasSavedLegOverrides
-                                ? 'Phát thải toàn chuyến'
-                                : 'Ước tính toàn chuyến'}: {formatCarbonAmount(tripRouteSummary.carbon.co2Grams)}
+                          <span className="font-semibold">
+                            Ước tính: {formatCarbonAmount(tripRouteSummary.carbon.co2Grams)}
                           </span>
                         </div>
                         <TransportOptionsPanel
@@ -5415,7 +4580,45 @@ export default function TripItineraryView({
                 )}
               </div>
             </aside>
-          ) : null
+          ) : (
+            <div className={`${isMapExpanded ? 'flex flex-1 w-full pb-20 md:pb-0' : 'hidden md:flex md:w-[340px] lg:w-[380px] xl:w-[440px] 2xl:w-[500px] shrink-0'} h-full min-w-0 overflow-hidden`}>
+              <ItineraryMapPanel
+                embeddedInRightColumn
+                tripId={trip.id}
+                mapPurpose={activeTab === 'ideas' ? 'ideas' : 'itinerary'}
+                isDetailOpen={Boolean(selectedDetailPoiId)}
+                detailPanel={detailPanel}
+                isMapExpanded={isMapExpanded}
+                onToggleExpand={() => {
+                  setIsMapExpanded((prev) => !prev);
+                  setTimeout(() => {
+                    window.dispatchEvent(new Event('resize'));
+                  }, 200);
+                }}
+                mapDayFilter={mapDayFilter}
+                onChangeMapDayFilter={setMapDayFilter}
+                days={plan.days}
+                pois={activeTab === 'ideas' ? ideasMapPois : mapPois.length > 0 ? mapPois : allPois.slice(0, 10)}
+                selectedMapPoiId={selectedMapPoiId}
+                hoveredStopId={hoveredStopId}
+                onSelectPoi={(id) => {
+                  setSelectedMapPoiId(id);
+                  if (id) recordViewedTripPoi(id);
+                }}
+                onHoverPoi={(id) => setHoveredStopId(id)}
+                savedIds={savedIds}
+                pendingIds={pendingIds}
+                onToggleFavorite={(_id, p) => {
+                  if (p) openCollectionPicker(p);
+                }}
+                tripIdeas={tripIdeas}
+                onToggleAddTrip={handleToggleIdeaInTrip}
+                routeCoordinates={activeTab === 'ideas' ? [] : routeCoordinates}
+                numberedOrderMap={activeTab === 'ideas' ? new Map() : numberedOrderMap}
+                routeDurationText={activeTab === 'ideas' ? undefined : routeDurationText}
+              />
+            </div>
+          )
         )}
       </div>
 
@@ -5564,12 +4767,6 @@ export default function TripItineraryView({
           onClose={() => setExplanationPoi(null)}
         />
       )}
-      <EcoPackingChecklistModal
-        trip={trip}
-        isOpen={isChecklistModalOpen}
-        onClose={() => setIsChecklistModalOpen(false)}
-      />
     </div>
-    </TransportContext.Provider>
   );
 }

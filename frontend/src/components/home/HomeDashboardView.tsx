@@ -7,19 +7,17 @@ import {
   Mic,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   ArrowRight,
   CheckCircle2,
   X,
+  Star,
   MapPin,
   Search,
   RotateCcw,
 } from 'lucide-react';
 import OnboardingModal from '@/components/auth/OnboardingModal';
-import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
-import { AppPillButton, AppSectionHeader, SmoothSegmentedTabs } from '@/components/ui';
-import '@/styles/discovery-workspaces.css';
-import '@/styles/home-presentation.css';
+import PoiImage from '@/components/ui/PoiImage';
+import FavoriteHeartButton from '@/components/ui/FavoriteHeartButton';
 import type { ExploreTabId } from '@/components/explore/exploreUtils';
 import TripPackagesSection from './TripPackagesSection';
 import type { TripPackageLaunch } from './tripPackages';
@@ -61,6 +59,7 @@ const TOP_CATEGORIES: Array<{
   { id: 'heritage', label: 'Di tích & Di sản', icon: 'ph-bank', exploreTab: 'di-tich' },
   { id: 'nature', label: 'Thiên nhiên & Biển', icon: 'ph-mountains', exploreTab: 'canh-quan' },
   { id: 'experiences', label: 'Khám phá xanh', icon: 'ph-sparkle', exploreTab: 'for-you' },
+  { id: 'trips', label: 'Lịch trình', icon: 'ph-calendar-check' },
 ];
 
 const SUGGESTED_PROMPTS = [
@@ -69,17 +68,33 @@ const SUGGESTED_PROMPTS = [
   'Lịch trình du lịch xanh tiết kiệm CO2 cho gia đình',
 ];
 
-const EXPERIENCE_GROUP_GRADIENTS: Record<ExperienceGroupId, string> = {
-  'iconic-night': 'linear-gradient(155deg, #1E3A8A 0%, #0B1638 100%)',
-  'beach-lagoon': 'linear-gradient(155deg, #0F6F8A 0%, #072E3D 100%)',
-  'heritage-tombs': 'linear-gradient(155deg, #9A4319 0%, #421A07 100%)',
-  'spiritual-zen': 'linear-gradient(155deg, #2F6344 0%, #122A1C 100%)',
-  'craft-eco': 'linear-gradient(155deg, #4B6B2E 0%, #1E2E11 100%)',
-  'food-cafe': 'linear-gradient(155deg, #8C4A1C 0%, #3A1D08 100%)',
-};
+function formatPoiPriceLabel(poi: Poi): string {
+  const cost = poi.estimatedCost;
+  if (cost == null || cost <= 0) {
+    return poi.category === 'luu-tru' ? 'Liên hệ giá phòng' : 'Miễn phí tham quan';
+  }
+  const formatted = `${Math.round(cost).toLocaleString('vi-VN')}₫`;
+  return poi.category === 'luu-tru' ? `${formatted} / đêm` : `Khoảng ${formatted}`;
+}
+
+function getCategoryLabel(category: Poi['category']): string {
+  switch (category) {
+    case 'luu-tru':
+      return 'Lưu trú xanh';
+    case 'quan-an':
+      return 'Ẩm thực & Cafe';
+    case 'di-tich':
+      return 'Di tích & Văn hóa';
+    case 'canh-quan':
+      return 'Thiên nhiên & Biển';
+    case 'chua':
+      return 'Chùa & Tâm linh';
+    default:
+      return 'Điểm đến xanh';
+  }
+}
 
 interface HomePoiCardProps {
-  layout?: 'carousel' | 'grid';
   poi: Poi;
   isSaved: boolean;
   isSavePending: boolean;
@@ -88,25 +103,77 @@ interface HomePoiCardProps {
 }
 
 function HomePoiCard({
-  layout = 'carousel',
   poi,
   isSaved,
   isSavePending,
   onToggleSave,
   onSelect,
 }: HomePoiCardProps) {
+  const showFavouriteTag = poi.rating >= 4.7 || poi.ecoScore >= 88;
   return (
-    <div className={`gt-home-poi gt-home-poi--${layout} min-w-0 snap-start`}>
-      <ExplorePoiCard
-        poi={poi}
-        favorite={isSaved}
-        favoritePending={isSavePending}
-        showTripAction={false}
-        onClick={() => onSelect(poi)}
-        onHover={() => {}}
-        onToggleFavorite={() => onToggleSave(poi)}
-      />
-    </div>
+    <article
+      className="group flex flex-col shrink-0 w-[220px] sm:w-[236px] lg:w-[calc((100%-64px)/5)] 2xl:w-[calc((100%-80px)/6)] snap-start"
+    >
+      <div className="relative aspect-square w-full rounded-[20px] overflow-hidden bg-neutral-100 border border-neutral-200/70 shadow-[0_2px_10px_rgba(15,23,42,0.05)] group-hover:shadow-[0_14px_28px_-14px_rgba(15,23,42,0.2)] transition-shadow duration-300">
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Xem chi tiết ${poi.cleanName || poi.name}`}
+          onClick={() => onSelect(poi)}
+          className="absolute inset-0 z-[1] cursor-pointer"
+        />
+        <PoiImage
+          src={poi.image}
+          alt={poi.name}
+          category={poi.category}
+          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+        />
+
+        {showFavouriteTag && (
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 text-neutral-900 text-xs font-semibold shadow-sm">
+            {poi.ecoScore >= 90 ? `Điểm xanh ${poi.ecoScore}` : 'Được yêu thích'}
+          </span>
+        )}
+
+        <div className="absolute top-2.5 right-2.5 z-10">
+          <FavoriteHeartButton
+            active={isSaved}
+            pending={isSavePending}
+            variant="overlay"
+            ariaLabel={isSaved ? `Bỏ lưu ${poi.name}` : `Lưu ${poi.name}`}
+            title={isSaved ? 'Đã lưu' : 'Lưu địa điểm'}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleSave(poi);
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="pt-2.5 space-y-0.5 px-0.5">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 flex-1 text-[14px] font-semibold text-neutral-900 leading-snug">
+            <button
+              type="button"
+              onClick={() => onSelect(poi)}
+              className="block w-full truncate text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+            >
+              {poi.cleanName || poi.name}
+            </button>
+          </h3>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-900 shrink-0 pt-0.5">
+            <Star size={12} className="fill-neutral-900 text-neutral-900" />
+            {(poi.rating || 4.7).toFixed(1)}
+          </span>
+        </div>
+        <p className="text-xs text-neutral-600 line-clamp-1">
+          {getCategoryLabel(poi.category)} · {poi.city}
+        </p>
+        <p className="text-xs text-neutral-800 font-medium line-clamp-1 pt-0.5">
+          {formatPoiPriceLabel(poi)}
+        </p>
+      </div>
+    </article>
   );
 }
 
@@ -144,19 +211,46 @@ function HomeCarouselSection({
 
   return (
     <section className="space-y-3.5">
-      <AppSectionHeader title={title} subtitle={subtitle} actions={
-        <>
-          <AppPillButton variant="ghost" onClick={onViewAll}>Xem tất cả <ArrowRight size={14} /></AppPillButton>
-          <div className="hidden sm:flex gap-1">
-            <AppPillButton variant="secondary" onClick={() => scrollByAmount(-1)} aria-label={`Cuộn trái ${title}`}><ChevronLeft size={16} /></AppPillButton>
-            <AppPillButton variant="secondary" onClick={() => scrollByAmount(1)} aria-label={`Cuộn phải ${title}`}><ChevronRight size={16} /></AppPillButton>
-          </div>
-        </>
-      } />
+      <div className="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onViewAll}
+          className="group inline-flex flex-col items-start text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded-lg"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[18px] sm:text-[20px] font-bold text-neutral-950 tracking-tight">
+            {title}
+            <span className="w-7 h-7 rounded-full bg-neutral-100 group-hover:bg-neutral-200 inline-flex items-center justify-center transition-colors">
+              <ArrowRight size={14} />
+            </span>
+          </span>
+          {subtitle && (
+            <span className="text-xs text-neutral-600 font-normal mt-0.5">{subtitle}</span>
+          )}
+        </button>
+
+        <div className="hidden sm:flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => scrollByAmount(-1)}
+            aria-label={`Cuộn trái ${title}`}
+            className="w-10 h-10 rounded-full border border-neutral-200 bg-white hover:border-neutral-400 text-neutral-800 flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollByAmount(1)}
+            aria-label={`Cuộn phải ${title}`}
+            className="w-10 h-10 rounded-full border border-neutral-200 bg-white hover:border-neutral-400 text-neutral-800 flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </div>
 
       <div
         ref={scrollerRef}
-        className="gt-home-carousel flex gap-[18px] overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar scroll-smooth"
+        className="flex gap-4 overflow-x-auto pb-2 snap-x snap-mandatory no-scrollbar scroll-smooth"
       >
         {items.map((poi) => (
           <HomePoiCard
@@ -175,6 +269,7 @@ function HomeCarouselSection({
 
 export default function HomeDashboardView({
   onNavigateToExplore,
+  onNavigateToTrips,
   onNavigateToSaved,
   onNavigateToChat,
   onCreateTrip,
@@ -198,7 +293,6 @@ export default function HomeDashboardView({
     }
   });
   const [chatPrompt, setChatPrompt] = useState('');
-  const [isPromptFocused, setIsPromptFocused] = useState(false);
   const [isGeneratingIdea, setIsGeneratingIdea] = useState(false);
   const [generatedIdea, setGeneratedIdea] = useState<{
     title: string;
@@ -210,7 +304,7 @@ export default function HomeDashboardView({
   const [cityFilter, setCityFilter] = useState<'all' | 'Đà Nẵng' | 'Huế'>('all');
   const [searchText, setSearchText] = useState('');
 
-  const displayName = currentUser?.full_name?.trim().split(/\s+/)[0] || 'bạn';
+  const displayName = currentUser?.full_name?.split(' ')[0] || 'bạn';
 
   const handleSendPrompt = (promptText?: string) => {
     const query = (promptText || chatPrompt).trim();
@@ -294,7 +388,6 @@ export default function HomeDashboardView({
       EXPERIENCE_GROUPS.map((group) => ({
         ...group,
         count: rankedPois.filter((poi) => matchesExperienceGroup(poi, group.id)).length,
-        gradient: EXPERIENCE_GROUP_GRADIENTS[group.id],
       })),
     [rankedPois]
   );
@@ -320,139 +413,164 @@ export default function HomeDashboardView({
     setSearchText('');
   };
 
-  const isDaNangHero = cityFilter === 'Đà Nẵng';
-
   return (
-    <div className="gt-home-workspace flex-1 min-w-0 flex flex-col h-full bg-white overflow-y-auto auto-hide-scrollbar relative">
-      {/* ─── MAIN EDITORIAL DISCOVERY CANVAS ─── */}
-      <div className="gt-home-content max-w-[1360px] w-full mx-auto px-4 sm:px-6 xl:px-10 pt-3.5 pb-20 flex flex-col gap-6">
-        {/* ─── 1. EDITORIAL PHOTOGRAPHIC HERO + LIQUID GLASS SEARCH + CATEGORY TABS ─── */}
-        <section className="space-y-3" aria-labelledby="home-hero-title">
-          <header className="gt-home-hero relative overflow-hidden rounded-[24px] min-h-[156px] lg:min-h-[168px] flex flex-col justify-between p-5 sm:p-6 shadow-[0_12px_36px_rgba(10,10,10,0.08)]">
-            <img
-              src="/images/landing/hue-hero-1376.webp"
-              alt=""
-              aria-hidden="true"
-              loading="eager"
-              decoding="sync"
-              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
-                isDaNangHero ? 'opacity-0' : 'opacity-100'
-              }`}
-            />
-            <img
-              src="/images/landing/danang-hero-2400.webp"
-              alt=""
-              aria-hidden="true"
-              loading="eager"
-              decoding="sync"
-              className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
-                isDaNangHero ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-r from-neutral-950/75 via-neutral-950/45 to-neutral-950/20"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-neutral-950/70 via-transparent to-neutral-950/15"
-            />
-
-            <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0 max-w-2xl">
-                {currentUser?.full_name?.trim() && (
-                  <p className="text-xs font-medium text-white/85 mb-1">Chào {displayName}</p>
-                )}
-                <h1
-                  id="home-hero-title"
-                  className="text-[24px] sm:text-[28px] font-semibold tracking-[-0.03em] text-white leading-[1.15]"
-                >
-                  Khám phá Đà Nẵng &amp; Huế
-                </h1>
-              </div>
-            </div>
-
-            {/* Frosted Liquid Glass Discovery Search Bar */}
-            <div className="relative z-10 mt-3.5">
-              <div className="gt-home-glass-search gt-discovery-search max-w-3xl flex flex-col sm:flex-row items-stretch sm:items-center border border-white/80 rounded-2xl sm:rounded-full p-1.5 gap-1.5 focus-within:ring-2 focus-within:ring-emerald-600/35 transition-[box-shadow,border-color]">
-                <div className="flex items-center gap-1.5 px-3 py-0.5 sm:border-r border-neutral-200/90 shrink-0">
-                  <MapPin size={14} className="text-emerald-700 shrink-0" aria-hidden="true" />
-                  <label htmlFor="home-city-select" className="sr-only">
-                    Chọn điểm đến
-                  </label>
-                  <div className="relative flex items-center">
-                    <select
-                      id="home-city-select"
-                      name="destination"
-                      value={cityFilter}
-                      onChange={(e) => setCityFilter(e.target.value as 'all' | 'Đà Nẵng' | 'Huế')}
-                      className="gt-glass-select appearance-none h-9 leading-9 bg-transparent border-0 outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 text-xs font-semibold text-neutral-950 cursor-pointer pl-0.5 pr-5"
-                    >
-                      <option value="all">Đà Nẵng &amp; Huế</option>
-                      <option value="Đà Nẵng">Đà Nẵng</option>
-                      <option value="Huế">Huế</option>
-                    </select>
-                    <ChevronDown size={13} className="pointer-events-none absolute right-0.5 text-neutral-500" aria-hidden="true" />
-                  </div>
-                </div>
-
-                <div className="flex-1 flex items-center gap-2 px-3 min-w-0">
-                  <Search size={15} className="text-neutral-500 shrink-0" aria-hidden="true" />
-                  <input
-                    type="text"
-                    name="home_search"
-                    aria-label="Tìm homestay, khách sạn, quán ăn hoặc điểm xanh"
-                    value={searchText}
-                    onChange={(e) => setSearchText(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && searchText.trim() && filteredPois.length === 0) {
-                        handleSendPrompt(searchText);
+    <div className="flex-1 flex flex-col h-full bg-[#fcfcfd] overflow-y-auto no-scrollbar relative">
+      {/* ─── 1. STICKY AIRBNB-STYLE DISCOVERY HEADER (CATEGORIES + SEARCH PILL) ─── */}
+      <header className="md:sticky md:top-0 z-30 bg-white/95 backdrop-blur-md border-b border-neutral-200/80 px-4 sm:px-6 xl:px-10 pt-2.5 pb-3 md:pt-3.5 md:pb-4 shrink-0">
+        <div className="max-w-[1680px] mx-auto space-y-3.5">
+          {/* Category Tabs Row */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 sm:gap-5 overflow-x-auto no-scrollbar py-0.5 flex-1">
+              {TOP_CATEGORIES.map((cat) => {
+                const isActive = activeTabFilter === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      if (cat.id === 'trips') {
+                        onNavigateToTrips();
+                        return;
                       }
+                      setActiveTabFilter(isActive && cat.id !== 'all' ? 'all' : cat.id);
                     }}
-                    placeholder="Tìm homestay, khách sạn, quán ăn, điểm xanh…"
-                    className="w-full min-h-[40px] bg-transparent text-[13.5px] text-neutral-950 placeholder:text-neutral-600 focus:outline-none"
-                  />
-                  {searchText && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchText('')}
-                      aria-label="Xóa từ khóa"
-                      className="w-8 h-8 rounded-full hover:bg-neutral-200/70 flex items-center justify-center text-neutral-600 cursor-pointer shrink-0"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end pr-0.5">
-                  <AppPillButton
-                    variant="brand"
-                    size="md"
-                    onClick={() =>
-                      onNavigateToExplore(activeTabFilter === 'stays' ? 'luu-tru' : 'for-you')
-                    }
-                    className="min-h-[40px] px-5 text-xs sm:text-sm shadow-xs"
-                    icon={<Search size={13} aria-hidden="true" />}
+                    aria-pressed={isActive}
+                    className={`min-h-[40px] px-2.5 pb-2 pt-1 border-b-2 transition-colors cursor-pointer inline-flex items-center gap-2 text-xs font-semibold shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      isActive
+                        ? 'border-neutral-950 text-neutral-950'
+                        : 'border-transparent text-neutral-600 hover:text-neutral-950 hover:border-neutral-300'
+                    }`}
                   >
-                    Khám phá
-                  </AppPillButton>
-                </div>
-              </div>
+                    <i className={`ph ${cat.icon} text-[16px]`} aria-hidden="true" />
+                    <span>{cat.label}</span>
+                  </button>
+                );
+              })}
             </div>
-          </header>
 
-          <div className="gt-discovery-tabs overflow-x-auto no-scrollbar border-b border-neutral-200/80">
-            <SmoothSegmentedTabs
-              options={TOP_CATEGORIES}
-              value={activeTabFilter}
-              variant="underline"
-              ariaLabel="Nhóm địa điểm trang chủ"
-              onChange={(next) => setActiveTabFilter(next)}
-            />
+            <button
+              type="button"
+              onClick={() => onNavigateToExplore('luu-tru')}
+              className="hidden md:inline-flex min-h-[40px] px-3.5 rounded-full border border-neutral-200 hover:border-neutral-400 bg-white text-xs font-semibold text-neutral-800 items-center gap-1.5 shrink-0 cursor-pointer transition"
+            >
+              <span>Bản đồ & Bộ lọc</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+
+          {/* Airbnb-style Search & Filter Pill */}
+          <div className="mx-auto max-w-3xl flex flex-col sm:flex-row items-stretch sm:items-center rounded-2xl sm:rounded-full border border-neutral-200 bg-white shadow-[0_6px_24px_rgba(0,0,0,0.06)] p-1.5 gap-1 focus-within:ring-2 focus-within:ring-emerald-700/30 focus-within:border-emerald-700">
+            <div className="flex items-center gap-1 px-3 py-1.5 sm:border-r border-neutral-200 shrink-0">
+              <MapPin size={14} className="text-emerald-800 shrink-0" aria-hidden="true" />
+              <label htmlFor="home-city-select" className="sr-only">
+                Chọn điểm đến
+              </label>
+              <select
+                id="home-city-select"
+                name="destination"
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value as 'all' | 'Đà Nẵng' | 'Huế')}
+                className="min-h-[40px] bg-transparent text-xs font-semibold text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded-md cursor-pointer pr-1"
+              >
+                <option value="all">Đà Nẵng & Huế</option>
+                <option value="Đà Nẵng">Đà Nẵng</option>
+                <option value="Huế">Huế</option>
+              </select>
+            </div>
+
+            <div className="flex-1 flex items-center gap-2 px-3 min-w-0">
+              <Search size={15} className="text-neutral-500 shrink-0" aria-hidden="true" />
+              <input
+                type="text"
+                name="home_search"
+                aria-label="Tìm homestay, khách sạn, quán ăn hoặc điểm xanh"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searchText.trim() && filteredPois.length === 0) {
+                    handleSendPrompt(searchText);
+                  }
+                }}
+                placeholder="Tìm homestay, khách sạn, quán ăn, điểm xanh…"
+                className="w-full min-h-[40px] bg-transparent text-xs text-neutral-900 placeholder:text-neutral-500 focus:outline-none"
+              />
+              {searchText && (
+                <button
+                  type="button"
+                  onClick={() => setSearchText('')}
+                  aria-label="Xóa từ khóa"
+                  className="w-8 h-8 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-600 cursor-pointer shrink-0"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 justify-end px-1">
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigateToExplore(activeTabFilter === 'stays' ? 'luu-tru' : 'for-you')
+                }
+                className="min-h-[40px] px-4 rounded-full bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <Search size={13} />
+                <span>Khám phá</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ─── MAIN CONTENT CONTAINER ─── */}
+      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 xl:px-10 pt-5 pb-44 flex flex-col gap-8">
+        {/* ─── 1.5 PERSONALISED GREETING & QUICK JUMP ─── */}
+        <section
+          aria-label="Tổng quan cá nhân"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-neutral-200/80 bg-[#FAF8F5] px-4 py-3.5"
+        >
+          <div className="min-w-0">
+            <p className="text-sm sm:text-[15px] font-semibold text-neutral-900 truncate">
+              Chào {displayName}, hôm nay bạn muốn khám phá đâu?
+            </p>
+            <p className="text-xs text-neutral-600 mt-0.5">
+              {pois.length > 0
+                ? `${pois.length} địa điểm xanh tại Đà Nẵng & Huế đang sẵn sàng`
+                : 'Chọn điểm đến, lưu địa điểm yêu thích và tạo lịch trình trong vài giây'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsOnboardingOpen(true)}
+              className={`min-h-[40px] px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                isOnboardingCompleted
+                  ? 'bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-900'
+                  : 'bg-neutral-950 hover:bg-neutral-800 text-white'
+              }`}
+            >
+              <span>{isOnboardingCompleted ? 'Cập nhật sở thích trợ lý' : 'Hoàn tất thiết lập trợ lý'}</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToTrips}
+              className="min-h-[40px] px-3.5 rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-xs font-semibold text-neutral-900 inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            >
+              <CalendarPlus size={14} className="text-emerald-700" aria-hidden="true" />
+              <span>Tiếp tục lịch trình</span>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateToSaved}
+              className="min-h-[40px] px-3.5 rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-xs font-semibold text-neutral-800 inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            >
+              <span>Đã lưu{savedIds.size > 0 ? ` (${savedIds.size})` : ''}</span>
+            </button>
           </div>
         </section>
 
-        {/* ─── 2. REAL POI DISCOVERY (INSTANT FILTER RESULTS OR CURATED SECTIONS) ─── */}
+        {/* ─── 2. REAL POI DISCOVERY ROWS (4 API STATES) ─── */}
         {poisLoading && pois.length === 0 ? (
           <section aria-label="Đang tải địa điểm" className="space-y-6">
             {[0, 1].map((rowIdx) => (
@@ -482,30 +600,38 @@ export default function HomeDashboardView({
               <p className="text-xs text-neutral-600 mt-1">{poisError}</p>
             </div>
             {onRetryPois && (
-              <AppPillButton
-                variant="primary"
-                size="md"
+              <button
+                type="button"
                 onClick={onRetryPois}
-                icon={<RotateCcw size={13} aria-hidden="true" />}
+                className="min-h-[40px] px-4 rounded-full bg-neutral-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                Thử lại
-              </AppPillButton>
+                <RotateCcw size={13} />
+                <span>Thử lại</span>
+              </button>
             )}
           </div>
         ) : isFiltering ? (
-          <section className="space-y-5">
-            <AppSectionHeader
-              title={`Kết quả phù hợp (${filteredPois.length})`}
-              subtitle={`Hiển thị ${Math.min(filteredPois.length, 25)} / ${filteredPois.length} địa điểm. Chọn thẻ để xem chi tiết hoặc bấm tim để lưu.`}
-              actions={
-                <AppPillButton variant="secondary" size="md" onClick={resetFilters}>
-                  Xóa bộ lọc
-                </AppPillButton>
-              }
-            />
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[18px] sm:text-[20px] font-bold text-neutral-950">
+                  Kết quả phù hợp ({filteredPois.length})
+                </h2>
+                <p className="text-xs text-neutral-600">
+                  Bấm vào thẻ để xem chi tiết, ảnh thực tế hoặc bấm tim để lưu vào bộ sưu tập.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[40px] px-3.5 rounded-full border border-neutral-300 bg-white hover:bg-neutral-50 text-xs font-semibold text-neutral-800 cursor-pointer"
+              >
+                Xóa bộ lọc
+              </button>
+            </div>
 
             {filteredPois.length === 0 ? (
-              <div className="rounded-[24px] border border-neutral-200/80 bg-neutral-50/60 p-8 text-center space-y-3">
+              <div className="rounded-2xl border border-neutral-200 bg-white p-8 text-center space-y-3">
                 <p className="text-sm font-semibold text-neutral-900">
                   Không tìm thấy địa điểm nào khớp với từ khóa "{searchText || cityFilter}".
                 </p>
@@ -513,25 +639,28 @@ export default function HomeDashboardView({
                   Bạn có thể xóa bộ lọc hoặc hỏi trực tiếp Trợ lý AI để được gợi ý theo nhu cầu riêng.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <AppPillButton variant="secondary" size="md" onClick={resetFilters}>
-                    Xem lại tất cả
-                  </AppPillButton>
-                  <AppPillButton
-                    variant="brand"
-                    size="md"
-                    onClick={() => handleSendPrompt(searchText || `Gợi ý địa điểm xanh ở ${cityFilter}`)}
-                    icon={<Sparkles size={13} aria-hidden="true" />}
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="min-h-[40px] px-4 rounded-full border border-neutral-300 bg-white text-xs font-semibold text-neutral-900 cursor-pointer"
                   >
-                    Hỏi Trợ lý AI
-                  </AppPillButton>
+                    Xem lại tất cả
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSendPrompt(searchText || `Gợi ý địa điểm xanh ở ${cityFilter}`)}
+                    className="min-h-[40px] px-4 rounded-full bg-emerald-800 text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Sparkles size={13} />
+                    <span>Hỏi Trợ lý AI</span>
+                  </button>
                 </div>
               </div>
             ) : (
-              <div className="gt-home-results grid gap-x-5 gap-y-7">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 2xl:grid-cols-6 gap-5">
                 {filteredPois.slice(0, 25).map((poi) => (
                   <div key={poi.id} className="min-w-0">
                     <HomePoiCard
-                      layout="grid"
                       poi={poi}
                       isSaved={savedIds.has(poi.id)}
                       isSavePending={pendingSaveIds.has(poi.id)}
@@ -544,66 +673,50 @@ export default function HomeDashboardView({
             )}
           </section>
         ) : (
-          <div className="space-y-11">
-            <TripPackagesSection
-              pois={pois}
-              isLoading={poisLoading}
-              loadError={poisError}
-              catalogStatus={poisCatalogStatus}
-              onSelectPackage={(launch) => onCreateTrip(launch.destination, launch.title, launch)}
-              onExplorePois={() => onNavigateToExplore('for-you')}
-            />
-
-            <HomeCarouselSection
-              title="Lưu trú xanh nổi bật tại Đà Nẵng"
-              items={daNangStays}
-              savedIds={savedIds}
-              pendingSaveIds={pendingSaveIds}
-              onToggleSave={handleToggleSaveSafe}
-              onSelectPoi={handleSelectPoiSafe}
-              onViewAll={() => onNavigateToExplore('luu-tru')}
-            />
-
+          <div className="space-y-9">
             {/* Experience Groups Selector — chia theo 6 nhóm trải nghiệm Đà Nẵng & Huế */}
-            <section className="space-y-4 pt-2 border-t border-neutral-100" aria-labelledby="home-experience-groups-title">
-              <AppSectionHeader
-                titleId="home-experience-groups-title"
-                title="Chọn nhanh theo nhóm trải nghiệm"
-                actions={
-                  <AppPillButton variant="ghost" onClick={() => onNavigateToExplore('for-you')}>
-                    Xem tất cả trên bản đồ <ArrowRight size={14} />
-                  </AppPillButton>
-                }
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <section className="space-y-3" aria-labelledby="home-experience-groups-title">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 id="home-experience-groups-title" className="text-[17px] font-bold text-neutral-950">
+                    Chọn nhanh theo nhóm trải nghiệm
+                  </h2>
+                  <p className="text-xs text-neutral-600 mt-0.5">
+                    Lọc ngay điểm đến Đà Nẵng &amp; Huế theo đúng phong cách chuyến đi của bạn
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateToExplore('for-you')}
+                  className="min-h-[40px] px-3 rounded-full text-xs font-semibold text-emerald-800 hover:bg-emerald-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  Xem tất cả trên bản đồ
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {experienceGroupStats.map((group) => (
                   <button
                     key={group.id}
                     type="button"
                     onClick={() => onNavigateToExplore('for-you', group.id)}
-                    style={{ background: group.gradient }}
-                    className="group relative overflow-hidden rounded-[22px] h-[168px] p-5 text-left text-white border border-white/15 shadow-[0_10px_24px_rgba(10,10,10,0.10)] hover:-translate-y-1 hover:shadow-[0_16px_32px_rgba(10,10,10,0.18)] active:scale-[0.985] transition-[transform,box-shadow] duration-200 flex flex-col justify-between cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+                    className="group text-left rounded-2xl border border-neutral-200 bg-white hover:border-emerald-700/40 hover:shadow-[0_10px_24px_-14px_rgba(6,78,59,0.28)] p-4 min-h-[88px] transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 cursor-pointer flex items-start gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="gt-clear-glass-pill gt-tabular rounded-full px-2.5 py-0.5 text-xs font-semibold">
-                        {group.count} điểm
-                      </span>
-                      <ArrowRight
-                        size={14}
-                        className="text-white/70 group-hover:text-white transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <div className="flex items-center justify-center my-auto" aria-hidden="true">
-                      <span className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 shadow-[0_8px_20px_rgba(0,0,0,0.18)] flex items-center justify-center group-hover:scale-105 transition-transform duration-300">
-                        <i className={`ph ${group.icon} text-xl text-white`} />
-                      </span>
-                    </div>
-                    <div>
-                      <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white leading-snug">
-                        {group.label}
-                      </h3>
-                      <p className="text-xs text-white/80 mt-0.5 line-clamp-1">
+                    <span
+                      className={`shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center ${group.accentClass}`}
+                      aria-hidden="true"
+                    >
+                      <i className={`ph ${group.icon} text-lg`} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-sm font-bold text-neutral-950 group-hover:text-emerald-800 transition-colors truncate">
+                          {group.label}
+                        </h3>
+                        <span className="shrink-0 text-xs font-semibold text-neutral-600">
+                          {group.count} điểm
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-600 mt-1 line-clamp-2 leading-relaxed">
                         {group.subtitle}
                       </p>
                     </div>
@@ -613,7 +726,18 @@ export default function HomeDashboardView({
             </section>
 
             <HomeCarouselSection
+              title="Lưu trú xanh nổi bật tại Đà Nẵng"
+              subtitle="Homestay, eco-lodge và khách sạn đã xác minh thông tin & ảnh thực tế"
+              items={daNangStays}
+              savedIds={savedIds}
+              pendingSaveIds={pendingSaveIds}
+              onToggleSave={handleToggleSaveSafe}
+              onSelectPoi={handleSelectPoiSafe}
+              onViewAll={() => onNavigateToExplore('luu-tru')}
+            />
+            <HomeCarouselSection
               title="Lưu trú & Nghỉ dưỡng tại Huế"
+              subtitle="Không gian nhà vườn, villa và khu nghỉ dưỡng gần di sản Cố đô"
               items={hueStays}
               savedIds={savedIds}
               pendingSaveIds={pendingSaveIds}
@@ -623,6 +747,7 @@ export default function HomeDashboardView({
             />
             <HomeCarouselSection
               title="Ẩm thực & Quán cafe bản địa Đà Nẵng"
+              subtitle="Đặc sản địa phương và quán cafe yên tĩnh, ít phát thải"
               items={daNangFood}
               savedIds={savedIds}
               pendingSaveIds={pendingSaveIds}
@@ -632,6 +757,7 @@ export default function HomeDashboardView({
             />
             <HomeCarouselSection
               title="Di sản & Cảnh quan Cố đô Huế"
+              subtitle="Lăng tẩm, đầm phá và danh thắng nổi bật tại Thừa Thiên Huế"
               items={hueHeritageNature}
               savedIds={savedIds}
               pendingSaveIds={pendingSaveIds}
@@ -643,171 +769,107 @@ export default function HomeDashboardView({
         )}
 
         {/* ─── 3. COMPACT GREENTRIP AI WORKSPACE STRIP ─── */}
-        <section className="space-y-4 pt-5 border-t border-neutral-200/80">
-          <AppSectionHeader title="Bắt đầu nhanh với GreenTrip AI" />
+        <section className="space-y-3 pt-2 border-t border-neutral-200/80">
+          <div>
+            <h2 className="text-[17px] font-bold text-neutral-950">
+              Xin chào, {displayName}. Trợ lý GreenTrip AI sẵn sàng hỗ trợ bạn
+            </h2>
+            <p className="text-xs text-neutral-600 mt-0.5">
+              Thiết lập gu du lịch, mở bản đồ chi tiết hoặc để AI dựng nhanh lịch trình Đà Nẵng – Huế.
+            </p>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Deep Navy — Hoàn tất thiết lập trợ lý */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <button
               type="button"
               onClick={() => setIsOnboardingOpen(true)}
-              style={{ background: 'linear-gradient(155deg, #1d2e5f 0%, #0B193D 100%)' }}
-              className="group relative h-[188px] rounded-[22px] p-5 overflow-hidden flex flex-col justify-between text-left text-white border border-white/15 shadow-[0_10px_28px_rgba(10,10,10,0.12)] hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(10,10,10,0.20)] active:scale-[0.985] transition-[transform,box-shadow] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+              className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#122e57] hover:bg-[#0f2648] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(18,46,87,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="gt-clear-glass-pill rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold">Cá nhân hóa</span>
-                <ArrowRight size={14} className="text-white/70 group-hover:text-white transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </div>
-              <div className="flex items-center justify-center my-auto" aria-hidden="true">
-                <div className="w-14 h-14 rounded-full bg-white/15 backdrop-blur-md border border-white/30 shadow-[0_8px_24px_rgba(0,0,0,0.22)] flex items-center justify-center gap-1 group-hover:scale-105 transition-transform duration-300">
-                  <span className="w-0.5 h-3 rounded-full bg-white/85" />
-                  <span className="w-0.5 h-5 rounded-full bg-white" />
-                  <span className="w-0.5 h-7 rounded-full bg-white" />
-                  <span className="w-0.5 h-4 rounded-full bg-white" />
-                  <span className="w-0.5 h-2.5 rounded-full bg-white/85" />
-                </div>
+                <span className="text-xs font-semibold text-sky-200">Cá nhân hóa</span>
+                <ArrowRight size={14} className="text-sky-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="font-semibold text-[14.5px] tracking-[-0.015em] text-white leading-snug">{isOnboardingCompleted ? 'Cập nhật sở thích trợ lý' : 'Hoàn tất thiết lập trợ lý'}</h3>
-                <p className="text-[11.5px] text-white/80 mt-0.5">Chọn gu di chuyển, ẩm thực và nhịp đi</p>
+                <h3 className="font-bold text-[14px]">Hoàn tất thiết lập trợ lý</h3>
+                <p className="text-xs text-white/80 mt-0.5">Chọn gu di chuyển, ẩm thực và nhịp đi</p>
               </div>
             </button>
 
-            {/* 2. Ocean Blue — Gợi ý lý tưởng chuyên sâu */}
             <button
               type="button"
               onClick={() => onNavigateToExplore('for-you')}
-              style={{ background: 'linear-gradient(155deg, #1b557a 0%, #0D2C44 100%)' }}
-              className="group relative h-[188px] rounded-[22px] p-5 overflow-hidden flex flex-col justify-between text-left text-white border border-white/15 shadow-[0_10px_28px_rgba(10,10,10,0.12)] hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(10,10,10,0.20)] active:scale-[0.985] transition-[transform,box-shadow] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+              className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#1b557a] hover:bg-[#154564] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(27,85,122,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="gt-clear-glass-pill gt-tabular rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold">
-                  {pois.length > 0 ? `Bản đồ ${pois.length} điểm` : 'Bản đồ địa điểm xanh'}
-                </span>
-                <ArrowRight size={14} className="text-white/70 group-hover:text-white transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </div>
-              <div className="flex items-center justify-center my-auto" aria-hidden="true">
-                <div className="relative flex items-center justify-center">
-                  <div className="w-12 h-14 rounded-lg bg-white p-1 shadow-md -rotate-6 -mr-2 group-hover:-rotate-12 transition-transform duration-300">
-                    <img src="/images/landing/hue-hero-640.webp" alt="" className="w-full h-9 object-cover rounded" />
-                    <div className="mt-1 h-1 w-3/4 rounded-full bg-neutral-200" />
-                  </div>
-                  <div className="w-12 h-14 rounded-lg bg-white p-1 shadow-lg rotate-6 z-10 group-hover:rotate-12 transition-transform duration-300">
-                    <img src="/images/landing/danang-hero-640.webp" alt="" className="w-full h-9 object-cover rounded" />
-                    <div className="mt-1 h-1 w-2/3 rounded-full bg-emerald-200" />
-                  </div>
-                </div>
+                <span className="text-xs font-semibold text-cyan-200">{pois.length > 0 ? `Bản đồ ${pois.length} điểm` : 'Bản đồ địa điểm xanh'}</span>
+                <ArrowRight size={14} className="text-cyan-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="font-semibold text-[14.5px] tracking-[-0.015em] text-white leading-snug">Gợi ý lý tưởng chuyên sâu</h3>
-                <p className="text-[11.5px] text-white/80 mt-0.5">Điểm đến chọn lọc &amp; điểm xanh bản địa</p>
+                <h3 className="font-bold text-[14px]">Gợi ý lý tưởng chuyên sâu</h3>
+                <p className="text-xs text-white/80 mt-0.5">Điểm đến chọn lọc &amp; điểm xanh bản địa</p>
               </div>
             </button>
 
-            {/* 3. Terracotta — Lên kế hoạch chuyến đi */}
             <button
               type="button"
               onClick={() => onCreateTrip('Đà Nẵng', 'Chuyến đi của tôi')}
-              style={{ background: 'linear-gradient(155deg, #7d321c 0%, #3E170B 100%)' }}
-              className="group relative h-[188px] rounded-[22px] p-5 overflow-hidden flex flex-col justify-between text-left text-white border border-white/15 shadow-[0_10px_28px_rgba(10,10,10,0.12)] hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(10,10,10,0.20)] active:scale-[0.985] transition-[transform,box-shadow] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+              className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#7d321c] hover:bg-[#692916] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(125,50,28,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="gt-clear-glass-pill rounded-full px-2.5 py-0.5 text-xs font-semibold">Lập kế hoạch</span>
-                <ArrowRight size={14} className="text-white/70 group-hover:text-white transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </div>
-              <div className="flex items-center justify-center my-auto" aria-hidden="true">
-                <div className="relative w-32 rounded-xl bg-white p-2 text-neutral-900 shadow-lg group-hover:-translate-y-0.5 transition-transform duration-300">
-                  <div className="flex items-center justify-between text-[9px] font-bold text-neutral-900">
-                    <span>Đà Nẵng · Huế</span>
-                    <span className="text-emerald-700">3 ngày</span>
-                  </div>
-                  <div className="mt-1.5 space-y-1">
-                    <div className="h-1.5 w-4/5 rounded-full bg-neutral-200" />
-                    <div className="h-1.5 w-3/5 rounded-full bg-neutral-100" />
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[8px] font-semibold text-amber-900">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0" />
-                    <span className="truncate">Eco Stay · Check-in</span>
-                  </div>
-                </div>
+                <span className="text-xs font-semibold text-amber-200">Lập kế hoạch</span>
+                <ArrowRight size={14} className="text-amber-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="font-semibold text-[14.5px] tracking-[-0.015em] text-white leading-snug">Lên kế hoạch chuyến đi</h3>
-                <p className="text-[11.5px] text-white/80 mt-0.5">Tự xếp lịch hoặc để AI tối ưu tuyến đường</p>
+                <h3 className="font-bold text-[14px]">Lên kế hoạch chuyến đi</h3>
+                <p className="text-xs text-white/80 mt-0.5">Tự xếp lịch hoặc để AI tối ưu tuyến đường</p>
               </div>
             </button>
 
-            {/* 4. Deep Forest Emerald — Gói hành trình tuyển chọn */}
             <button
               type="button"
               onClick={() => document.getElementById('trip-packages')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              style={{ background: 'linear-gradient(155deg, #1d4c2b 0%, #0F2A17 100%)' }}
-              className="group relative h-[188px] rounded-[22px] p-5 overflow-hidden flex flex-col justify-between text-left text-white border border-white/15 shadow-[0_10px_28px_rgba(10,10,10,0.12)] hover:-translate-y-1 hover:shadow-[0_16px_36px_rgba(10,10,10,0.20)] active:scale-[0.985] transition-[transform,box-shadow] duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+              className="group relative overflow-hidden text-left rounded-2xl p-4 bg-[#1d4c2b] hover:bg-[#173d22] text-white shadow-sm hover:shadow-[0_14px_28px_-12px_rgba(29,76,43,0.55)] hover:-translate-y-0.5 transition-[transform,box-shadow,background-color] flex flex-col justify-between min-h-[124px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="gt-clear-glass-pill rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider">MUST TRY</span>
-                <ArrowRight size={14} className="text-white/70 group-hover:text-white transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </div>
-              <div className="flex items-center justify-center my-auto" aria-hidden="true">
-                <div className="w-24 rounded-xl bg-white px-2.5 py-2 text-neutral-900 shadow-lg group-hover:scale-105 transition-transform duration-300">
-                  <div className="text-[8.5px] font-bold tracking-wider text-emerald-800 text-center uppercase border-b border-neutral-100 pb-1">
-                    28 GÓI MẪU
-                  </div>
-                  <div className="mt-1.5 space-y-1">
-                    <div className="flex items-center justify-between text-[7.5px] text-neutral-500">
-                      <span className="h-1 w-9 rounded-full bg-neutral-200" />
-                      <span className="h-1 w-4 rounded-full bg-emerald-200" />
-                    </div>
-                    <div className="flex items-center justify-between text-[7.5px] text-neutral-500">
-                      <span className="h-1 w-11 rounded-full bg-neutral-200" />
-                      <span className="h-1 w-3 rounded-full bg-neutral-200" />
-                    </div>
-                    <div className="flex items-center justify-between text-[7.5px] text-neutral-500">
-                      <span className="h-1 w-8 rounded-full bg-neutral-200" />
-                      <span className="h-1 w-5 rounded-full bg-emerald-200" />
-                    </div>
-                  </div>
-                </div>
+                <span className="text-xs font-semibold text-emerald-200">MUST TRY</span>
+                <ArrowRight size={14} className="text-emerald-200/80 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </div>
               <div>
-                <h3 className="font-semibold text-[14.5px] tracking-[-0.015em] text-white leading-snug">Gói hành trình tuyển chọn</h3>
-                <p className="text-[11.5px] text-white/80 mt-0.5">Lịch trình cụ thể &amp; nơi lưu trú có liên hệ</p>
+                <h3 className="font-bold text-[14px]">Gói hành trình tuyển chọn</h3>
+                <p className="text-xs text-white/80 mt-0.5">Lịch trình cụ thể &amp; nơi lưu trú có liên hệ</p>
               </div>
             </button>
           </div>
         </section>
+
+        {/* ─── 4. GÓI HÀNH TRÌNH ĐẦY ĐỦ TỪ DEVELOP ─── */}
+        <TripPackagesSection
+          pois={pois}
+          isLoading={poisLoading}
+          loadError={poisError}
+          catalogStatus={poisCatalogStatus}
+          onSelectPackage={(launch) => onCreateTrip(launch.destination, launch.title, launch)}
+          onExplorePois={() => onNavigateToExplore('for-you')}
+        />
       </div>
 
-      {/* ─── 5. FLOATING LIQUID GLASS CHATBOT "ASK GREENTRIP" BAR ─── */}
-      <div
-        className="gt-home-composer sticky bottom-3 z-20 flex flex-col items-center pointer-events-none px-4"
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setIsPromptFocused(false);
-          }
-        }}
-      >
-        <div className="w-full max-w-2xl flex flex-col items-center">
-          {isPromptFocused && (
-            <div className="mb-2 hidden sm:flex items-center gap-2 overflow-x-auto max-w-full w-fit justify-start pointer-events-auto no-scrollbar py-0.5 px-1">
-              {SUGGESTED_PROMPTS.map((prompt, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setIsPromptFocused(false);
-                    handleSendPrompt(prompt);
-                  }}
-                  className="whitespace-nowrap shrink-0 min-h-[40px] px-3.5 py-1.5 rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-xs font-medium text-neutral-800 hover:text-black transition shadow-sm cursor-pointer"
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
-          )}
+      {/* ─── 5. FLOATING CHATBOT "ASK GREENTRIP" BAR ─── */}
+      <div className="fixed bottom-[70px] md:bottom-0 inset-x-0 z-40 flex flex-col items-center pointer-events-none px-4">
+        <div className="w-full max-w-5xl flex flex-col items-center bg-gradient-to-t from-white via-white/95 to-transparent pt-3 sm:pt-5 pb-2 md:pb-5">
+          <div className="mb-2 hidden sm:flex items-center gap-2 overflow-x-auto max-w-full w-fit justify-start pointer-events-auto no-scrollbar py-0.5 px-1">
+            {SUGGESTED_PROMPTS.map((prompt, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => handleSendPrompt(prompt)}
+                className="whitespace-nowrap shrink-0 min-h-[40px] px-3.5 py-2 rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-xs font-medium text-neutral-800 hover:text-black transition shadow-2xs cursor-pointer"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
 
-          <div className="gt-home-composer-pill w-full max-w-[600px] hover:border-emerald-700/45 rounded-full focus-within:shadow-[0_14px_34px_-10px_rgba(6,95,70,0.22)] focus-within:border-emerald-700 p-1 pl-2 flex items-center gap-2 pointer-events-auto focus-within:ring-2 focus-within:ring-emerald-700/20 transition-[border-color,box-shadow]">
+          <div className="w-full max-w-2xl bg-white border border-neutral-200 hover:border-emerald-700/50 rounded-full shadow-[0_10px_30px_rgba(15,23,42,0.10)] focus-within:shadow-[0_14px_34px_-10px_rgba(6,95,70,0.22)] focus-within:border-emerald-700 p-1.5 pl-2.5 flex items-center gap-2 pointer-events-auto focus-within:ring-2 focus-within:ring-emerald-700/20 transition-[border-color,box-shadow]">
           <button
             type="button"
             onClick={() => setIsOnboardingOpen(true)}
@@ -823,7 +885,6 @@ export default function HomeDashboardView({
             name="home_ai_prompt"
             aria-label="Hỏi Trợ lý GreenTrip AI"
             value={chatPrompt}
-            onFocus={() => setIsPromptFocused(true)}
             onChange={(e) => setChatPrompt(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSendPrompt();

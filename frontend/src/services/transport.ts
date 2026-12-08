@@ -268,11 +268,3 @@ export function canSelectTransportOption(option: TransportRouteOption): boolean 
     || (option.availability === 'AVAILABLE' && option.train_door_to_door_seconds !== null)
   );
 }
-
-/** Match ordered stop identities, never a row index or a similarly named POI. */
-export function resolveTransportLeg(response: TransportPreviewResponse | null, confirmed: Record<string, TransportMode>, day: number, originId: string, destinationId: string) {
-  const leg = response?.legs.find((item) => item.day_number === day && item.origin.point_type === 'POI'
-    && item.destination.point_type === 'POI' && item.origin.point_id === originId && item.destination.point_id === destinationId);
-  const option = leg?.options.find((item) => item.mode === confirmed[leg.leg_id] && canSelectTransportOption(item));
-  return { leg, option };
-}

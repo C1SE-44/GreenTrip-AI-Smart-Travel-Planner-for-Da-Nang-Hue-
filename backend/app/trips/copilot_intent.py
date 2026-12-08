@@ -134,14 +134,6 @@ def extract_persistent_constraints(
     folded_corpus = strip_vietnamese_accents(full_corpus)
     constraints: list[str] = list(dict.fromkeys(trip_context.active_constraints or []))
 
-    folded_latest = strip_vietnamese_accents(normalize_vietnamese_query(message))
-    negation_patterns: dict[str, tuple[str, ...]] = {
-        "vegetarian": ("khong an chay", "bo an chay", "khong can chay", "het an chay", "an man lai"),
-        "elderly_friendly": ("khong di cung bo me", "khong co nguoi lon tuoi", "bo rang buoc nguoi lon tuoi"),
-        "rainy_season": ("troi tanh", "het mua", "troi nang roi", "khong mua nua"),
-        "quiet_vibe": ("khong can yen tinh", "thich soi dong", "nao nhiet"),
-    }
-
     for cname, keywords in CONSTRAINT_PATTERNS.items():
         if (
             contains_any_phrase(
@@ -153,10 +145,6 @@ def extract_persistent_constraints(
             and cname not in constraints
         ):
             constraints.append(cname)
-
-    for cname, neg_phrases in negation_patterns.items():
-        if cname in constraints and any(neg in folded_latest for neg in neg_phrases):
-            constraints.remove(cname)
 
     return constraints
 

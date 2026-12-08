@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Minus, Plus, Calendar, Loader2, Sparkles } from 'lucide-react';
 import DateRangeCalendar from './DateRangeCalendar';
 import type { UserTrip } from '@/pages/ExplorePage';
@@ -17,12 +17,15 @@ export interface CreateTripCopilotModalProps {
 }
 
 import {
+  buildDefaultMindtripItinerary,
   buildDefaultMindtripConversation,
   type CopilotDayOutline,
   type CopilotTripMessage,
 } from './copilotTripData';
 import { extractTripIntentFromPrompt, type ExtractedTripIntent } from '@/utils/vietnamesePromptExtractor';
 import TripPreferencesModal, { TRIP_INTERESTS } from './TripPreferencesModal';
+
+export { buildDefaultMindtripItinerary, buildDefaultMindtripConversation };
 
 function estimatePacing(days: number): { level: 'Relaxed' | 'Balanced' | 'Fast'; label: string } {
   const pointsPerDay = 4 / days;
@@ -74,6 +77,9 @@ export default function CreateTripCopilotModal({
   // 4. BUDGET TIER STATE (Tiết kiệm, Tiêu chuẩn, Cao cấp + số tiền cụ thể)
   const [budgetTier, setBudgetTier] = useState<'budget' | 'standard' | 'luxury' | null>(null);
   const [customBudgetVnd, setCustomBudgetVnd] = useState<number | null>(null);
+  const [diningTier, setDiningTier] = useState<string>('any');
+  const [lodgingTier, setLodgingTier] = useState<string>('any');
+  const [activitiesTier, setActivitiesTier] = useState<string>('any');
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [preferenceText, setPreferenceText] = useState('');
@@ -97,7 +103,7 @@ export default function CreateTripCopilotModal({
     setHasSelectedWho(true);
   };
 
-  const resetUnselectedPromptFields = useCallback((forceResetAll = false) => {
+  const resetUnselectedPromptFields = (forceResetAll = false) => {
     if (forceResetAll || !manualFieldsRef.current.where) {
       setWhereTarget('');
     }
@@ -119,9 +125,9 @@ export default function CreateTripCopilotModal({
       setBudgetTier(null);
       setCustomBudgetVnd(null);
     }
-  }, []);
+  };
 
-  const handlePromptChange = useCallback((val: string) => {
+  const handlePromptChange = (val: string) => {
     const text = val.slice(0, 2000);
     setTripPrompt(text);
 
@@ -191,13 +197,13 @@ export default function CreateTripCopilotModal({
         setCustomBudgetVnd(null);
       }
     }
-  }, [resetUnselectedPromptFields]);
+  };
 
   useEffect(() => {
     if (isOpen && initialPrompt && initialPrompt.trim()) {
       handlePromptChange(initialPrompt);
     }
-  }, [isOpen, initialPrompt, handlePromptChange]);
+  }, [isOpen, initialPrompt]);
 
   if (!isOpen) return null;
 
@@ -346,6 +352,9 @@ export default function CreateTripCopilotModal({
         destination: normDest,
         days: validDays,
         budget_tier: resolvedBudgetTier,
+        dining_tier: diningTier !== 'any' ? (diningTier === '$' ? 'budget' : diningTier === '$$$' ? 'luxury' : 'standard') : undefined,
+        lodging_tier: lodgingTier !== 'any' ? (lodgingTier === '$' ? 'budget' : lodgingTier === '$$$' ? 'luxury' : 'standard') : undefined,
+        activities_tier: activitiesTier !== 'any' ? (activitiesTier === '$' ? 'budget' : activitiesTier === '$$$' ? 'luxury' : 'standard') : undefined,
         num_people: validPeople,
         start_date: startDateStr,
         preferences: selectedInterests,
@@ -482,7 +491,7 @@ export default function CreateTripCopilotModal({
 
         {/* Modal Heading: tiêu đề chuẩn chính tả (đã sửa khoảng trắng thừa), cỡ chữ 33px (text-[19px] sm:text-[20.5px], -3%), giãn dòng 50px (leading-[1.3], -7%), cách ô nhập 45px (mb-[22px]) */}
         <h2 className="text-[19px] sm:text-[20.5px] font-bold text-gray-950 text-center tracking-tight mb-[22px] px-3 leading-[1.3]">
-          Bạn muốn lưu ý thêm điều gì cho chuyến đi này?
+          Anh ơi, em cần lưu ý điều gì cho chuyến đi này?
         </h2>
 
         {/* Prompt Textarea: cao 188px (h-[106px], -18%), viền xám trung bình #c8c8c8, padding trái 23px (px-[13px] py-[12px], -23%), placeholder 1 dòng ngắn gọn */}
@@ -515,7 +524,7 @@ export default function CreateTripCopilotModal({
             className="w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-[13.5px] font-bold text-black">Điểm đến</span>
+              <span className="text-[13.5px] font-bold text-black">Ở đâu</span>
             </div>
             <div className="flex items-center">
               <span
@@ -537,7 +546,7 @@ export default function CreateTripCopilotModal({
             className="w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-[13.5px] font-bold text-black">Thời gian</span>
+              <span className="text-[13.5px] font-bold text-black">Khi</span>
             </div>
             <div className="flex items-center">
               <span
@@ -559,7 +568,7 @@ export default function CreateTripCopilotModal({
             className="w-full h-[44px] flex items-center justify-between pl-[17px] pr-[17px] rounded-[14px] border border-[#c8c8c8] hover:border-gray-400 transition-colors bg-white cursor-pointer group text-left"
           >
             <div className="flex items-center gap-2.5">
-              <span className="text-[13.5px] font-bold text-black">Số khách</span>
+              <span className="text-[13.5px] font-bold text-black">Ai</span>
             </div>
             <div className="flex items-center">
               <span

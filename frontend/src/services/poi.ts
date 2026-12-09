@@ -257,11 +257,27 @@ export async function getPois(params: GetPoisParams = {}): Promise<PaginatedPois
   return fetchJson<PaginatedPoisResponse>(path);
 }
 
-const ALL_POIS_CACHE_TTL_MS = 5 * 60 * 1000;
+const ALL_POIS_CACHE_TTL_MS = 10 * 60 * 1000;
+const PUBLIC_CATALOGUE_STORAGE_KEY = 'greentrip_public_pois_v1';
 const MAX_CONCURRENT_POI_PAGES = 2;
 const allPoisCache = new Map<string, { expiresAt: number; data: PaginatedPoisResponse }>();
 const allPoisInFlight = new Map<string, Promise<PaginatedPoisResponse>>();
 let allPoisCacheGeneration = 0;
+
+function readPublicCatalogue(): { expiresAt: number; data: PaginatedPoisResponse } | null {
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(PUBLIC_CATALOGUE_STORAGE_KEY) : null;
+    if (!raw) return null;
+    const entry = JSON.parse(raw) as { expiresAt: number; data: PaginatedPoisResponse };
+    const items = entry?.data?.items;
+    if (!Number.isFinite(entry.expiresAt) || entry.expiresAt <= Date.now()
+      || entry.expiresAt > Date.now() + ALL_POIS_CACHE_TTL_MS || !Array.isArray(items)
+      || entry.data.pagination?.total !== items.length || entry.data.pagination?.has_next !== false
+      || items.some((item) => !item || !['string', 'number'].includes(typeof item.id) || !String(item.id).trim())
+      || new Set(items.map((item) => String(item.id))).size !== items.length) return null;
+    return entry;
+  } catch { return null; }
+}
 
 function buildAllPoisCacheKey(params: GetPoisParams): string {
   const normalizedEntries = (Object.keys(params) as (keyof GetPoisParams)[])
@@ -275,6 +291,7 @@ export function clearAllPoisCache(): void {
   allPoisCacheGeneration += 1;
   allPoisCache.clear();
   allPoisInFlight.clear();
+  try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(PUBLIC_CATALOGUE_STORAGE_KEY); } catch { /* RAM cache remains available when storage is restricted. */ }
 }
 
 /**
@@ -287,6 +304,11 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
       ? Math.min(Math.floor(params.limit), 100)
       : 100;
   const cacheKey = buildAllPoisCacheKey({ ...params, limit: pageSize });
+  // Persist only the complete, unfiltered public catalogue, never account or recommendation state.
+  if (cacheKey === 'limit=100' && !allPoisCache.has(cacheKey)) {
+    const restored = readPublicCatalogue();
+    if (restored) allPoisCache.set(cacheKey, restored);
+  }
 
   const cached = allPoisCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
@@ -351,10 +373,15 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
       },
     };
     if (generation === allPoisCacheGeneration) {
-      allPoisCache.set(cacheKey, {
+      const entry = {
         expiresAt: Date.now() + ALL_POIS_CACHE_TTL_MS,
         data: result,
-      });
+      };
+      allPoisCache.set(cacheKey, entry);
+      if (cacheKey === 'limit=100') {
+        try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(PUBLIC_CATALOGUE_STORAGE_KEY, JSON.stringify(entry)); }
+        catch { /* Quota/disabled storage must not block a complete network result. */ }
+      }
     }
     return { ...result, items: [...result.items] };
   })();

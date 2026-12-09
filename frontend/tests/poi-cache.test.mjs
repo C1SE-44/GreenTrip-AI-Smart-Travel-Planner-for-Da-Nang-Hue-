@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 
-function loadPoiService(fetchJsonMock) {
+function loadPoiService(fetchJsonMock, globals = {}) {
   const source = readFileSync(new URL('../src/services/poi.ts', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -25,6 +25,7 @@ function loadPoiService(fetchJsonMock) {
     Set,
     URLSearchParams,
     console,
+    ...globals,
   });
   return exports;
 }
@@ -110,12 +111,49 @@ test('ExplorePage avoids refetching POIs on tab change and TripOverviewView remo
 
   assert.ok(
     exploreSource.includes('const needsPois = initialView !== \'profile\';') &&
-      exploreSource.includes('[needsPois, cityFilter, categoryFilter, filterValues, poiReloadKey]'),
-    'ExplorePage loadPois effect must depend on needsPois instead of initialView',
+      exploreSource.includes('[needsPois, filterValues.localAuthenticOnly, poiReloadKey]') &&
+      exploreSource.includes('getAllPois(),') && !exploreSource.includes('city: cityFilter !=='),
+    'Ordinary Explore filters reuse the complete catalogue; only KG local eligibility triggers a qualified fetch',
   );
   assert.ok(
     !overviewSource.includes("traveler_name: 'Nguyên'") &&
       overviewSource.includes('currentUser?.full_name'),
     'TripOverviewView must read traveler_name from currentUser instead of hardcoding a developer name',
   );
+});
+
+test('Complete public catalogue survives a module reload, expires after ten minutes and is explicitly invalidated', async () => {
+  let now = Date.now(), requests = 0;
+  class Clock extends Date { static now() { return now; } }
+  const data = new Map();
+  const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  const fetchJson = async () => { requests++; return { items: [{ id: 'public-poi' }], pagination: { total: 1, total_pages: 1, has_next: false } }; };
+  const environment = { sessionStorage: storage, Date: Clock };
+  await loadPoiService(fetchJson, environment).getAllPois();
+  assert.equal(requests, 1);
+  assert.deepEqual([...data.keys()], ['greentrip_public_pois_v1']);
+  await loadPoiService(fetchJson, environment).getAllPois();
+  assert.equal(requests, 1, 'F5/module reload reuses the full public snapshot');
+  now += 10 * 60 * 1000 + 1;
+  const service = loadPoiService(fetchJson, environment);
+  await service.getAllPois();
+  assert.equal(requests, 2);
+  service.clearAllPoisCache();
+  assert.equal(data.size, 0);
+  await service.getAllPois();
+  assert.equal(requests, 3);
+});
+
+test('Filtered, partial and quota-denied catalogue data never poison public session cache', async () => {
+  const data = new Map();
+  const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  const page = { items: [{ id: 'public-poi' }], pagination: { total: 1, total_pages: 1, has_next: false } };
+  await loadPoiService(async () => page, { sessionStorage: storage }).getAllPois({ city: 'Huế' });
+  assert.equal(data.size, 0, 'Filtered catalogue is not persisted as the complete public list');
+  await assert.rejects(loadPoiService(async () => ({ ...page, pagination: { total: 2, total_pages: 1 } }), { sessionStorage: storage }).getAllPois());
+  assert.equal(data.size, 0, 'Partial catalogue must not be persisted');
+  const restricted = { ...storage, setItem: () => { throw new Error('Quota'); } };
+  assert.equal((await loadPoiService(async () => page, { sessionStorage: restricted }).getAllPois()).items.length, 1);
+  storage.setItem('greentrip_public_pois_v1', '{broken');
+  assert.equal((await loadPoiService(async () => page, { sessionStorage: storage }).getAllPois()).items.length, 1);
 });

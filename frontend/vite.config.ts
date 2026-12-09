@@ -24,6 +24,19 @@ export default defineConfig(({ command, mode }) => {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
+    build: {
+      manifest: true,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('commonjsHelpers.js')) return 'react-vendor';
+            if (!id.includes('node_modules')) return;
+            if (/\/(?:leaflet|react-leaflet|@react-leaflet)\//.test(id)) return 'map-vendor';
+            if (/\/(?:react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
+          },
+        },
+      },
+    },
     server: {
       host: '0.0.0.0',
       port: 5173,

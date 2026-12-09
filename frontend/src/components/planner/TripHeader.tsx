@@ -22,6 +22,7 @@ export interface TripHeaderProps {
   saveError?: string | null;
   onRetrySave?: () => void;
   daysCount?: number;
+  centerContent?: React.ReactNode;
   rightActions?: React.ReactNode;
 }
 
@@ -90,6 +91,7 @@ export default function TripHeader({
   saveError,
   onRetrySave,
   daysCount,
+  centerContent,
   rightActions,
 }: TripHeaderProps) {
   const cleanTitle = trip.title?.trim();
@@ -130,6 +132,9 @@ export default function TripHeader({
             <span className="sr-only">{subtitleText}</span>
           </div>
         </div>
+      </div>
+      <div className="planner-header-center" aria-hidden={!centerContent}>
+        {centerContent}
       </div>
       <div className="planner-header-actions">
         {isSaving && <span className="planner-save-status" role="status"><RefreshCw size={13} className="animate-spin" aria-hidden="true" />Đang lưu…</span>}

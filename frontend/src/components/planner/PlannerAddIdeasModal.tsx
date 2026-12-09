@@ -1,5 +1,5 @@
 import { Check, MapPin, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
-import { AppModalShell, AppPillButton, AppSegmentedTrack, SmoothSegmentedTabs } from '@/components/ui';
+import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import type { Poi } from '@/data/pois';
 
 interface PlannerAddIdeasModalProps {
@@ -68,8 +68,8 @@ export default function PlannerAddIdeasModal({
       zIndexClass="z-[100]"
       bodyClassName="pb-8 select-none"
       headerExtra={
-        <SmoothSegmentedTabs<'search' | 'saved' | 'custom'>
-          variant="underline"
+        <AppSegmentedTrack<'search' | 'saved' | 'custom'>
+          variant="elevated" fullWidth={false} size="md"
           ariaLabel="Nguồn chọn địa điểm"
           options={[
             { id: 'search', label: 'Tìm kiếm' },
@@ -215,7 +215,7 @@ export default function PlannerAddIdeasModal({
 
                       <AppPillButton
                         size="sm"
-                        variant={isAdded ? 'brand' : 'secondary'}
+                        variant={isAdded ? 'brand' : 'photo'}
                         onClick={(e) => {
                           e.stopPropagation();
                           onTogglePoi(poi);

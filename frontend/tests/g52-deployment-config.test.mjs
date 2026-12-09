@@ -53,8 +53,8 @@ for (const dev of [false, true]) {
       });
       await assert.rejects(service.validateTripParameters({ destination: 'Huế', days: 1, num_people: 2 }), error => {
         assert.equal(error.name, 'ValidationError');
-        if (dev) assert.match(error.message, /Backend/);
-        else assert.doesNotMatch(error.message, /localhost|FastAPI|8000|\/api/);
+        assert.match(error.message, /dịch vụ lập chuyến đi|Dịch vụ lập chuyến đi/);
+        assert.doesNotMatch(error.message, /localhost|FastAPI|8000|\/api/);
         return true;
       });
     });

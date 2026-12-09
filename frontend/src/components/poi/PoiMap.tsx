@@ -1,4 +1,4 @@
-import { groupOverviewPoints, groupPlannerMapPoints } from '@/components/planner/plannerMapScope';
+import { groupPlannerMapPoints, hasBothPlannerCities } from '@/components/planner/plannerMapScope';
 import PlannerMapControls from '@/components/planner/PlannerMapControls';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from 'react-leaflet';
@@ -92,13 +92,11 @@ function getMapPoiPriceTier(poi: Poi): string {
   return '$$';
 }
 
-function createPlannerMarkerIcon(poi: Poi, active: boolean, order?: number, labelPosition = 'right'): L.DivIcon {
+function createPlannerMarkerIcon(poi: Poi, active: boolean, offset: MarkerOffset): L.DivIcon {
   const escape = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!));
-  const label = escape(cleanPoiName(poi.name));
-  const price = escape(getMapPoiPriceTier(poi));
   return L.divIcon({
-    className: 'planner-location-marker', iconSize: [36, 36], iconAnchor: [18, 18],
-    html: `<div class="planner-location-pin${active ? ' is-active' : ''}${active && labelPosition === 'left' ? ' is-left' : ''}"><span class="planner-location-symbol">${order ? order : `<i class="${getSpecificPoiIconClass(poi)}" aria-hidden="true"></i>`}</span>${active ? `<span class="planner-location-label">${label}<small>${escape(categoryLabels[poi.category])} · ${price}</small></span>` : ''}</div>`,
+    className: 'planner-location-marker', iconSize: [164, 32], iconAnchor: [14, 16],
+    html: `<div style="transform:translate(${offset.xOffset || 0}px,${offset.yOffset || 0}px)"><div class="planner-location-pin planner-location-pill${active ? ' is-active' : ''}${offset.position === 'left' ? ' is-left' : ''}"><span class="planner-location-dot" aria-hidden="true"></span><span class="planner-location-name">${escape(cleanPoiName(poi.name))}</span></div></div>`,
   });
 }
 
@@ -1074,7 +1072,7 @@ function DynamicMarkersLayer({
   // 1. Giới hạn tối đa ~20 địa điểm "Must Try" đổ lại trên bản đồ ở bất kỳ thời điểm nào.
   // 2. KHÔNG phụ thuộc vào hoveredPoiId để danh sách 20 điểm không bị xáo trộn hay giật cục khi lướt chuột.
   const visiblePois = useMemo(() => {
-    if (plannerScope || pois.length <= 20) {
+    if (plannerScope || (clusterOverview && currentZoom < 11.5) || pois.length <= 20) {
       return pois;
     }
 
@@ -1110,7 +1108,7 @@ function DynamicMarkersLayer({
     }
 
     return basePois;
-  }, [pois, viewportBounds, map, selectedPoiId, numberedOrderMap, plannerScope]);
+  }, [pois, viewportBounds, map, selectedPoiId, numberedOrderMap, plannerScope, clusterOverview, currentZoom]);
 
   // Danh sách POI hiển thị: Nếu điểm đang hover nằm ngoài Top 20, chỉ bổ sung riêng điểm đó mà không làm xáo trộn 20 điểm sẵn có
   const displayedPois = useMemo(() => {
@@ -1212,6 +1210,24 @@ function DynamicMarkersLayer({
         const isTarget = poi.id === selectedPoiId || poi.id === hoveredPoiId;
 
         const cleanName = cleanPoiName(poi.name);
+        if (plannerScope) {
+          const width = Math.min(170, Math.max(48, cleanName.length * 7.2 + 32));
+          let placement: { position: 'right' | 'left'; dy: number; box: LabelBox } | undefined;
+          for (const dy of [0, -36, 36, -72, 72, -108, 108]) {
+            for (const position of ['right', 'left'] as const) {
+              const left = position === 'right' ? x - 14 : x + 14 - width;
+              const box = { x1: left, x2: left + width, y1: y - 16 + dy, y2: y + 16 + dy };
+              if (box.x1 >= 8 && box.x2 <= mapSize.x - 8 && box.y1 >= 56 && box.y2 <= mapSize.y - 60
+                && !acceptedBoxes.some(existing => boxesOverlap(box, existing))) {
+                placement = { position, dy, box }; break;
+              }
+            }
+            if (placement) break;
+          }
+          result[poi.id] = { position: placement?.position || 'right', xOffset: mo.x, yOffset: mo.y + (placement?.dy || 0) };
+          acceptedBoxes.push(placement?.box || { x1: x - 14, x2: x - 14 + width, y1: y - 16, y2: y + 16 });
+          continue;
+        }
         const hasTier = Boolean(poi.budget_tier && poi.budget_tier !== 'free');
         const labelWidth = Math.min(150, Math.max(48, cleanName.length * 7.2 + (hasTier ? 20 : 0) + 16));
 
@@ -1298,7 +1314,7 @@ function DynamicMarkersLayer({
     } catch {
       // safe fallback
     }
-  }, [displayedPois, map, selectedPoiId, hoveredPoiId]);
+  }, [displayedPois, map, selectedPoiId, hoveredPoiId, plannerScope]);
 
   useEffect(() => {
     computeOffsets();
@@ -1338,7 +1354,7 @@ function DynamicMarkersLayer({
   //    - Nếu điểm ở xa tiếp theo chưa hiển thị trọn vẹn: Mở rộng trực tiếp từ khung nhìn hiện tại tới điểm đó, không bao giờ nhảy về trung tâm trước
   // 4. Khi quay lại chọn/rê chuột vào địa điểm ở khu trung tâm: Bản đồ êm ái thu nhỏ mượt mà trở về cụm đông đúc
   useEffect(() => {
-    if (plannerScope || !map || pois.length === 0) return;
+    if (plannerScope || (clusterOverview && !selectedPoiId) || !map || pois.length === 0) return;
 
     // Khi chuột rời khỏi thẻ (activePoiId === null):
     // GIỮ NGUYÊN tầm nhìn camera hiện tại! KHÔNG tự động nhảy về trung tâm gây giật hình hay cảm giác "bị cứng"!
@@ -1396,25 +1412,26 @@ function DynamicMarkersLayer({
     } catch (e) {
       console.warn('Map camera transition error:', e);
     }
-  }, [activePoiId, selectedPoiId, hoveredPoiId, pois, map, isDistantExpanded, setIsDistantExpanded, plannerScope]);
+  }, [activePoiId, selectedPoiId, hoveredPoiId, pois, map, isDistantExpanded, setIsDistantExpanded, plannerScope, clusterOverview]);
 
-  const overviewPoints = displayedPois.filter((poi) => poi.id !== selectedPoiId && poi.id !== hoveredPoiId).map((poi) => {
+  const overviewPoints = displayedPois.filter((poi) => currentZoom < 11.5 || (poi.id !== selectedPoiId && poi.id !== hoveredPoiId)).map((poi) => {
     const pixel = map.latLngToContainerPoint([poi.lat, poi.lng]);
     return { id: String(poi.id), city: poi.city, x: pixel.x, y: pixel.y, poi };
   });
-  const overviewGroups = plannerScope ? groupPlannerMapPoints(overviewPoints, currentZoom) : clusterOverview && currentZoom < 11.5 ? groupOverviewPoints(overviewPoints) : [];
-  const clusteredIds = new Set(overviewGroups.filter((group) => group.length > 1).flatMap((group) => group.map((item) => item.id)));
+  const overviewGroups = plannerScope || clusterOverview ? groupPlannerMapPoints(overviewPoints, currentZoom) : [];
+  const clusteredGroups = overviewGroups.filter((group) => group.length > 1 || (clusterOverview && currentZoom < 11.5));
+  const clusteredIds = new Set(clusteredGroups.flatMap((group) => group.map((item) => item.id)));
   return (
     <>
-      {overviewGroups.filter((group) => group.length > 1).map((group) => <Marker key={'overview-' + group[0].id}
+      {clusteredGroups.map((group) => <Marker key={'overview-' + group[0].id}
         title={group.length + ' địa điểm · ' + group[0].poi.city}
         position={[group.reduce((sum, item) => sum + item.poi.lat, 0) / group.length, group.reduce((sum, item) => sum + item.poi.lng, 0) / group.length]}
-        icon={L.divIcon({ className: 'planner-overview-cluster', html: `<span>${currentZoom < 11.5 ? `<b>${group[0].poi.city === 'Huế' ? 'Huế' : 'Đà Nẵng'}</b>` : ''}<strong>${group.length}</strong></span>`, iconSize: [44,44], iconAnchor: [22,22] })}
+        icon={L.divIcon({ className: 'planner-overview-cluster gt-city-cluster' + (group.some((item) => item.id === selectedPoiId || item.id === hoveredPoiId) ? ' is-highlighted' : ''), html: `<span>${currentZoom < 11.5 ? `<b>${group[0].poi.city === 'Huế' ? 'Huế' : 'Đà Nẵng'}</b>` : ''}<strong>${group.length}</strong></span>`, iconSize: [44,44], iconAnchor: [22,22] })}
         eventHandlers={{click: () => {
           const bounds = L.latLngBounds(group.map((item) => [item.poi.lat, item.poi.lng] as [number, number]));
           map.fitBounds(bounds, { paddingTopLeft: [40, 36], paddingBottomRight: [72, 76], maxZoom: 17, animate: false });
           // A broad city can fit below its grouping threshold; always allow drill-down.
-          if (plannerScope && map.getZoom() < 11.5) map.setView(bounds.getCenter(), 12, { animate: false });
+          if ((plannerScope || clusterOverview) && map.getZoom() < 11.5) map.setView(bounds.getCenter(), 12, { animate: false });
         }}} />)}
       {displayedPois.filter((poi) => !clusteredIds.has(String(poi.id))).map((poi, idx) => {
         const isSelected = poi.id === selectedPoiId;
@@ -1440,7 +1457,7 @@ function DynamicMarkersLayer({
             title={plannerScope ? `${poi.name} · ${categoryLabels[poi.category]} · ${getMapPoiPriceTier(poi)}` : undefined}
             position={[poi.lat, poi.lng]}
             zIndexOffset={isSelected ? 9999 : isHovered ? 9000 : typeof stopOrder === 'number' ? 100 + stopOrder : 50}
-            icon={plannerScope ? createPlannerMarkerIcon(poi, isHighlighted, stopOrder, offset.position) : createMindtripMarkerIcon(isSelected, isHovered, poi, offset, showLabel, isNewEntrance, entranceDelayMs, savedHeartMarkers, stopOrder)}
+            icon={plannerScope ? createPlannerMarkerIcon(poi, isHighlighted, offset) : createMindtripMarkerIcon(isSelected, isHovered, poi, offset, showLabel, isNewEntrance, entranceDelayMs, savedHeartMarkers, stopOrder)}
             eventHandlers={{
               click: () => onSelectPoi(poi.id),
               mouseover: () => {
@@ -1539,6 +1556,8 @@ export default function PoiMap({
   isVisible = true,
   clipByParent = false,
 }: PoiMapProps) {
+  const clusterCities = plannerOverview || hasBothPlannerCities(pois);
+  const fitOverviewPois = fitAllPois || clusterCities;
   const mapRef = useRef<L.Map | null>(null);
   const [hoveredMapPinId, setHoveredMapPinId] = useState<string | null>(null);
   const [isDistantExpanded, setIsDistantExpanded] = useState<boolean>(false);
@@ -1697,6 +1716,9 @@ export default function PoiMap({
           animation: mindtripBallDrop 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
           will-change: transform, opacity;
         }
+        .gt-city-cluster.gt-city-cluster { background: none; border: 0; box-shadow: none; display: block; }
+        .gt-city-cluster > span { display: flex; align-items: center; gap: 8px; width: max-content; min-height: 40px; padding: 0 12px; border: 2px solid white; border-radius: 18px; background: #315c45; color: white; box-shadow: 0 2px 8px #20352b35; font: 600 13px/20px system-ui,sans-serif; }
+        .gt-city-cluster.is-highlighted > span { background: #0a0a0a; box-shadow: 0 0 0 3px #ffffff99; }
         .map-floating-btn {
           box-shadow: 0 2px 6px rgba(0,0,0,0.18);
           transition: background-color 0.15s ease, transform 0.1s ease;
@@ -1715,7 +1737,7 @@ export default function PoiMap({
         fadeAnimation={!plannerControls}
         zoomAnimation={!plannerControls}
         center={(() => {
-          if (fitAllPois) {
+          if (fitOverviewPois) {
             const valid = (pois || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
             if (valid.length > 0) {
               const avgLat = valid.reduce((sum, p) => sum + p.lat, 0) / valid.length;
@@ -1742,18 +1764,18 @@ export default function PoiMap({
         ref={(m) => { if (m) mapRef.current = m; }}
         scrollWheelZoom
       >
-        {/* Tải trước 12 hàng ô gạch (keepBuffer=12) & cập nhật liên tục để xóa bỏ hoàn toàn hiện tượng mảng vuông bị khuyết khi lướt */}
+        {/* Retain a small tile margin after pans without holding twelve offscreen rows. */}
         <TileLayer
           url={POINT_TILE_URL}
           subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
           attribution='&copy; Google Maps'
-          keepBuffer={12}
+          keepBuffer={3}
           updateWhenIdle={false}
           updateInterval={60}
         />
 
         {!plannerControls && <MapResizeListener />}
-        {!plannerControls && <MapAutoFitter pois={pois} fitAllPois={fitAllPois} />}
+        {!plannerControls && <MapAutoFitter pois={pois} fitAllPois={fitOverviewPois} />}
         {!plannerControls && <RouteAutoFitter routeCoordinates={routeCoordinates} />}
         <MapInteractionHooks
           touchLocked={isMobileTouchLocked}
@@ -1803,7 +1825,7 @@ export default function PoiMap({
 
         <DynamicMarkersLayer
           plannerScope={plannerControls}
-          clusterOverview={plannerOverview}
+          clusterOverview={clusterCities}
           pois={pois}
           selectedPoiId={selectedPoiId}
           hoveredPoiId={hoveredPoiId || hoveredMapPinId}

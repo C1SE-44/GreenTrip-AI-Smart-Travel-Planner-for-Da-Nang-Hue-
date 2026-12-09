@@ -6,6 +6,7 @@ import type { CentralVietnamAdvisory } from '@/utils/centralVietnamAdvisories';
 import { tripStartDate, vietnamNow } from '@/utils/tripDates';
 import ExpiredTripBanner from './ExpiredTripBanner';
 import CentralVietnamAdvisoryBanner from './CentralVietnamAdvisoryBanner';
+import { packingNotification } from '@/utils/packingReminders';
 
 export interface TripNotificationsButtonProps {
   trip: UserTrip;
@@ -32,10 +33,20 @@ export default function TripNotificationsButton({
 }: TripNotificationsButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [, refreshPacking] = useState(0);
+  useEffect(() => {
+    const update = () => refreshPacking(value => value + 1);
+    window.addEventListener('packing-change', update);
+    window.addEventListener('auth-change', update);
+    window.addEventListener('storage', update);
+    const timer = window.setInterval(update, 60000);
+    return () => { clearInterval(timer); window.removeEventListener('packing-change', update); window.removeEventListener('auth-change', update); window.removeEventListener('storage', update); };
+  }, []);
+  const packingMissing = packingNotification(trip, isOpen);
 
   const start = tripStartDate(trip.startDate);
   const isExpired = Boolean(start && start < vietnamNow().date);
-  const totalCount = (isExpired ? 1 : 0) + advisories.length;
+  const totalCount = (isExpired ? 1 : 0) + advisories.length + (packingMissing ? 1 : 0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -55,7 +66,6 @@ export default function TripNotificationsButton({
     };
   }, [isOpen]);
 
-  if (totalCount === 0) return null;
 
   return (
     <div ref={containerRef} className="relative">
@@ -66,16 +76,16 @@ export default function TripNotificationsButton({
         aria-haspopup="dialog"
         aria-label={`Thông báo chuyến đi (${totalCount})`}
         title={`Thông báo & lưu ý chuyến đi (${totalCount})`}
-        className={`relative min-h-[40px] min-w-[40px] px-2.5 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+        className={`relative min-h-9 h-9 px-2 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
           isOpen
             ? 'border-neutral-950 bg-neutral-950 text-white'
             : isExpired
-              ? 'border-amber-300 bg-amber-50/90 text-amber-950 hover:border-amber-500'
-              : 'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-950 hover:bg-neutral-50'
+              ? 'border-transparent bg-amber-50/90 text-amber-900 hover:bg-amber-100/80'
+              : 'border-transparent bg-transparent text-neutral-700 hover:bg-black/[0.05] hover:text-neutral-950'
         }`}
       >
         <Bell size={15} aria-hidden="true" />
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-600 px-1 text-[11px] font-bold text-white">
+        <span aria-hidden={totalCount === 0} className={`inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-600 px-1 text-xs font-bold text-white ${totalCount === 0 ? 'opacity-0' : ''}`}>
           {totalCount}
         </span>
       </button>
@@ -104,6 +114,8 @@ export default function TripNotificationsButton({
           </div>
 
           <div className="max-h-[min(70vh,480px)] overflow-y-auto p-3 space-y-2.5">
+            {packingMissing > 0 && <div className="rounded-xl bg-neutral-50 p-3"><p className="text-sm font-semibold">Hành trang còn thiếu {packingMissing} món</p><button type="button" className="mt-2 min-h-10 rounded-full px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" onClick={() => { setIsOpen(false); onOpenChecklist?.(); }}>Chuẩn bị hành trang</button></div>}
+            {totalCount === 0 && <p className="p-3 text-sm text-neutral-600">Chưa có thông báo mới.</p>}
             {isExpired && (
               <div className="overflow-hidden rounded-xl border border-amber-200">
                 <ExpiredTripBanner

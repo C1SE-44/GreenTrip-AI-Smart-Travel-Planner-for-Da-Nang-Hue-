@@ -1,3 +1,4 @@
+import '@/styles/workspace-surfaces.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -23,7 +24,7 @@ import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import PoiMap from '@/components/poi/PoiMap';
 import PoiImage from '@/components/ui/PoiImage';
-import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack, SmoothSegmentedTabs } from '@/components/ui';
+import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack } from '@/components/ui';
 import '@/styles/discovery-workspaces.css';
 import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
@@ -222,7 +223,7 @@ function CollectionNameDialog({
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Ví dụ: Đà Nẵng cuối tuần, Huế 2 ngày…"
-          className="min-h-11 w-full rounded-xl border border-neutral-300 px-3.5 text-sm text-neutral-950 placeholder:text-neutral-500 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          className="min-h-11 w-full rounded-xl border border-black/[0.08] px-3.5 text-sm text-neutral-950 placeholder:text-neutral-500 outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
         />
         {error && (
           <p className="mt-2 text-xs font-medium text-rose-700" role="alert">
@@ -572,13 +573,13 @@ export default function SavedPlacesView({
       <div
         className={
           isCollectionDetail
-            ? `${mobileMapOpen ? 'hidden lg:flex' : 'flex'} gt-saved-detail-list w-full shrink-0 h-full bg-white flex-col border-r border-neutral-200/80 overflow-y-auto auto-hide-scrollbar`
+            ? `${mobileMapOpen ? 'hidden lg:flex' : 'flex'} gt-saved-detail-list gt-saved-detail-surface w-full shrink-0 flex-col overflow-y-auto auto-hide-scrollbar`
             : 'mx-auto w-full max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8 xl:px-10 lg:py-9 overflow-y-auto auto-hide-scrollbar pb-28 md:pb-16'
         }
       >
         {isCollectionDetail ? (
           /* ─── AIRBNB WISHLIST DETAIL STICKY HEADER ─── */
-          <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-neutral-200/80 px-4 sm:px-7 pt-4 pb-3.5 space-y-3">
+          <header className="gt-saved-detail-header sticky top-0 z-20 bg-white/95 backdrop-blur-md px-4 sm:px-7 pt-4 pb-3.5 space-y-3">
             {/* Tier 1: Back + More Menu */}
             <div className="flex items-center justify-between gap-2">
               <button
@@ -594,8 +595,9 @@ export default function SavedPlacesView({
                 className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 -ml-2 rounded-full text-neutral-800 hover:bg-neutral-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               >
                 <ArrowLeft size={18} aria-hidden="true" />
-                <span className="text-xs font-semibold">Đã lưu</span>
+
               </button>
+              <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight text-neutral-950" title={title}>{title}</h1>
 
               {!selectedCollection?.is_default && (
                 <div className="relative">
@@ -604,14 +606,14 @@ export default function SavedPlacesView({
                     onClick={() => setShowCollectionMenu((prev) => !prev)}
                     aria-label="Tùy chọn bộ sưu tập"
                     aria-expanded={showCollectionMenu}
-                    className="flex h-10 w-10 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50 hover:border-neutral-400 hover:text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="gt-soft-pill flex h-10 w-10 items-center justify-center rounded-full text-neutral-700 hover:text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     <MoreHorizontal size={18} aria-hidden="true" />
                   </button>
                   {showCollectionMenu && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setShowCollectionMenu(false)} />
-                      <div className="absolute right-0 top-11 z-50 w-48 rounded-2xl border border-neutral-200 bg-white p-1.5 shadow-xl animate-fadeIn">
+                      <div className="gt-apple-menu gt-collection-menu absolute right-0 top-11 z-50 w-48 p-1.5">
                         <button
                           type="button"
                           onClick={() => {
@@ -645,31 +647,11 @@ export default function SavedPlacesView({
 
             {/* Tier 2: Large Wishlist Title + Action Pills */}
             <div className="space-y-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <h1 className="truncate text-xl sm:text-[26px] font-bold tracking-tight text-neutral-950 leading-tight">
-                  {title}
-                </h1>
-                {!selectedCollection?.is_default && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDialogError(null);
-                      if (selectedCollection) setDialog({ mode: 'rename', collection: selectedCollection });
-                    }}
-                    aria-label="Đổi tên bộ sưu tập"
-                    title="Đổi tên bộ sưu tập"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:text-neutral-950 hover:bg-neutral-100 transition cursor-pointer"
-                  >
-                    <Pencil size={14} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={openAddPlaceDialog}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-neutral-300 bg-white hover:border-neutral-950 px-3.5 text-xs font-semibold text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 gt-soft-pill rounded-full px-3.5 text-xs font-semibold text-neutral-950 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                 >
                   <Plus size={15} aria-hidden="true" />
                   <span>Thêm địa điểm</span>
@@ -703,7 +685,7 @@ export default function SavedPlacesView({
                     }
                     disabled={collectionLoading || normalizedCollectionPlaces.length === 0}
                     title="Lưu toàn bộ địa điểm trong bộ sưu tập vào một chuyến đi"
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-neutral-300 bg-white hover:border-neutral-950 px-3.5 text-xs font-semibold text-neutral-900 transition disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 gt-soft-pill rounded-full px-3.5 text-xs font-semibold text-neutral-900 transition disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     <CalendarPlus size={14} aria-hidden="true" />
                     <span>Thêm vào chuyến đi</span>
@@ -772,9 +754,9 @@ export default function SavedPlacesView({
             />
 
             {/* Tabs + Pill Search Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-200 pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
               <div className="gt-saved-tabs overflow-x-auto no-scrollbar">
-                <SmoothSegmentedTabs<SavedTab> variant="underline" ariaLabel="Nội dung đã lưu" value={tab} onChange={setTab}
+                <AppSegmentedTrack<SavedTab> variant="elevated" fullWidth={false} size="md" ariaLabel="Nội dung đã lưu" value={tab} onChange={setTab}
                   options={[{ id: 'collections', label: `Bộ sưu tập (${collections.length})` }, { id: 'places', label: `Tất cả địa điểm (${places.length})` }]} />
               </div>
 
@@ -895,7 +877,7 @@ export default function SavedPlacesView({
                 </button>
               </div>
             ) : filteredCollectionPlaces.length === 0 ? (
-              <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
+              <div className="gt-workspace-empty flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
                 <div className="w-12 h-12 rounded-full bg-white border border-neutral-200 flex items-center justify-center mb-3 text-neutral-700">
                   <Heart size={22} aria-hidden="true" />
                 </div>
@@ -935,7 +917,7 @@ export default function SavedPlacesView({
                   const isSelected = poi.id === selectedPoiId;
                   const isHovered = poi.id === hoveredPoiId;
                   return (
-                    <div key={poi.id} className="flex flex-col min-w-0">
+                    <div key={poi.id} className="gt-saved-place flex flex-col min-w-0">
                       <ExplorePoiCard
                         poi={poi}
                         index={index}
@@ -955,17 +937,7 @@ export default function SavedPlacesView({
                         }}
                         onToggleAddTrip={onToggleAddTrip}
                       />
-                      <div className="mt-2 pt-2 border-t border-neutral-100 flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSelectedPoiId(poi.id);
-                            setFullDetailPoi(poi);
-                          }}
-                          className="text-xs font-semibold text-neutral-700 hover:text-neutral-950 underline underline-offset-2 cursor-pointer"
-                        >
-                          Xem chi tiết
-                        </button>
+                      <div className="gt-saved-card-actions mt-2 flex items-center justify-end">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -984,7 +956,7 @@ export default function SavedPlacesView({
             )
           ) : tab === 'collections' ? (
             visibleCollections.length === 0 ? (
-              <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
+              <div className="gt-workspace-empty flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
                 <div className="w-12 h-12 rounded-full bg-white border border-neutral-200 flex items-center justify-center mb-3 text-neutral-700">
                   <Heart size={22} aria-hidden="true" />
                 </div>
@@ -1035,7 +1007,7 @@ export default function SavedPlacesView({
             )
           ) : filteredPlaces.length === 0 ? (
             places.length === 0 ? (
-              <div className="rounded-2xl border border-neutral-200 bg-neutral-50/70 flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
+              <div className="gt-workspace-empty flex min-h-64 flex-col items-center justify-center px-6 py-12 text-center">
                 <div className="w-12 h-12 rounded-full bg-white border border-neutral-200 flex items-center justify-center mb-3 text-neutral-700">
                   <Heart size={22} aria-hidden="true" />
                 </div>
@@ -1061,7 +1033,7 @@ export default function SavedPlacesView({
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="mt-3 min-h-[42px] rounded-full border border-neutral-300 bg-white px-5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100 cursor-pointer sm:mt-0"
+                  className="gt-soft-pill mt-3 min-h-[42px] rounded-full border border-transparent px-5 text-xs font-semibold text-neutral-900 hover:bg-neutral-100 cursor-pointer sm:mt-0"
                 >
                   Xóa bộ lọc
                 </button>
@@ -1125,9 +1097,9 @@ export default function SavedPlacesView({
         <div
           className={`${
             mobileMapOpen ? 'flex-1 block pb-16 md:pb-0' : 'hidden lg:block lg:flex-1'
-          } h-full min-w-0 p-3 select-none relative`}
+          } gt-floating-map-shell h-full min-w-0 select-none relative`}
         >
-          <div className="w-full h-full rounded-[22px] overflow-hidden border border-neutral-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.06)] relative bg-neutral-50">
+          <div className="gt-floating-map-surface w-full h-full overflow-hidden relative">
             <div className={`w-full h-full ${fullDetailPoi ? 'invisible pointer-events-none' : 'visible'}`}>
               {collectionMapPlaces.length > 0 ? (
                 <>
@@ -1180,7 +1152,7 @@ export default function SavedPlacesView({
 
             {/* Slide-in Detail Drawer (same Airbnb PoiDetailSection from P1.1) */}
             {fullDetailPoi && (
-              <div className="absolute inset-y-0 right-0 w-full z-40 bg-white rounded-none lg:rounded-l-[24px] border-l border-neutral-200 shadow-[-16px_0_40px_rgba(0,0,0,0.08)] flex flex-col overflow-hidden animate-slideInRight">
+              <div className="absolute inset-y-0 right-0 w-full z-40 bg-white rounded-none shadow-[-16px_0_40px_rgba(0,0,0,0.08)] flex flex-col overflow-hidden animate-slideInRight">
                 <PoiDetailSection
                   poi={fullDetailPoi}
                   isFavorite={savedIds.has(fullDetailPoi.id)}

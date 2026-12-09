@@ -21,6 +21,7 @@ import {
   type OptimizationTradeoffMode,
   type RouteTransportMode,
 } from '@/services/itineraryService';
+import InfoDisclosure from '@/components/ui/InfoDisclosure';
 
 interface ItineraryCarbonBudgetPanelProps {
   totalRoadKm: number;
@@ -48,9 +49,9 @@ interface ItineraryCarbonBudgetPanelProps {
 }
 
 const TRADEOFF_PRESETS: ReadonlyArray<{ id: OptimizationTradeoffMode; label: string; title: string }> = [
-  { id: 'fast', label: 'Nhanh nhất', title: 'Ưu tiên rút gọn quãng đường và thời gian di chuyển' },
-  { id: 'budget', label: 'Tiết kiệm', title: 'Ưu tiên giảm chi phí vé/ăn uống và dùng xe công cộng' },
-  { id: 'green_local', label: 'Xanh & Ít đông', title: 'Ưu tiên giảm CO₂, tránh giờ cao điểm và đổi sang điểm cộng đồng' },
+  { id: 'fast', label: 'Gọn tuyến', title: 'Xem trước thứ tự gần nhau hơn; không có giao thông thời gian thực' },
+  { id: 'budget', label: 'Giảm chi phí', title: 'Xem trước điểm cùng loại có giá tham khảo thấp hơn; giữ phương tiện đã chọn' },
+  { id: 'green_local', label: 'Bản địa ít đông', title: 'Xem trước điểm bản địa thay cho điểm đông theo hồ sơ hiện có' },
 ];
 
 export default function ItineraryCarbonBudgetPanel({
@@ -82,11 +83,11 @@ export default function ItineraryCarbonBudgetPanel({
   const carbonEquiv = totalRoadKm > 0 ? formatCarbonEquivalence(carbon.savedGrams, carbon.savedPercent) : null;
 
   return (
-    <div className="no-print space-y-4">
+    <div className="no-print space-y-3">
       {/* ─── NHÓM 2: DI CHUYỂN (INPUT CONTROL) ─── */}
-      <div className="space-y-2 border-t border-black/[0.06] pt-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-[#1D1D1F]">Mặc định ước tính trong phiên</span>
+      <div className="space-y-3 rounded-[18px] bg-white p-4 ring-1 ring-black/[0.045]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D1D1F]">Mặc định ước tính trong phiên<InfoDisclosure label="Giải thích phương tiện ước tính" align="left">Áp dụng cho chặng chưa chọn. Giữ phương tiện đã lưu từng chặng; tổng CO₂ đã chọn nằm ở lịch và Map, chặng thiếu dữ liệu được báo riêng. Buýt/đi bộ dùng đường bộ tham khảo, chưa có tuyến xác minh riêng.</InfoDisclosure></span>
           <span className="text-[11px] font-medium text-[#86868B] tabular-nums" title={carbonEquiv || undefined}>
             {hasMeasurableDistance ? `Toàn chuyến ~${totalRoadKm.toFixed(1)} km · ${formatCarbonAmount(carbon.co2Grams)}` : 'Chưa đủ tọa độ'}
           </span>
@@ -126,11 +127,10 @@ export default function ItineraryCarbonBudgetPanel({
         </div>
       </div>
 
-      <p className="text-xs text-neutral-600">Không ghi đè lựa chọn đã lưu từng chặng. Số liệu toàn chuyến/Map là mô hình đường bộ theo mặc định, chưa tổng hợp phương tiện hỗn hợp; buýt/đi bộ chưa có tuyến xác minh riêng.</p>
       {/* ─── NHÓM 3: ƯU TIÊN CHUYẾN ĐI & NGÂN SÁCH (INPUT CONTROL) ─── */}
-      <div className="space-y-2.5 border-t border-black/[0.06] pt-3.5">
+      <div className="space-y-3 rounded-[18px] bg-white p-4 ring-1 ring-black/[0.045]">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-[#1D1D1F]">Ưu tiên chuyến đi</span>
+          <span className="text-xs font-bold text-[#1D1D1F]">Xem phương án điều chỉnh</span>
           <button
             type="button"
             onClick={onOptimizeAllDays}

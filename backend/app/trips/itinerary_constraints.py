@@ -459,6 +459,22 @@ def _fetch_db_opening_hours(connection: Connection | None, poi_id: str | None, n
     return None
 
 
+def _batch_db_opening_hours(connection: Connection | None, poi_ids: list[str]) -> dict[str, dict[str, Any] | None]:
+    ids = sorted(set(str(value) for value in poi_ids if value))
+    if connection is None or not ids:
+        return {}
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT poi_id::text, opening_hours FROM public.pois WHERE poi_id::text = ANY(%s)", (ids,))
+            result: dict[str, dict[str, Any] | None] = {poi_id: None for poi_id in ids}
+            for poi_id, raw in cursor.fetchall():
+                value = json.loads(raw) if isinstance(raw, str) else raw
+                result[str(poi_id)] = value if isinstance(value, dict) else None
+            return result
+    except Exception:
+        return {}  # Preserve the existing individual lookup/reference fallback on older schemas.
+
+
 def _resolve_stop_coords(
     stop: dict[str, Any],
     fallback_city: str,
@@ -1078,6 +1094,16 @@ def apply_quantitative_constraints_to_response(
       and validate opening_hours on every scheduled stop.
     """
     active_constraints = constraints or list(response.detected_constraints or [])
+    opening_by_id = _batch_db_opening_hours(connection, [poi.id for poi in response.suggested_pois or []])
+    opening_by_name: dict[str, dict[str, Any] | None] = {}
+
+    def opening_hours(poi_id: str | None, name: str | None) -> dict[str, Any] | None:
+        if poi_id and str(poi_id) in opening_by_id:
+            return opening_by_id[str(poi_id)]
+        key = str(poi_id) if poi_id else (name or '')
+        if key not in opening_by_name:
+            opening_by_name[key] = _fetch_db_opening_hours(connection, poi_id, name)
+        return opening_by_name[key]
 
     # 1. Opening-hours verification for suggested POI cards
     if response.suggested_pois:
@@ -1090,7 +1116,7 @@ def apply_quantitative_constraints_to_response(
             else None
         )
         for poi in response.suggested_pois:
-            oh = _fetch_db_opening_hours(connection, poi.id, poi.name)
+            oh = opening_hours(poi.id, poi.name)
             if not oh:
                 ref = _lookup_poi_reference(poi.id, poi.name)
                 oh = ref.get("opening_hours") if ref else None
@@ -1123,6 +1149,10 @@ def apply_quantitative_constraints_to_response(
         coords_resolver=coords_resolver,
     )
     fatigue_metrics = enforce_fatigue_rest_blocks(outline)
+    opening_by_id.update(_batch_db_opening_hours(connection, [
+        str(stop["poi_id"]) for day in outline for stop in day.get("stops") or []
+        if stop.get("poi_id") and str(stop["poi_id"]) not in opening_by_id
+    ]))
 
     # Opening-hours pass across every stop in mutated outline
     opening_warnings: list[str] = []
@@ -1133,7 +1163,7 @@ def apply_quantitative_constraints_to_response(
             if st.get("stop_type") == "rest":
                 continue
             stop_name = str(st.get("title") or st.get("name") or "")
-            oh = _fetch_db_opening_hours(connection, st.get("poi_id"), stop_name)
+            oh = opening_hours(st.get("poi_id"), stop_name)
             if not oh:
                 ref = _lookup_poi_reference(st.get("poi_id"), stop_name)
                 oh = ref.get("opening_hours") if ref else None

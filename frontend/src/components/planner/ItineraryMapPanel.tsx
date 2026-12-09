@@ -1,11 +1,12 @@
 import { validPlannerPois } from './plannerMapScope';
+import { dayDisplayLabel } from './plannerDayUtils';
 import { PlannerMapControlProvider } from './PlannerMapControls';
-import { useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Info, MapPin, Maximize2, Minimize2, Navigation } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation } from 'lucide-react';
 import PoiMap from '@/components/poi/PoiMap';
-import ItineraryRouteMap from './ItineraryRouteMap';
+import ItineraryRouteMap, { type FocusedRouteLeg } from './ItineraryRouteMap';
 import type { Poi } from '@/data/pois';
-import type { ItineraryDay, RouteTransportMode } from '@/services/itineraryService';
+import type { ItineraryDay, RouteSegment, RouteTransportMode, TransportPriorityProfile } from '@/services/itineraryService';
 
 interface ItineraryMapPanelProps {
   mapPurpose?: 'ideas' | 'itinerary';
@@ -33,7 +34,11 @@ interface ItineraryMapPanelProps {
   routeDurationText?: string;
   isVisible?: boolean;
   transportMode?: RouteTransportMode;
+  priorityProfile?: TransportPriorityProfile;
   onDayRouteMetrics?: (dayNumber: number, metrics: { distanceKm: number; durationSec: number; stopsCount: number }) => void;
+  onDayRouteSegments?: (dayNumber: number, segments: RouteSegment[]) => void;
+  focusedLeg?: FocusedRouteLeg | null;
+  onClearFocusedLeg?: () => void;
 }
 
 export default function ItineraryMapPanel({
@@ -57,15 +62,40 @@ export default function ItineraryMapPanel({
   onToggleFavorite,
   tripIdeas,
   onToggleAddTrip,
-  routeCoordinates,
   numberedOrderMap,
   routeDurationText,
   isVisible = true,
   transportMode,
+  priorityProfile,
   onDayRouteMetrics,
+  onDayRouteSegments,
+  focusedLeg = null,
+  onClearFocusedLeg,
 }: ItineraryMapPanelProps) {
   const validPois = validPlannerPois(pois);
   const [panelViewMode, setPanelViewMode] = useState<'route' | 'pois'>('route');
+  const [isScopeMenuOpen, setIsScopeMenuOpen] = useState(false);
+  const scopeMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusedLeg) setPanelViewMode('route');
+  }, [focusedLeg]);
+  useEffect(() => {
+    if (!isScopeMenuOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (scopeMenuRef.current && !scopeMenuRef.current.contains(event.target as Node)) {
+        setIsScopeMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsScopeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isScopeMenuOpen]);
   const isOverviewAllDays = mapPurpose === 'itinerary' && mapDayFilter === 'all';
   const showPoiMap = mapPurpose === 'ideas' || panelViewMode === 'pois' || isOverviewAllDays;
 
@@ -75,8 +105,8 @@ export default function ItineraryMapPanel({
       className={`${isDetailOpen ? 'fixed inset-0 z-[80] block lg:relative lg:inset-auto lg:z-0' : isMapExpanded ? 'block' : embeddedInRightColumn ? 'block' : 'hidden lg:block'} isolate z-0 flex-1 h-full relative bg-[#F5F5F7] overflow-hidden`}
       data-purpose="right-panel-container" data-planner-map-shell={mapPurpose}
     >
-      <div className={embeddedInRightColumn ? 'w-full h-full p-3 bg-[#F5F5F7]' : 'w-full h-full p-2 md:pl-3 md:pr-6 lg:pr-[36px] md:py-4 md:pb-6 bg-[#F5F5F7]'}>
-        <div className="w-full h-full rounded-[20px] overflow-hidden border border-black/[0.06] shadow-[0_4px_20px_rgba(0,0,0,0.06)] bg-white relative flex flex-col">
+      <div className={embeddedInRightColumn ? 'w-full h-full bg-white' : 'w-full h-full p-2 md:pl-3 md:pr-6 lg:pr-[36px] md:py-4 md:pb-6 bg-[#F5F5F7]'}>
+        <div className={embeddedInRightColumn ? 'w-full h-full bg-white relative flex flex-col' : 'w-full h-full rounded-[20px] overflow-hidden border border-black/[0.06] shadow-[0_4px_20px_rgba(0,0,0,0.06)] bg-white relative flex flex-col'}>
           {mapPurpose === 'ideas' ? (
             <div className="planner-map-toolbar planner-ideas-map-heading">
               <MapPin size={15} aria-hidden="true" /><strong>Địa điểm & gợi ý</strong>
@@ -84,16 +114,61 @@ export default function ItineraryMapPanel({
             </div>
           ) : (
             <div className="planner-map-toolbar" role="toolbar" aria-label="Phạm vi và chế độ bản đồ">
-              <div className="planner-map-scope">
-                <button type="button" aria-label="Ngày trước trên bản đồ" disabled={mapDayFilter === 'all' || mapDayFilter <= (days[0]?.day_number ?? 1)}
-                  onClick={() => onChangeMapDayFilter(Number(mapDayFilter) - 1)}><ChevronLeft size={14} aria-hidden="true" /></button>
-                <select aria-label="Phạm vi ngày trên bản đồ" value={mapDayFilter}
-                  onChange={(event) => onChangeMapDayFilter(event.target.value === 'all' ? 'all' : Number(event.target.value))}>
-                  <option value="all">Tất cả ngày</option>
-                  {days.map((day) => <option key={day.day_number} value={day.day_number}>Ngày {day.day_number}</option>)}
-                </select>
-                <button type="button" aria-label="Ngày tiếp theo trên bản đồ" disabled={!days.length || (mapDayFilter !== 'all' && mapDayFilter >= days[days.length - 1].day_number)}
-                  onClick={() => onChangeMapDayFilter(mapDayFilter === 'all' ? days[0].day_number : mapDayFilter + 1)}><ChevronRight size={14} aria-hidden="true" /></button>
+              <div ref={scopeMenuRef} className="planner-map-scope">
+                <button
+                  type="button"
+                  className="planner-map-scope-trigger"
+                  aria-label="Phạm vi ngày trên bản đồ"
+                  aria-haspopup="menu"
+                  aria-expanded={isScopeMenuOpen}
+                  onClick={() => setIsScopeMenuOpen((prev) => !prev)}
+                >
+                  <span>{mapDayFilter === 'all' ? 'Tất cả ngày' : `Ngày ${mapDayFilter}`}</span>
+                  <ChevronDown
+                    size={13}
+                    className={`transition-transform duration-150 ${isScopeMenuOpen ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {isScopeMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Chọn phạm vi ngày trên bản đồ"
+                    className="planner-map-scope-menu auto-hide-scrollbar"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onChangeMapDayFilter('all');
+                        setIsScopeMenuOpen(false);
+                      }}
+                      className={`planner-map-scope-option ${mapDayFilter === 'all' ? 'is-all-active' : ''}`}
+                    >
+                      <span>Tất cả ngày</span>
+                    </button>
+                    <div className="planner-map-scope-divider" />
+                    {days.map((day) => {
+                      const isDayActive = mapDayFilter === day.day_number;
+                      return (
+                        <button
+                          key={day.day_number}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            onChangeMapDayFilter(day.day_number);
+                            setIsScopeMenuOpen(false);
+                          }}
+                          className={`planner-map-scope-option ${isDayActive ? 'is-day-active' : ''}`}
+                        >
+                          <span className="truncate">
+                            {dayDisplayLabel(day)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <div className="planner-map-view" role="group" aria-label="Cách xem bản đồ">
                 <button type="button" aria-pressed={!showPoiMap} aria-label="Lộ trình" disabled={isOverviewAllDays}
@@ -136,7 +211,7 @@ export default function ItineraryMapPanel({
                   }}
                   addedTrips={new Set(tripIdeas)}
                   onToggleAddTrip={onToggleAddTrip}
-                  routeCoordinates={isOverviewAllDays ? [] : routeCoordinates}
+                  routeCoordinates={[]}
                   numberedOrderMap={numberedOrderMap}
                   routeDurationText={routeDurationText}
                   fitAllPois
@@ -165,7 +240,11 @@ export default function ItineraryMapPanel({
                 onToggleExpand={onToggleExpand}
                 isVisible={isVisible}
                 transportMode={transportMode}
+                priorityProfile={priorityProfile}
                 onDayRouteMetrics={onDayRouteMetrics}
+                onDayRouteSegments={onDayRouteSegments}
+                focusedLeg={focusedLeg}
+                onClearFocusedLeg={onClearFocusedLeg}
                 className="h-full w-full rounded-none border-0 shadow-none"
               />
             </div>

@@ -8,6 +8,8 @@ from typing import Any
 
 from app.itineraries.routing_service import compute_route_leg_metrics
 from app.itineraries.schemas import RouteStop
+from app.itineraries.transport_service import TRANSPORT_DYNAMICS
+from app.emission_factors import EMISSION_FACTORS_CONFIG
 from app.transport.estimation import (
     EmissionFactorProvider,
     FareRateProvider,
@@ -51,8 +53,12 @@ def _fold_city(value: str | None) -> str:
 
 
 def _fingerprint(request: TransportPreviewRequest) -> str:
+    payload = request.model_dump(mode="json")
+    # Adding an optional count must not invalidate existing age-breakdown fingerprints.
+    if payload.get("travelers") and payload["travelers"].get("human_count") is None:
+        payload["travelers"].pop("human_count", None)
     serialized = json.dumps(
-        request.model_dump(mode="json"),
+        payload,
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
@@ -259,6 +265,27 @@ def _route_run(
             warnings=warnings,
         )
         options = [option]
+        # These modes share road geometry as an explicitly unverified model, not a bus timetable.
+        for selected_mode, model_mode in (("MOTORCYCLE", "motorcycle"), ("BUS", "electric_bus"), ("WALKING", "walking")):
+            dynamics = TRANSPORT_DYNAMICS[model_mode]
+            speed = dynamics.get("speed_mps", dynamics.get("speed_mps_intercity" if scope == "INTERCITY" else "speed_mps_urban"))
+            factor = EMISSION_FACTORS_CONFIG[model_mode]
+            modeled = distance is not None
+            carbon_known = modeled and (travelers.human_count is not None or factor["factor_kg_pkm"] == 0)
+            options.append(TransportRouteOption(
+                mode=selected_mode,
+                availability="ESTIMATE_UNVERIFIED" if modeled else "UNAVAILABLE",
+                route_status="HEURISTIC" if modeled else "UNKNOWN",
+                provider="GREENTRIP_MODEL", route_profile=model_mode,
+                distance_meters=distance,
+                duration_seconds=(round(distance / speed + (dynamics["fixed_buffer_sec"] if distance > 0 else 0)) if modeled else None),
+                emissions_status="PARTIAL" if carbon_known else "UNAVAILABLE",
+                estimated_co2e_kg=(round(distance / 1000 * factor["factor_kg_pkm"] * (travelers.human_count or 1), 4) if carbon_known else None),
+                emissions_unit="kg CO₂e (nhóm)", emissions_source=factor["source"],
+                emissions_scope="Mô hình GreenTrip theo số khách đã khai báo; không phải số đo thực tế.",
+                data_source="GreenTrip transport dynamics + emission_factors.py",
+                warnings=["Ước tính theo mô hình trên hành lang đường bộ tham khảo; chưa xác minh lối đi, hạn chế xe máy hoặc tuyến/giờ buýt. Không dùng làm hướng dẫn điều hướng."],
+            ))
         if scope == "INTERCITY" and is_da_nang_hue_pair(origin.city, destination.city):
             options.extend(build_train_options(
                 origin=origin,
@@ -354,6 +381,7 @@ def build_transport_preview(
         children=traveler_input.child_count if traveler_input else None,
         infants=traveler_input.infant_count if traveler_input else None,
         pets=traveler_input.pet_count if traveler_input else None,
+        total_humans=traveler_input.human_count if traveler_input else None,
     )
 
     for day in sorted(request.itinerary.days, key=lambda item: item.day_number):

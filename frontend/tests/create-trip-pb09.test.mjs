@@ -19,7 +19,8 @@ test('Create trip modal retains its original fields and behavior', () => {
     'setShowWhoModal(true)',
     'setShowBudgetModal(true)',
     'flexibleDays',
-    'calendarBaseMonth',
+    '<DateRangeCalendar',
+    'onSelectRange=',
     'setAdults',
     'setChildren',
     'setInfants',
@@ -66,7 +67,8 @@ test('PB09 recommendation fetch and explicit POI selection remain connected', ()
   assert.ok(modal.includes('cb(newTrip, { openInItinerary: openDirectlyToItinerary })'));
 
   const explore = fs.readFileSync(explorePath, 'utf8');
-  assert.ok(explore.includes("setActiveTripSubTab(options?.openInItinerary ? 'itinerary' : 'ideas')"));
+  assert.ok(explore.includes("setActiveTripSubTab(openInItinerary ? 'itinerary' : 'ideas')"));
+  assert.ok(explore.includes("navigate(buildPlannerHref(trip.id, openInItinerary ? 'itinerary' : 'ideas'))"));
 
   const itinerary = fs.readFileSync(itineraryPath, 'utf8');
   const requestStart = itinerary.indexOf('const recommendationRequest = useMemo');

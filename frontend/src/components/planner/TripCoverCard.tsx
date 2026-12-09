@@ -66,8 +66,8 @@ export default function TripCoverCard({
   if (variant === 'featured') {
     return (
       <article
-        onClick={onOpenIdeas}
-        className="group rounded-[24px] border border-neutral-200/85 hover:border-neutral-300 bg-white shadow-[0_2px_14px_rgba(10,10,10,0.04)] hover:shadow-[0_8px_24px_rgba(10,10,10,0.08)] transition-[border-color,box-shadow] overflow-hidden grid grid-cols-1 md:grid-cols-[minmax(0,400px)_1fr] cursor-pointer"
+        onClick={onOpenItinerary}
+        className="gt-trip-cover gt-workspace-card group hover:shadow-[0_8px_24px_rgba(10,10,10,0.08)] transition-[border-color,box-shadow] overflow-hidden grid grid-cols-1 md:grid-cols-[minmax(0,400px)_1fr] cursor-pointer"
       >
         <div className="relative aspect-[16/10] md:aspect-auto md:min-h-[250px] w-full bg-neutral-100 overflow-hidden">
           <PoiImage
@@ -87,7 +87,7 @@ export default function TripCoverCard({
         <div className="p-5 sm:p-7 flex flex-col justify-between gap-5">
           <div className="space-y-2">
             <h3 className="text-xl sm:text-2xl font-bold text-neutral-950 tracking-tight group-hover:text-emerald-800 transition-colors">
-              {trip.title}
+              <button type="button" onClick={(event) => { event.stopPropagation(); onOpenItinerary(); }} className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">{trip.title}</button>
             </h3>
             <p className="text-sm text-neutral-600 font-medium leading-relaxed">
               {scheduleSummary}
@@ -99,7 +99,7 @@ export default function TripCoverCard({
             )}
           </div>
 
-          <div className="pt-4 border-t border-neutral-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <AppPillButton
                 variant="primary"
@@ -127,7 +127,7 @@ export default function TripCoverCard({
             <AppPillButton
               variant="ghost"
               size="sm"
-              className="text-neutral-500 hover:text-rose-700 hover:bg-rose-50"
+              className="gt-trip-delete-action text-neutral-500 hover:text-rose-700 hover:bg-rose-50"
               title="Xóa chuyến đi"
               onClick={(e) => {
                 e.stopPropagation();
@@ -145,8 +145,8 @@ export default function TripCoverCard({
 
   return (
     <article
-      onClick={onOpenIdeas}
-      className="group border border-neutral-200/80 hover:border-neutral-300 rounded-[20px] overflow-hidden bg-white shadow-[0_2px_10px_rgba(10,10,10,0.03)] hover:shadow-[0_6px_20px_rgba(10,10,10,0.07)] transition-[border-color,box-shadow] cursor-pointer flex flex-col"
+      onClick={onOpenItinerary}
+      className="gt-trip-cover gt-workspace-card group overflow-hidden hover:shadow-[0_6px_20px_rgba(10,10,10,0.07)] transition-[border-color,box-shadow] cursor-pointer flex flex-col"
     >
       <div className="relative aspect-[16/10] w-full bg-neutral-100 overflow-hidden">
         <PoiImage
@@ -165,20 +165,20 @@ export default function TripCoverCard({
       <div className="p-4 flex-1 flex flex-col justify-between gap-3">
         <div>
           <h3 className="font-bold text-[15px] text-neutral-950 group-hover:text-emerald-800 line-clamp-1 transition-colors">
-            {trip.title}
-          </h3>
+            <button type="button" onClick={(event) => { event.stopPropagation(); onOpenItinerary(); }} className="text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">{trip.title}</button>
+            </h3>
           <p className="text-xs text-neutral-600 mt-1 line-clamp-1">
             {scheduleSummary}
           </p>
         </div>
-        <div className="pt-3 border-t border-neutral-100 flex items-center justify-between gap-2">
+        <div className="pt-3 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onDelete();
             }}
-            className="min-h-[36px] px-2.5 -ml-2 rounded-full text-xs font-medium text-neutral-600 hover:text-rose-700 hover:bg-rose-50 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
+            className="gt-trip-delete-action min-h-[40px] px-2.5 -ml-2 rounded-full text-xs font-medium text-neutral-600 hover:text-rose-700 hover:bg-rose-50 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
             title="Xóa chuyến đi"
           >
             <i className="ph ph-trash" aria-hidden="true"></i>

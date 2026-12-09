@@ -2,7 +2,9 @@ import { fetchJson } from '@/lib/api';
 import type { UserTrip } from '@/pages/ExplorePage';
 import type { TripItinerary } from '@/services/itineraryService';
 
-export type TransportMode = 'CAR' | 'PRIVATE_CAR' | 'TRAIN';
+export type TransportMode = 'CAR' | 'PRIVATE_CAR' | 'TRAIN' | 'MOTORCYCLE' | 'BUS' | 'WALKING';
+export const transportModeLabel = (mode: TransportMode) => ({ CAR: 'Ô tô', PRIVATE_CAR: 'Ô tô liên tỉnh', TRAIN: 'Tàu hỏa', MOTORCYCLE: 'Xe máy', BUS: 'Buýt xanh', WALKING: 'Đi bộ' })[mode];
+export const transportRouteMode = (mode: TransportMode): 'driving' | 'motorcycle' | 'transit' | 'walking' => mode === 'WALKING' ? 'walking' : mode === 'BUS' || mode === 'TRAIN' ? 'transit' : mode === 'MOTORCYCLE' ? 'motorcycle' : 'driving';
 export type TransportAvailability = 'AVAILABLE' | 'ESTIMATE_UNVERIFIED' | 'UNAVAILABLE' | 'USER_PROVIDED';
 
 export interface TransportPreviewRequest {
@@ -23,6 +25,7 @@ export interface TransportPreviewRequest {
     }>;
   };
   travelers?: {
+    human_count?: number;
     adult_count?: number;
     child_count?: number;
     infant_count?: number;
@@ -153,7 +156,7 @@ export function normalizeTransportPlan(value: unknown): TripTransportPlan | unde
     const selections: TransportSelection[] = [];
     for (const selection of item.selections) {
       if (!selection || typeof selection !== 'object' || typeof selection.legId !== 'string' || !selection.legId
-        || !['CAR', 'PRIVATE_CAR', 'TRAIN'].includes(selection.mode)
+        || !['CAR', 'PRIVATE_CAR', 'TRAIN', 'MOTORCYCLE', 'BUS', 'WALKING'].includes(selection.mode)
         || typeof selection.selectedAt !== 'string' || !Number.isFinite(Date.parse(selection.selectedAt))
         || selections.some((previous) => previous.legId === selection.legId)) continue;
       selections.push({ legId: selection.legId, mode: selection.mode, selectedAt: selection.selectedAt });
@@ -201,7 +204,7 @@ export function buildTransportPreviewRequest(
             pet_count: trip.petCount ?? 0,
           },
         }
-      : {}),
+      : trip.hasExplicitWho !== false && trip.peopleCount && trip.peopleCount > 0 ? { travelers: { human_count: trip.peopleCount } } : {}),
     accommodation_groups: groups.map((group) => ({
       group_id: group.groupId,
       city: group.city,

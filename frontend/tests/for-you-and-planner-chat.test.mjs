@@ -11,7 +11,7 @@ const explorePagePath = path.resolve('src/pages/ExplorePage.tsx');
 const plannerViewPath = path.resolve('src/components/planner/TripOverviewView.tsx');
 const poiCardPath = path.resolve('src/components/poi/PoiCard.tsx');
 
-test('Planner standalone Copilot dialogs provide a touch-accessible close action in Ideas and Calendar', () => {
+test('Planner standalone Copilot dialog provides a touch-accessible close action in Unified Planner', () => {
   const source = fs.readFileSync(explorePagePath, 'utf8');
   const ast = ts.createSourceFile(explorePagePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const dialogs = [];
@@ -22,7 +22,7 @@ test('Planner standalone Copilot dialogs provide a touch-accessible close action
     ts.forEachChild(node, visit);
   };
   visit(ast);
-  assert.equal(dialogs.length, 2, 'Cover both standalone entry points, not the inline Map workspace');
+  assert.equal(dialogs.length, 1, 'Cover the unified Planner standalone entry point');
   for (const jsx of dialogs) {
     const toggles = [];
     const context = {
@@ -156,4 +156,30 @@ test('PB14 Copilot: Existing chat features remain available from the optional dr
   assert.ok(content.includes('<PoiMap'), 'Right column map component preserved');
   assert.ok(content.includes('Xem lịch theo ngày'), 'Itinerary button preserved');
   assert.ok(content.includes('Ý tưởng'), 'Ideas button preserved');
+});
+
+
+test('Copilot collapses KG explanation variants only beside visual cards and keeps the follow-up visible', () => {
+  const filename = path.resolve('src/components/planner/copilotMessageMarkdown.tsx');
+  const require = createRequire(import.meta.url);
+  const context = { exports: {}, require: (id) => id === './chatAttachmentUtils'
+    ? { normalizeCopilotMessageSingleCta: (text) => text } : require(id) };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, context);
+  const render = (text, hasVisualCards) => renderToStaticMarkup(context.exports.FormattedCopilotMessage({ text, hasVisualCards }));
+  for (const heading of [
+    'Gợi ý chọn lọc từ Đồ thị Tri thức GreenTrip:',
+    '### Danh sách quán cà phê (kèm lý giải Đồ thị Tri thức & Điểm Xanh):',
+    '**Danh sách địa điểm (Knowledge Graph):**',
+  ]) {
+    const text = 'Các điểm phù hợp với bạn.\n' + heading + '\n- Quán mẫu: không gian xanh.\nBạn muốn ghim quán nào?';
+    const markup = render(text, true);
+    assert.match(markup, /<details[^>]*>/);
+    assert.match(markup, /Quán mẫu: không gian xanh/);
+    assert.ok(markup.indexOf('Bạn muốn ghim quán nào?') < markup.indexOf('<details'), 'Follow-up stays outside the closed explanation');
+    assert.doesNotMatch(render(text, false), /<details/);
+  }
+  assert.doesNotMatch(render('Danh sách địa điểm yêu thích:\n- Quán mẫu', true), /<details/);
+  assert.match(render('### Danh sách điểm (Đồ thị Tri thức):\n- Quán mẫu', true), /<details/);
 });

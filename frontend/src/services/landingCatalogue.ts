@@ -1,4 +1,4 @@
-import {getPois} from '@/services/poi';
+import {getAllPois} from '@/services/poi';
 import {normalizePoi,type BackendPoiItem} from '@/data/pois';
 import {poiImageUrl} from '@/utils/poiImage';
 import {rankPlace,type PlaceCatalogItem} from '@/data/landingSampleModel';
@@ -20,16 +20,14 @@ export function cataloguePlace(raw:BackendPoiItem):PlaceCatalogItem|null {
     rating:typeof rating==='number'&&rating>=0&&rating<=5?rating:null,reviews:typeof raw.ai_metadata?.review_count==='number'?raw.ai_metadata.review_count:0};
 }
 const convert=(items:BackendPoiItem[])=>items.map(cataloguePlace).filter((p):p is PlaceCatalogItem=>p!==null).sort((a,b)=>rankPlace(b)-rankPlace(a)||a.id.localeCompare(b.id));
-let cached:Promise<PlaceCatalogItem[]>|undefined;
-let cachedAt = 0;
 export function loadLandingCatalogue(){
- if(cached && Date.now()-cachedAt>60_000) cached=undefined;
- if(!cached){cachedAt=Date.now();cached=Promise.all(['Đà Nẵng','Huế'].map(city=>getPois({city,limit:100}))).then(pages=>{const items=convert(pages.flatMap(p=>p.items));if(!items.length)cached=undefined;return items;});void cached.catch(()=>{cached=undefined;});}
- return cached;
+ return getAllPois().then(response=>convert(response.items));
 }
-export async function searchLandingCatalogue(q:string,city?:string,_signal?:AbortSignal){
- const response=await getPois({city,limit:100});
+export async function searchLandingCatalogue(q:string,city?:string,signal?:AbortSignal){
+ signal?.throwIfAborted();
+ const response=await getAllPois();
+ signal?.throwIfAborted();
  const needle=q.trim().toLowerCase();
- const items=convert(response.items);
+ const items=convert(response.items).filter(p=>!city||city==='all'||p.city===city);
  return needle?items.filter(p=>p.name.toLowerCase().includes(needle)||p.shortDesc.toLowerCase().includes(needle)||p.address.toLowerCase().includes(needle)):items;
 }

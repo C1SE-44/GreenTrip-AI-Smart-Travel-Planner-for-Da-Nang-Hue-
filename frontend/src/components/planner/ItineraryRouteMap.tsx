@@ -1,5 +1,10 @@
 import PlannerMapControls from './PlannerMapControls';
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useContext } from 'react';
+import { TransportContext } from './transportContext';
+import { estimateFallbackRoute, legStyle, presentRouteLegs } from './routeLegPresentation';
+import FocusedTransportSummary from './FocusedTransportSummary';
+import TransportCarbonSummary from './TransportCarbonSummary';
+import { routeMetricsAvailable } from './transportPresentation';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { 
@@ -33,7 +38,6 @@ import {
   shouldFetchPersistedDayRoute,
   updateSegmentTransport,
   estimateCarbonFootprint,
-  formatCarbonAmount,
   type DayRouteResponse,
   type ItineraryDay,
   type RouteStop,
@@ -49,6 +53,18 @@ const PRIORITY_PROFILES: { id: TransportPriorityProfile; label: string }[] = [
   { id: 'budget_constrained', label: 'Tiết kiệm' },
   { id: 'fastest', label: 'Nhanh nhất' },
 ];
+
+export interface FocusedRouteLeg {
+  day: number;
+  originId: string;
+  destinationId: string;
+  originName: string;
+  destinationName: string;
+  originStopId?: string;
+  destinationStopId?: string;
+  originCoords?: [number, number] | null;
+  destinationCoords?: [number, number] | null;
+}
 
 export interface ItineraryRouteMapProps {
   itineraryId?: string;
@@ -67,7 +83,11 @@ export interface ItineraryRouteMapProps {
   onToggleExpand?: () => void;
   isVisible?: boolean;
   transportMode?: RouteTransportMode;
+  priorityProfile?: TransportPriorityProfile;
   onDayRouteMetrics?: (dayNumber: number, metrics: { distanceKm: number; durationSec: number; stopsCount: number }) => void;
+  onDayRouteSegments?: (dayNumber: number, segments: RouteSegment[]) => void;
+  focusedLeg?: FocusedRouteLeg | null;
+  onClearFocusedLeg?: () => void;
 }
 
 export type TransportMode = RouteTransportMode;
@@ -558,7 +578,11 @@ export default function ItineraryRouteMap({
   onToggleExpand,
   isVisible = true,
   transportMode: propTransportMode,
+  priorityProfile: propPriorityProfile,
   onDayRouteMetrics,
+  onDayRouteSegments,
+  focusedLeg = null,
+  onClearFocusedLeg,
 }: ItineraryRouteMapProps) {
   const [activeDay, setActiveDay] = useState<number>(initialDay);
   useEffect(() => {
@@ -566,6 +590,7 @@ export default function ItineraryRouteMap({
   }, [initialDay]);
   const [loadedRouteData, setRouteData] = useState<DayRouteResponse | null>(null);
   const routeData = loadedRouteData?.day_number === (plannerControls ? initialDay : activeDay) ? loadedRouteData : null;
+  const transportState = useContext(TransportContext);
   const routeRequestRef = useRef(0);
   const [transportMode, setTransportMode] = useState<TransportMode>(propTransportMode || 'motorcycle');
   useEffect(() => {
@@ -626,7 +651,8 @@ export default function ItineraryRouteMap({
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [activeSegmentModal, setActiveSegmentModal] = useState<RouteSegment | null>(null);
   const [isUpdatingSegment, setIsUpdatingSegment] = useState<boolean>(false);
-  const [priorityProfile, setPriorityProfile] = useState<TransportPriorityProfile>('balanced');
+  const [localPriorityProfile, setPriorityProfile] = useState<TransportPriorityProfile>('balanced');
+  const priorityProfile = propPriorityProfile || localPriorityProfile;
 
   const segmentRequestRef = useRef(0);
   const segmentContext = JSON.stringify([itineraryId, activeDay, priorityProfile, getLiveStopsForDay(activeDay)]);
@@ -646,7 +672,7 @@ export default function ItineraryRouteMap({
     setIsUpdatingSegment(true);
     setError(null);
     const liveStops = getLiveStopsForDay(activeDay);
-    const stopsKey = liveStops.map((s) => s.poi_id).join(',');
+    const stopsKey = JSON.stringify(liveStops);
     try {
       const updated = await updateSegmentTransport(
         itineraryId,
@@ -694,12 +720,16 @@ export default function ItineraryRouteMap({
   }, [selectedStopId]);
 
   // Tải dữ liệu lộ trình khi đổi ngày hoặc đổi hồ sơ ưu tiên
-  const loadDayRoute = useCallback(async (dayNum: number, signal?: AbortSignal) => {
+  const routeInputsKey = JSON.stringify((days || []).map(day => [day.day_number, getLiveStopsForDay(day.day_number)]));
+  const routeTotalDays = propTotalDays || days?.length || 1;
+  const hasLiveDays = Array.isArray(days);
+  const loadDayRoute = useCallback(async (dayNum: number, signal?: AbortSignal, force = false) => {
     const requestId = ++routeRequestRef.current;
-    const liveStops = getLiveStopsForDay(dayNum);
-    const stopsKey = liveStops.map((s) => [s.poi_id, s.latitude, s.longitude].join(',')).join(',');
+    const inputs = JSON.parse(routeInputsKey) as Array<[number, RouteStop[]]>;
+    const liveStops = inputs.find(([number]) => number === dayNum)?.[1] || [];
+    const stopsKey = JSON.stringify(liveStops);
     const cacheKey = `${dayNum}:${priorityProfile}:${stopsKey}`;
-    if (routeCacheRef.current.has(cacheKey)) {
+    if (!force && routeCacheRef.current.has(cacheKey)) {
       setRouteData(routeCacheRef.current.get(cacheKey)!);
       setLoading(false);
       setError(null);
@@ -714,14 +744,14 @@ export default function ItineraryRouteMap({
       if (liveStops.length > 0) {
         const computed = await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal);
         data = { ...computed, day_number: dayNum };
-      } else if (shouldFetchPersistedDayRoute(itineraryId, liveStops.length, Array.isArray(days))) {
+      } else if (shouldFetchPersistedDayRoute(itineraryId, liveStops.length, hasLiveDays)) {
         const fetched = await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile);
         data = { ...fetched, day_number: dayNum };
       } else {
         data = {
           itinerary_id: itineraryId,
           day_number: dayNum,
-          total_days: propTotalDays || days?.length || 1,
+          total_days: routeTotalDays,
           total_stops: 0,
           stops: [],
           route: { type: 'LineString', coordinates: [] },
@@ -743,13 +773,13 @@ export default function ItineraryRouteMap({
         const fallbackFromLive: DayRouteResponse = {
           itinerary_id: itineraryId,
           day_number: dayNum,
-          total_days: propTotalDays || days?.length || 1,
+          total_days: routeTotalDays,
           total_stops: liveStops.length,
           stops: liveStops,
           route: { type: 'LineString', coordinates: directCoords },
-          distance_meters: 0,
-          duration_seconds: 0,
+          ...estimateFallbackRoute(liveStops),
           is_fallback: true,
+          routing_provider: 'client_estimate',
           segments: [],
         };
         routeCacheRef.current.set(cacheKey, fallbackFromLive);
@@ -762,7 +792,7 @@ export default function ItineraryRouteMap({
     } finally {
       if (!signal?.aborted && requestId === routeRequestRef.current) setLoading(false);
     }
-  }, [itineraryId, priorityProfile, getLiveStopsForDay]);
+  }, [itineraryId, priorityProfile, routeInputsKey, routeTotalDays, hasLiveDays]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -791,12 +821,18 @@ export default function ItineraryRouteMap({
   const firstStop = routeData?.stops?.[0];
   const lastStop = routeData?.stops?.[routeData.stops.length - 1];
 
+  const hasRouteMetrics = routeMetricsAvailable(routeData);
+  const dayLegs = useMemo(() => presentRouteLegs(routeData, days?.find(day => day.day_number === activeDay), transportState?.response || null, transportState?.confirmed || {}, transportMode), [routeData, days, activeDay, transportState?.response, transportState?.confirmed, transportMode]);
+
   // Tính thời lượng thực tế theo phương tiện đang chọn
   const currentDurationSec = useMemo(() => {
     const base = routeData?.duration_seconds || 0;
     const dist = routeData?.distance_meters || 0;
+    if (dayLegs.some(leg => leg.option)) {
+      return dayLegs.reduce((sum, leg) => sum + (leg.option?.duration_seconds ?? calculateModeDuration(dist > 0 ? base * leg.distance / dist : 0, leg.distance, leg.mode)), 0);
+    }
     return calculateModeDuration(base, dist, transportMode);
-  }, [routeData?.duration_seconds, routeData?.distance_meters, transportMode]);
+  }, [routeData?.duration_seconds, routeData?.distance_meters, transportMode, dayLegs]);
 
   // Ước tính phát thải CO2 theo quãng đường thực tế & phương tiện đang chọn
   const carbonEstimate = useMemo(() => {
@@ -806,14 +842,93 @@ export default function ItineraryRouteMap({
   // Đồng bộ số liệu quãng đường thực tế của ngày đang xem ngược lên TripItineraryView
   // để header Ngày N và thanh tóm tắt bản đồ hiển thị cùng 1 bộ số km & CO₂.
   useEffect(() => {
-    if (!onDayRouteMetrics || !routeData) return;
+    if (!onDayRouteMetrics || !routeData || !hasRouteMetrics) return;
     if (routeData.day_number !== activeDay) return;
     onDayRouteMetrics(activeDay, {
       distanceKm: Math.round((routeData.distance_meters / 1000) * 10) / 10,
-      durationSec: routeData.total_trip_duration_seconds || currentDurationSec,
+      durationSec: currentDurationSec,
       stopsCount: routeData.stops.length,
     });
-  }, [activeDay, currentDurationSec, onDayRouteMetrics, routeData]);
+  }, [activeDay, currentDurationSec, hasRouteMetrics, onDayRouteMetrics, routeData]);
+
+  useEffect(() => {
+    if (!onDayRouteSegments || !routeData) return;
+    if (routeData.day_number !== activeDay) return;
+    onDayRouteSegments(activeDay, routeData.segments || []);
+  }, [activeDay, onDayRouteSegments, routeData]);
+
+  const focusedLegVisual = useMemo(() => {
+    if (!focusedLeg || focusedLeg.day !== activeDay) return null;
+    const norm = (value: string | null | undefined) => (value || '').trim().toLowerCase();
+    const stopsList = routeData?.stops || [];
+    const matchStop = (id: string, name: string) =>
+      stopsList.find((s) => s.poi_id === id || (norm(name) && norm(s.name) === norm(name)));
+    const originMatch = matchStop(focusedLeg.originId, focusedLeg.originName);
+    const destMatch = matchStop(focusedLeg.destinationId, focusedLeg.destinationName);
+    const originPt: [number, number] | null =
+      originMatch && Number.isFinite(originMatch.latitude) && Number.isFinite(originMatch.longitude)
+        ? [originMatch.latitude, originMatch.longitude]
+        : focusedLeg.originCoords && Number.isFinite(focusedLeg.originCoords[0]) && Number.isFinite(focusedLeg.originCoords[1])
+          ? focusedLeg.originCoords
+          : null;
+    const destPt: [number, number] | null =
+      destMatch && Number.isFinite(destMatch.latitude) && Number.isFinite(destMatch.longitude)
+        ? [destMatch.latitude, destMatch.longitude]
+        : focusedLeg.destinationCoords && Number.isFinite(focusedLeg.destinationCoords[0]) && Number.isFinite(focusedLeg.destinationCoords[1])
+          ? focusedLeg.destinationCoords
+          : null;
+    if (!originPt || !destPt) return null;
+
+    let legPositions: [number, number][] = [originPt, destPt];
+    if (polylinePositions.length >= 2) {
+      const findNearestIndex = (target: [number, number]) => {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        polylinePositions.forEach((pt, idx) => {
+          const d = (pt[0] - target[0]) ** 2 + (pt[1] - target[1]) ** 2;
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = idx;
+          }
+        });
+        return bestIdx;
+      };
+      const iStart = findNearestIndex(originPt);
+      const iEnd = findNearestIndex(destPt);
+      const lo = Math.min(iStart, iEnd);
+      const hi = Math.max(iStart, iEnd);
+      if (hi > lo) {
+        legPositions = polylinePositions.slice(lo, hi + 1);
+      }
+    }
+
+    const selectedLeg = dayLegs.find(leg => leg.originId === focusedLeg.originStopId && leg.destinationId === focusedLeg.destinationStopId);
+    const mode = selectedLeg?.mode || transportMode;
+    const gMode = mode === 'transit' ? 'transit' : mode === 'walking' ? 'walking' : 'driving';
+    const directionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${originPt[0]},${originPt[1]}&destination=${destPt[0]},${destPt[1]}&travelmode=${gMode}`;
+
+    return {
+      boundsPoints: [originPt, destPt] as [number, number][],
+      legPositions,
+      directionsUrl,
+      originName: focusedLeg.originName,
+      destinationName: focusedLeg.destinationName,
+      style: legStyle(mode, selectedLeg?.index || 0),
+    };
+  }, [activeDay, focusedLeg, polylinePositions, routeData?.stops, transportMode, dayLegs]);
+
+  useEffect(() => {
+    if (!isVisible || !focusedLegVisual || !mapRef.current) return;
+    try {
+      mapRef.current.fitBounds(L.latLngBounds(focusedLegVisual.boundsPoints), {
+        padding: [72, 72],
+        maxZoom: 15,
+        animate: true,
+      });
+    } catch {
+      // Ignore map transition errors when container is hidden
+    }
+  }, [focusedLegVisual, isVisible]);
 
   // Tạo liên kết mở trực tiếp bằng Google Maps
   const googleMapsDirectionsUrl = useMemo(() => {
@@ -1066,18 +1181,18 @@ export default function ItineraryRouteMap({
                 </span>
               )}
 
-              {routeData && routeData.stops.length > 0 && (
+              {routeData && hasRouteMetrics && routeData.stops.length > 0 && !focusedLegVisual && (
                 <>
                   <span className="text-neutral-300 hidden xl:inline shrink-0" aria-hidden="true">·</span>
                   <span className="font-medium text-[#6E6E73] tabular-nums whitespace-nowrap hidden xl:inline truncate">
-                    {formatDistance(routeData.distance_meters)} · {formatDuration(routeData.total_trip_duration_seconds || currentDurationSec).replace(' phút', 'p')}
+                    {formatDistance(routeData.distance_meters)} · {formatDuration(currentDurationSec).replace(' phút', 'p')}
                   </span>
                   <span className="text-neutral-300 hidden 2xl:inline shrink-0" aria-hidden="true">·</span>
                   <span
                     className="font-semibold text-[#047857] tabular-nums whitespace-nowrap hidden 2xl:inline shrink-0"
                     title={`Phát thải ước tính tuyến đường bộ Ngày ${activeDay} (${routeData.stops.length} điểm có tọa độ)`}
                   >
-                    {formatCarbonAmount(carbonEstimate.co2Grams).replace(' CO₂', '')}
+                    <TransportCarbonSummary day={activeDay} fallbackGrams={carbonEstimate.co2Grams} />
                   </span>
                   {googleMapsDirectionsUrl && (
                     <a
@@ -1085,8 +1200,8 @@ export default function ItineraryRouteMap({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="ml-0.5 w-5 h-5 rounded-full hover:bg-emerald-50 inline-flex items-center justify-center text-[#047857] hover:text-[#065F46] transition cursor-pointer shrink-0"
-                      title="Mở chỉ đường trên Google Maps"
-                      aria-label="Mở chỉ đường trên Google Maps"
+                      title="Mở toàn tuyến theo phương tiện mặc định; dùng Xem tuyến để mở phương tiện riêng từng chặng"
+                      aria-label="Mở toàn tuyến trên Google Maps theo phương tiện mặc định"
                     >
                       <ExternalLink size={12} aria-hidden="true" />
                     </a>
@@ -1097,7 +1212,7 @@ export default function ItineraryRouteMap({
           </div>
 
           {/* Trên màn hình hẹp (< xl), tách số liệu km · phút · CO₂ xuống góc dưới trái để tuyệt đối không đè nút Lộ trình | Điểm */}
-          {hideDayTabs && routeData && routeData.stops.length > 0 && (
+          {!focusedLegVisual && hideDayTabs && routeData && hasRouteMetrics && routeData.stops.length > 0 && (
             <div className="xl:hidden pointer-events-none absolute left-3 bottom-10 z-[1000]">
               <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.12)] border border-black/[0.06] text-[11.5px] whitespace-nowrap">
                 <span className="font-semibold text-[#1D1D1F] tabular-nums">
@@ -1105,12 +1220,52 @@ export default function ItineraryRouteMap({
                 </span>
                 <span className="text-neutral-300" aria-hidden="true">·</span>
                 <span className="font-medium text-[#6E6E73] tabular-nums">
-                  {formatDuration(routeData.total_trip_duration_seconds || currentDurationSec).replace(' phút', 'p')}
+                  {formatDuration(currentDurationSec).replace(' phút', 'p')}
                 </span>
                 <span className="text-neutral-300" aria-hidden="true">·</span>
                 <span className="font-semibold text-[#047857] tabular-nums">
-                  {formatCarbonAmount(carbonEstimate.co2Grams)}
+                  <TransportCarbonSummary day={activeDay} fallbackGrams={carbonEstimate.co2Grams} />
                 </span>
+              </div>
+            </div>
+          )}
+
+          {routeData && !hasRouteMetrics && !loading && !focusedLegVisual && (
+            <div role="status" className="absolute left-3 bottom-12 z-[1001] max-w-[calc(100%-76px)] rounded-xl bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm">
+              Chưa tính được quãng đường và CO₂.
+              <button type="button" className="ml-2 min-h-10 font-semibold underline" onClick={() => void loadDayRoute(activeDay, undefined, true)}>Thử lại</button>
+            </div>
+          )}
+          {routeData?.routing_provider === 'client_estimate' && !loading && <div role="status" className="absolute left-3 bottom-20 z-[1001] max-w-[calc(100%-76px)] rounded-xl bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm">Ước tính từ tọa độ × 1,25; đường thẳng tham khảo, chưa định tuyến.<button type="button" className="ml-2 min-h-8 underline" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></div>}
+
+          {focusedLegVisual && (
+            <div className="pointer-events-none absolute left-3 bottom-3 z-[1001] max-w-[calc(100%-64px)]">
+              <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.14)] border border-sky-600/25 text-xs">
+                <span className="h-2 w-2 rounded-full bg-sky-600 shrink-0" aria-hidden="true" />
+                <span className="font-semibold text-[#1D1D1F] truncate">
+                  {focusedLegVisual.originName} → {focusedLegVisual.destinationName}
+                  {focusedLeg && <FocusedTransportSummary day={focusedLeg.day} originId={focusedLeg.originStopId || focusedLeg.originId} destinationId={focusedLeg.destinationStopId || focusedLeg.destinationId} />}
+                </span>
+                <a
+                  href={focusedLegVisual.directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-sky-700 hover:underline shrink-0"
+                  title="Mở chỉ đường chặng này trên Google Maps"
+                >
+                  <span>Google Maps</span>
+                  <ExternalLink size={11} aria-hidden="true" />
+                </a>
+                {onClearFocusedLeg && (
+                  <button
+                    type="button"
+                    onClick={onClearFocusedLeg}
+                    aria-label="Đóng xem chặng"
+                    className="w-5 h-5 rounded-full hover:bg-black/[0.06] inline-flex items-center justify-center text-neutral-500 hover:text-neutral-900 cursor-pointer shrink-0"
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1147,7 +1302,7 @@ export default function ItineraryRouteMap({
               </div>
               <button
                 type="button"
-                onClick={() => loadDayRoute(activeDay)}
+                onClick={() => loadDayRoute(activeDay, undefined, true)}
                 className="px-3 py-1 bg-white hover:bg-red-100/60 border border-red-300 rounded-lg text-xs font-bold text-red-800 flex items-center gap-1 transition"
               >
                 <RefreshCw size={12} />
@@ -1190,14 +1345,14 @@ export default function ItineraryRouteMap({
               url={ROUTE_TILE_URL}
               subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
               attribution='&copy; Google Maps'
-              keepBuffer={12}
+              keepBuffer={3}
               updateWhenIdle={false}
               updateInterval={60}
               maxZoom={20}
             />
 
             {/* Các tiện ích nổi: Phóng to/Thu nhỏ, Căn giữa, Google Footer */}
-            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={loading ? `Đang tải tuyến đường Ngày ${activeDay}…` : error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay)}>Thử lại</button></> : undefined} />
+            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={loading ? `Đang tải tuyến đường Ngày ${activeDay}…` : error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></> : undefined} />
 
             {/* Auto fit bounds when stops or polyline change */}
             {routeData && !plannerControls && (
@@ -1222,15 +1377,31 @@ export default function ItineraryRouteMap({
                   }}
                 />
                 {/* Tuyến đường chính màu xanh ngọc đồng bộ hệ màu Apple + GreenTrip */}
+                {dayLegs.map(leg => <Polyline key={leg.index} positions={leg.geometry} pathOptions={{ ...legStyle(leg.mode, leg.index), opacity: focusedLegVisual ? 0.45 : 0.95, lineJoin: 'round', lineCap: 'round' }} />)}
+              </>
+            )}
+
+            {/* 2. Highlight chặng đang chọn khi người dùng bấm "Xem tuyến" */}
+            {focusedLegVisual && focusedLegVisual.legPositions.length >= 2 && (
+              <>
                 <Polyline
-                  positions={polylinePositions}
+                  positions={focusedLegVisual.legPositions}
                   pathOptions={{
-                    color: '#047857',
-                    weight: 5,
-                    opacity: 0.95,
+                    color: '#FFFFFF',
+                    weight: 11,
+                    opacity: 0.98,
                     lineJoin: 'round',
                     lineCap: 'round',
-                    dashArray: transportMode === 'walking' ? '4, 8' : (routeData?.is_fallback ? '6, 8' : undefined),
+                  }}
+                />
+                <Polyline
+                  positions={focusedLegVisual.legPositions}
+                  pathOptions={{
+                    ...focusedLegVisual.style,
+                    weight: focusedLegVisual.style.weight + 1,
+                    opacity: 1,
+                    lineJoin: 'round',
+                    lineCap: 'round',
                   }}
                 />
               </>

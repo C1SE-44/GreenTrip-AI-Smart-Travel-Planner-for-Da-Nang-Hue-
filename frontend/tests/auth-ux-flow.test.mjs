@@ -77,3 +77,59 @@ test('LoginModal and Navbar enforce Mindtrip/Wanderlog Auth UX without fake mock
     'Navbar handleLoginSuccess/handleRegisterSuccess should take users straight into the app without mandatory 7-step survey'
   );
 });
+
+// Exercise the production completion helper, including the no-callback fallback.
+test('Successful auth preserves the return intent instead of calling cancellation', async () => {
+  const { createRequire } = await import('node:module');
+  const vm = await import('node:vm');
+  const ts = createRequire(import.meta.url)('typescript');
+  const text = await fs.readFile(path.join(frontendRoot, 'src/components/auth/LoginModal.tsx'), 'utf8');
+  const ast = ts.createSourceFile('LoginModal.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let helper;
+  const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'finishAuthentication') helper = node.initializer.getText(ast); ts.forEachChild(node, visit); };
+  visit(ast); assert.ok(helper);
+  const events=[];
+  const context={exports:{},onClose:()=>events.push('cancel'),navigate:url=>events.push(url)};
+  vm.runInNewContext(ts.transpileModule('export const finish = '+helper,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,context);
+  context.exports.finish(()=>events.push('resume-exact-trip'));
+  assert.deepEqual(events,['resume-exact-trip']);
+  events.length=0; context.exports.finish();
+  assert.deepEqual(events,['cancel','/explore']);
+});
+
+test('Guest itinerary login resumes the exact draft and selected Planner mode', async () => {
+  const { createRequire } = await import('node:module');
+  const vm = await import('node:vm');
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = await fs.readFile(path.join(frontendRoot, 'src/components/planner/TripItineraryView.tsx'), 'utf8');
+  const ast = ts.createSourceFile('TripItineraryView.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let loginHandler;
+  const visit = node => {
+    if (ts.isJsxAttribute(node) && node.name.getText(ast) === 'onClick'
+      && node.initializer?.expression?.getText(ast).includes("navigate('/login'")) {
+      loginHandler = node.initializer.expression.getText(ast);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  assert.ok(loginHandler);
+  await withViteSsr(async server => {
+    const navigation = await server.ssrLoadModule('/src/components/explore/exploreNavigation.ts');
+    for (const activeTab of ['itinerary', 'calendar', 'ideas']) {
+      let destination;
+      const context = {
+        exports: {}, trip: { id: 'guest Huế & 1' }, activeTab,
+        buildPlannerHref: navigation.buildPlannerHref,
+        navigate: (url, options) => { destination = { url, options }; },
+      };
+      vm.runInNewContext(ts.transpileModule('export const login = ' + loginHandler,
+        { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
+      context.exports.login();
+      assert.equal(destination.url, '/login');
+      const resume = new URL(destination.options.state.returnTo, 'http://localhost');
+      assert.equal(resume.pathname, '/planner');
+      assert.equal(resume.searchParams.get('trip'), context.trip.id);
+      assert.equal(resume.searchParams.get('tab'), activeTab);
+    }
+  });
+});

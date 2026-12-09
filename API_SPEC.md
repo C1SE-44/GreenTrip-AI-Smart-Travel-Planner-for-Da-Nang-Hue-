@@ -145,3 +145,6 @@ Collection names are unique per account after trim + Unicode casefold. Duplicate
 ## 10. Quy tắc bảo trì hợp đồng API
 - Khi thêm/sửa bất kỳ endpoint hoặc trường JSON nào ở `backend/app/*/schemas.py`, bắt buộc cập nhật đồng thời `frontend/src/services/*.ts` và file `API_SPEC.md` này trong cùng PR.
 - Kiểm thử tối thiểu 3 trường hợp cho mọi endpoint bảo vệ bằng JWT: **hợp lệ (`200`/`201`)**, **thiếu/sai token (`401`)**, và **truy cập tài nguyên của người khác (`403`/`404`)**.
+
+### Bổ sung transport 09/12/2026
+`POST /api/transport/preview` trả thêm option `MOTORCYCLE`, `BUS`, `WALKING` bên cạnh `CAR`, `PRIVATE_CAR`, `TRAIN`. Ba option mới có `provider=GREENTRIP_MODEL`, `route_status=HEURISTIC`, `availability=ESTIMATE_UNVERIFIED` khi có quãng đường. Dùng hành lang đường bộ tham khảo và dynamics/emission_factors hiện có; không đại diện tuyến buýt/lối đi hoặc quyền lưu thông đã xác minh. Không tạo giá vé giả. CO₂ mô hình là `PARTIAL`, đơn vị nhóm khách; thiếu số khách thì null (đi bộ có phát thải trực tiếp 0). Input travelers hỗ trợ `human_count` khi biết tổng khách nhưng chưa khai báo độ tuổi; không tự suy ra tuổi để tính vé. Workspace xác thực/owner/revision giữ nguyên, cho phép lưu ba mode mới trong transportPlan. Không thay schema DB, Map provider hoặc engine routing.

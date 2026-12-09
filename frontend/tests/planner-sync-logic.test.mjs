@@ -205,8 +205,8 @@ test('Trip idea event handler is pure with respect to React updaters and keeps s
   const cardListLogic = viewContent.slice(cardListStart, cardListEnd);
   assert.ok(!cardListLogic.includes('plan.days') && !cardListLogic.includes('dismissedRecommendationIds'));
   const cardContent = fs.readFileSync(path.resolve('src/components/planner/RecommendationPoiCard.tsx'), 'utf8');
-  assert.ok(cardContent.includes('disabled={isAdded}') && cardContent.includes('aria-pressed={isAdded}'));
-  assert.ok(cardContent.includes("{isAdded ? 'Đã thêm' : 'Thêm'}"));
+  assert.ok(cardContent.includes('disabled={onQuickAddToDay && quickAddDayNumber ? isInSchedule : isAdded}'));
+  assert.ok(cardContent.includes('aria-pressed={onQuickAddToDay && quickAddDayNumber ? isInSchedule : isAdded}'));
 });
 
 test('Planner PB09 pages append in order, use snapshot cursors, and ignore stale trip requests', () => {
@@ -262,7 +262,8 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
   assert.ok(viewContent.includes('getRouteCoordinateCoverage('), 'Route buttons validate coordinate availability before optimizing');
   assert.ok(viewContent.includes('onClick={handleSmartScheduleClick}'), 'Smart schedule runs only after the user requests it');
   assert.ok(viewContent.includes('aria-pressed={pacingLevel === level}'), 'Selected pacing is exposed accessibly');
-  assert.ok(viewContent.includes('Vì sao GreenTrip xếp như vậy?'), 'Schedule result explains assistant choices');
+  assert.ok(!viewContent.includes('Vì sao GreenTrip xếp như vậy?'), 'The redundant scheduling banner is removed');
+  assert.ok(viewContent.includes('Hoàn tác xếp lịch'), 'Undo remains available in the trip menu');
   assert.ok(viewContent.includes('Xếp thêm địa điểm'), 'Rerunning communicates that it adds new places');
   assert.ok(viewContent.includes('handleUndoSmartSchedule'), 'The latest automatic schedule can be undone');
   assert.ok(viewContent.includes('excludeDismissedPois(ideaPois, dismissed)'), 'Removed ideas stay excluded from automatic runs');
@@ -296,7 +297,7 @@ test('PB10: PB09 cards open sourced KG explanations with their actual score fact
   assert.ok(viewContent.includes('recordViewedTripPoi(poi.id)') && viewContent.includes('setExplanationPoi(poi)') && recommendationCardContent.includes('Vì sao gợi ý?'), 'Each PB09 card exposes a Why action and records the explicit view');
   assert.ok(viewContent.includes('scoreBreakdown={explanationPoi.recommendationScoreBreakdown'), 'The modal receives the score breakdown for the same POI response');
   assert.ok(viewContent.includes("handleToggleIdeaInTrip(poi.id, 'add')"), 'Adding a PB09 result uses the idempotent selected POI list handler');
-  assert.ok(viewContent.includes("activeTab === 'itinerary' && ("), 'Recommendation tab does not render the itinerary timeline');
+  assert.ok(viewContent.includes("rightPaneTab === 'ideas'") && viewContent.includes('recommendationsSectionRef'), 'Unified workspace displays PB09 recommendations in the side-by-side Gợi ý pane');
   assert.ok(explanationContent.includes('POSTGRESQL_FALLBACK') && explanationContent.includes('CSV_FALLBACK'), 'Fallback facts are clearly attributed and not labeled as Neo4j');
   assert.ok(explanationContent.includes('scoreBreakdownDescription'), 'PB09 explanation text follows the active scoring algorithm');
   assert.ok(explanationService.includes('fact_source'), 'The explanation client receives fact provenance');
@@ -308,13 +309,13 @@ test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore f
   const cardContent = fs.readFileSync(path.resolve('src/components/planner/RecommendationPoiCard.tsx'), 'utf8');
   const helperContent = fs.readFileSync(path.resolve('src/components/explore/exploreUtils.ts'), 'utf8');
 
-  assert.ok(viewContent.includes("activeTab === 'itinerary' || activeTab === 'ideas'"), 'Ideas and itinerary keep a right-side map panel');
-  assert.ok(viewContent.includes("pois={activeTab === 'ideas' ? ideasMapPois"), 'Ideas map receives selected and suggested POIs');
+  assert.ok(viewContent.includes("rightPaneTab === 'map' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'"), 'Right-side map panel stays mounted across Danh sách, Lịch giờ, and Gợi ý switches');
+  assert.ok(viewContent.includes('pois={mapPois.length > 0 ? mapPois : ideasMapPois}'), 'Map receives scheduled stops and falls back to trip ideas/suggestions');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích'), 'The existing for-you section appears after PB09');
   assert.ok(viewContent.includes('rankPoisForYou(candidates, allPois, selectedPoiIds)') && viewContent.includes('rankTripRelatedPois('), 'Planner uses trip selections as Explore baseline context, then reranks with trip signals');
   assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}') && viewContent.includes('<PlannerTripPanel'), 'The single Trip pill opens the shared selected-place panel');
   assert.ok(viewContent.includes("setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')"), 'Closing Trip returns to the map without a separate Map button');
-  assert.ok(!viewContent.includes('ItineraryIdeasCarousel') && viewContent.includes("{activeTab === 'ideas' && (") && viewContent.includes('recommendationsSectionRef'), 'The selected POI carousel is removed from the suggestions view and PB09 is the first section');
+  assert.ok(!viewContent.includes('ItineraryIdeasCarousel') && viewContent.includes("rightPaneTab === 'ideas'") && viewContent.includes('recommendationsSectionRef'), 'Side-by-side suggestions drawer opens PB09 recommendations alongside the schedule');
   assert.ok(cardContent.includes('aspect-[16/9]') && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable landscape images without a prominent technical score');
   assert.ok(!viewContent.includes('reason={poi.recommendationExplanationSnippet}') && viewContent.includes('recommendationExplanationSnippet: item.explanation_snippet'), 'PB09 keeps source explanation data but does not render technical snippets on cards');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích') && viewContent.indexOf('Địa điểm phù hợp với chuyến đi của bạn') < viewContent.indexOf('Có thể bạn sẽ thích'), 'Explore for-you suggestions follow PB09');
@@ -332,7 +333,9 @@ test('Trip header groups editable trip facts with identity while view navigation
   assert.ok(!headerContent.includes("onClick={() => onNavigateToTab?.('calendar')}"), 'TripHeader no longer renders the Calendar tab button');
   assert.ok(headerContent.includes('aria-label="Thông tin chuyến đi"') && headerContent.includes('label={trip.destination || \'Điểm đến\'}') && headerContent.includes('label={dateRangeText +') && headerContent.includes('resolvedDaysCount') && headerContent.includes('label={guestsText}'), 'Trip destination, dates, duration and guests remain in the identity summary');
   assert.ok(!headerContent.includes('Tùy chỉnh chuyến đi'), 'The old customization dropdown stays out of the trip identity');
-  assert.ok(exploreContent.includes('Gợi ý địa điểm') && exploreContent.includes('Kế hoạch chi tiết') && exploreContent.includes('Lịch'), 'Sidebar navigation still reaches the Planner views');
+  const modeNavContent = fs.readFileSync(path.resolve('src/components/planner/PlannerModeNavigation.tsx'), 'utf8');
+  assert.ok(!exploreContent.includes('Cây nhánh con (Tree branch)'), 'ExplorePage sidebar removes the redundant 3-tab nested tree');
+  assert.ok(modeNavContent.includes("label: 'Danh sách'") && modeNavContent.includes("label: 'Lịch giờ'"), 'PlannerModeNavigation provides the 2-way Danh sách | Lịch giờ switcher');
 });
 
 test('PB11: Guest drafts are saved locally and server failures keep a retry path', () => {
@@ -402,7 +405,7 @@ test('Planner detail actions stay separate and use current favorite, Trip and PB
   const detailContent = fs.readFileSync(path.resolve('src/components/poi/PoiDetailSection.tsx'), 'utf8');
 
   assert.ok(cardContent.includes('onOpenDetail?.(poi.id, event.currentTarget)'), 'Card detail actions use the exact POI ID');
-  assert.ok(cardContent.includes('onClick={onExplain}') && cardContent.includes('onClick={onAdd}'), 'Explain and Add remain independent sibling actions');
+  assert.ok(cardContent.includes('onClick={onExplain}') && cardContent.includes('onClick={onQuickAddToDay && quickAddDayNumber ? onQuickAddToDay : onAdd}'), 'Explain and the single contextual Add remain independent sibling actions');
   assert.ok(viewContent.includes('isFavorite={savedIds.has(detailPoi.id)}') && viewContent.includes('isAddedToTrip={selectedTripPoiIds.has(detailPoi.id)}'), 'Panel state comes from the existing Save and Trip stores');
   assert.ok(viewContent.includes('onExplain={() => {') && viewContent.includes('setExplanationPoi(recommendationResults.find((poi) => poi.id === detailPoi.id) ?? detailPoi)'), 'Panel opens the existing PB10 explanation modal');
   assert.ok(detailContent.includes('plannerEvidenceMode') && detailContent.includes('onExplain?: () => void'), 'The shared detail component has a Planner-only evidence mode');

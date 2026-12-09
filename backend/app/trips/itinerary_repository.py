@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 import json
 import logging
+import time
+import threading
 from typing import Any, get_args
 import uuid
 
@@ -267,21 +269,36 @@ def is_sample_trip_id(trip_id: str) -> bool:
     return str(trip_id or "").strip().startswith("sample-")
 
 
+_COLUMN_CACHE: dict[tuple, tuple[float, bool]] = {}
+_COLUMN_CACHE_LOCK = threading.Lock()
+
+
+def _postgres_column_exists(connection, cursor, table: str, column: str) -> bool:
+    info = getattr(connection, 'info', None)
+    identity = tuple(getattr(info, name, None) for name in ('host', 'port', 'dbname', 'user'))
+    key = (*identity, table, column) if all(value is not None for value in identity) else None
+    if key:
+        with _COLUMN_CACHE_LOCK:
+            cached = _COLUMN_CACHE.get(key)
+        if cached and time.monotonic() < cached[0]:
+            return cached[1]
+    cursor.execute("SELECT 1 FROM information_schema.columns WHERE table_schema='public' "
+                   "AND table_name=%s AND column_name=%s", (table, column))
+    available = cursor.fetchone() is not None
+    if key:
+        with _COLUMN_CACHE_LOCK:
+            if len(_COLUMN_CACHE) >= 64:
+                _COLUMN_CACHE.clear()
+            _COLUMN_CACHE[key] = (time.monotonic() + (60 if available else 5), available)
+    return available
+
+
 def _has_metadata_column(connection, cursor) -> bool:
     try:
         if isinstance(connection, SQLiteConnectionWrapper):
             cursor.execute("PRAGMA table_info(itineraries)")
             return any(row[1] == "metadata_json" for row in cursor.fetchall())
-        cursor.execute(
-            """
-            SELECT 1
-            FROM information_schema.columns
-            WHERE table_schema = 'public'
-              AND table_name = 'itineraries'
-              AND column_name = 'metadata_json'
-            """
-        )
-        return cursor.fetchone() is not None
+        return _postgres_column_exists(connection, cursor, 'itineraries', 'metadata_json')
     except Exception:
         return False
 
@@ -390,9 +407,7 @@ def _transport_modes_before_replace(connection, cursor, trip_id):
         cursor.execute("PRAGMA table_info(itinerary_days)")
         available = any(row[1] == "custom_segment_modes" for row in cursor.fetchall())
     else:
-        cursor.execute("SELECT 1 FROM information_schema.columns WHERE table_schema='public' "
-                       "AND table_name='itinerary_days' AND column_name='custom_segment_modes'")
-        available = cursor.fetchone() is not None
+        available = _postgres_column_exists(connection, cursor, 'itinerary_days', 'custom_segment_modes')
     if not available:
         return None
     cursor.execute("SELECT day_id,day_number,custom_segment_modes FROM public.itinerary_days WHERE trip_id=%s", (trip_id,))
@@ -434,6 +449,23 @@ def _remap_transport_modes(day, previous):
                                       s.stop_type, s.title, s.address, s.city)) for s in stops]
     return {str(index): legs[(start, end)] for index, (start, end) in enumerate(zip(endpoints, endpoints[1:]))
             if (start, end) in legs}
+
+
+def _validate_row_id_scope(cursor: Any, payload: TripItinerarySyncRequest) -> None:
+    # Day/stop primary keys are global; reject collisions before replacing any saved rows.
+    checks = [
+        ([day.day_id for day in payload.days],
+         "SELECT 1 FROM public.itinerary_days WHERE day_id IN ({}) AND trip_id <> %s"),
+        ([stop.stop_id for day in payload.days for stop in day.stops],
+         "SELECT 1 FROM public.itinerary_stops s JOIN public.itinerary_days d ON s.day_id = d.day_id "
+         "WHERE s.stop_id IN ({}) AND d.trip_id <> %s"),
+    ]
+    for identifiers, query in checks:
+        for start in range(0, len(identifiers), 200):
+            chunk = identifiers[start:start + 200]
+            cursor.execute(query.format(", ".join(["%s"] * len(chunk))), (*chunk, payload.trip_id))
+            if cursor.fetchone():
+                raise HTTPException(status_code=422, detail="Mã ngày hoặc hoạt động đã được dùng trong chuyến khác. Hãy tạo mã riêng cho bản lịch mới.")
 
 
 def save_itinerary(
@@ -500,6 +532,7 @@ def save_itinerary(
                     if not is_sample:
                         _validate_new_poi_references(cursor, payload, has_existing=existing is not None)
 
+                    _validate_row_id_scope(cursor, payload)
                     previous_modes = _transport_modes_before_replace(connection, cursor, payload.trip_id)
 
                     effective_metadata = (

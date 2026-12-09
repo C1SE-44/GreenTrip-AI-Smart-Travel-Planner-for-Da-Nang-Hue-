@@ -1,3 +1,4 @@
+import '@/styles/workspace-surfaces.css';
 import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -74,7 +75,6 @@ function syncOnboardingNameToStorage(fullName: string): void {
 export default function LoginModal({
   isOpen,
   onClose,
-  initialMode = 'login',
   onLoginSuccess,
   onRegisterSuccess,
 }: LoginModalProps) {
@@ -98,6 +98,11 @@ export default function LoginModal({
   const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   const navigate = useNavigate();
+  const finishAuthentication = (onSuccess?: () => void) => {
+    // A successful login must not invoke the cancellation handler or erase its return intent.
+    if (onSuccess) onSuccess();
+    else { onClose(); navigate('/explore'); }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -242,9 +247,7 @@ export default function LoginModal({
               if (res.access_token) {
                 saveAuthSession(res.access_token);
               }
-              onClose();
-              if (onLoginSuccess) onLoginSuccess();
-              else navigate('/explore');
+              finishAuthentication(onLoginSuccess);
             } else if (res.require_otp && res.otp_session_token) {
               setEmail(res.email);
               setOtpSessionToken(res.otp_session_token);
@@ -321,12 +324,7 @@ export default function LoginModal({
       try {
         const res = await login({ email: email.trim().toLowerCase(), password });
         saveAuthSession(res.access_token);
-        onClose();
-        if (onLoginSuccess) {
-          onLoginSuccess();
-        } else {
-          navigate('/explore');
-        }
+        finishAuthentication(onLoginSuccess);
       } catch (err: unknown) {
         setError(getErrorMessage(err, 'Email hoặc mật khẩu không chính xác.'));
       } finally {
@@ -355,14 +353,7 @@ export default function LoginModal({
           if (res.access_token) {
             saveAuthSession(res.access_token);
           }
-          onClose();
-          if (onRegisterSuccess) {
-            onRegisterSuccess();
-          } else if (onLoginSuccess) {
-            onLoginSuccess();
-          } else {
-            navigate('/explore');
-          }
+          finishAuthentication(onRegisterSuccess ?? onLoginSuccess);
           return;
         }
 
@@ -407,14 +398,7 @@ export default function LoginModal({
         });
         saveAuthSession(res.access_token);
 
-        onClose();
-        if (onRegisterSuccess) {
-          onRegisterSuccess();
-        } else if (onLoginSuccess) {
-          onLoginSuccess();
-        } else {
-          navigate('/explore');
-        }
+        finishAuthentication(onRegisterSuccess ?? onLoginSuccess);
       } catch (err: unknown) {
         setError(getErrorMessage(err, 'Mã OTP không chính xác hoặc đã hết hạn.'));
       } finally {
@@ -431,77 +415,38 @@ export default function LoginModal({
   const isOtpStep = step === 'otp';
   const showPasswordErrors = isRegister && attemptedSubmit && !hasMinLength;
 
-  const headerTitle = isEmailStep
-    ? initialMode === 'register'
-      ? 'Tạo tài khoản'
-      : 'Đăng nhập hoặc đăng ký'
-    : isLogin
-      ? 'Đăng nhập'
-      : isRegister
-        ? 'Hoàn tất đăng ký'
-        : 'Xác thực email';
+
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      className="gt-auth-modal fixed inset-0 z-[100] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="greentrip-auth-modal-title"
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-neutral-950/50 backdrop-blur-[2px] animate-fadeIn"
+        className="gt-auth-backdrop absolute inset-0 animate-fadeIn"
         onClick={onClose}
       />
 
-      {/* Modal Card — Chuẩn Airbnb Web Logging in (header phân tách + body thoáng) */}
-      <div className="relative w-full max-w-[480px] max-h-[92vh] flex flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_18px_50px_rgba(28,25,23,0.22)] animate-fadeInScale border border-neutral-200/80">
+      {/* Account access sheet */}
+      <div className="gt-auth-panel relative w-full max-w-[480px] max-h-[92vh] flex flex-col overflow-hidden animate-fadeInScale">
         {/* Top Header Bar */}
-        <div className="flex items-center justify-between px-4 sm:px-5 min-h-[60px] border-b border-neutral-200 shrink-0">
-          {!isEmailStep ? (
-            <button
-              type="button"
-              onClick={() => {
-                setStep(isOtpStep ? 'register' : 'email');
-                setError('');
-                setAttemptedSubmit(false);
-              }}
-              className="h-10 w-10 rounded-full flex items-center justify-center text-neutral-800 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              aria-label="Quay lại"
-            >
+        <div className="flex items-center justify-between px-5 pt-4 pb-2 min-h-[56px] shrink-0">
+          {!isEmailStep && (
+            <button type="button" onClick={() => { setStep(isOtpStep ? 'register' : 'email'); setError(''); setAttemptedSubmit(false); }}
+              className="gt-auth-icon flex h-10 w-10 items-center justify-center rounded-full text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" aria-label="Quay lại">
               <ArrowLeft size={18} aria-hidden="true" />
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-10 w-10 rounded-full flex items-center justify-center text-neutral-800 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              aria-label="Đóng"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
           )}
-
-          <span className="text-[15px] font-bold text-neutral-950 tracking-tight">
-            {headerTitle}
-          </span>
-
-          {!isEmailStep ? (
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-10 w-10 rounded-full flex items-center justify-center text-neutral-700 hover:text-neutral-950 hover:bg-neutral-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              aria-label="Đóng"
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          ) : (
-            <div className="h-10 w-10" aria-hidden="true" />
-          )}
+          <button type="button" onClick={onClose} className="gt-auth-icon ml-auto flex h-10 w-10 items-center justify-center rounded-full text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" aria-label="Đóng">
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="overflow-y-auto overscroll-contain px-6 sm:px-7 py-6">
+        <div className="overflow-y-auto auto-hide-scrollbar overscroll-contain px-6 sm:px-7 pt-1 pb-7">
           {isOtpStep && (
             <div className="mb-3">
               <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 flex items-center justify-center">
@@ -563,7 +508,7 @@ export default function LoginModal({
                     }}
                     onBlur={() => setEmailTouched(true)}
                     onKeyDown={(e) => e.key === 'Enter' && void handleContinue()}
-                    className={`w-full min-h-12 rounded-xl border bg-white px-4 py-3 text-[15px] text-neutral-950 placeholder:text-neutral-500 focus:outline-none focus:ring-2 transition-colors ${
+                    className={`gt-auth-input w-full h-12 rounded-2xl px-4 py-3 text-[15px] text-neutral-950 placeholder:text-neutral-500 focus:outline-none focus:ring-2 transition-colors ${
                       hasEmailError
                         ? 'border-rose-500 focus:border-rose-600 focus:ring-rose-500/20'
                         : 'border-neutral-400 focus:border-neutral-950 focus:ring-neutral-950/15'
@@ -701,7 +646,7 @@ export default function LoginModal({
               type="button"
               onClick={() => void handleContinue()}
               disabled={loading}
-              className="w-full min-h-12 rounded-xl py-3.5 text-[15px] font-semibold text-white bg-emerald-800 hover:bg-emerald-900 transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+              className="gt-auth-primary w-full h-12 rounded-full py-3 text-[15px] font-semibold text-white bg-emerald-800 hover:bg-emerald-900 transition-colors cursor-pointer shadow-xs active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
             >
               {loading && <RefreshCw className="h-4 w-4 animate-spin text-white" aria-hidden="true" />}
               {isEmailStep && 'Tiếp tục'}

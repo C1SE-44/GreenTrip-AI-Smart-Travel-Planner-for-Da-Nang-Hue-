@@ -57,7 +57,7 @@ function visit(node) {
 visit(tree); assert.ok(callback);
 function filter(changes={}) {
   const filterValues={budget:'all',freeTicketOnly:false,ecoPriority:'all',minRating:null,ecoCertifiedOnly:false,greenTransitOnly:false,localAuthenticOnly:false,cuisines:[],subCategories:[],features:[],categories:[],radiusKm:null,timeOfDay:[],...changes};
-  return load(`export const run=${callback};`, {filterValues,mapAreaBounds:null,cityFilter:'all',categoryFilter:'all',search:'',...service}).run;
+  return load(`export const run=${callback};`, {draftFilters:filterValues,localAuthenticPoiIds:new Set(['qualified']),mapAreaBounds:null,selectedExperienceGroup:null,cityFilter:'all',categoryFilter:'all',search:'',...service}).run;
 }
 for (const tier of ['free','$','$$','$$$','$$$$']) test(`T024 Explore uses exact API budget tier ${tier}`, () => {
   const run=filter({budget:tier});
@@ -68,7 +68,8 @@ test('T024 missing cost is not free and strict local cannot accept unknown', () 
   assert.equal(filter({freeTicketOnly:true})({estimatedCost:null,budget_tier:null}),false);
   assert.equal(filter({freeTicketOnly:true})({estimatedCost:0}),true);
   assert.equal(filter({localAuthenticOnly:true})({isLocalBusiness:null}),false);
-  assert.equal(filter({localAuthenticOnly:true})({isLocalBusiness:true}),true);
+  assert.equal(filter({localAuthenticOnly:true})({isLocalBusiness:true}),false);
+  assert.equal(filter({localAuthenticOnly:true})({id:'qualified',isLocalBusiness:true}),true);
 });
 test('T024 green transit chip is visible and removes only its own filter', () => {
   const chip=/<span>Giao thông xanh<\/span>[\s\S]*?onClick=\{\(\) => setFilterValues\(p => \(\{ \.\.\.p, greenTransitOnly: false \}\)\)\}/;

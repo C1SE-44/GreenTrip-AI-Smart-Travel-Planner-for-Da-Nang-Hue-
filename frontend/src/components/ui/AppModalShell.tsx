@@ -1,5 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import '@/styles/workspace-surfaces.css';
 
 export interface AppModalShellProps {
   title: string;
@@ -27,7 +29,7 @@ export default function AppModalShell({
   onClose,
   closeLabel = 'Đóng',
   maxWidthClass = 'max-w-3xl',
-  zIndexClass = 'z-[70]',
+  zIndexClass = 'z-[1000]',
   ariaDescribedBy,
   headerExtra,
   bodyClassName = '',
@@ -43,9 +45,9 @@ export default function AppModalShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-neutral-950/55 backdrop-blur-[2px] p-3 sm:p-6`}
+      className={`gt-modal-backdrop fixed inset-0 ${zIndexClass} flex items-center justify-center bg-neutral-950/40 backdrop-blur-md p-3 sm:p-6`}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -55,9 +57,9 @@ export default function AppModalShell({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={ariaDescribedBy}
-        className={`flex max-h-[calc(100dvh-1.5rem)] w-full ${maxWidthClass} flex-col overflow-hidden rounded-[24px] border border-neutral-200/90 bg-white shadow-2xl`}
+        className={`gt-modal-panel flex max-h-[calc(100dvh-1.5rem)] w-full ${maxWidthClass} flex-col overflow-hidden rounded-[28px] border-0 bg-white ring-1 ring-black/[0.06] shadow-[0_24px_64px_rgba(0,0,0,0.22)]`}
       >
-        <header className="flex shrink-0 flex-col border-b border-neutral-200 px-5 py-4 sm:px-7">
+        <header className="flex shrink-0 flex-col px-5 pt-5 pb-2 sm:px-7">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
               {eyebrow && (
@@ -79,24 +81,25 @@ export default function AppModalShell({
               type="button"
               onClick={onClose}
               aria-label={closeLabel}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 active:scale-[0.95] transition-[background-color,transform] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-neutral-700 hover:bg-black/[0.09] active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none transition-[background-color,transform] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <X size={20} aria-hidden="true" />
             </button>
           </div>
-          {headerExtra && <div className="mt-2.5 -mb-4">{headerExtra}</div>}
+          {headerExtra && <div className="mt-3">{headerExtra}</div>}
         </header>
 
-        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 ${bodyClassName}`.trim()}>
+        <div className={`min-h-0 flex-1 overflow-y-auto auto-hide-scrollbar overscroll-contain px-5 py-5 sm:px-7 ${bodyClassName}`.trim()}>
           {children}
         </div>
 
         {footer && (
-          <footer className={`flex shrink-0 flex-col-reverse gap-2 border-t border-neutral-200 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-7 ${footerClassName}`.trim()}>
+          <footer className={`flex shrink-0 flex-col-reverse gap-2 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-7 ${footerClassName}`.trim()}>
             {footer}
           </footer>
         )}
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -35,6 +35,7 @@ from app.itineraries.schemas import UpdateSegmentTransportRequest
 @pytest.fixture(autouse=True)
 def transport_database(qa, monkeypatch):
     monkeypatch.setattr(transport, "get_connection", repository.get_connection)
+    monkeypatch.setattr(routing_service._ROUTE_CACHE, "_get_redis_client", lambda: None)
 
 
 def plan():
@@ -256,7 +257,7 @@ def test_g42_success_select_save_reorder_reload_routing_uses_correct_leg(qa, mon
     monkeypatch.setattr(transport,"get_poi_by_id",lambda sid: {
         "name":sid,"latitude":16.0 + {"visited":0,"skipped":.001,"future":.002}[sid],"longitude":108.0})
     monkeypatch.setattr(routing_service,"fetch_osrm_json",lambda *a,**kw: None)
-    routing_service._ROUTE_CACHE.clear()
+    routing_service._ROUTE_CACHE.reset()
     try:
         result = transport_router.update_segment_transport("trip-A",1,UpdateSegmentTransportRequest(segment_index=0,selected_mode="walking"),"A")
         assert result.segments[0].selected_mode == "walking"
@@ -266,7 +267,7 @@ def test_g42_success_select_save_reorder_reload_routing_uses_correct_leg(qa, mon
         assert [s.poi_id for s in result.stops] == ["future","visited","skipped"]
         assert result.segments[1].selected_mode == "walking"
     finally:
-        routing_service._ROUTE_CACHE.clear()
+        routing_service._ROUTE_CACHE.reset()
 
 
 @pytest.mark.parametrize("kind", ["duplicate","missing","whitespace","duplicate_sequence"])

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Compass, ExternalLink, Hotel, MapPin, Phone, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Compass, ExternalLink, Hotel, MapPin, Phone, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
 import type { Poi } from '@/data/pois';
 import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack } from '@/components/ui';
 import type { AuthoritativeCatalogStatus } from '@/utils/samplePoiValidation';
@@ -270,6 +270,14 @@ function PackageDetail({
             })}
           </div>
       </div>
+<details className="gt-package-notes text-xs leading-relaxed text-neutral-500">
+        <summary className="w-fit cursor-pointer underline decoration-neutral-300 underline-offset-4">Về giá tham khảo và mùa du lịch</summary>
+        <p className="mt-2">Giá lưu trú hiển thị theo đêm, chưa phải tổng giá chuyến đi. Gói không bao gồm đặt phòng hoặc vé.</p>
+      <p className="text-xs leading-relaxed text-neutral-700">
+        Mùa phù hợp là gợi ý khí hậu cấp thành phố, không phải cam kết thời tiết. Tham khảo <a href="https://vietnam.travel/place-to-go/south-central-coast-central-highlands/da-nang/" target="_blank" rel="noreferrer" className="font-semibold text-emerald-900 underline">Đà Nẵng</a> và <a href="https://vietnam.travel/place-to-go/north-central-coast/hue/" target="_blank" rel="noreferrer" className="font-semibold text-emerald-900 underline">Huế</a> từ Vietnam Tourism.
+      </p>
+
+      </details>
     </AppModalShell>
   );
 }
@@ -391,14 +399,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
 
   return (
     <section id="trip-packages" ref={sectionRef} className="gt-home-packages space-y-3.5 scroll-mt-4" aria-labelledby="trip-packages-title">
-      <AppSectionHeader titleId="trip-packages-title" title="Gói hành trình tuyển chọn"
-        actions={filteredPackages.length > 3 && (
-          <AppPillButton variant="ghost" className="gt-tabular" onClick={toggleShowAll} aria-expanded={showAll}>
-            {showAll ? 'Thu gọn về 3 gói' : `Xem tất cả ${filteredPackages.length} gói`}
-            <ChevronDown size={14} className={showAll ? 'rotate-180 transition-transform' : 'transition-transform'} />
-          </AppPillButton>
-        )}
-      />
+      <AppSectionHeader titleId="trip-packages-title" title="Gói hành trình tuyển chọn" />
 
       {isLoading ? (
         <div className="gt-package-grid grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" aria-label="Đang tải dữ liệu gói hành trình">
@@ -438,6 +439,10 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
               })}
             </div>
 
+            {filteredPackages.length > 3 && (<AppPillButton variant="ghost" className="gt-tabular" onClick={toggleShowAll} aria-expanded={showAll}>
+            {showAll ? 'Thu gọn về 3 gói' : `Xem tất cả ${filteredPackages.length} gói`}
+            <ChevronDown size={14} className={showAll ? 'rotate-180 transition-transform' : 'transition-transform'} />
+          </AppPillButton>)}
             <div ref={popoverAnchorRef} className="relative flex flex-wrap items-center gap-2 ml-auto">
               {hasActiveFilters && (
                 <>
@@ -616,12 +621,13 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
                   return (
                     <article
                       key={definition.id}
-                      className={`gt-package-card group flex flex-col min-w-0 rounded-[20px] border border-neutral-200/85 hover:border-neutral-300 bg-white overflow-hidden shadow-[0_2px_12px_rgba(10,10,10,0.03)] hover:shadow-[0_12px_28px_rgba(10,10,10,0.08)] hover:-translate-y-0.5 active:scale-[0.992] transition-[transform,border-color,box-shadow] duration-150 ${
+                      className={`gt-package-card relative group flex flex-col min-w-0 rounded-[20px] border border-neutral-200/85 hover:border-neutral-300 bg-white overflow-hidden shadow-[0_2px_12px_rgba(10,10,10,0.03)] hover:shadow-[0_12px_28px_rgba(10,10,10,0.08)] hover:-translate-y-0.5 active:scale-[0.992] transition-[transform,border-color,box-shadow] duration-150 ${
                         showAll ? '' : 'flex-none w-[86%] md:w-[calc((100%-20px)/2)] xl:w-[calc((100%-40px)/3)] snap-start'
                       }`.trim()}
                     >
+                      <button type="button" onClick={() => setSelectedPackage(tripPackage)} aria-label={`Xem hành trình: ${definition.title}`} className="absolute inset-0 z-10 rounded-[20px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700" />
                       <div
-                        onClick={() => setSelectedPackage(tripPackage)}
+
                         className="gt-package-photo relative aspect-[16/9] w-full overflow-hidden bg-neutral-100 cursor-pointer"
                       >
                         <img
@@ -642,14 +648,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
                       <div className="gt-package-body p-3.5 flex-1 flex flex-col justify-between gap-2.5">
                         <div className="space-y-1">
                           <h3 className="min-h-[38px] text-[15px] font-semibold leading-snug tracking-[-0.015em] text-neutral-950 group-hover:text-emerald-800 transition-colors">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedPackage(tripPackage)}
-                              className="line-clamp-2 w-full text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
-                              title={definition.title}
-                            >
-                              {definition.title}
-                            </button>
+                            {definition.title}
                           </h3>
                           <p className="gt-tabular flex items-center gap-1.5 text-[12px] text-neutral-600">
                             <CalendarDays size={13} className="text-emerald-700 shrink-0" aria-hidden="true" />
@@ -665,14 +664,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
                             <p className="gt-tabular text-[13px] font-bold text-neutral-950">
                               {price || 'Liên hệ giá lưu trú'}
                             </p>
-                            <AppPillButton
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => setSelectedPackage(tripPackage)}
-                              aria-label={`Xem hành trình: ${definition.title}`}
-                            >
-                              Xem hành trình
-                            </AppPillButton>
+                            <ArrowRight size={18} className="gt-package-open-arrow shrink-0 text-emerald-800" aria-hidden="true" />
                           </div>
                           {!tripPackage.availability.canSave && tripPackage.availability.warning && (
                             <p role="alert" className="text-xs text-amber-800">{tripPackage.availability.warning}</p>
@@ -706,31 +698,13 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
                 </button>
               )}
 
-              {showAll && filteredPackages.length > 3 && (
-                <div className="flex justify-center pt-4">
-                  <AppPillButton
-                    variant="secondary"
-                    size="md"
-                    onClick={toggleShowAll}
-                    icon={<ChevronDown size={14} className="rotate-180" aria-hidden="true" />}
-                  >
-                    Thu gọn về 3 gói
-                  </AppPillButton>
-                </div>
-              )}
+
             </div>
           )}
         </>
       )}
 
-      <details className="gt-package-notes text-xs leading-relaxed text-neutral-500">
-        <summary className="w-fit cursor-pointer underline decoration-neutral-300 underline-offset-4">Về giá tham khảo và mùa du lịch</summary>
-        <p className="mt-2">Giá lưu trú hiển thị theo đêm, chưa phải tổng giá chuyến đi. Gói không bao gồm đặt phòng hoặc vé.</p>
-      <p className="text-xs leading-relaxed text-neutral-700">
-        Mùa phù hợp là gợi ý khí hậu cấp thành phố, không phải cam kết thời tiết. Tham khảo <a href="https://vietnam.travel/place-to-go/south-central-coast-central-highlands/da-nang/" target="_blank" rel="noreferrer" className="font-semibold text-emerald-900 underline">Đà Nẵng</a> và <a href="https://vietnam.travel/place-to-go/north-central-coast/hue/" target="_blank" rel="noreferrer" className="font-semibold text-emerald-900 underline">Huế</a> từ Vietnam Tourism.
-      </p>
 
-      </details>
 
       {selectedPackage && (
         <PackageDetail

@@ -752,9 +752,9 @@ export default function IdeationChatView({
   const chatTitle = deriveChatTitle(messages);
 
   return (
-    <main className="flex-1 h-full bg-white flex flex-col min-w-0 relative overflow-hidden">
-      {/* Top Bar chuẩn MindTripAI */}
-      <header className="shrink-0 border-b border-neutral-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-3">
+    <main className="flex-1 h-full bg-[#F5F5F7] flex flex-col min-w-0 relative overflow-hidden">
+      {/* Top Bar đồng bộ Apple Frosted Chrome với /planner */}
+      <header className="shrink-0 border-b border-black/[0.055] bg-white/86 backdrop-blur-xl px-4 sm:px-6 py-2.5">
         <div className="max-w-full mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
@@ -795,7 +795,7 @@ export default function IdeationChatView({
                   }
                 }}
                 icon={<MapIcon size={15} className="text-emerald-700" aria-hidden="true" />}
-                className="min-h-[40px]"
+                className="gt-soft-pill min-h-[40px] border-0"
               >
                 <span>{mapPois.length > 0 ? `Bản đồ (${mapPois.length})` : 'Bản đồ Miền Trung'}</span>
               </AppPillButton>
@@ -855,7 +855,7 @@ export default function IdeationChatView({
               {contextChips.map((chip) => (
                 <span
                   key={chip.label}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium border bg-emerald-50 text-emerald-900 border-emerald-200"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium bg-emerald-500/10 text-emerald-900"
                 >
                   <span className="text-emerald-700">{chip.label}:</span>
                   <strong className="font-semibold text-emerald-950">
@@ -878,7 +878,7 @@ export default function IdeationChatView({
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
       {/* Main Scrollable Chat Stream */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+      <div className="flex-1 overflow-y-auto auto-hide-scrollbar px-4 sm:px-6 py-5">
         <div className="max-w-[780px] mx-auto space-y-6 pb-8">
           {messages.length === 0 ? (
             <section className="py-10 sm:py-16 flex flex-col items-center text-center">
@@ -944,13 +944,14 @@ export default function IdeationChatView({
                   </div>
                 ) : (
                   <div className="w-full space-y-3">
-                    <div className="bg-white border border-neutral-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+                    <div className="bg-white rounded-[22px] p-4 sm:p-5 ring-1 ring-black/[0.045] shadow-[0_1px_2px_rgba(0,0,0,0.03),0_10px_30px_rgba(0,0,0,0.045)] space-y-3">
                       <FormattedCopilotMessage
                         text={msg.text}
                         entityLookup={entityLookup}
                         preferredCity={liveIntent?.destination}
                         onHoverPoi={setHoveredPoiId}
                         onSelectPoi={handleFocusPoiOnMap}
+                        hasVisualCards={Boolean(msg.suggestedPois?.length)}
                       />
 
                       {msg.receiptBooking && (
@@ -1001,20 +1002,20 @@ export default function IdeationChatView({
                           : null;
                         if (!msg.avoidNotice && !visibleGreenSummary && !visibleBudgetSummary) return null;
                         return (
-                          <div className="pt-2 border-t border-neutral-100 flex flex-wrap gap-2 text-xs">
+                          <div className="pt-1 flex flex-wrap gap-2 text-xs">
                             {visibleGreenSummary && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200/80">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-900 font-medium">
                                 <Leaf size={13} className="text-emerald-700 shrink-0" />
                                 <span>{visibleGreenSummary}</span>
                               </span>
                             )}
                             {visibleBudgetSummary && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-950 border border-amber-200/80">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-950 font-medium">
                                 <span>{visibleBudgetSummary}</span>
                               </span>
                             )}
                             {msg.avoidNotice && (
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-900 border border-rose-200/80">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 text-rose-900 font-medium">
                                 <span>{msg.avoidNotice}</span>
                               </span>
                             )}
@@ -1047,7 +1048,7 @@ export default function IdeationChatView({
 
                     {/* Visual POI Cards */}
                     {msg.suggestedPois && msg.suggestedPois.length > 0 && (
-                      <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+                      <div className="flex gap-3 overflow-x-auto auto-hide-scrollbar pb-2 snap-x">
                         {msg.suggestedPois.map((poi) => {
                           const isSaved = selectedIdeaIdSet.has(poi.id);
                           const ecoReason = getPoiGreenScoreExplanation(poi);
@@ -1066,9 +1067,9 @@ export default function IdeationChatView({
                                 setOpenEcoTipPoiId((prev) => (prev === poi.id ? null : prev));
                               }}
                               onClick={() => handleFocusPoiOnMap(poi.id)}
-                              className="relative w-[235px] shrink-0 snap-start rounded-2xl bg-white border border-neutral-200/90 hover:border-neutral-400 overflow-hidden shadow-2xs transition cursor-pointer flex flex-col"
+                              className="gt-poi-card group/card relative w-[235px] shrink-0 snap-start rounded-[18px] bg-white ring-1 ring-black/[0.045] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.025),0_2px_10px_rgba(0,0,0,0.025)] hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-6px_rgba(10,10,10,0.08)] transition-all duration-200 cursor-pointer flex flex-col"
                             >
-                              <div className="relative h-28 bg-neutral-100">
+                              <div className="gt-poi-media relative h-28 bg-neutral-100">
                                 <PoiImage
                                   src={poi.image_url}
                                   alt={poi.name}
@@ -1326,9 +1327,9 @@ export default function IdeationChatView({
             aria-label="Bản đồ địa điểm tương tác"
             className={`${
               mapPois.length > 0 ? 'hidden lg:flex w-[44%] xl:w-[46%]' : 'hidden xl:flex w-[44%] 2xl:w-[46%]'
-            } shrink-0 h-full p-3 pl-0 bg-white`}
+            } gt-floating-map-shell shrink-0 h-full`}
           >
-            <div className="w-full h-full rounded-[22px] overflow-hidden border border-neutral-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.06)] relative bg-white">
+            <div className="gt-floating-map-surface w-full h-full overflow-hidden relative">
               <button
                 type="button"
                 onClick={() => setIsSplitMapCollapsed(true)}

@@ -94,6 +94,7 @@ function exploreEffect(mock) {
     getAllPois: mock, normalizePois: x => x,
     setLoading: value => { state.loading = value; }, setError: value => { state.error = value; },
     setAllPois: value => { state.items = value; },
+    setLocalAuthenticPoiIds: () => {},
   }).run;
   return { run, state };
 }
@@ -106,11 +107,11 @@ test('T020 all-source API failure is visible with no sample fallback', async () 
   const ui = exploreEffect(async () => { throw new Error('All sources unavailable'); }); ui.run(); await tick();
   assert.equal(ui.state.items.length, 0); assert.equal(ui.state.loading, false); assert.equal(ui.state.error, 'All sources unavailable');
   const text = source('../src/pages/ExplorePage.tsx');
-  assert.ok(text.includes(') : error ? (') && text.includes('onClick={reloadPois}') && text.includes('Thử lại'));
+  assert.ok(text.includes(') : error && filteredPois.length === 0 ? (') && text.includes('onClick={reloadPois}') && text.includes('Thử tải lại dữ liệu'));
 });
 test('T018 late filter response cannot replace the newest catalogue', async () => {
   const old = deferred(), ui = exploreEffect(() => old.promise), cleanup = ui.run(); cleanup();
-  old.resolve({ items: [{ id: 'old' }] }); await tick(); assert.equal(ui.state.items.length, 0);
+  old.resolve({ items: [{ id: 'old' }] }); await tick(); assert.deepEqual(ui.state.items, ['previous']);
 });
 test('T021 Explore refresh button invalidates cache and requests one new load', () => {
   const body = nodeText('../src/pages/ExplorePage.tsx', (node, file) => ts.isVariableDeclaration(node) && node.name.getText(file) === 'reloadPois');

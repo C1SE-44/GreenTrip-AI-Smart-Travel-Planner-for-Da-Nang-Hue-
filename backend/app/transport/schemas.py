@@ -51,10 +51,18 @@ class TransportItineraryInput(BaseModel):
 
 
 class TransportTravelerCounts(BaseModel):
+    human_count: int | None = Field(default=None, ge=1, le=60)
     adult_count: int | None = Field(default=None, ge=0, le=20)
     child_count: int | None = Field(default=None, ge=0, le=20)
     infant_count: int | None = Field(default=None, ge=0, le=20)
     pet_count: int | None = Field(default=None, ge=0, le=20)
+
+    @model_validator(mode="after")
+    def consistent_human_total(self):
+        ages = (self.adult_count, self.child_count, self.infant_count)
+        if self.human_count is not None and all(value is not None for value in ages) and sum(ages) != self.human_count:
+            raise ValueError("Total travelers must match the declared age breakdown.")
+        return self
 
 
 class AccommodationGroupInput(BaseModel):
@@ -93,7 +101,7 @@ class TransportPoint(BaseModel):
 
 
 class TransportRouteOption(BaseModel):
-    mode: Literal["CAR", "PRIVATE_CAR", "TRAIN"]
+    mode: Literal["CAR", "PRIVATE_CAR", "TRAIN", "MOTORCYCLE", "BUS", "WALKING"]
     availability: Literal["AVAILABLE", "ESTIMATE_UNVERIFIED", "UNAVAILABLE", "USER_PROVIDED"]
     route_status: Literal["ROUTED", "HEURISTIC", "UNKNOWN"]
     provider: str

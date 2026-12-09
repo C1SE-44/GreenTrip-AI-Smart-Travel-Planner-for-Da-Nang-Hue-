@@ -19,7 +19,7 @@ assert.ok(handler);
 function loadHandler(updateSegmentTransport) {
   const original = { segments: [{ segment_index: 0, selected_mode: 'walking', options: [] }] };
   const state = { route: original, error: null, busy: false, modal: original.segments[0] };
-  const cache = new Map([['1:balanced:p1,p2', original]]);
+  const cache = new Map([['1:balanced:[{"poi_id":"p1"},{"poi_id":"p2"}]', original]]);
   const context = {
     routeData: original, isUpdatingSegment: false, activeDay: 1, itineraryId: 'trip A', priorityProfile: 'balanced',
     segmentRequestRef: { current: 0 }, segmentContext: 'A:1', segmentContextRef: { current: 'A:1' },
@@ -41,7 +41,7 @@ for (const status of [401, 403, 409, 422, 500, 502, 504]) {
     await send(0, 'taxi_car');
     assert.equal(state.route, original);
     assert.equal(state.modal, original.segments[0]);
-    assert.equal(cache.get('1:balanced:p1,p2'), original);
+    assert.equal(cache.get('1:balanced:[{"poi_id":"p1"},{"poi_id":"p2"}]'), original);
     assert.equal(state.error, `server ${status}`);
     assert.equal(state.busy, false);
   });
@@ -57,7 +57,7 @@ test('only matching server confirmation updates selected mode and cache', async 
   resolve(updated); await request;
   assert.equal(state.route, updated);
   assert.equal(state.modal, updated.segments[0]);
-  assert.equal(cache.get('1:balanced:p1,p2'), updated);
+  assert.equal(cache.get('1:balanced:[{"poi_id":"p1"},{"poi_id":"p2"}]'), updated);
   assert.equal(state.error, null);
 });
 
@@ -82,7 +82,7 @@ test('late old trip/day response does not contaminate current view or cache', as
   resolve({ segments: [{ segment_index: 0, selected_mode: 'taxi_car' }] });
   await request;
   assert.equal(state.route, original);
-  assert.equal(cache.get('1:balanced:p1,p2'), original);
+  assert.equal(cache.get('1:balanced:[{"poi_id":"p1"},{"poi_id":"p2"}]'), original);
 });
 
 test('transport error is rendered inside mode selection modal', () => {

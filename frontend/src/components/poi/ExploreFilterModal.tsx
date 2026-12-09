@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Clock, CloudRain, Compass, Leaf, Loader2, Ticket } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import type { Poi } from '@/data/pois';
-import { evaluateLocalAuthentic } from '@/data/pois';
 import { isPoiEcoCertified } from '@/services/poi';
 
 // ─────────────────────────────────────────────
@@ -710,7 +709,7 @@ export interface ExploreFilterModalProps {
   values: ExploreFilterValues;
   onApply: (newValues: ExploreFilterValues) => void;
   onClearAll: () => void;
-  matchingCount: number;
+  getMatchingCount: (draftFilters: ExploreFilterValues) => number | null;
   allPois?: Poi[];
 }
 
@@ -724,7 +723,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
   values,
   onApply,
   onClearAll,
-  matchingCount,
+  getMatchingCount,
   allPois = [],
 }) => {
   const [budget, setBudget] = useState<BudgetTier>(values.budget);
@@ -747,7 +746,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setBudget(values.budget);
-      setMinRating(activeTab === 'all' ? null : values.minRating);
+      setMinRating(values.minRating);
       setRadiusKm(values.radiusKm ?? null);
       setTimeOfDay(values.timeOfDay || []);
       setEcoCertifiedOnly(values.ecoCertifiedOnly ?? false);
@@ -764,119 +763,14 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
     }
   }, [isOpen, values, activeTab]);
 
-  // ── LIVE COUNT TÍNH THEO DATA THẬT ──
-  const liveMatchingPois = useMemo(() => {
-    if (!allPois || allPois.length === 0) return null;
-    return allPois.filter((poi) => {
-      // 1. Tab category
-      if (activeTab === 'di-tich') {
-        if (poi.category !== 'di-tich' && poi.category !== 'chua') return false;
-      } else if (activeTab !== 'all') {
-        if (poi.category !== activeTab) return false;
-      }
-
-      // 2. Budget
-      const cost = poi.estimatedCost ?? 0;
-      if (freeTicketOnly || budget === 'free') {
-        const isFree = poi.budget_tier === 'free' || cost === 0;
-        if (!isFree) return false;
-      } else if (budget === '$') {
-        if (activeTab === 'luu-tru') {
-          if (cost > 800000 && poi.budget_tier !== '$') return false;
-        } else {
-          if (cost > 50000 && poi.budget_tier !== '$') return false;
-        }
-      } else if (budget === '$$') {
-        if (activeTab === 'luu-tru') {
-          if ((cost <= 800000 || cost > 2000000) && poi.budget_tier !== '$$') return false;
-        } else if (activeTab === 'quan-an') {
-          if ((cost <= 50000 || cost > 150000) && poi.budget_tier !== '$$') return false;
-        } else {
-          if ((cost <= 50000 || cost > 200000) && poi.budget_tier !== '$$') return false;
-        }
-      } else if (budget === '$$$') {
-        if (activeTab === 'luu-tru') {
-          if (cost <= 2000000 && poi.budget_tier !== '$$$') return false;
-        } else if (activeTab === 'quan-an') {
-          if (cost <= 150000 && poi.budget_tier !== '$$$') return false;
-        } else {
-          if (cost <= 200000 && poi.budget_tier !== '$$$') return false;
-        }
-      } else if (budget === '$$$$') {
-        if (cost <= 500000 && poi.budget_tier !== '$$$$') return false;
-      }
-
-      // 3. Rating (chỉ khi không phải 'all' và minRating được set)
-      if (activeTab !== 'all' && minRating !== null && (poi.rating === null || poi.rating < minRating)) {
-        return false;
-      }
-
-      // 4. Eco Certified
-      if (ecoCertifiedOnly && !isPoiEcoCertified(poi)) {
-        return false;
-      }
-
-      if (localAuthenticOnly && !evaluateLocalAuthentic(poi).isLocalAuthentic) {
-        return false;
-      }
-
-      // 4b. Open now
-      if (openNowOnly && poi.opening_hours?.open_now === false) {
-        return false;
-      }
-
-      // 4d. Rainy day friendly
-      if (rainyDayFriendly && poi.ai_metadata?.rainy_day_friendly !== true) {
-        return false;
-      }
-
-      // 5. Radius
-      if (radiusKm !== null) {
-        const center = poi.city === 'Huế' ? CITY_CENTERS['Huế'] : CITY_CENTERS['Đà Nẵng'];
-        const distance = getDistanceFromLatLonInKm(center.lat, center.lng, poi.lat, poi.lng);
-        if (distance > radiusKm) return false;
-      }
-
-      // 6. Time of day
-      if (timeOfDay.length > 0 && !matchesTimeOfDay(poi, timeOfDay)) {
-        return false;
-      }
-
-      // 7. Sub-categories - CHỈ ÁP DỤNG KHI KHÔNG PHẢI TAB ALL
-      if (activeTab !== 'all' && subCategories.length > 0) {
-        const matchSub = subCategories.some((scId) =>
-          matchesPoiSubCategory(poi, scId, activeTab)
-        );
-        if (!matchSub) return false;
-      }
-
-      // 8. Features - CHỈ ÁP DỤNG KHI KHÔNG PHẢI TAB ALL
-      if (activeTab !== 'all' && features.length > 0) {
-        const matchFeatures = features.every((fId) =>
-          matchesPoiFeature(poi, fId, activeTab)
-        );
-        if (!matchFeatures) return false;
-      }
-
-      return true;
-    });
-  }, [
-    allPois,
-    activeTab,
-    budget,
-    minRating,
-    radiusKm,
-    timeOfDay,
-    ecoCertifiedOnly,
-    localAuthenticOnly,
-    openNowOnly,
-    freeTicketOnly,
-    rainyDayFriendly,
-    subCategories,
-    features,
-  ]);
-
-  const liveCount = liveMatchingPois !== null ? liveMatchingPois.length : matchingCount;
+  // Preview and Apply use exactly the same draft, evaluated in the current city/search/map scope.
+  const draftFilters: ExploreFilterValues = {
+    ...values, budget, minRating, radiusKm, timeOfDay, ecoCertifiedOnly,
+    localAuthenticOnly, openNowOnly, freeTicketOnly, rainyDayFriendly,
+    vibes: [], subCategories: activeTab === 'all' ? [] : subCategories,
+    features: activeTab === 'all' ? [] : features, cuisines, greenWeight, budgetWeight,
+  };
+  const liveCount = isOpen ? getMatchingCount(draftFilters) : 0;
 
   // Đếm POI theo từng Sub-category
   const getSubCategoryCount = (scId: string) => {
@@ -921,24 +815,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
   const handleApplyWithFeedback = () => {
     setIsApplying(true);
     setTimeout(() => {
-      onApply({
-        ...values,
-        budget,
-        minRating: activeTab === 'all' ? null : minRating,
-        radiusKm,
-        timeOfDay,
-        ecoCertifiedOnly,
-        localAuthenticOnly,
-        openNowOnly,
-        freeTicketOnly,
-        rainyDayFriendly,
-        vibes: [],
-        subCategories: activeTab === 'all' ? [] : subCategories,
-        features: activeTab === 'all' ? [] : features,
-        cuisines,
-        greenWeight,
-        budgetWeight,
-      });
+      onApply(draftFilters);
       setIsApplying(false);
       onClose();
     }, 120);
@@ -1002,7 +879,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                 <span>Đang áp dụng…</span>
               </>
             ) : (
-              <span>{liveCount > 0 ? `Xem ${liveCount} địa điểm` : 'Xem địa điểm'}</span>
+              <span>{liveCount !== null && liveCount > 0 ? `Xem ${liveCount} địa điểm` : 'Xem địa điểm'}</span>
             )}
           </AppPillButton>
         </>

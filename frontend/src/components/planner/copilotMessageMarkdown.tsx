@@ -190,7 +190,7 @@ function renderInlineMarkdown(
             onMouseEnter={() => onHoverPoi?.(matchedPoiId)}
             onMouseLeave={() => onHoverPoi?.(null)}
             onClick={() => onSelectPoi?.(matchedPoiId)}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-emerald-50/90 hover:bg-emerald-100 text-emerald-950 font-semibold border border-emerald-300/80 transition-colors cursor-pointer align-baseline shadow-2xs"
+            className="inline-flex items-center gap-1 px-2 py-0.5 mx-0.5 rounded-full bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-950 font-semibold transition-colors cursor-pointer align-baseline"
             title="Di chuột để sáng ghim trên bản đồ • Bấm để xem chi tiết địa điểm"
           >
             <MapPin size={11} className="text-emerald-700 shrink-0" />
@@ -221,15 +221,23 @@ export function FormattedCopilotMessage({
   preferredCity,
   onHoverPoi,
   onSelectPoi,
+  hasVisualCards = false,
 }: {
   text: string;
   entityLookup?: CopilotEntityLookupItem[];
   preferredCity?: string;
   onHoverPoi?: (id: string | null) => void;
   onSelectPoi?: (id: string) => void;
+  hasVisualCards?: boolean;
 }) {
   const normalizedText = normalizeCopilotMessageSingleCta(text);
-  const lines = normalizedText.split('\n');
+  const kgHeadingRegex = /(?:^|\n)(?:#{1,6}[ \t]+)?(?:\*\*)?(?:Gợi ý chọn lọc từ Đồ thị Tri thức GreenTrip|Danh sách[^\n]*(?:Đồ thị Tri thức|Knowledge Graph))[^\n]*\n([\s\S]*?)(?=\n(?:Bạn muốn|Hãy |Mình có thể)|$)/i;
+  const kgMatch = hasVisualCards ? normalizedText.match(kgHeadingRegex) : null;
+  const displayText = kgMatch
+    ? normalizedText.replace(kgMatch[0], '\n').replace(/\n{3,}/g, '\n\n').trim()
+    : normalizedText;
+  const kgDetailsBlock = kgMatch ? kgMatch[0].trim() : null;
+  const lines = displayText.split('\n');
 
   return (
     <div className="space-y-1.5 text-[13px] leading-relaxed text-neutral-800">
@@ -264,7 +272,7 @@ export function FormattedCopilotMessage({
           trimmed.includes('Di chuyển:')
         ) {
           return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2 my-1 text-[12px] text-neutral-700 bg-neutral-100/70 p-2 rounded-xl border border-neutral-200/50">
+            <div key={idx} className="flex items-start gap-1.5 pl-2.5 my-1 text-[12px] text-neutral-700 bg-[#F5F5F7]/90 p-2.5 rounded-xl">
               <span className="shrink-0 text-xs">📍</span>
               <div className="flex-1 leading-normal">
                 {renderInlineMarkdown(trimmed.replace(/^[-*]\s*/, '').replace(/^📍\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
@@ -275,7 +283,7 @@ export function FormattedCopilotMessage({
 
         if (trimmed.includes('💸') || trimmed.includes('Chi phí')) {
           return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2 my-1 text-[12px] text-amber-950 bg-amber-50/70 p-2 rounded-xl border border-amber-200/50 font-mono">
+            <div key={idx} className="flex items-start gap-1.5 pl-2.5 my-1 text-[12px] text-amber-950 bg-amber-50/80 p-2.5 rounded-xl">
               <span className="shrink-0 text-xs">💸</span>
               <div className="flex-1 leading-normal">
                 {renderInlineMarkdown(trimmed.replace(/^[-*]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
@@ -286,7 +294,7 @@ export function FormattedCopilotMessage({
 
         if (trimmed.includes('✅') || trimmed.includes('Lý do:')) {
           return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2 my-1 text-[12px] text-emerald-950 bg-emerald-50/70 p-2 rounded-xl border border-emerald-200/50">
+            <div key={idx} className="flex items-start gap-1.5 pl-2.5 my-1 text-[12px] text-emerald-950 bg-emerald-50/80 p-2.5 rounded-xl">
               <span className="shrink-0 text-xs">✅</span>
               <div className="flex-1 leading-normal">
                 {renderInlineMarkdown(trimmed.replace(/^[-*]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
@@ -314,7 +322,7 @@ export function FormattedCopilotMessage({
           return (
             <h4
               key={idx}
-              className="font-bold text-[14px] text-neutral-950 mt-3 mb-1.5 pt-2 border-t border-neutral-100 first:border-0 first:pt-0 first:mt-0 tracking-tight"
+              className="font-bold text-[14px] text-neutral-950 mt-3 mb-1 first:mt-0 tracking-tight"
             >
               {headerText}
             </h4>
@@ -327,6 +335,18 @@ export function FormattedCopilotMessage({
           </p>
         );
       })}
+      {kgDetailsBlock && (
+        <details className="mt-2 rounded-xl bg-[#F5F5F7]/85 px-3 py-2 text-xs text-[#6E6E73]">
+          <summary className="cursor-pointer font-medium text-[#1D1D1F] select-none hover:text-emerald-800 transition-colors">
+            Xem chi tiết lý do gợi ý (Knowledge Graph)
+          </summary>
+          <div className="mt-2 space-y-1 text-[12px] leading-relaxed text-[#525252]">
+            {kgDetailsBlock.split('\n').slice(1).map((item, i) => (
+              <p key={i}>{renderInlineMarkdown(item.replace(/^[-*]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}</p>
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

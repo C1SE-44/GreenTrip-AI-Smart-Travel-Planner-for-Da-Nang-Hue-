@@ -207,7 +207,8 @@ def test_t012_success_commits_before_removing_previous_owned_avatar(qa,monkeypat
 
 @pytest.mark.parametrize("mime,content,length,code",[("text/plain",PNG,None,415),("image/png",b"bad",None,400),
     ("image/png",b"",None,400),("image/png",PNG,5*1024*1024+1,413),("image/png",PNG+b"x"*(5*1024*1024),None,413),
-    ("image/jpeg",PNG,None,400),("image/webp",b"RIFFbad",None,400)])
+    ("image/jpeg",PNG,None,400),("image/webp",b"RIFFbad",None,400)],
+    ids=["unsupported-mime", "bad-png", "empty-body", "oversized-header", "oversized-body", "jpeg-mismatch", "bad-webp"])
 def test_t012_image_validation_before_storage(qa,mime,content,length,code):
     before=metadata(qa)
     response=call(qa,"/auth/me/avatar",content,mime,length=length)

@@ -30,6 +30,112 @@ function load(path, dependencies = {}, globals = {}) {
 
 const dates = load('../src/utils/tripDates.ts');
 
+test('Planner acknowledgement clears create-only/stale expectations while retaining newer queued edits', async () => {
+  const source = readFileSync(new URL('../src/components/planner/TripItineraryView.tsx', import.meta.url), 'utf8');
+  const ast = ts.createSourceFile('view.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let callback;
+  const visit = node => {
+    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'saveSnapshot') callback = node.initializer.arguments[0].getText(ast);
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  assert.ok(callback);
+  const initial = { trip_id: 'new-claim', title: 'Tạo mới', days: [], expected_updated_at: '__missing__' };
+  let state = { ...initial, title: 'Sửa lần hai trong lúc lưu' };
+  const remote = { ...initial, expected_updated_at: undefined, updated_at: '2026-12-09T08:00:01Z' };
+  const noop = () => {};
+  const context = { exports: {}, console, saveVersion: { current: 2 }, syncedVersion: { current: 0 },
+    latestTripRef: { current: {} }, extractTripMetadata: () => ({}), saveTripItineraryWithStatus: async () => ({ itinerary: remote, syncStatus: 'synced' }),
+    latestPlan: { current: state }, savedPlan: { current: initial },
+    pendingSave: { current: { version: 2, itinerary: state } }, cachePendingItinerary: noop,
+    setPlan: update => { state = update(state); }, setIsSaving: noop, setSaveSyncStatus: noop,
+    setHasUnsavedChanges: noop, setErrorMessage: noop, setSaveErrorAction: noop,
+    hasUnsyncedDraft: { current: true }, localDraftAvailable: { current: true },
+  };
+  vm.runInNewContext(ts.transpileModule('export const save = ' + callback, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
+  await context.exports.save(initial, 1);
+  assert.equal(state.title, 'Sửa lần hai trong lúc lưu');
+  assert.equal(state.expected_updated_at, undefined);
+  assert.equal(context.pendingSave.current.itinerary.title, state.title);
+  assert.equal(context.pendingSave.current.itinerary.expected_updated_at, undefined);
+  assert.equal(context.latestPlan.current.expected_updated_at, undefined);
+  context.pendingSave.current = null;
+  await context.exports.save(state, 2);
+  assert.equal(state.expected_updated_at, undefined);
+  assert.equal(context.hasUnsyncedDraft.current, false);
+});
+
+test('Schedule POST and metadata PATCH share one queue and use the preceding acknowledged revision', async () => {
+  const { storage } = createStorage();
+  let remote = { trip_id: 'shared-write', title: 'Huế', destination: 'Huế', start_date: null, days_count: 1, days: [], updated_at: '2026-12-09T01:00:00.000001Z' };
+  let releasePost;
+  const gate = new Promise(resolve => { releasePost = resolve; });
+  const requests = [];
+  const fetchJson = async (url, options = {}) => {
+    if (!options.method) return remote;
+    const body = JSON.parse(options.body);
+    requests.push({ method: options.method, expected: body.expected_updated_at });
+    assert.equal(body.expected_updated_at, remote.updated_at, 'Own writes must not cause a stale revision');
+    if (options.method === 'POST') await gate;
+    remote = { ...remote, ...body, updated_at: options.method === 'POST' ? '2026-12-09T01:00:00.000002Z' : '2026-12-09T01:00:00.000003Z' };
+    delete remote.expected_updated_at;
+    return remote;
+  };
+  const itinerary = load('../src/services/itineraryService.ts', { '@/utils/tripDates': dates, '@/lib/api': { fetchJson } }, { localStorage: storage });
+  const trips = load('../src/services/tripService.ts', { '../lib/api': { fetchJson }, './itineraryService': itinerary }, { localStorage: storage });
+  const loaded = await itinerary.getTripItinerary(remote.trip_id);
+  const save = itinerary.saveTripItineraryWithStatus({ ...loaded, title: 'Sửa lịch' });
+  const patch = trips.updateMyTrip(remote.trip_id, { destination: 'Đà Nẵng' });
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(requests.filter(request => request.method === 'PATCH').length, 0);
+  releasePost();
+  await Promise.all([save, patch]);
+  assert.deepEqual(requests.map(request => request.method), ['POST', 'PATCH']);
+  assert.equal(remote.title, 'Sửa lịch');
+  assert.equal(remote.destination, 'Đà Nẵng');
+  // An older list/detail response must not undo a successful microsecond revision.
+  itinerary.recordSyncedTripUpdatedAt(remote.trip_id, '2026-12-09T01:00:00.000001Z');
+  assert.equal(itinerary.getSyncedTripUpdatedAt(remote.trip_id), '2026-12-09T01:00:00.000003Z');
+});
+
+test('Lost POST response followed by 409 acknowledges identical server content without a perpetual draft', async () => {
+  const { storage } = createStorage();
+  let remote = { trip_id: 'lost-response', title: 'Huế', destination: 'Huế', start_date: null, days_count: 1, days: [], updated_at: '2026-12-09T02:00:00.000001Z' };
+  let posts = 0;
+  const fetchJson = async (url, options = {}) => {
+    if (!options.method) return remote;
+    const body = JSON.parse(options.body);
+    if (++posts === 1) {
+      remote = { ...body, updated_at: '2026-12-09T02:00:00.000002Z' };
+      delete remote.expected_updated_at;
+      throw new TypeError('Response lost after server committed');
+    }
+    throw Object.assign(new Error('Stale version'), { status: 409 });
+  };
+  const service = load('../src/services/itineraryService.ts', { '@/utils/tripDates': dates, '@/lib/api': { fetchJson } }, { localStorage: storage });
+  const initial = await service.getTripItinerary(remote.trip_id);
+  const offline = await service.saveTripItineraryWithStatus({ ...initial, title: 'Đã lưu thật' });
+  assert.equal(offline.syncStatus, 'local');
+  const result = await service.saveTripItineraryWithStatus(offline.itinerary);
+  assert.equal(result.syncStatus, 'synced');
+  assert.equal(service.hasPendingItinerarySync(remote.trip_id), false);
+  assert.equal(service.hasConflictItineraryDraft(remote.trip_id), false);
+  assert.equal(result.itinerary.updated_at, remote.updated_at);
+});
+
+test('Reload reconciles an identical historical backup, preserving a genuinely different conflict', async () => {
+  const { storage } = createStorage('x.' + Buffer.from(JSON.stringify({ sub: 'owner' })).toString('base64url') + '.x');
+  const remote = { trip_id: 'historical', title: 'Huế', destination: 'Huế', start_date: null, days_count: 1, days: [], updated_at: '2026-12-09T03:00:00Z' };
+  const service = load('../src/services/itineraryService.ts', { '@/utils/tripDates': dates, '@/lib/api': { fetchJson: async () => remote } }, { localStorage: storage });
+  const key = 'greentrip_itinerary_conflict_account-owner_historical';
+  storage.setItem(key, JSON.stringify({ itinerary: { ...remote, updated_at: 'old', expected_updated_at: 'old' } }));
+  await service.getTripItinerary(remote.trip_id);
+  assert.equal(service.hasConflictItineraryDraft(remote.trip_id), false);
+  storage.setItem(key, JSON.stringify({ itinerary: { ...remote, title: 'Thay đổi riêng chưa lưu' } }));
+  await service.getTripItinerary(remote.trip_id);
+  assert.equal(service.hasConflictItineraryDraft(remote.trip_id), true);
+});
+
 function createStorage(token = 'test-session-token') {
   const data = new Map();
   return {

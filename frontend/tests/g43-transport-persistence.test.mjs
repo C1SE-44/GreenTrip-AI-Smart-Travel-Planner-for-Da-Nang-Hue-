@@ -271,10 +271,52 @@ test('Task4 late route result cannot overwrite a newer day, even if provider ign
   function walk(node){if(ts.isVariableDeclaration(node)&&node.name.getText(routeAst)==='loadDayRoute')callback=node.initializer.arguments[0].getText(routeAst);ts.forEachChild(node,walk);}walk(routeAst);
   const pending=new Map(),seen=[];
   const context={routeRequestRef:{current:0},routeCacheRef:{current:new Map()},getLiveStopsForDay:n=>[{poi_id:'poi'+n,latitude:16+n/100,longitude:108}],computeDynamicRoute:(_s,_p,_id,n)=>new Promise(r=>pending.set(n,r)),setRouteData:data=>{if(data)seen.push(data.day_number);},setLoading:()=>{},setError:()=>{},priorityProfile:'balanced',itineraryId:'isolated',propTotalDays:2,days:[],console};
+  context.routeInputsKey=JSON.stringify([1,2].map(n=>[n,context.getLiveStopsForDay(n)])); context.routeTotalDays=context.propTotalDays; context.hasLiveDays=true;
   vm.runInNewContext(ts.transpileModule('globalThis.load='+callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
   const first=context.load(1),second=context.load(2);
   pending.get(2)({day_number:2});await second;
   pending.get(1)({day_number:1});await first;
   assert.deepEqual(seen,[2]);
   assert.equal(context.routeCacheRef.current.size,1);
+});
+
+
+test('Focused route presentation uses only confirmed provider metrics and never invents missing CO2', () => {
+  const presentation=module('components/planner/transportPresentation.ts',{'@/services/transport':transport});
+  assert.equal(presentation.confirmedLegSummary(), 'Chưa xác nhận phương tiện cho chặng này');
+  const option={mode:'CAR',distance_meters:1800,duration_seconds:120,emissions_status:'ESTIMATED',estimated_co2e_kg:0.3078};
+  const label=presentation.confirmedLegSummary(option);
+  assert.ok(label.includes('1,8 km') && label.includes('2 phút') && label.includes('0,308 kg CO₂e'));
+  assert.ok(!presentation.confirmedLegSummary({...option,emissions_status:'UNAVAILABLE'}).includes('CO₂e'));
+  assert.ok(!presentation.confirmedLegSummary({...option,distance_meters:null,duration_seconds:null,estimated_co2e_kg:null}).includes('km'));
+});
+
+test('Unavailable routes are not presented as measured zero distance or zero carbon',()=>{
+  const available=module('components/planner/transportPresentation.ts',{'@/services/transport':transport}).routeMetricsAvailable;
+  assert.equal(available(null),false);
+  assert.equal(available({routing_provider:'client_unavailable'}),false);
+  assert.equal(available({routing_provider:'osrm',distance_meters:0}),true,'Co-located measured stops legitimately have zero distance');
+  assert.equal(available({routing_provider:'fallback',distance_meters:1000}),true,'Labeled provider estimates remain usable');
+});
+
+test('A failed route request preserves real stops and is not cached as a zero-distance success', async()=>{
+  const {createServer}=await import('vite');
+  const server=await createServer({server:{middlewareMode:true},appType:'custom',logLevel:'silent'});
+  const helpers=await server.ssrLoadModule('/src/components/planner/routeLegPresentation.ts');
+  try {
+  const source=readFileSync('src/components/planner/ItineraryRouteMap.tsx','utf8');
+  const ast=ts.createSourceFile('route.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  let callback;
+  const walk=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='loadDayRoute')callback=node.initializer.arguments[0].getText(ast);ts.forEachChild(node,walk);};walk(ast);
+  const stops=[{poi_id:'a',latitude:16.47,longitude:107.58},{poi_id:'b',latitude:16.48,longitude:107.59}];
+  let shown;
+  const context={estimateFallbackRoute:helpers.estimateFallbackRoute,routeRequestRef:{current:0},routeCacheRef:{current:new Map()},getLiveStopsForDay:()=>stops,computeDynamicRoute:async()=>{throw Object.assign(new Error('rate limit'),{status:429});},setRouteData:data=>{shown=data;},setLoading:()=>{},setError:()=>{},priorityProfile:'balanced',itineraryId:'trip',propTotalDays:1,days:[],console:{warn:()=>{}}};
+  context.routeInputsKey=JSON.stringify([1,2].map(n=>[n,context.getLiveStopsForDay(n)])); context.routeTotalDays=context.propTotalDays; context.hasLiveDays=true;
+  vm.runInNewContext(ts.transpileModule('globalThis.load='+callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+  await context.load(1);
+  assert.equal(shown.routing_provider,'client_estimate');
+  assert.ok(shown.distance_meters > 0 && shown.duration_seconds > 0);
+  assert.deepEqual(plain(shown.stops),stops);
+  assert.equal(context.routeCacheRef.current.size,1,'The labeled fallback prevents a render from retrying the API');
+  } finally { await server.close(); }
 });

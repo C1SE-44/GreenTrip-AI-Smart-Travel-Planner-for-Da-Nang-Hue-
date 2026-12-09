@@ -1,5 +1,6 @@
+import '@/styles/workspace-surfaces.css';
 // TripOverviewView - Updated with Ideas & 2-Stage PB09 Recommendations
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import {
   ChevronLeft, 
   ChevronRight,
@@ -59,7 +60,8 @@ import PoiMap from '@/components/poi/PoiMap';
 import { AppPillButton } from '@/components/ui';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import ExplanationModal from '@/components/poi/ExplanationModal';
-import TripItineraryView, { type PlannerRecommendationPoi } from './TripItineraryView';
+import type { PlannerRecommendationPoi } from './TripItineraryView';
+const TripItineraryView = lazy(() => import('./TripItineraryView'));
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
 import TripNotificationsButton from './TripNotificationsButton';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
@@ -1681,7 +1683,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           className={`${isCopilotDrawer
             ? 'w-full min-w-0 flex-1'
             : isMapExpanded ? 'hidden' : 'w-full min-w-0 md:w-[560px] lg:w-[620px] xl:w-[660px] shrink-0'
-          } h-full bg-white flex flex-col justify-between px-4 md:pl-6 lg:pl-[36px] md:pr-5 pt-3.5 ${isCopilotDrawer ? 'pb-4' : 'pb-20 md:pb-5 border-r border-neutral-200/80'} select-none transition-[width] duration-300 ease-in-out`}
+          } h-full gt-trip-copilot-surface flex flex-col justify-between px-4 md:pl-6 lg:pl-[36px] md:pr-5 pt-3.5 ${isCopilotDrawer ? 'pb-4' : 'pb-20 md:pb-5 border-r border-neutral-200/80'} select-none transition-[width] duration-300 ease-in-out`}
         >
           {/* Header Chat: chỉ hiện ở chế độ toàn trang; khi nhúng trong tab Trợ lý AI thì ẩn để tiết kiệm không gian */}
           {!isCopilotDrawer && (
@@ -1872,7 +1874,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                             onClick={() => handleSendChatMessage(q)}
                             className={`${
                               spanFull ? 'sm:col-span-2' : ''
-                            } ${isCopilotDrawer ? 'min-h-[40px] px-3 py-2 rounded-xl' : 'min-h-[48px] px-3.5 py-2.5 rounded-2xl'} text-left border border-neutral-200/90 bg-neutral-50/70 hover:bg-white hover:border-neutral-400 hover:shadow-[0_4px_14px_rgba(28,25,23,0.06)] text-xs font-semibold text-neutral-800 transition-[background-color,border-color,box-shadow] cursor-pointer flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
+                            } ${isCopilotDrawer ? 'min-h-[40px] px-3 py-2 rounded-xl' : 'min-h-[48px] px-3.5 py-2.5 rounded-2xl'} gt-trip-ai-prompt text-left text-xs font-semibold text-neutral-800 transition-[background-color,border-color,box-shadow] cursor-pointer flex items-center justify-between gap-2 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700`}
                           >
                             <span className="leading-snug">{q}</span>
                             <ChevronRight
@@ -1893,10 +1895,10 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             {chatMessages.map((msg, idx) => (
               <div
                 key={msg.id || idx}
-                className={`p-3.5 rounded-2xl text-[13px] leading-relaxed shadow-2xs ${
+                className={`p-3.5 rounded-2xl text-[13px] leading-relaxed ${
                   msg.sender === 'user'
                     ? 'bg-neutral-900 text-white ml-auto max-w-[85%]'
-                    : 'bg-white text-gray-800 w-full border border-gray-200/80 space-y-2.5'
+                    : 'gt-trip-ai-message text-neutral-800 w-full space-y-2.5'
                 }`}
               >
                 {msg.sender === 'user' ? (
@@ -1935,6 +1937,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                     )}
                     <FormattedCopilotMessage
                       text={msg.text}
+                      hasVisualCards={Boolean(msg.suggestedPois?.length)}
                       entityLookup={chatEntityLookup}
                       preferredCity={trip.destination}
                       onHoverPoi={handleDebouncedHover}
@@ -2249,7 +2252,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             )}
 
             {isAiThinking && (
-              <div className="p-3.5 rounded-2xl bg-white border border-emerald-200/90 w-full shadow-2xs">
+              <div className="gt-trip-ai-message p-3.5 w-full">
                 <AiStreamingShell
                   isStreaming={isAiThinking}
                   hasContent={Boolean(streamingText)}
@@ -2764,6 +2767,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
       {/* ─── 2. GIAO DIỆN LỊCH TRÌNH THEO NGÀY (CARD CHỨA Y HỆT KHI MỞ Ý TƯỞNG THEO YÊU CẦU) ─── */}
       {showItineraryDrawer && !showIdeasView && !selectedPoi && (
+        <Suspense fallback={<div role="status" className="fixed inset-y-0 right-0 z-50 flex w-full items-center justify-center bg-white text-sm text-neutral-700 sm:w-[620px]">Đang mở lịch trình…</div>}>
         <TripItineraryView
           trip={trip}
           allPois={allPoisProp || allPois}
@@ -2779,6 +2783,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             if (onUpdateTrip) onUpdateTrip(updatedTrip);
           }}
         />
+        </Suspense>
       )}
 
       {/* ─── GIAO DIỆN CHI TIẾT ĐỊA ĐIỂM (DRAWER TOÀN CHIỀU CAO CHUẨN TRANG EXPLORE) ─── */}

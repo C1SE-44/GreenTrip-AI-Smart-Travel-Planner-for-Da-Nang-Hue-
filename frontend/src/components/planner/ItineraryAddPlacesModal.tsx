@@ -1,5 +1,5 @@
 import { Check, MapPin, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
-import { AppModalShell, AppPillButton, AppSegmentedTrack, SmoothSegmentedTabs } from '@/components/ui';
+import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import type { Poi } from '@/data/pois';
 import type { ItineraryDay } from '@/services/itineraryService';
 import { MODAL_CATEGORY_TABS, getPoiImage } from './tripItineraryUtils';
@@ -76,8 +76,8 @@ export default function ItineraryAddPlacesModal({
       zIndexClass="z-[1000]"
       bodyClassName="pb-8"
       headerExtra={
-        <SmoothSegmentedTabs
-          variant="underline"
+        <AppSegmentedTrack
+          variant="elevated" fullWidth={false} size="md"
           ariaLabel="Nguồn chọn địa điểm"
           options={modalTabOptions}
           value={modalTab}
@@ -232,7 +232,7 @@ export default function ItineraryAddPlacesModal({
 
                       <AppPillButton
                         size="sm"
-                        variant={isAdded ? 'brand' : 'secondary'}
+                        variant={isAdded ? 'brand' : 'photo'}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (activeDayAddModal !== null) {

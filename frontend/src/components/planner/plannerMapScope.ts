@@ -1,5 +1,9 @@
 import type { Poi } from '@/data/pois';
 
+export function hasBothPlannerCities(points: ReadonlyArray<{ city: string }>): boolean {
+  return points.some((point) => point.city === 'Đà Nẵng') && points.some((point) => point.city === 'Huế');
+}
+
 export function plannerScopeNeedsFit(previousScope: string, nextScope: string, previousSize: string, nextSize: string) {
   return Boolean(nextSize) && (previousScope !== nextScope || previousSize !== nextSize);
 }

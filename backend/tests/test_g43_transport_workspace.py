@@ -40,14 +40,15 @@ def payload(trip_id, mode="CAR"):
                 "selections": [{"legId": "leg-1", "mode": mode, "selectedAt": "2030-01-01T00:00:00Z"}]}]}}
 
 
-def test_save_reload_switch_trip_and_reopen_workspace_store(qa):
+@pytest.mark.parametrize("new_mode", ["CAR", "MOTORCYCLE", "BUS", "WALKING"])
+def test_save_reload_switch_trip_and_reopen_workspace_store(qa, new_mode):
     client, auth, _ = qa
-    for trip_id, mode in (("g43-trip-A", "CAR"), ("g43-trip-B", "TRAIN")):
+    for trip_id, mode in (("g43-trip-A", new_mode), ("g43-trip-B", "TRAIN")):
         response = client.put(f"/trip-workspaces/{trip_id}", headers=auth["g43-a"], json={"data": payload(trip_id, mode)})
         assert response.status_code == 200, response.text
         assert response.json()["workspaceRevision"] == 1
     # Each request opens a new SQLite connection; no in-memory workspace is reused.
-    for trip_id, mode in (("g43-trip-A", "CAR"), ("g43-trip-B", "TRAIN"), ("g43-trip-A", "CAR")):
+    for trip_id, mode in (("g43-trip-A", new_mode), ("g43-trip-B", "TRAIN"), ("g43-trip-A", new_mode)):
         response = client.get(f"/trip-workspaces/{trip_id}", headers=auth["g43-a"])
         assert response.status_code == 200
         assert response.json()["transportPlan"] == payload(trip_id, mode)["transportPlan"]

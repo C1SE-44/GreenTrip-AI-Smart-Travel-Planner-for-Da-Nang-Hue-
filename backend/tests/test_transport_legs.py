@@ -65,6 +65,37 @@ def selected_stay(group_id, city, latitude, longitude, day_numbers=(1,), name=No
     }
 
 
+def test_new_mode_estimates_preserve_sources_and_group_size():
+    result = build_transport_preview(request_payload(
+        [{"day_number": 1, "stops": [stop("p1", "A"), stop("p2", "B")]}],
+        travelers={"adult_count": 2, "child_count": 0, "infant_count": 0}),
+        route_metrics=lambda stops: ([{"distance_meters": 1500, "duration_seconds": 420}], "osrm"))
+    options = {option.mode: option for option in result.legs[0].options}
+    assert set(options) == {"CAR", "MOTORCYCLE", "BUS", "WALKING"}
+    assert options["MOTORCYCLE"].estimated_co2e_kg == 0.216
+    assert options["BUS"].estimated_co2e_kg == 0.075
+    assert options["WALKING"].estimated_co2e_kg == 0
+    for mode in ("MOTORCYCLE", "BUS", "WALKING"):
+        assert options[mode].route_status == "HEURISTIC"
+        assert options[mode].fare_status == "UNAVAILABLE"
+        assert options[mode].warnings
+
+
+def test_optional_human_count_preserves_legacy_fingerprint_and_validates_consistency():
+    import hashlib
+    import json
+    from pydantic import ValidationError
+    from app.transport.service import _fingerprint
+    request = request_payload([{"day_number": 1, "stops": [stop("a", "A"), stop("b", "B")]}],
+                              travelers={"adult_count": 2, "child_count": 0, "infant_count": 0})
+    legacy = request.model_dump(mode="json")
+    legacy["travelers"].pop("human_count")
+    expected = hashlib.sha256(json.dumps(legacy, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    assert _fingerprint(request) == expected
+    with pytest.raises(ValidationError):
+        request_payload([{"day_number": 1, "stops": []}], travelers={"human_count": 3, "adult_count": 2, "child_count": 0, "infant_count": 0})
+
+
 def test_two_pois_use_one_road_route_and_mark_unknown_hotel_endpoints():
     calls = []
 
@@ -115,7 +146,8 @@ def test_selected_accommodation_is_added_at_both_ends_of_its_city_day():
     assert [leg.origin.point_type for leg in result.legs] == ["ACCOMMODATION", "POI", "POI"]
     assert [leg.destination.point_type for leg in result.legs] == ["POI", "POI", "ACCOMMODATION"]
     assert result.uncomputed_endpoints == []
-    assert result.status == "success"
+    assert result.status == "partial"  # New alternative modes are explicitly unverified models.
+    assert result.legs[0].options[0].route_status == "ROUTED"
 
 
 def test_transfer_day_uses_different_selected_stays_for_first_and_last_city():
@@ -280,7 +312,7 @@ def test_missing_stop_coordinates_leave_unknown_edges_and_do_not_bridge_them():
     assert [item.name for item in calls[0]] == ["C", "D"]
     assert len(result.legs) == 3
     assert [leg.sequence for leg in result.legs] == [1, 2, 3]
-    assert [len(leg.options) for leg in result.legs] == [0, 0, 1]
+    assert [len(leg.options) for leg in result.legs] == [0, 0, 4]
     assert all("Thiếu tọa độ" in leg.warnings[0] for leg in result.legs[:2])
 
 

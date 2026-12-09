@@ -1,3 +1,4 @@
+import '@/styles/workspace-surfaces.css';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { searchLandingCatalogue } from '@/services/landingCatalogue';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, X } from 'lucide-react';
@@ -275,7 +276,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
       {/* SINGLE CONTINUOUS WARM PAPER SHEET */}
       <div
         data-sample-itinerary-sheet
-        className="relative flex w-full max-w-[760px] max-h-[90svh] flex-col overflow-hidden rounded-[22px] border border-[#172820]/[0.14] bg-[#FBF9F2] text-[#172820] shadow-[0_24px_64px_rgba(23,40,32,0.22)]"
+        className="gt-sample-preview-surface relative flex w-full max-w-[760px] max-h-[90svh] flex-col overflow-hidden rounded-[22px] border border-[#172820]/[0.14] bg-white text-neutral-950 shadow-[0_24px_64px_rgba(23,40,32,0.22)]"
       >
         {screenView === 'sheet' ? (
           <>
@@ -289,13 +290,13 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h2
                       data-itinerary-heading
-                      className="text-[24px] sm:text-[28px] font-bold leading-tight tracking-[-0.02em] text-[#172820] text-balance"
+                      className="text-[24px] sm:text-[28px] font-bold leading-tight tracking-[-0.02em] text-neutral-950 text-balance"
                     >
                       {destinationLabel} · {days} ngày
                     </h2>
                     <p
                       data-itinerary-stop-count
-                      className="text-sm font-medium text-[#43544B] tabular-nums"
+                      className="text-sm font-medium text-neutral-600 tabular-nums"
                     >
                       {currentPlan ? `${totalStops} điểm ghé` : 'Chưa có lịch'}
                       {isEdited && currentPlan && (
@@ -311,7 +312,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                   disabled={saving}
                   onClick={onClose}
                   aria-label="Đóng lịch mẫu"
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#43544B] transition-colors hover:bg-[#172820]/[0.06] hover:text-[#172820] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-[#172820]/[0.06] hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -320,11 +321,11 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
               {/* DESTINATION & DURATION SELECTORS */}
               <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-[#43544B]">Điểm đến</span>
+                  <span className="text-xs font-medium text-neutral-600">Điểm đến</span>
                   <div
                     role="group"
                     aria-label="Chọn điểm đến"
-                    className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-[#EFECE0] p-1"
+                    className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-neutral-100 p-1"
                   >
                     {DESTINATION_OPTIONS.map((opt) => {
                       const active = destination === opt.id;
@@ -338,7 +339,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                           className={`min-h-[40px] rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49] ${
                             active
                               ? 'bg-[#1F6B49] text-[#FBF9F2]'
-                              : 'text-[#172820] hover:bg-[#172820]/[0.06]'
+                              : 'text-neutral-950 hover:bg-[#172820]/[0.06]'
                           }`}
                         >
                           {opt.label}
@@ -349,11 +350,11 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-[#43544B]">Thời lượng</span>
+                  <span className="text-xs font-medium text-neutral-600">Thời lượng</span>
                   <div
                     role="group"
                     aria-label="Chọn thời lượng"
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#EFECE0] p-1"
+                    className="inline-flex items-center gap-1 rounded-lg bg-neutral-100 p-1"
                   >
                     {DURATION_OPTIONS.map((dur) => {
                       const active = days === dur;
@@ -370,8 +371,8 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                             active
                               ? 'bg-[#1F6B49] text-[#FBF9F2]'
                               : supported
-                              ? 'text-[#172820] hover:bg-[#172820]/[0.06]'
-                              : 'text-[#43544B]/[0.70] hover:bg-[#172820]/[0.06]'
+                              ? 'text-neutral-950 hover:bg-[#172820]/[0.06]'
+                              : 'text-neutral-600/[0.70] hover:bg-[#172820]/[0.06]'
                           }`}
                         >
                           {dur} ngày
@@ -388,21 +389,21 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
               key="sheet-body"
               ref={sheetBodyRef}
               data-itinerary-scroll-body
-              className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-7"
+              className="flex-1 overflow-y-auto auto-hide-scrollbar px-5 py-6 sm:px-8 sm:py-7"
             >
-              <p className="mb-5 text-xs leading-relaxed text-[#43544B]">Lịch tham khảo từ địa điểm GreenTrip. Giờ gợi ý chưa tính giờ mở cửa, thời tiết và thời gian di chuyển. Bạn có thể thử chỉnh, đăng nhập khi lưu chuyến riêng.</p>
+              <p className="mb-5 text-xs leading-relaxed text-neutral-600">Lịch tham khảo từ địa điểm GreenTrip. Giờ gợi ý chưa tính giờ mở cửa, thời tiết và thời gian di chuyển. Bạn có thể thử chỉnh, đăng nhập khi lưu chuyến riêng.</p>
               {!currentPlan ? (
                 <div
                   data-itinerary-unavailable
                   className="mx-auto max-w-xl rounded-xl border border-[#172820]/[0.14] bg-[#F4F0E3]/[0.80] px-5 py-6"
                 >
-                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#43544B]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.1em] text-neutral-600">
                     Chưa có dữ liệu cho lựa chọn này
                   </p>
-                  <h3 className="mt-1.5 text-lg font-bold text-[#172820]">
+                  <h3 className="mt-1.5 text-lg font-bold text-neutral-950">
                     Chưa đủ địa điểm để ghép lịch cho {destinationLabel} · {days} ngày
                   </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-[#43544B]">
+                  <p className="mt-2 text-sm leading-relaxed text-neutral-600">
                     Thử thời lượng khác hoặc chọn riêng một thành phố để xem lịch tham khảo:
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
@@ -411,7 +412,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                         key={dur}
                         type="button"
                         onClick={() => handleSelectDays(dur)}
-                        className="min-h-[40px] rounded-lg border border-[#1F6B49]/[0.35] bg-[#FBF9F2] px-4 py-2 text-xs font-semibold text-[#1F6B49] transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2]"
+                        className="min-h-[40px] rounded-lg border border-[#1F6B49]/[0.35] bg-white px-4 py-2 text-xs font-semibold text-[#1F6B49] transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2]"
                       >
                         Mở {destinationLabel} · {dur} ngày
                       </button>
@@ -426,7 +427,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                             ensurePresetInitialized('danang-hue', 3, prev),
                           );
                         }}
-                        className="min-h-[40px] rounded-lg border border-[#172820]/[0.20] bg-[#FBF9F2] px-4 py-2 text-xs font-semibold text-[#172820] transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49]"
+                        className="min-h-[40px] rounded-lg border border-[#172820]/[0.20] bg-white px-4 py-2 text-xs font-semibold text-neutral-950 transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49]"
                       >
                         Xem Đà Nẵng & Huế · 3 ngày
                       </button>
@@ -447,11 +448,11 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                       >
                         {/* DAY HEADER — Distinct editorial headline, NO circle around day number */}
                         <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-                          <h3 className="text-[18px] sm:text-[20px] font-bold tracking-[-0.015em] text-[#172820]">
+                          <h3 className="text-[18px] sm:text-[20px] font-bold tracking-[-0.015em] text-neutral-950">
                             {day.title}
                           </h3>
                           <div className="flex items-center gap-3">
-                            <span className="text-xs font-medium text-[#43544B] tabular-nums">
+                            <span className="text-xs font-medium text-neutral-600 tabular-nums">
                               {day.stops.length} điểm ghé
                             </span>
                             {isDayEditing && (
@@ -467,9 +468,9 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                         </div>
 
                         {isDayEditing && (
-                          <p className="mb-4 rounded-lg border border-[#172820]/[0.12] bg-[#F3EFE2]/[0.70] px-3.5 py-2 text-xs text-[#43544B]">
+                          <p className="mb-4 rounded-lg border border-[#172820]/[0.12] bg-[#F3EFE2]/[0.70] px-3.5 py-2 text-xs text-neutral-600">
                             Đang chỉnh lịch {day.title.toLowerCase()}. Các điểm đổi vị trí hoặc thay mới sẽ chuyển sang trạng thái{' '}
-                            <span className="font-semibold text-[#172820]">Chưa xếp giờ</span>.
+                            <span className="font-semibold text-neutral-950">Chưa xếp giờ</span>.
                           </p>
                         )}
 
@@ -482,13 +483,13 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                   aria-hidden="true"
                                   className="h-3 w-px bg-[#B7C4BC]"
                                 />
-                                <span className="h-2.5 w-2.5 rounded-full border border-[#B7C4BC] bg-[#FBF9F2]" />
+                                <span className="h-2.5 w-2.5 rounded-full border border-[#B7C4BC] bg-white" />
                                 <span
                                   aria-hidden="true"
                                   className="w-[1.5px] flex-1 bg-[#B7C4BC]"
                                 />
                               </div>
-                              <p className="pb-6 text-sm text-[#43544B]">
+                              <p className="pb-6 text-sm text-neutral-600">
                                 Ngày này chưa có điểm ghé nào. Dùng nút + bên dưới để thêm địa điểm.
                               </p>
                             </li>
@@ -516,7 +517,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                       stopIdx === 0 ? 'bg-transparent' : 'bg-[#B7C4BC]'
                                     }`}
                                   />
-                                  <span className="relative z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#172820]/[0.25] bg-[#FBF9F2] text-xs font-bold text-[#172820] tabular-nums">
+                                  <span className="relative z-10 flex h-7 w-7 items-center justify-center rounded-full border border-[#172820]/[0.25] bg-white text-xs font-bold text-neutral-950 tabular-nums">
                                     {stepLabel}
                                   </span>
                                   <span
@@ -528,13 +529,13 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                 {/* RIGHT STOP CONTENT: Top-to-bottom scan (Time -> Title -> Summary -> Photo) */}
                                 <div className="min-w-0 flex-1 pb-7">
                                   {/* 1. Time slot + quiet category label (unboxed text, NO pills) */}
-                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium tabular-nums text-[#43544B]">
+                                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium tabular-nums text-neutral-600">
                                     <span
                                       data-stop-time
                                       className={
                                         stop.timeSlot === null
                                           ? 'font-semibold text-[#1F6B49]'
-                                          : 'text-[#43544B]'
+                                          : 'text-neutral-600'
                                       }
                                     >
                                       {stop.timeSlot ?? 'Chưa xếp giờ'}
@@ -551,7 +552,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                       onClick={() =>
                                         setDetailState({ place, timeSlot: stop.timeSlot })
                                       }
-                                      className="text-left text-[17px] sm:text-[18px] font-bold leading-snug text-[#172820] transition-colors hover:text-[#1F6B49] hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
+                                      className="text-left text-[17px] sm:text-[18px] font-bold leading-snug text-neutral-950 transition-colors hover:text-[#1F6B49] hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
                                     >
                                       {place.name}
                                     </button>
@@ -569,7 +570,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                   </div>
 
                                   {/* 3. Concise description */}
-                                  <p className="mt-1 text-[14px] leading-relaxed text-[#43544B] max-w-[60ch]">
+                                  <p className="mt-1 text-[14px] leading-relaxed text-neutral-600 max-w-[60ch]">
                                     {place.shortDesc}
                                   </p>
 
@@ -585,7 +586,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                         disabled={stopIdx === 0}
                                         onClick={() => handleMoveStop(day.dayNumber, stopIdx, -1)}
                                         aria-label={`Đưa ${place.name} lên trên`}
-                                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#172820]/[0.18] bg-[#FBF9F2] px-2.5 py-1 text-xs font-semibold text-[#172820] transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49] disabled:cursor-not-allowed disabled:opacity-35"
+                                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#172820]/[0.18] bg-white px-2.5 py-1 text-xs font-semibold text-neutral-950 transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49] disabled:cursor-not-allowed disabled:opacity-35"
                                       >
                                         <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                                         <span>Lên</span>
@@ -597,7 +598,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                         disabled={stopIdx === day.stops.length - 1}
                                         onClick={() => handleMoveStop(day.dayNumber, stopIdx, 1)}
                                         aria-label={`Đưa ${place.name} xuống dưới`}
-                                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#172820]/[0.18] bg-[#FBF9F2] px-2.5 py-1 text-xs font-semibold text-[#172820] transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49] disabled:cursor-not-allowed disabled:opacity-35"
+                                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-[#172820]/[0.18] bg-white px-2.5 py-1 text-xs font-semibold text-neutral-950 transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49] disabled:cursor-not-allowed disabled:opacity-35"
                                       >
                                         <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                                         <span>Xuống</span>
@@ -609,7 +610,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                         onClick={() =>
                                           openReplacePickerForStop(day.dayNumber, stop.instanceId)
                                         }
-                                        className="min-h-[36px] rounded-lg border border-[#172820]/[0.18] bg-[#FBF9F2] px-3 py-1 text-xs font-semibold text-[#172820] transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49]"
+                                        className="min-h-[36px] rounded-lg border border-[#172820]/[0.18] bg-white px-3 py-1 text-xs font-semibold text-neutral-950 transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49]"
                                       >
                                         Đổi điểm
                                       </button>
@@ -620,7 +621,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                         onClick={() =>
                                           handleRemoveStop(day.dayNumber, stop.instanceId)
                                         }
-                                        className="min-h-[36px] rounded-lg border border-[#7C2D12]/[0.25] bg-[#FBF9F2] px-3 py-1 text-xs font-semibold text-[#7C2D12] transition-colors hover:bg-[#7C2D12]/[0.06]"
+                                        className="min-h-[36px] rounded-lg border border-[#7C2D12]/[0.25] bg-white px-3 py-1 text-xs font-semibold text-[#7C2D12] transition-colors hover:bg-[#7C2D12]/[0.06]"
                                       >
                                         Bỏ
                                       </button>
@@ -672,7 +673,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                                 className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                                               />
                                             ) : (
-                                              <div className="flex h-full w-full items-center justify-center px-3 text-xs font-medium text-[#43544B]">
+                                              <div className="flex h-full w-full items-center justify-center px-3 text-xs font-medium text-neutral-600">
                                                 {place.name}
                                               </div>
                                             )}
@@ -703,7 +704,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                               data-day-plus-btn={day.dayNumber}
                               onClick={() => openAddPickerForDay(day.dayNumber)}
                               aria-label={`Thêm địa điểm vào ${day.title}`}
-                              className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#1F6B49]/[0.50] bg-[#FBF9F2] text-[#1F6B49] transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
+                              className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#1F6B49]/[0.50] bg-white text-[#1F6B49] transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
                             >
                               <Plus className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -711,7 +712,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
 
                           {/* Light handwritten-style note box on the sheet */}
                           <div className="min-w-0 flex-1 rounded-xl border border-dashed border-[#172820]/[0.18] bg-[#F4F0E3]/[0.70] px-4 py-3.5">
-                            <p className="text-[13.5px] font-medium text-[#172820]">
+                            <p className="text-[13.5px] font-medium text-neutral-950">
                               Bạn muốn thêm địa điểm hay chỉnh lịch ngày này không?
                             </p>
                             <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -719,7 +720,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                 type="button"
                                 data-day-add-btn={day.dayNumber}
                                 onClick={() => openAddPickerForDay(day.dayNumber)}
-                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#1F6B49]/[0.40] bg-[#FBF9F2] px-3.5 py-1.5 text-xs font-semibold text-[#1F6B49] whitespace-nowrap transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
+                                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#1F6B49]/[0.40] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1F6B49] whitespace-nowrap transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49]"
                               >
                                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>Thêm địa điểm</span>
@@ -737,7 +738,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                                 className={`min-h-[44px] rounded-lg border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F6B49] ${
                                   isDayEditing
                                     ? 'border-[#1F6B49] bg-[#1F6B49] text-[#FBF9F2]'
-                                    : 'border-[#172820]/[0.20] bg-[#FBF9F2] text-[#172820] hover:border-[#1F6B49] hover:text-[#1F6B49]'
+                                    : 'border-[#172820]/[0.20] bg-white text-neutral-950 hover:border-[#1F6B49] hover:text-[#1F6B49]'
                                 }`}
                               >
                                 {isDayEditing ? 'Xong chỉnh lịch' : 'Chỉnh lịch'}
@@ -753,8 +754,8 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
             </div>
 
             {/* FOOTER WITH ONE PRIMARY USEFUL ACTION ("Dùng lịch này") — NEVER overlaps scroll body */}
-            <footer className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-[#172820]/[0.12] bg-[#FBF9F2] px-5 py-3.5 sm:px-8 sm:py-4">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#43544B]">
+            <footer className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-[#172820]/[0.12] bg-white px-5 py-3.5 sm:px-8 sm:py-4">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-600">
                 {currentPlan ? (
                   <>
                     <span className="tabular-nums font-medium">
@@ -803,10 +804,10 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                     Bản lịch đang thử · Chưa lưu
                   </p>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h2 className="text-[24px] sm:text-[26px] font-bold tracking-[-0.02em] text-[#172820]">
+                    <h2 className="text-[24px] sm:text-[26px] font-bold tracking-[-0.02em] text-neutral-950">
                       {destinationLabel} · {days} ngày
                     </h2>
-                    <span className="text-sm font-medium text-[#43544B] tabular-nums">
+                    <span className="text-sm font-medium text-neutral-600 tabular-nums">
                       {totalStops} điểm ghé {isEdited ? '· từ bản vừa chỉnh' : '· từ lịch mẫu'}
                     </span>
                   </div>
@@ -817,7 +818,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                   onClick={onClose}
                   aria-label="Đóng bản xem trước"
                   disabled={saving}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#43544B] transition-colors hover:bg-[#172820]/[0.06] hover:text-[#172820]"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-neutral-600 transition-colors hover:bg-[#172820]/[0.06] hover:text-neutral-950"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -827,7 +828,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
             <div
               key="planner-preview-body"
               data-planner-preview-body
-              className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 space-y-6"
+              className="flex-1 overflow-y-auto auto-hide-scrollbar px-5 py-6 sm:px-8 space-y-6"
             >
               <div className="rounded-xl border border-[#172820]/[0.14] bg-[#F4F0E3]/[0.80] px-4 py-3 text-sm text-[#2E3F36]">
                 Các địa điểm lấy từ dữ liệu GreenTrip. Bạn có thể quay lại thêm, bỏ hoặc đổi thứ tự. Đăng nhập, chọn ngày bắt đầu rồi mở thẳng lịch trình với các chỉnh sửa này. Giờ trong mẫu chỉ để tham khảo, chưa kiểm tra giờ mở cửa và thời gian di chuyển.
@@ -841,14 +842,14 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                   className="space-y-3 border-t border-[#172820]/[0.12] pt-5 first:border-t-0 first:pt-0"
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <h3 className="text-[17px] font-bold text-[#172820]">{day.title}</h3>
-                    <span className="text-xs font-medium text-[#43544B] tabular-nums">
+                    <h3 className="text-[17px] font-bold text-neutral-950">{day.title}</h3>
+                    <span className="text-xs font-medium text-neutral-600 tabular-nums">
                       {day.stops.length} điểm ghé
                     </span>
                   </div>
 
                   {day.stops.length === 0 ? (
-                    <p className="text-sm text-[#43544B]">Không có điểm nào trong ngày này.</p>
+                    <p className="text-sm text-neutral-600">Không có điểm nào trong ngày này.</p>
                   ) : (
                     <ol className="divide-y divide-[#172820]/[0.10]">
                       {day.stops.map((stop, idx) => {
@@ -864,8 +865,8 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                               {formatStepNumber(idx)}
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-[#172820]">{place.name}</p>
-                              <p className="mt-0.5 text-xs text-[#43544B] tabular-nums">
+                              <p className="text-sm font-semibold text-neutral-950">{place.name}</p>
+                              <p className="mt-0.5 text-xs text-neutral-600 tabular-nums">
                                 {stop.timeSlot ?? 'Chưa xếp giờ'} · {place.category} · {place.city}
                               </p>
                             </div>
@@ -878,13 +879,13 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
               ))}
             </div>
 
-            <footer className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-[#172820]/[0.12] bg-[#FBF9F2] px-5 py-3.5 sm:px-8 sm:py-4">
+            <footer className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-[#172820]/[0.12] bg-white px-5 py-3.5 sm:px-8 sm:py-4">
               <button
                 type="button"
                 data-preview-back-btn
                 disabled={saving}
                 onClick={() => {if (!saving) setScreenView('sheet');}}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#172820]/[0.18] bg-[#FBF9F2] px-4 py-2 text-xs font-semibold text-[#172820] transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49]"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#172820]/[0.18] bg-white px-4 py-2 text-xs font-semibold text-neutral-950 transition-colors hover:border-[#1F6B49] hover:text-[#1F6B49]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Quay lại chỉnh lịch</span>
@@ -919,13 +920,13 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
             }}
             className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-[#172820]/[0.40] p-0 sm:p-6"
           >
-            <div className="flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-t-[20px] sm:rounded-[18px] border border-[#172820]/[0.16] bg-[#FBF9F2] text-[#172820] shadow-2xl">
+            <div className="flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-t-[20px] sm:rounded-[18px] border border-[#172820]/[0.16] bg-white text-neutral-950 shadow-2xl">
               <div className="shrink-0 flex items-start justify-between gap-3 border-b border-[#172820]/[0.12] px-5 py-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#1F6B49]">
                     {pickerTarget.mode === 'add' ? 'Thêm vào lịch' : 'Đổi điểm dừng'}
                   </p>
-                  <h3 className="mt-0.5 text-lg font-bold text-[#172820]">
+                  <h3 className="mt-0.5 text-lg font-bold text-neutral-950">
                     {pickerTarget.mode === 'add'
                       ? `Chọn địa điểm cho Ngày ${pickerTarget.dayNumber}`
                       : `Chọn điểm thay thế cho Ngày ${pickerTarget.dayNumber}`}
@@ -936,7 +937,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                   data-picker-close
                   onClick={() => setPickerTarget(null)}
                   aria-label="Đóng bộ chọn địa điểm"
-                  className="flex h-10 w-10 items-center justify-center rounded-lg text-[#43544B] hover:bg-[#172820]/[0.06] hover:text-[#172820]"
+                  className="flex h-10 w-10 items-center justify-center rounded-lg text-neutral-600 hover:bg-[#172820]/[0.06] hover:text-neutral-950"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -952,7 +953,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       pickerRegion === region
                         ? 'bg-[#1F6B49] text-[#FBF9F2]'
-                        : 'text-[#43544B] hover:bg-[#172820]/[0.06] hover:text-[#172820]'
+                        : 'text-neutral-600 hover:bg-[#172820]/[0.06] hover:text-neutral-950'
                     }`}
                   >
                     {region}
@@ -960,7 +961,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                 ))}
               </div>
 
-              <div className="flex-1 overflow-y-auto divide-y divide-[#172820]/[0.10] px-5">
+              <div className="flex-1 overflow-y-auto auto-hide-scrollbar divide-y divide-[#172820]/[0.10] px-5">
                 {searching && <p role="status" className="py-4 text-sm">Đang tìm địa điểm…</p>}
                 {searchError && <div role="alert" className="py-4 text-sm">{searchError} <button className="underline min-h-11" onClick={() => setSearchRetry(n => n+1)}>Thử lại</button></div>}
                 {!searching && !searchError && !filteredCatalogPlaces.length && <p className="py-4 text-sm">Chưa có địa điểm phù hợp. Thử tên khác trong khu vực đã chọn.</p>}
@@ -984,23 +985,23 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-full w-full items-center justify-center text-xs text-[#43544B]">
+                          <div className="flex h-full w-full items-center justify-center text-xs text-neutral-600">
                             {place.city}
                           </div>
                         )}
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-[#43544B]">
+                        <p className="text-xs font-medium text-neutral-600">
                           {place.city} · {place.category}
                           {alreadyInDay && (
                             <span className="text-[#1F6B49]"> · Đã có trong lịch</span>
                           )}
                         </p>
-                        <p className="mt-0.5 text-sm font-bold text-[#172820] truncate">
+                        <p className="mt-0.5 text-sm font-bold text-neutral-950 truncate">
                           {place.name}
                         </p>
-                        <p className="mt-0.5 text-xs text-[#43544B] line-clamp-1">
+                        <p className="mt-0.5 text-xs text-neutral-600 line-clamp-1">
                           {place.shortDesc}
                         </p>
                       </div>
@@ -1010,7 +1011,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                         data-picker-choose={place.id}
                         disabled={alreadyInDay}
                         onClick={() => handlePickPlace(place)}
-                        className="min-h-[44px] shrink-0 rounded-lg border border-[#1F6B49]/[0.40] bg-[#FBF9F2] px-3 py-1.5 text-xs font-semibold text-[#1F6B49] whitespace-nowrap transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2]"
+                        className="min-h-[44px] shrink-0 rounded-lg border border-[#1F6B49]/[0.40] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F6B49] whitespace-nowrap transition-colors hover:bg-[#1F6B49] hover:text-[#FBF9F2]"
                       >
                         {pickerTarget.mode === 'add' ? '+ Thêm' : 'Chọn đổi'}
                       </button>
@@ -1034,8 +1035,8 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
             }}
             className="absolute inset-0 z-40 flex items-end sm:items-center justify-center bg-[#172820]/[0.45] p-0 sm:p-6"
           >
-            <div className="flex max-h-[86vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] sm:rounded-[18px] border border-[#172820]/[0.16] bg-[#FBF9F2] text-[#172820] shadow-2xl">
-              <div className="flex-1 overflow-y-auto">
+            <div className="flex max-h-[86vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[20px] sm:rounded-[18px] border border-[#172820]/[0.16] bg-white text-neutral-950 shadow-2xl">
+              <div className="flex-1 overflow-y-auto auto-hide-scrollbar">
                 <div
                   className={
                     detailState.place.photos.length >= 2
@@ -1062,7 +1063,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-full w-full items-center justify-center text-xs text-[#43544B]">
+                        <div className="flex h-full w-full items-center justify-center text-xs text-neutral-600">
                           {detailState.place.name}
                         </div>
                       )}
@@ -1074,16 +1075,16 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                   <p className="text-xs font-medium text-[#1F6B49]">
                     {detailState.place.city} · {detailState.place.category}
                   </p>
-                  <h3 className="mt-1 text-xl font-bold tracking-[-0.015em] text-[#172820]">
+                  <h3 className="mt-1 text-xl font-bold tracking-[-0.015em] text-neutral-950">
                     {detailState.place.name}
                   </h3>
-                  <p className="mt-1.5 text-xs text-[#43544B] tabular-nums">
+                  <p className="mt-1.5 text-xs text-neutral-600 tabular-nums">
                     Trong lịch: {detailState.timeSlot ?? 'Chưa xếp giờ'}
                     {detailState.timeSlot === null && (
                       <span> · Gợi ý: {detailState.place.suggestedWindow}</span>
                     )}
                   </p>
-                  <p className="mt-1 text-xs text-[#43544B]">
+                  <p className="mt-1 text-xs text-neutral-600">
                     Địa chỉ: {detailState.place.address}
                   </p>
                   <p className="mt-4 text-[14.5px] leading-relaxed text-[#2C3C34]">
@@ -1092,7 +1093,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
                 </div>
               </div>
 
-              <div className="shrink-0 flex items-center justify-end border-t border-[#172820]/[0.12] bg-[#FBF9F2] px-5 py-3">
+              <div className="shrink-0 flex items-center justify-end border-t border-[#172820]/[0.12] bg-white px-5 py-3">
                 <button
                   type="button"
                   data-place-detail-close

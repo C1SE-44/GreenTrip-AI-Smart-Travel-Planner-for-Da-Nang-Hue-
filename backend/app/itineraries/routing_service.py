@@ -1,18 +1,29 @@
 import logging
 import math
+import hashlib
 from typing import Any
 import httpx
 
 from app.itineraries.schemas import RouteGeometry, RouteStop
+from app.cache import CacheBackend
 
 logger = logging.getLogger(__name__)
 
 # Default public OSRM router endpoint (can be overridden via environment or configuration)
 OSRM_ROUTE_BASE_URL = "https://router.project-osrm.org/route/v1/driving"
-OSRM_TIMEOUT_SECONDS = 7.0
+OSRM_TIMEOUT_SECONDS = 3.5
 
 # In-memory route cache to eliminate repeated OSRM latencies
-_ROUTE_CACHE: dict[str, tuple[RouteGeometry, float, float, bool, str, list[dict[str, float]]]] = {}
+_ROUTE_CACHE = CacheBackend()
+ROUTE_CACHE_TTL_SECONDS = 1800
+FALLBACK_CACHE_TTL_SECONDS = 10
+
+
+def _cache_route(key: str, result: tuple, ttl: int) -> None:
+    _ROUTE_CACHE.set_json(key, {
+        "route": result[0].model_dump(), "distance": result[1], "duration": result[2],
+        "fallback": result[3], "provider": result[4], "legs": result[5],
+    }, ttl)
 
 # Road detour factor to approximate driving distance when straight-line fallback is necessary
 FALLBACK_DETOUR_FACTOR = 1.25
@@ -190,12 +201,16 @@ def compute_route_geometry(
 
     # Check in-memory route cache for instantaneous zero-latency responses (bypass if mocked in tests)
     is_mocked = hasattr(fetch_osrm_json, "assert_called") or "mock" in type(fetch_osrm_json).__name__.lower()
-    cache_key = ";".join(f"{stop.longitude:.5f},{stop.latitude:.5f}" for stop in stops)
-    if not is_mocked and cache_key in _ROUTE_CACHE:
-        cached = _ROUTE_CACHE[cache_key]
-        if return_legs:
-            return cached
-        return cached[0], cached[1], cached[2], cached[3], cached[4]
+    cache_source = osrm_url + "|" + ";".join(f"{stop.longitude:.6f},{stop.latitude:.6f}" for stop in stops)
+    cache_key = "greentrip:routes:v2:" + hashlib.sha256(cache_source.encode()).hexdigest()
+    cached = _ROUTE_CACHE.get_json(cache_key) if not is_mocked else None
+    if cached:
+        try:
+            result = (RouteGeometry.model_validate(cached["route"]), float(cached["distance"]),
+                      float(cached["duration"]), bool(cached["fallback"]), str(cached["provider"]), cached["legs"])
+            return result if return_legs else result[:5]
+        except (KeyError, ValueError, TypeError):
+            logger.warning("Ignoring invalid cached route")
 
     # Format OSRM coordinate string: {lon1},{lat1};{lon2},{lat2};...
     coord_string = ";".join(f"{stop.longitude:.6f},{stop.latitude:.6f}" for stop in stops)
@@ -238,9 +253,7 @@ def compute_route_geometry(
                 "osrm",
                 legs_data,
             )
-            if len(_ROUTE_CACHE) > 1000:
-                _ROUTE_CACHE.clear()
-            _ROUTE_CACHE[cache_key] = full_result
+            _cache_route(cache_key, full_result, ROUTE_CACHE_TTL_SECONDS)
             if return_legs:
                 return full_result
             return full_result[0], full_result[1], full_result[2], full_result[3], full_result[4]
@@ -252,7 +265,7 @@ def compute_route_geometry(
     # Graceful fallback adhering strictly to road corridors when OSRM routing is unavailable
     fb = build_fallback_route(stops)
     fallback_result = (fb[0], fb[1], fb[2], fb[3], fb[4], [])
-    _ROUTE_CACHE[cache_key] = fallback_result
+    _cache_route(cache_key, fallback_result, FALLBACK_CACHE_TTL_SECONDS)
     if return_legs:
         return fallback_result
     return fb

@@ -1,25 +1,27 @@
-import { SmoothSegmentedTabs } from '@/components/ui';
+import { AppSegmentedTrack } from '@/components/ui';
 
 type PlannerMode = 'ideas' | 'itinerary' | 'calendar';
 interface PlannerModeNavigationProps {
   activeMode: PlannerMode;
-  onNavigate: (mode: PlannerMode) => void;
+  onNavigate: (mode: 'itinerary' | 'calendar') => void;
 }
 
 const PLANNER_MODE_OPTIONS = [
-  { id: 'ideas', label: 'Gợi ý địa điểm' },
-  { id: 'itinerary', label: 'Kế hoạch chi tiết' },
-  { id: 'calendar', label: 'Lịch' },
+  { id: 'itinerary', label: 'Danh sách' },
+  { id: 'calendar', label: 'Lịch giờ' },
 ] as const;
 
-/** Three views of the same trip, sharing Explore's SmoothSegmentedTabs navigation. */
+/** Two-way schedule view switcher: Danh sách (itinerary) vs Lịch giờ (calendar). */
 export default function PlannerModeNavigation({ activeMode, onNavigate }: PlannerModeNavigationProps) {
+  const normalizedMode: 'itinerary' | 'calendar' = activeMode === 'calendar' ? 'calendar' : 'itinerary';
   return (
-    <SmoothSegmentedTabs
-      variant="underline"
-      ariaLabel="Chế độ xem Planner"
+    <AppSegmentedTrack
+      fullWidth={false}
+      size="sm"
+      variant="elevated"
+      ariaLabel="Chế độ xem lịch trình"
       className="planner-mode-navigation"
-      value={activeMode}
+      value={normalizedMode}
       onChange={onNavigate}
       options={PLANNER_MODE_OPTIONS}
     />

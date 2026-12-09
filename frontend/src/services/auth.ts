@@ -362,12 +362,22 @@ export function clearAuthSession(): void {
   window.dispatchEvent(new Event('auth-change'));
 }
 
+const currentProfileRequests = new Map<string, Promise<UserProfile>>();
+
 export async function getMe(): Promise<UserProfile> {
   const token = getAccessToken();
   if (!token) {
     throw new ApiError('Chưa đăng nhập', 401);
   }
+  const existing = currentProfileRequests.get(token);
+  if (existing) return existing;
+  const request = fetchCurrentProfile(token);
+  currentProfileRequests.set(token, request);
+  try { return await request; }
+  finally { if (currentProfileRequests.get(token) === request) currentProfileRequests.delete(token); }
+}
 
+async function fetchCurrentProfile(token: string): Promise<UserProfile> {
   const response = await fetch(`${API_BASE_URL}/auth/me`, {
     method: 'GET',
     headers: {
@@ -386,6 +396,7 @@ export async function getMe(): Promise<UserProfile> {
   }
 
   const payload: unknown = await response.json();
+  if (token !== getAccessToken()) throw new ApiError('Phiên đăng nhập đã thay đổi.', 401);
   return parseUserProfile(payload);
 }
 

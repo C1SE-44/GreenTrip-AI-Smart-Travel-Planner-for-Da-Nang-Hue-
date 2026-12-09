@@ -41,11 +41,11 @@ def qa(tmp_path, monkeypatch):
     monkeypatch.setattr(repository, "get_poi_by_id", lambda poi_id: pois.get(poi_id))
     # Never call OSRM, even if a new test forgets to patch the routing provider.
     monkeypatch.setattr(routing_service, "fetch_osrm_json", lambda *_args, **_kwargs: None)
-    routing_service._ROUTE_CACHE.clear()
+    routing_service._ROUTE_CACHE.reset()
     headers = {"Authorization": f"Bearer {create_access_token('g42-a')}"}
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, headers, db, pois
-    routing_service._ROUTE_CACHE.clear()
+    routing_service._ROUTE_CACHE.reset()
 
 
 def post(qa, **payload):

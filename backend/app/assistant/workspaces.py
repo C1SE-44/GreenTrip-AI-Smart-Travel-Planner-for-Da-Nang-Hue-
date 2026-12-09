@@ -120,7 +120,7 @@ def _validate_transport_plan(plan):
             if not isinstance(leg_id, str) or not 1 <= len(leg_id) <= 64 or leg_id in leg_ids:
                 raise ValueError("Transport selection leg IDs must be valid and unique.")
             leg_ids.add(leg_id)
-            if mode not in {"CAR", "PRIVATE_CAR", "TRAIN"}:
+            if mode not in {"CAR", "PRIVATE_CAR", "TRAIN", "MOTORCYCLE", "BUS", "WALKING"}:
                 raise ValueError("Unsupported selected transport mode.")
             if not isinstance(selected_at, str):
                 raise ValueError("Transport selection time is required.")

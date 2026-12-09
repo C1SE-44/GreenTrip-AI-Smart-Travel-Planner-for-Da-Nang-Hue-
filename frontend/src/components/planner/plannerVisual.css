@@ -2,36 +2,36 @@
 /* GreenTrip Planner: unified Explore-aligned workspace + iOS 26 Liquid Glass Map chrome.
    Scoped selectors intentionally outrank utilities on both cold load and HMR. */
 .planner-workspace, .planner-ideas-panel, .planner-ai-panel, [data-planner-surface] {
-  --planner-ink: #20352b;
-  --planner-secondary: #607067;
-  --planner-accent: #2e6a50;
-  --planner-canvas: #f4f7f5;
-  --planner-surface: #fff;
-  --planner-line: #dfe7e1;
-  color: var(--planner-ink);
+  --planner-ink: var(--gt-ink);
+  --planner-secondary: var(--gt-ink-secondary);
+  --planner-accent: var(--gt-accent);
+  --planner-canvas: var(--gt-bg);
+  --planner-surface: var(--gt-surface);
+  --planner-line: var(--gt-border);
+  color: var(--gt-ink);
   font-variant-numeric: tabular-nums;
   font-optical-sizing: auto;
 }
-.planner-workspace.planner-workspace { background: var(--planner-canvas); animation: none; }
-.planner-workspace :is(button,summary,a):focus-visible, [data-planner-surface] :is(button,input,summary):focus-visible { outline: 2px solid var(--planner-accent); outline-offset: 3px; }
+.planner-workspace.planner-workspace { background: var(--gt-bg); animation: none; }
+.planner-workspace :is(button,summary,a):focus-visible, [data-planner-surface] :is(button,input,summary):focus-visible { outline: 2px solid var(--gt-accent); outline-offset: 3px; }
 .planner-workspace button, [data-planner-surface] button { touch-action: manipulation; }
-.planner-workspace button:not(:disabled):active, [data-planner-surface] button:not(:disabled):active { filter: brightness(.96); }
-.planner-workspace [role='menu'] { background: #fff; backdrop-filter: none; border-color: var(--planner-line); box-shadow: 0 12px 32px #20352b16; }
+.planner-workspace button:not(:disabled):active, [data-planner-surface] button:not(:disabled):active { filter: brightness(.97); }
+.planner-workspace [role='menu'] { background: #fff; backdrop-filter: none; border-color: var(--gt-border); box-shadow: 0 12px 32px rgba(10, 10, 10, 0.10); }
 .planner-workspace [role='menu'] button { min-height: 36px; }
 
 /* Identity and editable facts belong together, rather than in competing capsules. */
 .planner-trip-header.planner-trip-header { position: relative; z-index: 30; flex-shrink: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 0 20px; padding: 8px 24px; background: #fff; }
 .planner-header-identity.planner-header-identity { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.planner-back-button.planner-back-button { display: inline-flex; width: 40px; height: 44px; align-items: center; justify-content: center; border-radius: 10px; color: #607067; flex-shrink: 0; }
-.planner-back-button:hover { background: #f0f4f1; }
-.planner-trip-thumbnail { width: 48px; min-height: 48px; align-self: stretch; border-radius: 12px; overflow: hidden; flex-shrink: 0; }
+.planner-back-button.planner-back-button { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 9999px; color: var(--gt-ink-secondary); flex-shrink: 0; }
+.planner-back-button:hover { background: var(--gt-surface-subtle); color: var(--gt-ink); }
+.planner-trip-thumbnail { width: 40px; height: 40px; min-height: 40px; border-radius: 12px; overflow: hidden; flex-shrink: 0; }
 .planner-identity-copy { min-width: 0; }
-.planner-trip-header.planner-trip-header h1 { margin: 0; min-width: 0; font-size: 18px; font-weight: 650; line-height: 22px; letter-spacing: -.35px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-trip-header.planner-trip-header h1 { margin: 0; min-width: 0; font-size: 16px; font-weight: 650; line-height: 21px; letter-spacing: -.02em; color: var(--gt-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planner-header-actions.planner-header-actions { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; }
-.planner-header-actions.planner-header-actions button { border-color: transparent; background: transparent; color: #394b40; box-shadow: none; border-radius: 10px; min-height: 36px; }
-.planner-header-actions.planner-header-actions button[aria-pressed='true'] { background: #eaf2ec; color: #25573f; }
-.planner-header-actions.planner-header-actions button:hover { background: #f1f5f2; }
-.planner-header-actions.planner-header-actions button > span:last-child { border-radius: 6px; }
+.planner-header-actions.planner-header-actions button { border-color: var(--gt-border); background: var(--gt-bg); color: var(--gt-ink); box-shadow: none; border-radius: 9999px; min-height: 36px; height: 36px; }
+.planner-header-actions.planner-header-actions button[aria-pressed='true'] { background: var(--gt-accent); border-color: var(--gt-accent); color: #ffffff; }
+.planner-header-actions.planner-header-actions button:hover { background: var(--gt-surface-subtle); border-color: #d4d4d4; }
+.planner-header-actions.planner-header-actions button[aria-pressed='true']:hover { background: var(--gt-accent-strong); border-color: var(--gt-accent-strong); }
 .planner-trip-facts { display: flex; gap: 0 10px; align-items: center; min-width: 0; flex-wrap: wrap; }
 .planner-trip-fact.planner-trip-fact { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; color: #607067; font-size: 12px; font-weight: 450; white-space: nowrap; border-radius: 6px; }
 button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; text-underline-offset: 4px; }
@@ -39,55 +39,39 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-save-error { color: #a33838; font-size: 12px; }
 
 /* One stable navigation plane, with only local actions at its trailing edge. */
-.planner-mode-row.planner-mode-row { row-gap: 0; column-gap: 12px; padding-top: 0; padding-bottom: 0; background: white; border-bottom: 1px solid #e8ede9; }
-.planner-mode-navigation.planner-mode-navigation { display: flex; gap: 28px; padding: 0; background: none; border-radius: 0; min-width: 0; }
-.planner-mode-navigation.planner-mode-navigation [role='tab'] { position: relative; min-height: 44px; padding: 0; color: #607067; background: none; box-shadow: none; border-radius: 0; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.planner-mode-navigation.planner-mode-navigation [aria-selected='true'] { color: #20352b; font-weight: 650; }
-.planner-mode-navigation [aria-selected='true']::after { position: absolute; content: ''; bottom: 0; left: 0; right: 0; height: 2px; background: #2e6a50; border-radius: 2px; }
-.planner-mode-row.planner-mode-row > .planner-mode-actions > button { border-radius: 10px; min-height: 36px; }
-.planner-mode-row button.bg-\[\#1D1D1F\] { background: #2e6a50; }
+.planner-mode-row.planner-mode-row { row-gap: 8px; column-gap: 12px; padding-top: 8px; padding-bottom: 8px; background: var(--gt-bg); border-bottom: 1px solid var(--gt-border); }
+.planner-mode-row.planner-mode-row > .planner-mode-actions > button { border-radius: 9999px; }
 .planner-context-picker:focus-within { outline: 2px solid #2e6a50; outline-offset: 3px; }
 
 /* Discovery: complete names, deliberate photo framing, no giant card shells. */
-.planner-list-pane.planner-list-pane { background: #fff; padding-top: 24px; }
-.planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child h2 { font-size: 23px; line-height: 30px; letter-spacing: -.5px; font-weight: 650; }
-.planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child p { margin-top: 5px; font-size: 13px; line-height: 20px; color: #607067; }
-.planner-recommendation-grid.planner-recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,230px),1fr)); align-items: stretch; gap: 24px 16px; }
-.planner-poi-card.planner-poi-card { border: 1px solid #e6ece7; border-radius: 16px; box-shadow: none; background: #fff; padding: 6px; }
-.planner-poi-card.planner-poi-card:hover { box-shadow: 0 5px 18px #20352b0b; border-color: #cad9ce; }
-.planner-poi-photo.planner-poi-photo { border-radius: 11px; min-height: 0; max-height: 164px; aspect-ratio: 1.6; }
-.planner-poi-caption.planner-poi-caption { padding: 12px 8px 4px; }
-.planner-poi-title.planner-poi-title { display: block; overflow: visible; white-space: normal; font-size: 15px; line-height: 21px; font-weight: 600; color: #20352b; min-height: 42px; -webkit-line-clamp: unset; }
-.planner-poi-caption.planner-poi-caption p { color: #607067; font-size: 12px; line-height: 18px; }
-.planner-poi-caption.planner-poi-caption .planner-poi-cost { color: #20352b; font-size: 13px; }
-.planner-poi-actions.planner-poi-actions { padding: 8px; gap: 6px; }
-.planner-poi-actions.planner-poi-actions button { min-height: 36px; border-radius: 9px; font-size: 12px; }
-.planner-poi-actions.planner-poi-actions button:last-child:not(:disabled) { background: #eaf3ed; color: #25573f; }
-.planner-poi-actions.planner-poi-actions button:last-child:hover:not(:disabled) { background: #2e6a50; color: white; }
-
-/* Each day is a chapter; monetary/environmental summaries are subordinate. */
-.planner-workspace .planner-day-toolbar { align-self: flex-start; width: fit-content; max-width: 100%; margin-bottom: 8px; padding: 0 0 4px; border-bottom: 0; }
-.planner-workspace .planner-day-toolbar > div:first-child > div:first-child { gap: 4px; padding-block: 0; }
-.planner-workspace .planner-day-toolbar > div:first-child > div:last-child { background: linear-gradient(to left,#fff,transparent); }
-.planner-list-pane.planner-list-pane:has(.planner-day-toolbar) { padding-top: 12px; }
-.planner-workspace .planner-day-toolbar + div { margin-top: 0; }
-.planner-workspace [aria-label='Chọn nhanh ngày'] button { border: 0; border-radius: 7px; background: transparent; box-shadow: none; min-height: 36px; padding-inline: 10px; color: #607067; }
-.planner-workspace [aria-label='Chọn nhanh ngày'] button[aria-pressed='true'] { background: #eaf2ec; color: #25573f; }
-.planner-workspace [aria-label='Chọn nhanh ngày'] button span + span { display: none; }
+.planner-list-pane.planner-list-pane { background: var(--gt-bg); }
+.planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child h2 { font-size: 20px; line-height: 26px; letter-spacing: -.02em; font-weight: 650; }
+.planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child p { margin-top: 4px; font-size: 12.5px; line-height: 18px; color: var(--gt-ink-secondary); }
+.planner-recommendation-grid.planner-recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); align-items: stretch; gap: 14px; }
+.planner-poi-card.planner-poi-card { border: 1px solid var(--gt-border); border-radius: 16px; box-shadow: none; background: var(--gt-bg); padding: 10px; }
+.planner-poi-card.planner-poi-card:hover { box-shadow: 0 4px 16px rgba(10, 10, 10, 0.05); border-color: #d4d4d4; }
+.planner-poi-photo.planner-poi-photo { border-radius: 12px; min-height: 0; max-height: 164px; aspect-ratio: 1.6; }
+.planner-poi-caption.planner-poi-caption { padding: 8px 2px 4px; }
+.planner-poi-title.planner-poi-title { font-size: 13.5px; line-height: 18.5px; font-weight: 600; color: var(--gt-ink); min-height: 37px; }
+.planner-poi-caption.planner-poi-caption p { color: var(--gt-ink-secondary); font-size: 12px; line-height: 17px; }
+.planner-poi-caption.planner-poi-caption .planner-poi-cost { color: var(--gt-ink); font-size: 12.5px; }
+.planner-poi-actions.planner-poi-actions { padding: 6px 0 0; gap: 6px; border-top: 1px solid var(--gt-border-subtle); }
 .planner-day-title.planner-day-title { display: grid; gap: 2px; }
 .planner-day-title.planner-day-title > span:first-child { font-size: 12px; line-height: 18px; letter-spacing: .04em; color: #607067; font-weight: 550; text-transform: uppercase; }
 .planner-day-title.planner-day-title > span:nth-child(2) { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.4px; color: #20352b; }
 .planner-day-title.planner-day-title > span:last-child:not(:first-child) { font-size: 12px; font-weight: 450; line-height: 18px; color: #607067; letter-spacing: 0; }
 .planner-day-metrics { position: relative; font-size: 12px; color: #607067; }
 .planner-day-metrics > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 6px; }
-.planner-day-metrics > summary::after { content: '⌄'; }
+.planner-day-metrics > summary { list-style: none; }
+.planner-day-metrics > summary::-webkit-details-marker { display: none; }
+.planner-day-metrics[open] > summary svg { transform: rotate(180deg); }
 .planner-day-metrics-content { position: absolute; right: 0; z-index: 25; min-width: 230px; padding: 16px; margin-top: 4px; border: 1px solid #dfe7e1; border-radius: 12px; background: white; box-shadow: 0 8px 28px #20352b14; display: flex; flex-wrap: wrap; gap: 8px; }
 .planner-day-timeline.planner-day-timeline { padding-left: 0; margin-top: 12px; }
 .planner-stop-card.planner-stop-card { border: 1px solid transparent; border-radius: 12px; background: #fff; box-shadow: none; gap: 16px; min-height: 96px; padding: 12px; }
 .planner-stop-card.planner-stop-card:hover { background: #f6f9f7; box-shadow: none; }
 .planner-stop-card.planner-stop-card[data-selected='true'] { border-color: #a7c1ae; background: #f0f6f2; box-shadow: none; }
 .planner-stop-card.planner-stop-card > div:first-child { width: 76px; height: 76px; }
-.planner-stop-number.planner-stop-number { top: 4px; left: 4px; background: #fff; color: #20352b; border-radius: 5px; box-shadow: none; --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; }
+.planner-stop-number.planner-stop-number { top: 3px; left: 3px; background: var(--gt-ink); color: #ffffff; border-radius: 9999px; box-shadow: none; --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; }
 .planner-stop-title.planner-stop-title { font-size: 15px; line-height: 21px; font-weight: 600; white-space: normal; }
 .planner-stop-card.planner-stop-card p { font-size: 12px; line-height: 18px; color: #607067; }
 .planner-stop-actions.planner-stop-actions { align-self: start; }
@@ -120,19 +104,19 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-calendar-event[data-compact='true'] .planner-event-title { margin-top: 1px; -webkit-line-clamp: 1; }
 
 /* Supporting surfaces share reading hierarchy and explicit dismissal. */
-.planner-ideas-panel.planner-ideas-panel { background: #f4f7f5; }
-.planner-ideas-panel.planner-ideas-panel > header, .planner-ideas-panel.planner-ideas-panel > footer { background: white; padding: 20px 24px; border-color: #e7ede8; }
-.planner-ideas-panel.planner-ideas-panel h2 { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.3px; }
-.planner-ideas-panel.planner-ideas-panel > header p { margin-top: 6px; line-height: 19px; color: #607067; }
-.planner-ideas-panel.planner-ideas-panel article { border: 0; padding: 16px; border-radius: 12px; box-shadow: none; align-items: start; }
+.planner-ideas-panel.planner-ideas-panel { background: var(--gt-bg); }
+.planner-ideas-panel.planner-ideas-panel > header, .planner-ideas-panel.planner-ideas-panel > footer { background: white; padding: 16px 20px; border-color: var(--gt-border); }
+.planner-ideas-panel.planner-ideas-panel h2 { font-size: 18px; line-height: 24px; font-weight: 650; letter-spacing: -.02em; }
+.planner-ideas-panel.planner-ideas-panel > header p { margin-top: 4px; line-height: 18px; color: var(--gt-ink-secondary); }
+.planner-ideas-panel.planner-ideas-panel article { border: 1px solid var(--gt-border); padding: 12px; border-radius: 16px; box-shadow: none; align-items: start; }
 .planner-idea-title.planner-idea-title { font-size: 14px; line-height: 20px; font-weight: 600; white-space: normal; }
-.planner-idea-photo.planner-idea-photo { width: 64px; height: 72px; border-radius: 9px; }
+.planner-idea-photo.planner-idea-photo { width: 64px; height: 64px; border-radius: 12px; }
 .planner-ideas-panel.planner-ideas-panel article > div:last-child { flex-direction: column; }
-.planner-ideas-panel.planner-ideas-panel footer > button { border-radius: 10px; font-size: 13px; }
-.planner-ideas-panel.planner-ideas-panel footer > button:first-child { background: #2e6a50; min-height: 44px; }
-.planner-pane-heading.planner-pane-heading { background: #f4f7f5; padding: 16px 20px; }
-.planner-pane-heading.planner-pane-heading button { border-radius: 10px; box-shadow: none; background: white; border-color: #e0e8e2; }
-.planner-ai-panel.planner-ai-panel { background: #f4f7f5; }
+.planner-ideas-panel.planner-ideas-panel footer > button { border-radius: 9999px; font-size: 13px; }
+.planner-ideas-panel.planner-ideas-panel footer > button:first-child { background: var(--gt-accent); min-height: 40px; }
+.planner-pane-heading.planner-pane-heading { background: var(--gt-bg); padding: 8px 16px; min-height: 48px; border-bottom: 1px solid var(--gt-border); }
+.planner-pane-heading.planner-pane-heading button { border-radius: 9999px; box-shadow: none; background: white; border-color: var(--gt-border); }
+.planner-ai-panel.planner-ai-panel { background: var(--gt-bg); }
 .planner-ai-welcome.planner-ai-welcome { align-items: start; text-align: left; padding: 24px 20px; }
 .planner-ai-welcome.planner-ai-welcome > div:first-child { box-shadow: none; border: 0; background: #e3eee6; color: #2e6a50; }
 .planner-ai-welcome.planner-ai-welcome h4 { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.5px; }
@@ -141,15 +125,15 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-ai-panel.planner-ai-panel textarea { background: white; border-color: #dfe7e1; font-size: 14px; }
 
 /* Settings: the button owns the hit area, its spans own the track and thumb. */
-[data-planner-surface='customization'] > section { background: #f4f7f5; border: 0; }
+[data-planner-surface='customization'] > section { background: #F5F5F7; border: 0; }
 [data-planner-surface='customization'] > section > div:first-child { padding: 24px; background: white; border-color: #e5ece6; }
 [data-planner-surface='customization'] h3 { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.3px; }
 [data-planner-surface='customization'] > section > div:nth-child(2) { padding: 24px; }
-[data-planner-surface='customization'] > section > div:nth-child(2) > div.space-y-2\.5 { background: white; border-radius: 14px; padding: 16px; }
-[data-planner-surface='customization'] button { min-height: 36px; }
-[data-planner-surface='customization'] [role='group'] { border-radius: 10px; background: #f0f3f1; padding: 3px; }
-[data-planner-surface='customization'] [role='group'] button { border-radius: 8px; }
+[data-planner-surface='customization'] button { min-height: 34px; border-radius: 9999px; }
+[data-planner-surface='customization'] [role='group'] { border-radius: 9999px; background: var(--gt-surface-subtle); padding: 3px; }
+[data-planner-surface='customization'] [role='group'] button { border-radius: 9999px; }
 .planner-setting-toggles { margin-top: 12px; }
+[data-planner-surface='customization'] button.gt-info-button { min-height: 28px; height: 28px; width: 28px; }
 .planner-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: 13px; color: #394b40; }
 .planner-switch.planner-switch { display: inline-flex; align-items: center; justify-content: center; width: 48px; min-width: 48px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; border-radius: 10px; cursor: pointer; }
 .planner-switch-track { display: block; position: relative; width: 42px; height: 26px; border-radius: 20px; background: #c4cec7; transition: background-color 120ms ease-out; }
@@ -229,17 +213,17 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-calendar-event[data-short='true'] .planner-event-title { -webkit-line-clamp: 2; font-size: 13px; line-height: 16px; margin-top: 2px; }
 .planner-calendar-event[data-short='true'] .planner-event-time { line-height: 14px; }
 .planner-calendar-event[data-compact='true'] .planner-event-title { -webkit-line-clamp: 1; font-size: 12px; line-height: 16px; margin-top: 1px; }
-[data-planner-surface='customization'] button[aria-pressed='true'] { background: #e8f1eb; color: #25573f; box-shadow: none; }
-[data-planner-surface='customization'] section > div:last-child > button { background: #2e6a50; color: white; border-radius: 10px; }
+[data-planner-surface='customization'] button[aria-pressed='true'] { background: #ffffff; color: var(--gt-ink); box-shadow: 0 1px 3px rgba(10, 10, 10, 0.08); }
+[data-planner-surface='customization'] section > div:last-child > button { background: var(--gt-ink); color: white; border-radius: 9999px; }
 
 .planner-workspace .text-\[\#86868B\], [data-planner-surface] .text-\[\#86868B\] { color: #607067; }
 
 [data-planner-surface='parameters'] { background: #20352b55; backdrop-filter: none; }
 [data-planner-surface='parameters'] > div { border-radius: 18px; border-color: #dfe7e1; box-shadow: 0 16px 56px #20352b24; }
-[data-planner-surface='parameters'] button { min-height: 36px; border-radius: 9px; }
+[data-planner-surface='parameters'] button { min-height: 36px; border-radius: 9999px; }
 [data-planner-surface='parameters'] button[aria-label^='Đóng'] { min-height: 40px; min-width: 40px; }
-[data-planner-surface='parameters'] .font-light { font-weight: 400; color: #607067; }
-[data-planner-surface='parameters'] button.bg-black { background: #2e6a50; }
+[data-planner-surface='parameters'] .font-light { font-weight: 400; color: var(--gt-ink-secondary); }
+[data-planner-surface='parameters'] button.bg-black { background: var(--gt-ink); }
 @media (max-width: 479px) { [data-planner-surface='parameters'] > div { margin-inline: 0; padding: 20px; } [data-planner-surface='parameters'] button { min-height: 44px; } }
 
 
@@ -247,9 +231,9 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 [data-planner-map-shell='itinerary'] > div:first-child { padding-top: 12px; }
 [data-planner-map-shell='itinerary'] > div:first-child > div { border-radius: 14px; box-shadow: none; }
 .planner-map-toolbar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px; background: #fff; border-bottom: 1px solid #e8ede9; flex-shrink: 0; }
-.planner-map-scope { display: inline-flex; align-items: center; min-width: 0; gap: 0; margin-right: auto; }
+.planner-map-scope { position: relative; display: inline-flex; align-items: center; min-width: 0; gap: 0; margin-right: auto; }
 .planner-map-toolbar button, .planner-map-toolbar select { min-height: 36px; font-size: 12px; color: #20352b; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
-.planner-map-scope button { display: inline-flex; width: 28px; align-items: center; justify-content: center; }
+/* map day filter trigger styled via .planner-map-scope-trigger */
 .planner-map-scope select { max-width: 118px; padding-inline: 2px; font-weight: 600; }
 .planner-map-toolbar button:disabled { opacity: .3; cursor: default; }
 .planner-map-toolbar button:not(:disabled):hover, .planner-map-toolbar select:hover { background: #f0f5f1; }
@@ -270,7 +254,7 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 [data-planner-map-shell='itinerary'] button[aria-label='Toggle visible items'] { top: auto; bottom: 224px; right: 14px; }
 [data-planner-map-shell='itinerary'] .planner-map-canvas button[aria-label='Your location'] { margin-bottom: 0; }
 @media (max-width: 1023px) { .planner-map-toolbar { min-height: 56px; } .planner-map-toolbar button, .planner-map-toolbar select { min-height: 40px; } }
-@media (max-width: 479px) { .planner-map-toolbar { gap: 4px; padding-inline: 6px; } .planner-map-scope button { width: 24px; } .planner-map-scope select { max-width: 106px; } .planner-map-view button { padding-inline: 6px; } }
+@media (max-width: 479px) { .planner-map-toolbar { gap: 4px; padding-inline: 6px; } .planner-map-view button { padding-inline: 6px; } }
 
 @media (max-width: 1023px) { .planner-mode-row.planner-mode-row > .planner-mode-actions > button { min-height: 40px; } }
 
@@ -320,7 +304,6 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-calendar-heading.planner-calendar-heading { padding-block: 16px; }
 /* Navigation stays dominant; existing schedule/customization actions form one quieter group. */
 .planner-mode-row.planner-mode-row > .planner-mode-actions > button { min-height: 36px; }
-.planner-mode-row.planner-mode-row button.bg-\[\#1D1D1F\] { background: #eef4ef; color: #25573f; }
 @media (max-width: 1023px) {
   .planner-calendar-workspace { flex-direction: column; }
   .planner-calendar-schedule { min-height: 180px; }
@@ -416,50 +399,38 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
   outline: none;
 }
 
-/* 2. Refined Semantic Tokens across all 3 Planner modes */
+/* 2. Unified Neutral Semantic Tokens across all Planner modes */
 .planner-workspace, .planner-ideas-panel, .planner-ai-panel, [data-planner-surface] {
-  --planner-ink: #18241e;
-  --planner-secondary: #5a6b62;
-  --planner-accent: #1f6b4e;
-  --planner-accent-soft: #ebf4ef;
-  --planner-canvas: #f5f7f6;
-  --planner-surface: #ffffff;
-  --planner-line: #e5eae7;
+  --planner-ink: var(--gt-ink);
+  --planner-secondary: var(--gt-ink-secondary);
+  --planner-accent: var(--gt-accent);
+  --planner-accent-soft: var(--gt-accent-soft);
+  --planner-canvas: var(--gt-bg);
+  --planner-surface: var(--gt-surface);
+  --planner-line: var(--gt-border);
 }
 
 /* 3. Desktop Unified Top Chrome & Mode Bar */
 @media (min-width: 1024px) {
   .planner-trip-header.planner-trip-header {
-    padding: 8px 20px;
-    border-bottom: 1px solid #eef2ef;
+    padding: 8px 24px;
+    border-bottom: 1px solid var(--gt-border-subtle);
   }
   .planner-trip-thumbnail {
     width: 40px;
     min-height: 40px;
     height: 40px;
-    border-radius: 10px;
+    border-radius: 12px;
   }
   .planner-trip-header.planner-trip-header h1 {
-    font-size: 17px;
+    font-size: 16px;
     line-height: 21px;
     letter-spacing: -0.02em;
   }
   .planner-mode-row.planner-mode-row {
-    min-height: 46px;
+    min-height: 52px;
     padding-inline: 24px;
-    border-bottom: 1px solid var(--planner-line);
-  }
-  .planner-mode-navigation.planner-mode-navigation {
-    gap: 24px;
-  }
-  .planner-mode-navigation.planner-mode-navigation [role='tab'] {
-    min-height: 44px;
-    font-size: 13px;
-    letter-spacing: -0.005em;
-  }
-  .planner-mode-navigation [aria-selected='true']::after {
-    height: 2px;
-    background: var(--planner-accent);
+    border-bottom: 1px solid var(--gt-border);
   }
 
   /* 4. Seamless Integrated Desktop Split-Pane Map Frame (Suggestions, Itinerary, Calendar) */
@@ -483,21 +454,10 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
     border-bottom: 1px solid var(--planner-line);
   }
   .planner-map-scope {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-  }
-  .planner-map-scope select {
-    height: 32px;
-    min-height: 32px;
-    line-height: 32px;
-    padding: 0 6px;
-    vertical-align: middle;
-  }
-  .planner-map-scope button {
-    height: 32px;
-    min-height: 32px;
-    width: 28px;
+    margin-right: auto;
   }
   .planner-map-overview-summary,
   .planner-route-canvas .absolute.left-3.top-3 {
@@ -536,10 +496,9 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
     color: var(--planner-accent);
   }
 
-  /* 5. Suggestions (Gợi ý địa điểm): Crisp 2-Column Editorial Photo Grid */
+  /* 5. Left List Pane Base */
   .planner-list-pane.planner-list-pane {
-    padding: 20px 28px 28px;
-    border-right: 1px solid var(--planner-line);
+    padding: 0;
   }
   .planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child h2 {
     font-size: 20px;
@@ -548,138 +507,102 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
   }
   .planner-recommendation-grid.planner-recommendation-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 14px;
   }
   .planner-poi-card.planner-poi-card {
-    border: 1px solid var(--planner-line);
-    border-radius: 14px;
-    padding: 0;
+    border: 1px solid var(--gt-border);
+    border-radius: 16px;
+    padding: 10px;
+    background: var(--gt-bg);
     overflow: hidden;
-    transition: border-color 140ms ease, box-shadow 160ms ease, transform 160ms ease;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
   }
   .planner-poi-card.planner-poi-card:hover {
-    border-color: #b7cec1;
-    box-shadow: 0 8px 22px rgba(24, 36, 30, 0.07);
-    transform: translateY(-1px);
+    border-color: #d4d4d4;
+    box-shadow: 0 4px 16px rgba(10, 10, 10, 0.05);
   }
   .planner-poi-photo.planner-poi-photo {
-    border-radius: 0;
-    aspect-ratio: 16 / 10;
-    max-height: 184px;
-    min-height: 140px;
+    border-radius: 12px;
+    aspect-ratio: 16 / 9;
+    max-height: 164px;
+    min-height: 112px;
   }
   .planner-poi-caption.planner-poi-caption {
-    padding: 12px 14px 4px;
+    padding: 10px 2px 4px;
   }
   .planner-poi-title.planner-poi-title {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
-    font-size: 14.5px;
-    line-height: 20px;
+    font-size: 14px;
+    line-height: 19px;
     letter-spacing: -0.01em;
-    min-height: 0;
-    color: var(--planner-ink);
+    min-height: 38px;
+    color: var(--gt-ink);
   }
   .planner-poi-caption.planner-poi-caption .planner-poi-cost {
     margin-top: 4px;
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--planner-ink);
+    color: var(--gt-ink);
   }
   .planner-poi-actions.planner-poi-actions {
-    padding: 8px 14px 12px;
-    border-top: 1px solid #f2f5f3;
-    margin-top: 8px;
-  }
-  .planner-poi-actions.planner-poi-actions button {
-    min-height: 32px;
-    border-radius: 8px;
-    font-size: 12px;
+    padding: 6px 0 0;
+    border-top: 1px solid var(--gt-border-subtle);
+    margin-top: auto;
   }
 
-  /* 6. Detailed Itinerary (Kế hoạch chi tiết): Balanced Day Nav + Editorial Timeline */
-  .planner-list-pane.planner-list-pane:has(.planner-day-toolbar) {
-    padding-top: 16px;
-  }
-  .planner-workspace .planner-day-toolbar {
-    margin-bottom: 14px;
-    padding: 3px;
-    background: #f1f4f2;
-    border-radius: 11px;
-    max-width: 720px;
-  }
-  .planner-workspace .planner-day-toolbar > div:first-child > div:last-child {
-    background: linear-gradient(to left, #f1f4f2, transparent);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button {
-    min-height: 32px;
-    padding-inline: 11px;
-    border-radius: 8px;
-    font-size: 12.5px;
-    font-weight: 550;
-    color: var(--planner-secondary);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button:hover {
-    color: var(--planner-ink);
-    background: rgba(255, 255, 255, 0.6);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button[aria-pressed='true'] {
-    background: #ffffff;
-    color: var(--planner-accent);
-    font-weight: 650;
-    box-shadow: 0 1px 3px rgba(24, 36, 30, 0.08);
-  }
+  /* 6. Detailed Itinerary: Editorial Timeline */
   .planner-day-title.planner-day-title > span:first-child {
-    font-size: 11px;
-    letter-spacing: 0.05em;
-    color: var(--planner-accent);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    color: var(--gt-accent);
   }
   .planner-day-title.planner-day-title > span:nth-child(2) {
-    font-size: 20px;
-    line-height: 26px;
-    letter-spacing: -0.025em;
+    font-size: 16px;
+    line-height: 22px;
+    letter-spacing: -0.02em;
   }
   .planner-day-timeline.planner-day-timeline {
-    max-width: 720px;
-    margin-top: 10px;
+    max-width: 760px;
+    margin-top: 8px;
   }
   .planner-stop-card.planner-stop-card {
-    border: 1px solid #edf1ee;
-    border-radius: 14px;
+    border: 1px solid var(--gt-border);
+    border-radius: 16px;
     padding: 10px 12px;
-    min-height: 84px;
-    gap: 14px;
-    transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    min-height: 64px;
+    gap: 12px;
+    transition: background-color 140ms ease, border-color 140ms ease;
   }
   .planner-stop-card.planner-stop-card:hover {
-    background: #f8fbf9;
-    border-color: #d4e2d9;
+    background: var(--gt-surface-hover);
+    border-color: #d4d4d4;
   }
   .planner-stop-card.planner-stop-card[data-selected='true'] {
-    border-color: #8ab49d;
-    background: var(--planner-accent-soft);
+    border-color: #6ee7b7;
+    background: var(--gt-accent-soft);
   }
   .planner-stop-card.planner-stop-card > div:first-child {
-    width: 68px;
-    height: 68px;
+    width: 52px;
+    height: 52px;
   }
   .planner-stop-number.planner-stop-number {
-    top: 4px;
-    left: 4px;
-    background: rgba(24, 36, 30, 0.88);
+    top: 3px;
+    left: 3px;
+    background: var(--gt-ink);
     color: #ffffff;
-    border-radius: 6px;
-    font-size: 11px;
+    border-radius: 9999px;
+    font-size: 10px;
     font-weight: 700;
   }
   .planner-travel-connector.planner-travel-connector {
-    margin: 0 0 0 44px;
-    padding: 4px 0 4px 20px;
-    border-left: 1.5px solid #dbe6df;
-    font-size: 12px;
-    color: var(--planner-secondary);
+    margin: 0 0 0 36px;
+    padding: 2px 0 2px 16px;
+    border-left: 1px solid var(--gt-border);
+    font-size: 11.5px;
+    color: var(--gt-ink-secondary);
   }
 
   /* 7. Calendar (Lịch): Compact macOS Calendar Density (56px/h, 48px Header, Tinted Cards) */
@@ -829,62 +752,15 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
    NEVER on opaque content cards. Preserves Chromium Leaflet tile-seam fix.
    ============================================================================ */
 @media (min-width: 1024px) {
-  /* 1. iOS 26 / macOS Tahoe Segmented Capsule Mode Switcher */
-  .planner-mode-navigation.planner-mode-navigation {
-    gap: 2px;
-    padding: 3px;
-    margin-block: 4px;
-    background: rgba(24, 36, 30, 0.055);
-    border: 1px solid rgba(24, 36, 30, 0.05);
-    border-radius: 999px;
-  }
-  .planner-mode-navigation.planner-mode-navigation [role='tab'] {
-    min-height: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--planner-secondary);
-    transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 100ms ease-out;
-  }
-  .planner-mode-navigation.planner-mode-navigation [role='tab']:hover {
-    color: var(--planner-ink);
-  }
-  .planner-mode-navigation.planner-mode-navigation [role='tab']:active {
-    transform: scale(0.97);
-  }
-  .planner-mode-navigation.planner-mode-navigation [aria-selected='true'] {
-    background: #ffffff;
-    color: var(--planner-ink);
-    font-weight: 600;
-    box-shadow: 0 1px 4px rgba(24, 36, 30, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  }
-  .planner-mode-navigation [aria-selected='true']::after {
-    display: none;
-  }
-
-  /* Tactile pointer-down feedback across functional buttons */
+  /* 1. Desktop Calendar Header & Action Pill Alignment (No Legacy Mode-Track Override) */
   .planner-workspace .planner-mode-actions > button,
-  .planner-workspace .planner-header-actions button,
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button,
-  .planner-poi-actions.planner-poi-actions button {
-    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 100ms ease-out;
+  .planner-workspace .planner-header-actions button {
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 100ms ease-out;
   }
   .planner-workspace .planner-mode-actions > button:not(:disabled):active,
-  .planner-workspace .planner-header-actions button:not(:disabled):active,
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button:not(:disabled):active,
-  .planner-poi-actions.planner-poi-actions button:not(:disabled):active {
-    transform: scale(0.96);
+  .planner-workspace .planner-header-actions button:not(:disabled):active {
+    transform: scale(0.97);
     filter: none;
-  }
-  .planner-workspace .planner-day-toolbar {
-    border-radius: 999px;
-    padding: 3px 4px;
-    background: rgba(24, 36, 30, 0.045);
-    border: 1px solid rgba(24, 36, 30, 0.05);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button {
-    border-radius: 999px;
   }
 
   /* 2. Full-Bleed Apple Maps Canvas + Floating Regular Liquid Glass Toolbars */
@@ -1034,14 +910,14 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
   .planner-leg-editor,
   .planner-calendar-event-detail {
     border-radius: 18px;
-    background: rgba(255, 255, 255, 0.84);
-    -webkit-backdrop-filter: blur(28px) saturate(185%);
-    backdrop-filter: blur(28px) saturate(185%);
-    border: 1px solid rgba(255, 255, 255, 0.80);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 16px 44px rgba(24, 36, 30, 0.16);
+    background: rgba(255, 255, 255, 0.97);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 14px 40px rgba(15, 23, 42, 0.14);
   }
   [data-planner-surface='customization'] > section {
-    background: rgba(245, 247, 246, 0.86);
+    background: #F5F5F7;
     -webkit-backdrop-filter: blur(28px) saturate(175%);
     backdrop-filter: blur(28px) saturate(175%);
     border-left: 1px solid rgba(255, 255, 255, 0.72);
@@ -1102,178 +978,382 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 
 
 /* ============================================================================
-   UNIFIED GREENTRIP DESIGN SYSTEM (Explore DNA + Taste Skill + Liquid Glass)
-   Pilot across the 3 Planner tabs; preserves Leaflet tile-seam fix & a11y.
+   UNIFIED APPLE macOS TAHOE + TASTE-SKILL EDITORIAL PLANNER (Zero-Shift)
+   Clean alabaster canvas (#F5F5F7), frosted 60px top bar, floating inset
+   surfaces, borderless editorial POI cards, Liquid Glass floating Map chrome.
    ============================================================================ */
 .planner-workspace, .planner-ideas-panel, .planner-ai-panel, [data-planner-surface] {
   --planner-ink: var(--gt-ink);
   --planner-secondary: var(--gt-ink-secondary);
   --planner-accent: var(--gt-accent);
   --planner-accent-soft: var(--gt-accent-soft);
-  --planner-canvas: var(--gt-bg);
+  --planner-canvas: #f5f5f7;
   --planner-surface: var(--gt-surface);
-  --planner-line: var(--gt-border);
+  --planner-line: rgba(0, 0, 0, 0.055);
   color: var(--gt-ink);
 }
 .planner-workspace.planner-workspace {
-  background: var(--gt-bg);
+  background: #f5f5f7;
+  overflow: hidden;
+}
+@media screen {
+  html:has(.planner-workspace),
+  body:has(.planner-workspace) {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 
-/* 1. Mode Navigation: Exact Explore SmoothSegmentedTabs (underline) parity */
-.planner-mode-row.planner-mode-row {
-  background: var(--gt-bg);
-  border-bottom: 1px solid var(--gt-border-subtle);
-}
-.planner-mode-navigation.planner-mode-navigation {
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  margin-block: 0 !important;
-  gap: 24px !important;
-}
-.planner-mode-navigation.planner-mode-navigation .gt-tab-btn[role='tab'] {
-  min-height: 42px;
-  padding: 4px 2px 10px;
-  border-radius: 0;
-  background: transparent;
+/* 1. Unified 60px Frosted Top Chrome (Desktop 3-Column, 0px Horizontal Shift) */
+.planner-header-actions.planner-header-actions button {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 9999px;
   box-shadow: none;
-  font-size: 13px;
+}
+.planner-header-actions.planner-header-actions button:not([aria-pressed='true']):not([aria-describedby='smart-schedule-help']):not([aria-expanded='true']):not([aria-label^='Thông báo']) {
+  border-color: transparent;
+  background: transparent;
   color: var(--gt-ink-secondary);
-  font-weight: 500;
 }
-.planner-mode-navigation.planner-mode-navigation .gt-tab-btn[role='tab']:hover {
+.planner-header-actions.planner-header-actions button:not([aria-pressed='true']):not([aria-describedby='smart-schedule-help']):hover {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: transparent;
   color: var(--gt-ink);
-  background: transparent;
 }
-.planner-mode-navigation.planner-mode-navigation .gt-tab-btn[aria-selected='true'] {
-  color: var(--gt-ink);
-  font-weight: 650;
-  background: transparent;
-  box-shadow: none;
+.planner-header-actions.planner-header-actions button[aria-describedby='smart-schedule-help'] {
+  background: #0a0a0a;
+  border-color: #0a0a0a;
+  color: #ffffff;
 }
-.planner-mode-navigation.planner-mode-navigation [aria-selected='true']::after {
-  display: none !important;
+.planner-header-actions.planner-header-actions button[aria-describedby='smart-schedule-help']:hover {
+  background: #262626;
+  border-color: #262626;
+  color: #ffffff;
+}
+.planner-header-actions.planner-header-actions button[aria-controls='itinerary-advanced-options'][aria-expanded='true'] {
+  background: var(--gt-accent-soft);
+  border-color: transparent;
+  color: var(--gt-accent-strong);
 }
 
-/* 2. Explore-Style Borderless Photo-First POI Cards in Suggestions */
-.planner-poi-card.planner-poi-card {
-  border: 0 !important;
-  border-radius: 0 !important;
-  padding: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  transform: none !important;
+/* 1b. Floating White Stop Cards across all viewports (Taste-Skill hover physics + zero border shift) */
+.planner-stop-card.planner-stop-card {
+  border: 0;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 2px 10px rgba(0, 0, 0, 0.025),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.03);
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 140ms ease;
 }
-.planner-poi-card.planner-poi-card:hover {
-  border: 0 !important;
-  box-shadow: none !important;
-  transform: none !important;
+@media (hover: hover) and (pointer: fine) {
+  .planner-stop-card.planner-stop-card:hover {
+    z-index: 20;
+    background: #ffffff;
+    transform: translateY(-2px);
+    box-shadow:
+      0 10px 28px -6px rgba(10, 10, 10, 0.08),
+      0 2px 6px rgba(0, 0, 0, 0.03),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.055);
+  }
+}
+.planner-stop-card.planner-stop-card[data-selected='true'] {
+  background: #f0fdf4;
+  box-shadow:
+    0 6px 20px rgba(4, 120, 87, 0.10),
+    inset 0 0 0 1.5px rgba(4, 120, 87, 0.45);
+}
+
+/* 2. Taste-Skill Borderless Editorial Photo-First POI Cards (No Boxy Borders) */
+.planner-poi-card.planner-poi-card {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .planner-poi-card.planner-poi-card:hover {
+    border: 0;
+    box-shadow: none;
+    transform: translateY(-2px);
+  }
+  .planner-poi-card.planner-poi-card:hover .planner-poi-photo img {
+    transform: scale(1.03);
+  }
 }
 .planner-poi-photo.planner-poi-photo {
-  border-radius: var(--gt-radius-card) !important;
+  border-radius: 14px;
+}
+.planner-poi-photo img {
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .planner-poi-caption.planner-poi-caption {
-  padding: 10px 0 4px !important;
+  padding: 8px 2px 4px;
 }
 .planner-poi-title.planner-poi-title {
-  color: var(--gt-ink) !important;
-  font-size: 15px !important;
-  line-height: 21px !important;
-  min-height: 0 !important;
+  color: var(--gt-ink);
+  font-size: 13.5px;
+  line-height: 18.5px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-height: 37px;
 }
 .planner-poi-actions.planner-poi-actions {
-  border-top: 0 !important;
-  margin-top: 4px !important;
-  padding: 2px 0 0 !important;
-}
-.planner-poi-actions.planner-poi-actions button[aria-haspopup='dialog'] {
-  background: transparent !important;
-  color: var(--gt-accent-strong) !important;
-  min-height: 32px !important;
-  padding-inline: 2px !important;
-  border-radius: 6px !important;
-}
-.planner-poi-actions.planner-poi-actions button[aria-haspopup='dialog']:hover {
-  background: transparent !important;
-  color: #022c22 !important;
+  border-top: 0;
+  margin-top: auto;
+  padding: 4px 0 0;
+  gap: 6px;
 }
 
 @media (min-width: 1024px) {
-  /* 3. Desktop Unified Chrome, Equal Edges & Neutral Hairlines */
+  /* 3. Desktop Frosted Unified 60px Top Bar (Left Identity | Center Segmented | Right Actions) */
   .planner-trip-header.planner-trip-header {
-    border-bottom: 1px solid var(--gt-border-subtle);
+    height: 60px;
+    min-height: 60px;
+    padding: 0 24px;
+    background: rgba(255, 255, 255, 0.86);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.055);
+  }
+  .planner-trip-header.planner-trip-header:has(.planner-header-center) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0 16px;
+  }
+  .planner-trip-header:has(.planner-header-center) .planner-header-identity {
+    grid-column: 1;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .planner-header-center {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+  }
+  .planner-trip-header:has(.planner-header-center) .planner-header-actions {
+    grid-column: 3;
+    justify-self: end;
+    gap: 6px;
   }
   .planner-list-pane.planner-list-pane {
-    border-right: 1px solid var(--gt-border);
-    padding: 20px 28px 28px;
+    border-right: 0;
+    background: #f5f5f7;
+    scrollbar-gutter: stable;
   }
-  .planner-recommendation-grid.planner-recommendation-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px 20px;
+  .planner-list-pane.planner-list-pane.planner-list-pane--split {
+    width: 50.5%;
+    max-width: 668px;
+    flex: 0 0 auto;
+  }
+  [data-planner-map-surface='true'].planner-aside--split {
+    display: flex;
+    flex: 1 1 0%;
+    min-width: 360px;
+  }
+  .planner-list-pane.planner-list-pane:has(.planner-calendar) {
+    padding: 16px 24px;
+    scrollbar-gutter: stable;
+  }
+  .planner-list-pane.planner-list-pane:has(.planner-calendar):has(+ aside:not(.hidden)) {
+    padding: 16px 8px 16px 24px;
+  }
+  .planner-ideas-pane {
+    scrollbar-gutter: stable;
   }
 
-  /* 4. Detailed Itinerary: Clean Neutral Segmented Day Bar & Timeline */
-  .planner-workspace .planner-day-toolbar {
-    background: var(--gt-surface-subtle);
-    border: 1px solid var(--gt-border);
-  }
-  .planner-workspace .planner-day-toolbar > div:first-child > div:last-child {
-    background: linear-gradient(to left, var(--gt-surface-subtle), transparent);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button {
-    color: var(--gt-ink-secondary);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button:hover {
-    color: var(--gt-ink);
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button[aria-pressed='true'] {
-    color: var(--gt-accent);
-    box-shadow: 0 1px 3px rgba(10, 10, 10, 0.08);
-  }
+  /* 4. Floating Elevated White Itinerary Stop Cards & Refined Proportions */
   .planner-stop-card.planner-stop-card {
-    border: 1px solid var(--gt-border);
-    border-radius: 16px;
+    border: 0;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.025),
+      0 2px 10px rgba(0, 0, 0, 0.025),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.03);
+    transition:
+      transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 140ms ease;
   }
   .planner-stop-card.planner-stop-card:hover {
-    background: var(--gt-surface-hover);
-    border-color: #d4d4d4;
+    z-index: 20;
+    background: #ffffff;
+    transform: translateY(-2px);
+    box-shadow:
+      0 10px 28px -6px rgba(10, 10, 10, 0.08),
+      0 2px 6px rgba(0, 0, 0, 0.03),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.055);
   }
   .planner-stop-card.planner-stop-card[data-selected='true'] {
-    border-color: #6ee7b7;
-    background: var(--gt-accent-soft);
+    background: #f0fdf4;
+    box-shadow:
+      0 6px 20px rgba(4, 120, 87, 0.10),
+      inset 0 0 0 1.5px rgba(4, 120, 87, 0.45);
   }
   .planner-stop-number.planner-stop-number {
     background: var(--gt-ink);
+    border-radius: 9999px;
   }
   .planner-travel-connector.planner-travel-connector {
-    border-left-color: var(--gt-border);
+    border-left-color: rgba(0, 0, 0, 0.09);
     color: var(--gt-ink-secondary);
   }
 
-  /* 5. Calendar: Crisp Neutral Grid + Explore Emerald Active Date */
+  /* 5. Floating Inset Mindtrip-Style Pastel Calendar Sheet */
   .planner-calendar-heading.planner-calendar-heading {
-    border-bottom: 1px solid var(--gt-border-subtle);
+    height: 52px;
+    min-height: 52px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    background: #ffffff;
+    border-bottom: 1px solid #eceef0;
+  }
+  .planner-calendar-heading h2 {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--gt-ink);
+  }
+  .planner-calendar-grid.planner-calendar-grid {
+    background: #ffffff;
   }
   .planner-calendar-days.planner-calendar-days {
-    border-bottom: 1px solid var(--gt-border);
+    border-bottom: 1px solid #eceef0;
+    box-shadow: none;
+  }
+  .planner-calendar-days.planner-calendar-days .planner-calendar-day-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .planner-calendar-days.planner-calendar-days .planner-calendar-day-name {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 500;
+    color: #86868b;
+  }
+  .planner-calendar-days.planner-calendar-days .planner-calendar-date {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-top: 3px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1d1d1f;
+    background: #f0f1f3;
   }
   .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] {
-    background: #f3faf7;
-    box-shadow: inset 0 -2px 0 var(--gt-accent);
+    background: transparent;
+    box-shadow: none;
   }
   .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] .planner-calendar-day-name {
-    color: var(--gt-accent);
+    color: #1d1d1f;
+    font-weight: 600;
   }
   .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] .planner-calendar-date {
-    background: var(--gt-accent);
+    background: #1d1d1f;
     color: #ffffff;
   }
   .planner-calendar-hour.planner-calendar-hour {
-    border-color: var(--gt-border-subtle);
+    border-color: #eceef0;
+  }
+  .planner-calendar-event.planner-calendar-event {
+    --event-bg: #ccf2e6;
+    --event-bg-hover: #baeada;
+    --event-border: #a7decb;
+    --event-ring: #1d1d1f;
+    --event-title: #112a24;
+    --event-time: #28594d;
+    background: var(--event-bg);
+    border: 1px solid var(--event-border);
+    border-radius: 8px;
+    padding: 5px 7px;
+    box-shadow: none;
+    transition: background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .planner-calendar-event.planner-calendar-event::before {
+    content: none;
+    display: none;
+  }
+  .planner-calendar-event.calendar-visit {
+    --event-bg: #ccf2e6;
+    --event-bg-hover: #baeada;
+    --event-border: #a7decb;
+    --event-title: #112a24;
+    --event-time: #28594d;
+  }
+  .planner-calendar-event.calendar-food {
+    --event-bg: #fef0b4;
+    --event-bg-hover: #fce796;
+    --event-border: #f0da7e;
+    --event-title: #382b07;
+    --event-time: #6e5614;
+  }
+  .planner-calendar-event.calendar-stay {
+    --event-bg: #f1ddf7;
+    --event-bg-hover: #e7c9f0;
+    --event-border: #dfb8ea;
+    --event-title: #33173d;
+    --event-time: #633575;
+  }
+  .planner-calendar-event.calendar-other {
+    --event-bg: #e1f2c2;
+    --event-bg-hover: #d3eba9;
+    --event-border: #c5de95;
+    --event-title: #22300d;
+    --event-time: #496124;
+  }
+  .planner-calendar-event.planner-calendar-event:hover {
+    background: var(--event-bg-hover);
+    filter: none;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .planner-calendar-event .planner-event-time {
+    color: var(--event-time);
+    font-size: 10.5px;
+    font-weight: 500;
+    margin-top: 2px;
+  }
+  .planner-calendar-event.calendar-visit .planner-event-time {
+    color: #28594d;
+  }
+  .planner-calendar-event.calendar-food .planner-event-time {
+    color: #6e5614;
+  }
+  .planner-calendar-event.calendar-stay .planner-event-time {
+    color: #633575;
+  }
+  .planner-calendar-event.calendar-other .planner-event-time {
+    color: #496124;
+  }
+  .planner-calendar-event .planner-event-title.planner-event-title {
+    color: var(--event-title);
+    font-weight: 600;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .planner-calendar-event.planner-calendar-event[data-selected='true'] {
+    background: var(--event-bg-hover);
+    box-shadow: 0 0 0 1.5px var(--event-ring), 0 4px 12px rgba(10, 10, 10, 0.08);
   }
   .planner-calendar-map {
-    border-left: 1px solid var(--gt-border);
+    border-left: 0;
   }
 
   /* 6. Neutral iOS 26 Liquid Glass Floating Map Capsules (Matches Explore Map Clarity) */
@@ -1289,38 +1369,22 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
   }
 }
 
+@media (max-width: 1023px) {
+  .planner-trip-header.planner-trip-header:has(.planner-header-center) {
+    row-gap: 8px;
+    padding-bottom: 10px;
+  }
+  .planner-header-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
 
 /* ============================================================================
-   ZERO-SHIFT HEADER/MODE ROW, COMPACT EDITORIAL ITINERARY & GLASS STATUS PILL
+   ZERO-SHIFT COMPACT EDITORIAL ITINERARY & GLASS STATUS PILL
    ============================================================================ */
 @media (min-width: 1024px) {
-  /* 1. Lock Row 1 (TripHeader) & Row 2 (Mode Switcher + Mode Actions) height = 0px jump across all 3 tabs */
-  .planner-trip-header.planner-trip-header {
-    min-height: 58px;
-  }
-  .planner-mode-row.planner-mode-row {
-    min-height: 48px;
-    height: 48px;
-    padding-block: 0;
-  }
-  .planner-mode-row.planner-mode-row > .planner-mode-actions > button {
-    min-height: 34px;
-    height: 34px;
-  }
-
-  /* 2. Single-Line Compact Day Header (~34px tall instead of ~72px) */
-  .planner-list-pane.planner-list-pane:has(.planner-day-toolbar) {
-    padding-top: 12px;
-  }
-  .planner-workspace .planner-day-toolbar {
-    margin-bottom: 6px;
-    padding: 2px 3px;
-  }
-  .planner-workspace [aria-label='Chọn nhanh ngày'] button {
-    min-height: 28px;
-    padding-inline: 10px;
-    font-size: 12px;
-  }
   .planner-day-title.planner-day-title {
     display: flex;
     flex-wrap: wrap;
@@ -1350,27 +1414,27 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
     color: var(--gt-ink-muted);
   }
 
-  /* 3. Compact Editorial Stop Cards & Slim Connectors (fit 5+ stops above fold at 1536x864) */
   .planner-day-timeline.planner-day-timeline {
     margin-top: 6px;
     padding-left: 0;
+    max-width: 624px;
   }
   .planner-stop-card.planner-stop-card {
-    min-height: 60px;
-    padding: 8px 10px;
+    min-height: 68px;
+    padding: 10px 14px;
     gap: 12px;
-    border-radius: 14px;
   }
   .planner-stop-card.planner-stop-card > div:first-child {
-    width: 52px;
-    height: 52px;
+    width: 56px;
+    height: 56px;
   }
   .planner-stop-number.planner-stop-number {
-    top: 3px;
-    left: 3px;
-    min-width: 18px;
-    height: 18px;
-    font-size: 10px;
+    top: -4px;
+    left: -4px;
+    min-width: 19px;
+    height: 19px;
+    font-size: 10.5px;
+    border-radius: 9999px;
   }
   .planner-stop-title.planner-stop-title {
     font-size: 14px;
@@ -1378,24 +1442,15 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
   }
   .planner-travel-connector.planner-travel-connector {
     margin: 0 0 0 36px;
-    padding: 2px 0 2px 16px;
+    padding: 3px 0 3px 14px;
     font-size: 11.5px;
   }
   .planner-travel-connector .planner-leg-trigger {
     min-height: 24px;
-    padding: 0 6px;
+    padding: 0 8px;
     font-size: 11.5px;
   }
 
-  /* 4. Compact Calendar Header & Liquid Glass Floating Map Status Pill */
-  .planner-calendar-heading.planner-calendar-heading {
-    min-height: 38px;
-    padding: 6px 24px;
-  }
-  .planner-calendar-heading h2 {
-    font-size: 17px;
-    line-height: 22px;
-  }
   .planner-calendar-event[data-short='true'] {
     padding: 3px 8px;
   }
@@ -1435,3 +1490,204 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
     border-color: #c6d2ca !important;
   }
 }
+
+.planner-ideas-pane .planner-recommendation-grid.planner-recommendation-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 14px;
+}
+
+.planner-ideas-modal-body .planner-recommendation-grid.planner-recommendation-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 16px;
+}
+
+@media (max-width: 899px) {
+  .planner-ideas-modal-body .planner-recommendation-grid.planner-recommendation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.planner-ideas-pane .planner-poi-photo {
+  max-height: 124px;
+  min-height: 108px;
+}
+
+.planner-ideas-pane .planner-poi-photo-price {
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.planner-ideas-pane .planner-poi-title {
+  font-size: 13.5px;
+  line-height: 18.5px;
+  min-height: 37px;
+}
+
+@media (max-width: 479px) {
+  .planner-ideas-pane .planner-recommendation-grid.planner-recommendation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Custom Apple dropdown pill & menu for floating map day filter */
+.planner-map-toolbar .planner-map-scope-trigger.planner-map-scope-trigger {
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px 0 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gt-ink);
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+.planner-map-toolbar .planner-map-scope-trigger.planner-map-scope-trigger:not(:disabled):hover {
+  background: rgba(15, 23, 42, 0.055);
+}
+.planner-map-toolbar .planner-map-scope-menu.planner-map-scope-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 10px);
+  z-index: 1250;
+  width: 236px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.98);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 14px 38px rgba(15, 23, 42, 0.14);
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1d1d1f;
+  background: transparent;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option:not(:disabled):hover {
+  background: #f5f5f7;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-all-active,
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-all-active:not(:disabled):hover {
+  background: #1d1d1f;
+  color: #ffffff;
+  font-weight: 600;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-day-active {
+  background: #ecfdf5;
+  color: #065f46;
+  font-weight: 600;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-day-active:not(:disabled):hover {
+  background: #d1fae5;
+}
+.planner-map-scope-count {
+  font-size: 11px;
+  color: #86868b;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.planner-map-scope-option.is-all-active .planner-map-scope-count {
+  color: rgba(255, 255, 255, 0.75);
+}
+.planner-map-scope-divider {
+  margin: 4px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* Unified sleek thin light Apple scrollbars across planner panes, map overlays, and modals */
+.planner-workspace *::-webkit-scrollbar,
+.planner-list-pane::-webkit-scrollbar,
+.planner-calendar-scroll::-webkit-scrollbar,
+.planner-map-options::-webkit-scrollbar,
+.planner-map-scope-menu::-webkit-scrollbar,
+.planner-ideas-modal-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+.planner-workspace *::-webkit-scrollbar-track,
+.planner-workspace *::-webkit-scrollbar-track-piece,
+.planner-workspace *::-webkit-scrollbar-corner,
+.planner-list-pane::-webkit-scrollbar-track,
+.planner-calendar-scroll::-webkit-scrollbar-track,
+.planner-map-options::-webkit-scrollbar-track,
+.planner-map-scope-menu::-webkit-scrollbar-track,
+.planner-ideas-modal-body::-webkit-scrollbar-track {
+  background: transparent;
+  border: none;
+}
+.planner-workspace *::-webkit-scrollbar-button,
+.planner-list-pane::-webkit-scrollbar-button,
+.planner-calendar-scroll::-webkit-scrollbar-button,
+.planner-map-options::-webkit-scrollbar-button,
+.planner-map-scope-menu::-webkit-scrollbar-button,
+.planner-ideas-modal-body::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.planner-workspace *::-webkit-scrollbar-thumb,
+.planner-list-pane::-webkit-scrollbar-thumb,
+.planner-calendar-scroll::-webkit-scrollbar-thumb,
+.planner-map-options::-webkit-scrollbar-thumb,
+.planner-map-scope-menu::-webkit-scrollbar-thumb,
+.planner-ideas-modal-body::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 1px solid transparent;
+  background-clip: content-box;
+  border-radius: 9999px;
+}
+.planner-workspace *:hover::-webkit-scrollbar-thumb,
+.planner-list-pane:hover::-webkit-scrollbar-thumb,
+.planner-calendar-scroll:hover::-webkit-scrollbar-thumb,
+.planner-map-options:hover::-webkit-scrollbar-thumb,
+.planner-map-scope-menu:hover::-webkit-scrollbar-thumb,
+.planner-ideas-modal-body:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(15, 23, 42, 0.11);
+}
+.planner-workspace *::-webkit-scrollbar-thumb:hover,
+.planner-list-pane::-webkit-scrollbar-thumb:hover,
+.planner-calendar-scroll::-webkit-scrollbar-thumb:hover,
+.planner-map-options::-webkit-scrollbar-thumb:hover,
+.planner-map-scope-menu::-webkit-scrollbar-thumb:hover,
+.planner-ideas-modal-body::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 23, 42, 0.22);
+}
+
+/* Day editing and insertion share the same desktop alignment. */
+@media (min-width: 1024px) {
+  .planner-workspace .planner-day-toolbar { padding-left: 24px; padding-right: 24px; background: #F5F5F7; backdrop-filter: none; }
+  .planner-day-title.planner-day-title { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
+  .planner-day-title.planner-day-title > span:first-child { font-size: 12px; line-height: 20px; }
+  .planner-custom-day-title { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--gt-ink); }
+  .planner-stop-card.planner-stop-card { min-height: 88px; padding: 12px; gap: 12px; border-radius: 18px; border: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.045); }
+  .planner-stop-card.planner-stop-card > div:first-child { width: 64px; height: 64px; border-radius: 12px; }
+}
+.planner-drop-row { transition: transform 200ms cubic-bezier(.2,.8,.2,1); }
+.planner-drop-preview { display: flex; align-items: center; height: 64px; padding: 12px 16px; border: 2px dashed rgba(5,150,105,.6); border-radius: 16px; background: rgba(236,253,245,.7); color: #064e3b; font-size: 12px; font-weight: 600; pointer-events: none; }
+.planner-location-pin.planner-location-pill { position: relative; top: 0; display: flex; gap: 7px; width: max-content; min-width: 0; max-width: 170px; height: 32px; padding: 4px 10px; border: 0; border-radius: 9999px; background: rgba(255,255,255,.96); color: #1D1D1F; box-shadow: 0 2px 8px #18241e26,0 0 0 1px #00000014; }
+.planner-location-pin.planner-location-pill.is-left { flex-direction: row; transform: translateX(calc(28px - 100%)); }
+.planner-location-pill .planner-location-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: #047857; }
+.planner-location-name { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/20px system-ui,sans-serif; }
+.planner-location-pin.planner-location-pill.is-active { background: #ecfdf5; box-shadow: 0 0 0 2px #047857,0 3px 12px #18241e26; }
+@media (prefers-reduced-motion: reduce) { .planner-drop-row { transition: none; } }

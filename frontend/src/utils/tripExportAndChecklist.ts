@@ -457,12 +457,14 @@ export function savePackingState(
   state: PackingChecklistState,
   customStorage?: Pick<Storage, 'getItem' | 'setItem'>,
   accountHint?: string | null
-): void {
+): boolean {
   const storage = getSafeStorage(customStorage);
-  if (!storage) return;
+  if (!storage) return false;
   try {
     storage.setItem(packingStorageKey(tripId, accountHint), JSON.stringify(state));
+    if (!customStorage && typeof window !== 'undefined') window.dispatchEvent(new Event('packing-change'));
+    return true;
   } catch {
-    // Ignore storage quota errors in restricted browsing modes
+    return false;
   }
 }

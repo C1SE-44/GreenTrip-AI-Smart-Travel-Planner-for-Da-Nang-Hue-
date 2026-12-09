@@ -1,7 +1,7 @@
 # GreenTrip Unified Design System & Component Consolidation Blueprint
 
 **Authoritative Pilot:** Explore DNA + Taste Skill (`design-taste-frontend` 2.5.1) + Apple iOS 26 Liquid Glass (`apple-ios26-liquid-glass` + `emilkowalski/apple-design`)  
-**Status:** Full Consolidation Complete (Batches 0–5): Explore, Home (`/home`), Trips Hub (`/planner`), Planner tabs, Saved (`/saved`), Profile (`/profile`), 4 Core Modals, POI Detail & KG Explanation, AI Copilot (`/chat` + `TripOverviewView` + Regular Liquid Glass `AiPromptComposer`), and Landing Page (`/` + Floating Liquid Glass `Navbar`) all unified onto the shared tokens & primitives; `ui/Button.tsx` & dead files retired. Full inventory & audit record: `docs/ui-audit/GREENTRIP_COMPONENT_CONSOLIDATION_SPEC.md`.
+**Status:** Full Consolidation Complete (Batches 0–6): Explore, Home (`/home`), Trips Hub (`/planner`), Unified Single-Screen Planner (`Danh sách | Lịch giờ` + side-by-side `Gợi ý`), Saved (`/saved`), Profile (`/profile`), 4 Core Modals, POI Detail & KG Explanation, AI Copilot (`/chat` + `TripOverviewView` + Regular Liquid Glass `AiPromptComposer`), and Landing Page (`/` + Floating Liquid Glass `Navbar`) all unified onto the shared tokens & primitives; `ui/Button.tsx` & dead files retired. Full inventory & audit record: `docs/ui-audit/GREENTRIP_COMPONENT_CONSOLIDATION_SPEC.md`.
 
 ---
 
@@ -59,10 +59,11 @@ Instead of teammates coding bespoke buttons, tabs, headers, and cards per page, 
 
 ## 4. Rollout Status
 
-- **Completed (Batches 0–4):**
+- **Completed (Batches 0–6):**
   - **Batch 0:** Shared primitives (`AppSegmentedTrack`, `AppModalShell`), Home (`TripPackagesSection.tsx`, Hero `.gt-glass-select` Chromium caret fix), and consolidation specs (`docs/ui-audit/GREENTRIP_COMPONENT_CONSOLIDATION_SPEC.md`, `docs/ui-audit/HOME_UX_AUDIT_AND_STANDARD.md`).
   - **Batch 1:** Saved Workspace (`/saved`: `SavedPlacesView.tsx`, `SaveToCollectionModal.tsx`, `BuildTripFromCollectionModal.tsx`), Home 4 restored AI color cards + 6 Experience color cards, and deletion of dead files (`ui/Card.tsx`, `PlannerOutlineRail.tsx`, `PlannerPopover.tsx`).
   - **Batch 2:** Modal standardization (`ExploreFilterModal.tsx`, `AddToTripModal.tsx`, `ItineraryAddPlacesModal.tsx`, `PlannerAddIdeasModal.tsx` onto `AppModalShell` + `SmoothSegmentedTabs` + `AppSegmentedTrack` + `AppPillButton`).
   - **Batch 3:** POI Detail Overlay & KG Explanation (`PoiDetailSection.tsx` & `ExplanationModal.tsx` onto `SmoothSegmentedTabs`, `AppPillButton`, and `AppModalShell`).
   - **Batch 4:** AI Copilot (`AiPromptComposer.css` Regular Liquid Glass, `IdeationChatView.tsx` white canvas + `AppModalShell` + `AppPillButton`, `TripOverviewView.tsx` `AppPillButton` + removed unused `PoiCard` import, `VerifyEmailPage.tsx` migrated, and legacy `ui/Button.tsx` deleted).
   - **Batch 5:** Landing Page (`/`) & Floating Liquid Glass `Navbar` (`landing.css` `#FFFFFF`/`#0A0A0A`/`#047857` tokens + `:where(.gt-landing)` specificity fix + iOS 26 Liquid Glass hero controls, `HeroSearchPill` Liquid Glass bar & `.gt-liquid-glass-popover` + `AppPillButton`, `ProblemComparisonSection`, `ValuePropsSection` labeled glass cards without skeleton bars, `HiddenGemsSection` decluttered with `SmoothSegmentedTabs` + `.gt-clear-glass-pill` + verified `550+` metrics + clean 4-card grid, `TravelerStoriesAndAboutSection`, `LandingFaqSection`, and `LandingPage` footer).
+  - **Batch 6:** Planner Unified Workspace (Hướng A) — removed the redundant 3-tab Sidebar tree in `ExplorePage.tsx`, converted `PlannerModeNavigation.tsx` to a 2-way `Danh sách | Lịch giờ` `AppSegmentedTrack`, embedded `TripCalendarView.tsx` inside `TripItineraryView.tsx` sharing live `plan` state + persistent `ItineraryMapPanel`, and turned `Gợi ý địa điểm` into a side-by-side right-pane drawer with 1-click `+ Ngày X` insertion on `RecommendationPoiCard.tsx`.

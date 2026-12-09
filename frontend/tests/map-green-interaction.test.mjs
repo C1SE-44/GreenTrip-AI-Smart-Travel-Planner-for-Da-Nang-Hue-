@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -78,14 +80,43 @@ test('PoiMap camera physics & initial center configuration', () => {
   assert.ok(mapCode.includes('currentZoom >= 12.0'), 'Must show prominent and outer labels starting from zoom >= 12.0 to match Mindtrip');
 });
 
-test('Debounced hover handlers exist in ExplorePage & TripOverviewView', () => {
-  const exploreCode = readFile('src/pages/ExplorePage.tsx');
-  assert.ok(exploreCode.includes('handleDebouncedHover'), 'ExplorePage must have handleDebouncedHover');
-  assert.ok(exploreCode.includes('180'), 'ExplorePage must debounce hover by 180ms');
-
-  const plannerCode = readFile('src/components/planner/TripOverviewView.tsx');
-  assert.ok(plannerCode.includes('handleDebouncedHover'), 'TripOverviewView must have handleDebouncedHover');
-  assert.ok(plannerCode.includes('180'), 'TripOverviewView must debounce hover by 180ms');
+test('POI hover preserves immediate Explore entry, delayed Planner entry and cancellable leave timers', () => {
+  for (const [file, entryDelay] of [['src/pages/ExplorePage.tsx', 0], ['src/components/planner/TripOverviewView.tsx', 180]]) {
+    const source = readFile(file);
+    const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let statement;
+    const find = (node) => {
+      if (ts.isVariableStatement(node) && node.declarationList.declarations.some((item) => item.name.getText(ast) === 'handleDebouncedHover')) statement = node;
+      ts.forEachChild(node, find);
+    };
+    find(ast);
+    assert.ok(statement, file);
+    const pending = new Map();
+    const selected = [];
+    let timerId = 0;
+    const context = { exports: {}, useCallback: (fn) => fn, hoverTimerRef: { current: null },
+      setHoveredPoiId: (id) => selected.push(id), setHoveredMapPoiId: (id) => selected.push(id),
+      setTimeout: (fn, delay) => { const id = ++timerId; pending.set(id, { fn, delay }); return id; },
+      clearTimeout: (id) => pending.delete(id),
+    };
+    vm.runInNewContext(ts.transpileModule('export ' + statement.getText(ast), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText, context);
+    const hover = context.exports.handleDebouncedHover;
+    const flush = () => { const callbacks = [...pending.values()]; pending.clear(); callbacks.forEach(({ fn }) => fn()); };
+    hover('first');
+    if (entryDelay) { assert.equal([...pending.values()][0].delay, entryDelay); flush(); }
+    assert.deepEqual(selected, ['first']);
+    hover(null);
+    assert.equal([...pending.values()][0].delay, 120);
+    hover('second');
+    flush();
+    assert.deepEqual(selected, ['first', 'second'], 'Entering another POI cancels stale leave work');
+    hover(null);
+    assert.equal(selected.at(-1), 'second');
+    flush();
+    assert.equal(selected.at(-1), null);
+  }
 });
 
 test('UI badges use "Địa điểm xanh" without artificial numerical scores', () => {

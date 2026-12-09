@@ -186,3 +186,27 @@ Khách du lịch tự túc đi tuyến **Đà Nẵng – Huế** hiện nay đan
 - Từ card PB09 hoặc “Có thể bạn sẽ thích”, người dùng có thể mở `PoiDetailSection` phủ đúng vùng bản đồ trong Planner; panel không đổi route, giữ map mounted và giữ vị trí cuộn danh sách.
 - Planner dùng chính POI ID để lấy dữ liệu từ catalogue/API hiện có. Lưu, thêm/xóa Trip và PB10 dùng state/endpoint hiện có; mở panel không thay ranking hay tín hiệu Recommendation.
 - Chế độ Planner chỉ hiển thị giá trị có nguồn xác định. Không coi rating/Green Score/giờ mở cửa/giá/thời lượng/ảnh mặc định, chứng nhận, AI review hoặc carbon estimate theo category là dữ kiện; Explore giữ chế độ hiển thị cũ.
+
+
+### Planner visual refinement (Task 3, 2026-12-05)
+Planner Suggestions, Itinerary, Calendar, Ideas, contextual AI and Customization share quiet neutral surfaces, one green action accent, a 4/8px spacing rhythm and consistent focus/controls. Calendar uses readable horizontally scrollable day columns, exact stored minute offsets and duration-proportional events; no itinerary times are changed by presentation. Existing map engine, persistent map mounting, shared selected day, proposal confirmation, export and account persistence contracts remain unchanged.
+
+### Planner Task 3 rework (2026-12-05)
+Calendar occupies the full workspace by default; its existing Map remains available through an explicit contextual toggle. The three views share underlined navigation, compact responsive photo cards and a flatter itinerary timeline. Remove decorative day indicators and the category legend; retain exact event geometry, editing, actions, shared day and Map engine. Explicitly authorized by the Task 3 rework request.
+
+### Planner Apple-inspired design overhaul (2026-12-05)
+Refine the existing Planner discovery, daily schedule, Calendar and contextual panels using the documented travel-notebook design system. Preserve all underlying schedule/proposal/save/map contracts. Explicit user scope includes correct accessible customization switches, readable full POI names, secondary daily metrics behind disclosure and responsive Ideas access. No added UI/runtime dependencies.
+
+### Planner layout discipline (2026-12-05)
+Explicit user request: compress trip identity/facts within the thumbnail block, integrate tabs and day toolbar, and keep one consistent Map shell for all-day and single-day contexts. Preserve every existing control through clear equivalent access, existing engines/data/routes and Task1–2.5 behavior. Presentation-only refinement; no backend or dependencies.
+
+### Planner UX correction — Map utilities and connected Calendar (2026-12-05)
+Explicit user authorization: functional shared Map options/fit/zoom across existing engines, honest all-location fitting and explicit all-scope route action; Calendar sticky scroll correction and default contextual side panel (responsive sheet) preserving selected day/event/scroll, with secondary explicit expansion. Preserve engines/providers/routing/data contracts and the accepted64px header; no unrelated redesign or feature removal.
+
+### Transport functional correction (2026-12-05, user-authorized)
+Shared fingerprint-scoped confirmed transport choices drive the exact itinerary connector and advanced review. Per-leg saving uses the existing authenticated workspace contract; unsupported modes and Guest saving remain honestly unavailable. Default/session model estimates do not overwrite per-leg choices or claim mixed-mode totals. Pacing selection configures the next explicit scheduling action, preserving existing stops; optimization replacements require preview confirmation. No Map provider or backend contract replacement.
+
+### Task 4 revised (user-authorized): replace inline transport management with exact-leg portaled desktop popover/mobile sheet, local cancelable draft and scoped server-confirmed save. Consolidate Planner scope camera ownership; all-days shows only valid itinerary POIs without synthesized connecting routes, redundant Day1 shortcut or stale day responses. Existing provider/contracts/features preserved.
+
+### Bổ sung Planner 09/12/2026 (yêu cầu người dùng)
+Hành trang hỗ trợ món cá nhân, tiến độ và nhắc trong ứng dụng theo tài khoản/chuyến trên thiết bị. Nhắc theo ngày Việt Nam hoặc khi mở thông báo nếu còn thiếu; không có thông báo hệ điều hành khi đóng web. Bổ sung nút Tùy chỉnh trực tiếp, tuyến phân biệt từng chặng và phương tiện lưu qua API. Không thay provider Map.

@@ -1,3 +1,4 @@
+import '@/styles/workspace-surfaces.css';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Camera, CheckCircle2, Crop, Loader2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { AppPillButton, AppSectionHeader } from '@/components/ui';
@@ -62,12 +63,12 @@ export default function ProfileSettingsPage({
 
   if (loading) {
     return (
-      <main className="h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
+      <main className="gt-profile-workspace h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
         <div className="w-full animate-pulse" role="status" aria-label="Đang tải hồ sơ">
           <div className="h-8 w-56 rounded-lg bg-neutral-200" />
           <div className="mt-3 h-4 w-96 max-w-full rounded bg-neutral-100" />
           <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-            <div className="border-b border-neutral-100 pb-8 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8">
+            <div className="gt-workspace-card p-6">
               <div className="h-56 w-full rounded-3xl bg-neutral-100" />
               <div className="mt-5 space-y-2">
                 <div className="h-11 w-full rounded-xl bg-neutral-100" />
@@ -75,7 +76,7 @@ export default function ProfileSettingsPage({
               </div>
             </div>
             <div className="space-y-8">
-              <div className="space-y-4 border-b border-neutral-100 pb-8">
+              <div className="gt-workspace-card space-y-4 p-6">
                 <div className="h-6 w-44 rounded bg-neutral-200" />
                 <div className="h-14 w-full rounded-xl bg-neutral-100" />
                 <div className="h-14 w-full rounded-xl bg-neutral-100" />
@@ -90,8 +91,8 @@ export default function ProfileSettingsPage({
 
   if (!user) {
     return (
-      <main className="h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
-        <header className="border-b border-neutral-200/80 pb-6">
+      <main className="gt-profile-workspace h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
+        <header className="pb-2">
           <AppSectionHeader
             as="h1"
             titleId="profile-settings-title"
@@ -99,7 +100,7 @@ export default function ProfileSettingsPage({
             subtitle="Quản lý thông tin cá nhân và bảo mật tài khoản."
           />
         </header>
-        <section className="py-10 max-w-lg" aria-labelledby="profile-sign-in-heading">
+        <section className="gt-workspace-card mt-6 p-6 max-w-lg" aria-labelledby="profile-sign-in-heading">
           <h2 id="profile-sign-in-heading" className="text-lg font-semibold text-neutral-950">
             Đăng nhập để xem hồ sơ
           </h2>
@@ -193,16 +194,16 @@ export default function ProfileSettingsPage({
   const initials = user.full_name.trim().charAt(0).toUpperCase() || 'G';
 
   return (
-    <main className="h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white" data-purpose="profile-page">
+    <main className="gt-profile-workspace h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white" data-purpose="profile-page">
       <div className="w-full px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
         {/* Header thống nhất theo GreenTrip Design System */}
-        <header className="flex items-start justify-between gap-3 border-b border-neutral-200/80 pb-6">
+        <header className="flex items-start justify-between gap-3 pb-2">
           <div className="flex min-w-0 flex-1 items-start gap-3">
             <button
               type="button"
               onClick={onBack}
               aria-label="Quay lại Khám phá"
-              className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-neutral-200 text-neutral-800 hover:border-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className="gt-soft-pill mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <ArrowLeft size={19} aria-hidden="true" />
             </button>
@@ -216,24 +217,17 @@ export default function ProfileSettingsPage({
             </div>
           </div>
 
-          <AppPillButton
-            variant="secondary"
-            size="md"
-            onClick={onBack}
-            className="hidden sm:inline-flex min-h-10 px-5 text-sm bg-neutral-100 border-transparent hover:bg-neutral-200"
-          >
-            Xong
-          </AppPillButton>
+
         </header>
 
         {/* Bố cục 2 cột Quiet Luxury */}
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] xl:gap-12">
           {/* Cột trái: Thẻ hồ sơ nổi + Danh mục cài đặt */}
-          <aside className="min-w-0 border-b border-neutral-200/80 pb-8 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8 space-y-6" aria-labelledby="account-overview-heading">
+          <aside className="min-w-0" aria-labelledby="account-overview-heading">
             <h2 id="account-overview-heading" className="sr-only">Tài khoản của bạn</h2>
 
             {/* Profile Identity Card */}
-            <div className="rounded-[24px] bg-white border border-neutral-200/85 shadow-[0_2px_14px_rgba(10,10,10,0.04)] p-5 sm:p-6">
+            <div className="gt-workspace-card p-5 sm:p-6">
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
                   <div
@@ -277,7 +271,7 @@ export default function ProfileSettingsPage({
                 <AppPillButton
                   variant="secondary"
                   size="md"
-                  className="min-h-10 px-4 border-neutral-300"
+                  className="gt-soft-pill min-h-10 px-4"
                   onClick={() => fileInputRef.current?.click()}
                   icon={<Camera size={16} aria-hidden="true" />}
                 >
@@ -287,7 +281,7 @@ export default function ProfileSettingsPage({
                   <AppPillButton
                     variant="secondary"
                     size="md"
-                    className="min-h-10 px-4 border-neutral-300"
+                    className="gt-soft-pill min-h-10 px-4"
                     onClick={() => setCropModalOpen(true)}
                     icon={<Crop size={15} aria-hidden="true" />}
                   >
@@ -315,7 +309,7 @@ export default function ProfileSettingsPage({
             </div>
 
             {/* Điều hướng nhanh đồng bộ sidebar Explore */}
-            <nav aria-label="Danh mục cài đặt tài khoản" className="hidden lg:block space-y-1">
+            <nav aria-label="Danh mục cài đặt tài khoản" className="mt-6 hidden lg:block space-y-1">
               {([
                 { key: 'personal', id: 'personal-info-heading', label: 'Thông tin cá nhân', Icon: UserRound },
                 { key: 'security', id: 'account-security-heading', label: 'Bảo mật & đăng nhập', Icon: ShieldCheck },
@@ -342,8 +336,8 @@ export default function ProfileSettingsPage({
           </aside>
 
           {/* Cột phải: Các mục nội dung chi tiết */}
-          <div className="min-w-0 max-w-5xl divide-y divide-neutral-200/80">
-            <section aria-labelledby="personal-info-heading" className="pb-8 scroll-mt-6">
+          <div className="min-w-0 max-w-5xl space-y-5">
+            <section aria-labelledby="personal-info-heading" className="gt-workspace-card p-6 scroll-mt-6">
               <AppSectionHeader
                 titleId="personal-info-heading"
                 title="Thông tin cá nhân"
@@ -355,7 +349,7 @@ export default function ProfileSettingsPage({
                   id="profile-full-name"
                   name="full_name"
                   label="Họ và tên"
-                  className="bg-white border-neutral-300 focus:ring-emerald-800 focus:border-emerald-800"
+                  className="gt-settings-input focus:ring-emerald-800 focus:border-emerald-800"
                   autoComplete="name"
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
@@ -378,7 +372,7 @@ export default function ProfileSettingsPage({
                     name="phone"
                     label="Số điện thoại"
                     type="tel"
-                    className="bg-white border-neutral-300 focus:ring-emerald-800 focus:border-emerald-800"
+                    className="gt-settings-input focus:ring-emerald-800 focus:border-emerald-800"
                     autoComplete="tel"
                     inputMode="tel"
                     value={phone}
@@ -404,7 +398,7 @@ export default function ProfileSettingsPage({
               </form>
             </section>
 
-            <section aria-labelledby="account-security-heading" className="py-8 scroll-mt-6">
+            <section aria-labelledby="account-security-heading" className="gt-workspace-card p-6 scroll-mt-6">
               <AppSectionHeader
                 titleId="account-security-heading"
                 title="Bảo mật tài khoản"
@@ -415,7 +409,7 @@ export default function ProfileSettingsPage({
               </div>
             </section>
 
-            <section aria-labelledby="account-actions-heading" className="py-8 scroll-mt-6">
+            <section aria-labelledby="account-actions-heading" className="gt-workspace-card p-6 scroll-mt-6">
               <AppSectionHeader
                 titleId="account-actions-heading"
                 title="Tài khoản"

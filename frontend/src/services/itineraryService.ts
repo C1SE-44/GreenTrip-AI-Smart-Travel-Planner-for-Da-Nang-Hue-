@@ -809,13 +809,46 @@ export interface ConflictItineraryDraft {
   expected_updated_at: string | null;
 }
 
-const itineraryWrites = new Map<string, Promise<ItinerarySaveResult>>();
+const itineraryWrites = new Map<string, Promise<unknown>>();
 const itineraryReads = new Map<string, Promise<TripItinerary>>();
 const syncedUpdatedAtByKey = new Map<string, string>();
+
+/** Metadata and schedule writes share a revision; serialize both within this tab. */
+export async function serializeTripWrite<T>(tripId: string, write: () => Promise<T>): Promise<T> {
+  const context = storageContext(tripId);
+  const previous = itineraryWrites.get(context.operationKey);
+  const operation = (async () => {
+    await previous?.catch(() => undefined);
+    if (context.token !== readAccessToken()) throw Object.assign(new Error('Phiên đăng nhập đã thay đổi.'), { status: 401 });
+    return write();
+  })();
+  itineraryWrites.set(context.operationKey, operation);
+  try { return await operation; }
+  finally { if (itineraryWrites.get(context.operationKey) === operation) itineraryWrites.delete(context.operationKey); }
+}
+
+/** Ignore response timestamps/order and absent nullable defaults, retaining all actual content. */
+export function sameItineraryContent(left: TripItinerary, right: TripItinerary): boolean {
+  const canonical = (value: unknown, root = false): unknown => {
+    if (Array.isArray(value)) return value.map((item) => canonical(item));
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value)
+      .filter(([key, item]) => item != null && !(root && ['updated_at', 'expected_updated_at'].includes(key)))
+      .sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, canonical(item)]));
+    return value;
+  };
+  return JSON.stringify(canonical(left, true)) === JSON.stringify(canonical(right, true));
+}
 
 export function recordSyncedTripUpdatedAt(tripId: string, updatedAt?: string | null): void {
   const context = storageContext(tripId);
   if (context.token && updatedAt) {
+    const known = syncedUpdatedAtByKey.get(context.operationKey) || readLocalValue(context.syncedAtKey);
+    const preciseTime = (value: string) => [Date.parse(value), (value.match(/\.(\d+)/)?.[1] || '').padEnd(9, '0')];
+    if (known) {
+      const [oldMs, oldFraction] = preciseTime(known);
+      const [nextMs, nextFraction] = preciseTime(updatedAt);
+      if (Number(nextMs) < Number(oldMs) || (nextMs === oldMs && nextFraction < oldFraction)) return;
+    }
     syncedUpdatedAtByKey.set(context.operationKey, updatedAt);
     if (context.syncedAtKey) {
       writeLocalValue(context.syncedAtKey, updatedAt);
@@ -1182,6 +1215,8 @@ export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
         const current = readLocalValue(context.itineraryKey);
         if (current && current !== cacheBeforeRead) return JSON.parse(current) as TripItinerary;
         writeLocalValue(context.itineraryKey, JSON.stringify(remote));
+        const conflict = getConflictItineraryDraft(tripId);
+        if (conflict && sameItineraryContent(conflict.itinerary, remote)) removeLocalValue(context.conflictDraftKey);
         return remote;
       }
     } catch (err) {
@@ -1261,9 +1296,7 @@ export function scheduleError(next: TripItinerary, previous?: TripItinerary | nu
 
 export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Promise<ItinerarySaveResult> {
   const context = storageContext(itinerary.trip_id);
-  const previousWrite = itineraryWrites.get(context.operationKey);
-  const writePromise: Promise<ItinerarySaveResult> = (async () => {
-    await previousWrite?.catch(() => undefined);
+  return serializeTripWrite(itinerary.trip_id, async (): Promise<ItinerarySaveResult> => {
     if (readLocalValue(`greentrip_itinerary_deleted_${context.scope}_${itinerary.trip_id}`)) {
       throw Object.assign(new Error('Chuyến đi đã được xóa; không thể đồng bộ bản nháp cũ.'), { status: 410 });
     }
@@ -1332,7 +1365,6 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
       }
       return { itinerary: saved, syncStatus: 'synced' };
     } catch (err) {
-      console.warn('Backend saveTripItinerary failed, using local storage state', err);
       // Keep offline edits available locally, but do not hide server validation or
       // authorization errors: the UI needs to let travelers correct those cases.
       if (typeof err === 'object' && err !== null && 'status' in err && typeof err.status === 'number') {
@@ -1346,6 +1378,21 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
           return { itinerary: localResult.itinerary, syncStatus: 'local', syncMessage: message };
         }
         if (status === 409) {
+          // A lost POST response can look like a conflict on retry. Acknowledge only identical content.
+          try {
+            const remote = await fetchJson<TripItinerary>(`/my-trips/${encodeURIComponent(itinerary.trip_id)}`, {
+              headers: { Authorization: `Bearer ${context.token}` },
+              signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout(12000) : undefined,
+            });
+            if (sameItineraryContent(itinerary, remote)) {
+              recordSyncedTripUpdatedAt(itinerary.trip_id, remote.updated_at);
+              writeLocalValue(context.itineraryKey, JSON.stringify(remote));
+              if (readLocalValue(context.pendingKey) === JSON.stringify(itinerary)) removeLocalValue(context.pendingKey);
+              const conflict = getConflictItineraryDraft(itinerary.trip_id);
+              if (conflict && sameItineraryContent(conflict.itinerary, remote)) removeLocalValue(context.conflictDraftKey);
+              return { itinerary: remote, syncStatus: 'synced' };
+            }
+          } catch { /* Preserve the original conflict and local draft if verification fails. */ }
           const backupSaved = writeLocalValue(
             context.conflictDraftKey,
             JSON.stringify({
@@ -1361,6 +1408,7 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
         }
         throw err;
       }
+      console.warn('Backend saveTripItinerary failed, keeping local draft', err);
       const localResult = saveItineraryLocally(itinerary, context.itineraryKey);
       if (!hasLocalDraft && !localResult.stored) throw new Error('Không kết nối được máy chủ và không thể lưu bản nháp trên thiết bị này.');
       return {
@@ -1369,16 +1417,7 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
         syncMessage: 'Chưa kết nối được máy chủ. Bản nháp đã được giữ trên thiết bị; bạn có thể thử đồng bộ lại.',
       };
     }
-  })();
-
-  itineraryWrites.set(context.operationKey, writePromise);
-  try {
-    return await writePromise;
-  } finally {
-    if (itineraryWrites.get(context.operationKey) === writePromise) {
-      itineraryWrites.delete(context.operationKey);
-    }
-  }
+  });
 }
 
 export async function saveTripItinerary(itinerary: TripItinerary): Promise<TripItinerary> {
@@ -2026,7 +2065,8 @@ export interface DayRouteOptimizationResult {
 
 export function optimizeDayRouteOrder(
   day: ItineraryDay,
-  poiById?: Map<string, Poi>
+  poiById?: Map<string, Poi>,
+  transportMode: RouteTransportMode = 'motorcycle'
 ): DayRouteOptimizationResult {
   const places = day.stops.filter((stop) => stop.stop_type !== 'rest');
   const rests = day.stops.filter((stop) => stop.stop_type === 'rest');
@@ -2056,8 +2096,14 @@ export function optimizeDayRouteOrder(
       .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
       .sort((a, b) => a.start - b.start);
 
-    timedPlaces = optimizedPlaces.map((stop) => {
+    let feasible = true;
+    timedPlaces = optimizedPlaces.map((stop, index) => {
       if (!stop.start_time && !stop.end_time) return stop;
+      if (index > 0) {
+        const km = calculateStopsPathKm([optimizedPlaces[index - 1], stop], poiById, true);
+        const speed = { driving: 30, motorcycle: 25, transit: 18, walking: 4.5 }[transportMode];
+        cursor += Math.max(5, Math.ceil(km / speed * 60)) + (transportMode === 'transit' ? 10 : 0);
+      }
       const dur =
         stop.duration_minutes ||
         (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) ||
@@ -2067,15 +2113,20 @@ export function optimizeDayRouteOrder(
           cursor = rw.end + 10;
         }
       }
-      const clampedStart = Math.min(cursor, 21 * 60 + 30);
-      const clampedEnd = Math.min(clampedStart + dur, 23 * 60);
-      cursor = clampedEnd + 15;
+      const clampedStart = cursor;
+      const clampedEnd = cursor + dur;
+      if (clampedEnd > 23 * 60) feasible = false;
+      cursor = clampedEnd;
       return {
         ...stop,
         start_time: timeFromMinutes(clampedStart),
         end_time: timeFromMinutes(Math.max(clampedStart + 15, clampedEnd)),
       };
     });
+    if (!feasible || timedPlaces.some((stop) => {
+      const status = checkStopOpeningHours(stop, stop.poi_id ? poiById?.get(stop.poi_id) : undefined, day.date).status;
+      return status === 'closed' || status === 'outside_hours';
+    })) return { day, beforeKm, afterKm: beforeKm, savedKm: 0, reordered: false };
   }
 
   const merged = [...timedPlaces];
@@ -2101,7 +2152,8 @@ export interface ItineraryRouteOptimizationResult {
 
 export function optimizeItineraryRouteOrder(
   days: ItineraryDay[],
-  poiById?: Map<string, Poi>
+  poiById?: Map<string, Poi>,
+  transportMode: RouteTransportMode = 'motorcycle'
 ): ItineraryRouteOptimizationResult {
   let totalBeforeKm = 0;
   let totalAfterKm = 0;
@@ -2109,7 +2161,7 @@ export function optimizeItineraryRouteOrder(
   let reorderedDaysCount = 0;
 
   const optimizedDays = days.map((day) => {
-    const res = optimizeDayRouteOrder(day, poiById);
+    const res = optimizeDayRouteOrder(day, poiById, transportMode);
     totalBeforeKm += res.beforeKm;
     totalAfterKm += res.afterKm;
     totalSavedKm += res.savedKm;
@@ -2136,7 +2188,7 @@ export type RouteTransportMode = 'driving' | 'motorcycle' | 'transit' | 'walking
 export const TRANSPORT_EMISSION_FACTORS_G_PER_KM: Record<RouteTransportMode, number> = {
   driving: 171,
   motorcycle: 72,
-  transit: 40,
+  transit: 25,
   walking: 0,
 };
 
@@ -2147,7 +2199,7 @@ export const TRANSPORT_MODES_META: ReadonlyArray<{
 }> = [
   { id: 'driving', label: 'Ô tô', gramsPerKm: 171 },
   { id: 'motorcycle', label: 'Xe máy', gramsPerKm: 72 },
-  { id: 'transit', label: 'Buýt xanh', gramsPerKm: 40 },
+  { id: 'transit', label: 'Buýt xanh', gramsPerKm: 25 },
   { id: 'walking', label: 'Đi bộ', gramsPerKm: 0 },
 ];
 
@@ -3461,28 +3513,41 @@ export function optimizeItineraryWithTradeoff(
   const beforeBudget = computeTripBudgetSummary(days, poiById, peopleCount);
 
   // Step 1: Always eliminate zig-zag ordering first
-  const routeRes = optimizeItineraryRouteOrder(days, poiById);
+  const routeRes = optimizeItineraryRouteOrder(days, poiById, currentTransportMode);
   let nextDays: ItineraryDay[] = routeRes.days.map((d) => ({ ...d, stops: d.stops.map((s) => ({ ...s })) }));
-  let recommendedTransportMode: RouteTransportMode = currentTransportMode;
+  const recommendedTransportMode: RouteTransportMode = currentTransportMode;
   let swappedCount = 0;
 
   const usedPoiIds = new Set(
     nextDays.flatMap((d) => d.stops.map((s) => s.poi_id).filter((id): id is string => Boolean(id)))
   );
+  const fitsAlternative = (poi: Poi, stop: ItineraryStop, day: ItineraryDay): boolean => {
+    if (!Number.isFinite(poi.lat) || !Number.isFinite(poi.lng)
+      || ['closed', 'outside_hours'].includes(checkStopOpeningHours(stop, poi, day.date).status)) return false;
+    const places = day.stops.filter((item) => item.stop_type !== 'rest');
+    const index = places.findIndex((item) => item.stop_id === stop.stop_id);
+    const replacement = { ...stop, poi_id: poi.id, latitude: poi.lat, longitude: poi.lng };
+    const speed = { driving: 30, motorcycle: 25, transit: 18, walking: 4.5 }[currentTransportMode];
+    return [[places[index - 1], replacement], [replacement, places[index + 1]]].every(([from, to]) => {
+      if (!from || !to || !from.end_time || !to.start_time) return true;
+      const gap = minutesFromTime(to.start_time) - minutesFromTime(from.end_time);
+      const km = calculateStopsPathKm([from, to], poiById, true);
+      return gap >= Math.ceil(km / speed * 60) + (currentTransportMode === 'transit' ? 10 : 0);
+    });
+  };
 
   if (mode === 'green_local') {
-    // Prefer low-carbon transit (or walking if very compact)
-    recommendedTransportMode = beforeMetrics.totalRoadKm <= 3.5 ? 'walking' : 'transit';
     nextDays = nextDays.map((day) => {
       let daySwapped = false;
       const updatedStops = day.stops.map((stop) => {
         if (daySwapped || stop.stop_type === 'rest') return stop;
         const matched = stop.poi_id ? poiById.get(stop.poi_id) : undefined;
         if (!matched || !isPoiCrowdedHotspot(matched)) return stop;
-        const alts = suggestNearbyAlternativesForStop(stop, day, allPois, usedPoiIds, 2, {
+        const alts = suggestNearbyAlternativesForStop(stop, day, allPois, usedPoiIds, allPois.length, {
           preferLocalAuthentic: true,
         });
-        const bestAlt = alts.find((a) => !isPoiCrowdedHotspot(a.poi)) ?? alts[0];
+        const bestAlt = alts.find((a) => !isPoiCrowdedHotspot(a.poi) && isCommunityLocalStop(a.poi)
+          && fitsAlternative(a.poi, stop, day));
         if (!bestAlt) return stop;
         usedPoiIds.add(bestAlt.poi.id);
         daySwapped = true;
@@ -3502,18 +3567,17 @@ export function optimizeItineraryWithTradeoff(
       return { ...day, stops: updatedStops };
     });
   } else if (mode === 'budget') {
-    recommendedTransportMode = 'transit';
     nextDays = nextDays.map((day) => {
       let daySwapped = false;
       const updatedStops = day.stops.map((stop) => {
         if (daySwapped || stop.stop_type === 'rest') return stop;
         const matched = stop.poi_id ? poiById.get(stop.poi_id) : undefined;
-        const curCost = matched?.estimatedCost ?? 0;
-        if (!matched || curCost < 120000) return stop;
-        const alts = suggestNearbyAlternativesForStop(stop, day, allPois, usedPoiIds, 4, {
-          preferLocalAuthentic: true,
-        });
-        const cheaper = alts.find((a) => (a.poi.estimatedCost ?? 0) <= Math.min(60000, curCost * 0.5));
+        const curCost = matched?.estimatedCost;
+        if (!matched || curCost == null || !Number.isFinite(curCost) || curCost <= 0) return stop;
+        const alts = suggestNearbyAlternativesForStop(stop, day, allPois, usedPoiIds, allPois.length);
+        const cheaper = alts.find((a) => a.poi.category === matched.category
+          && a.poi.estimatedCost != null && Number.isFinite(a.poi.estimatedCost) && a.poi.estimatedCost >= 0
+          && a.poi.estimatedCost < curCost && fitsAlternative(a.poi, stop, day));
         if (!cheaper) return stop;
         usedPoiIds.add(cheaper.poi.id);
         daySwapped = true;
@@ -3536,25 +3600,20 @@ export function optimizeItineraryWithTradeoff(
 
   // Re-order routes after swaps
   if (swappedCount > 0) {
-    nextDays = optimizeItineraryRouteOrder(nextDays, poiById).days;
+    nextDays = optimizeItineraryRouteOrder(nextDays, poiById, currentTransportMode).days;
   }
 
   const afterMetrics = computeItineraryResearchMetrics(nextDays, poiById, recommendedTransportMode);
   const afterBudget = computeTripBudgetSummary(nextDays, poiById, peopleCount);
 
   const kmDelta = Math.round((afterMetrics.totalRoadKm - beforeMetrics.totalRoadKm) * 10) / 10;
-  const co2DeltaPct =
-    beforeMetrics.co2Grams > 0
-      ? Math.round(((afterMetrics.co2Grams - beforeMetrics.co2Grams) / beforeMetrics.co2Grams) * 100)
-      : 0;
   const localDelta = afterMetrics.localBusinessExposurePct - beforeMetrics.localBusinessExposurePct;
   const crowdDelta = afterMetrics.crowdedStopCount - beforeMetrics.crowdedStopCount;
 
   const modeLabel =
-    mode === 'green_local' ? 'Xanh & Ít đông' : mode === 'budget' ? 'Tiết kiệm chi phí' : 'Nhanh & Gọn tuyến';
+    mode === 'green_local' ? 'Bản địa ít đông' : mode === 'budget' ? 'Giảm chi phí' : 'Gọn tuyến';
   const parts: string[] = [];
   if (kmDelta !== 0) parts.push(`${kmDelta > 0 ? '+' : ''}${kmDelta.toFixed(1)} km`);
-  if (co2DeltaPct !== 0) parts.push(`${co2DeltaPct > 0 ? '+' : ''}${co2DeltaPct}% CO₂`);
   if (crowdDelta < 0) parts.push(`giảm ${Math.abs(crowdDelta)} điểm đông`);
   if (localDelta > 0) parts.push(`+${localDelta}% điểm cộng đồng`);
   if (afterBudget.totalCost < beforeBudget.totalCost) {
@@ -3563,8 +3622,8 @@ export function optimizeItineraryWithTradeoff(
 
   const summaryText =
     parts.length > 0
-      ? `Chế độ ${modeLabel}: ${parts.join(' · ')}.`
-      : `Chế độ ${modeLabel}: Tuyến đường hiện tại đã tối ưu theo tiêu chí đã chọn.`;
+      ? `Đề xuất ${modeLabel} (dữ liệu tham khảo): ${parts.join(' · ')}.`
+      : `Chế độ ${modeLabel}: Chưa tìm thấy phương án cải thiện từ dữ liệu hiện có.`;
 
   return {
     mode,

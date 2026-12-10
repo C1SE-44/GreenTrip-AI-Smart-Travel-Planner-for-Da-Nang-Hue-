@@ -161,3 +161,12 @@
 .gt-poi-card .gt-poi-media { border-radius: var(--gt-radius-image, 16px); }
 @media (hover: hover) and (pointer: fine) { .gt-poi-card:hover .gt-poi-media img { transform: scale(1.03); } }
 @media (prefers-reduced-motion: reduce) { .gt-poi-card:hover .gt-poi-media img { transform: none; } }
+
+/* Consistent scale at shared workspace component boundaries. */
+.gt-poi-card .gt-poi-media { aspect-ratio: 4 / 3; border-radius: 18px; }
+.gt-poi-card h3, .gt-saved-place h3 { font-size: 14px; line-height: 20px; font-weight: 600; }
+.gt-profile-workspace h1, .gt-saved-workspace h1, .gt-trips-workspace h1 { font-size: 24px; letter-spacing: -.025em; }
+.gt-profile-workspace h2, .gt-saved-workspace h2 { font-size: 18px; letter-spacing: -.02em; }
+
+.gt-home-workspace h1 { font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
+.gt-home-workspace h2 { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }

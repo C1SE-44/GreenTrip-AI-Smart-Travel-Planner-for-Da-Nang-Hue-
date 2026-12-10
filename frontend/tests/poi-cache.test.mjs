@@ -112,7 +112,7 @@ test('ExplorePage avoids refetching POIs on tab change and TripOverviewView remo
   assert.ok(
     exploreSource.includes('const needsPois = initialView !== \'profile\';') &&
       exploreSource.includes('[needsPois, filterValues.localAuthenticOnly, poiReloadKey]') &&
-      exploreSource.includes('getAllPois(),') && !exploreSource.includes('city: cityFilter !=='),
+      exploreSource.includes('getAllPois({}, (items) =>') && !exploreSource.includes('city: cityFilter !=='),
     'Ordinary Explore filters reuse the complete catalogue; only KG local eligibility triggers a qualified fetch',
   );
   assert.ok(
@@ -131,7 +131,8 @@ test('Complete public catalogue survives a module reload, expires after ten minu
   const environment = { sessionStorage: storage, Date: Clock };
   await loadPoiService(fetchJson, environment).getAllPois();
   assert.equal(requests, 1);
-  assert.deepEqual([...data.keys()], ['greentrip_public_pois_v1']);
+  assert.ok(data.has('greentrip_public_pois_v1'));
+  assert.ok(data.has('greentrip_poi_preview_v1'));
   await loadPoiService(fetchJson, environment).getAllPois();
   assert.equal(requests, 1, 'F5/module reload reuses the full public snapshot');
   now += 10 * 60 * 1000 + 1;
@@ -151,9 +152,54 @@ test('Filtered, partial and quota-denied catalogue data never poison public sess
   await loadPoiService(async () => page, { sessionStorage: storage }).getAllPois({ city: 'Huế' });
   assert.equal(data.size, 0, 'Filtered catalogue is not persisted as the complete public list');
   await assert.rejects(loadPoiService(async () => ({ ...page, pagination: { total: 2, total_pages: 1 } }), { sessionStorage: storage }).getAllPois());
-  assert.equal(data.size, 0, 'Partial catalogue must not be persisted');
+  assert.equal(data.has('greentrip_public_pois_v1'), false, 'Partial catalogue must not be persisted as complete');
+  assert.ok(data.has('greentrip_poi_preview_v1'), 'Presentation preview uses a separate namespace');
   const restricted = { ...storage, setItem: () => { throw new Error('Quota'); } };
   assert.equal((await loadPoiService(async () => page, { sessionStorage: restricted }).getAllPois()).items.length, 1);
   storage.setItem('greentrip_public_pois_v1', '{broken');
   assert.equal((await loadPoiService(async () => page, { sessionStorage: storage }).getAllPois()).items.length, 1);
+});
+
+
+test('First catalogue page is visible before a slow later page, without caching partial data as complete', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const service = loadPoiService(async path => {
+    const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+    if (page === 2) await gate;
+    return { items: [{ id: String(page), name: 'Place' }], pagination: { page, total: 2, total_pages: 2, has_next: page === 1 } };
+  });
+  const seen = [];
+  const request = service.getAllPois({}, items => seen.push(items.map(item => item.id)));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [['1']]);
+  release();
+  assert.equal((await request).items.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(seen)), [['1'], ['1', '2']]);
+});
+
+
+test('CDN preview paints before API completion and never becomes the canonical cache', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const data = new Map();
+  const service = loadPoiService(async () => {
+    await gate;
+    return { items: [{ id: 'live', name: 'Live' }], pagination: { total: 1, total_pages: 1, has_next: false } };
+  }, {
+    window: {}, AbortSignal,
+    sessionStorage: { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) },
+    fetch: async url => {
+      assert.equal(url, '/catalogue-preview.json');
+      return { ok: true, json: async () => ({ items: [{ id: 'preview', name: 'Preview' }] }) };
+    },
+  });
+  const seen = [];
+  const pending = service.getAllPois({}, items => seen.push(items[0].id));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen, ['preview']);
+  assert.equal(data.has('greentrip_public_pois_v1'), false);
+  release();
+  assert.equal((await pending).items[0].id, 'live');
+  assert.deepEqual(seen, ['preview', 'live']);
 });

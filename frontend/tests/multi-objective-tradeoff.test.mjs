@@ -344,7 +344,7 @@ test('Guest draft trips merge seamlessly on login, /planner hides duplicate empt
 
   const loaded = await accountMod.loadAccountTrips(mockStorage, 'user-42', async () => [
     { trip_id: 'trip-owned-1', title: 'Đà Nẵng', destination: 'Đà Nẵng', days_count: 2 },
-  ]);
+  ], async () => 'saved', () => true, true);
   assert.deepStrictEqual(
     loaded.map((t) => t.id),
     ['trip-guest-1', 'trip-owned-1']

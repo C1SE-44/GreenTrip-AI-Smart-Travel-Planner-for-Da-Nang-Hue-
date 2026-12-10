@@ -26,7 +26,7 @@ test('Planner standalone Copilot dialog provides a touch-accessible close action
   for (const jsx of dialogs) {
     const toggles = [];
     const context = {
-      exports: {}, require: createRequire(import.meta.url), plannerTrip: { id: 'test-trip' },
+      exports: {}, Suspense: createRequire(import.meta.url)('react').Suspense, require: createRequire(import.meta.url), plannerTrip: { id: 'test-trip' },
       allPois: [], currentUser: null, tripCopilotPlan: {},
       TripOverviewView: () => null, setIsTripCopilotOpen: (value) => toggles.push(value),
     };

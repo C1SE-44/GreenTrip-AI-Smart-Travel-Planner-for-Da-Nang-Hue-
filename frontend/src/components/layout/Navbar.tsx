@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Compass, CalendarCheck, Heart, Sparkles, LogIn, LogOut } from 'lucide-react';
+import { Menu, X, Home, Compass, CalendarCheck, Heart, Sparkles, LogIn, LogOut } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
 import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
@@ -10,6 +10,7 @@ import '@/styles/greentrip-tokens.css';
 import '@/styles/home-presentation.css';
 
 const navItems = [
+  { to: '/home', label: 'Trang chủ', icon: Home },
   { to: '/explore', label: 'Khám Phá', icon: Compass },
   { to: '/chat', label: 'Trợ Lý AI', icon: Sparkles },
   { to: '/planner', label: 'Lịch Trình', icon: CalendarCheck },
@@ -124,7 +125,7 @@ export default function Navbar() {
   return (
     <>
       <div className={`fixed top-0 left-0 right-0 z-40 transition-all duration-500 ease-out flex justify-center ${scrolled ? 'pt-2 px-4' : 'pt-0 px-0'}`}>
-        <header
+        <header data-landing-navbar="true"
           className={`
             w-full transition-all duration-500 ease-out
             ${scrolled
@@ -134,12 +135,12 @@ export default function Navbar() {
           `}
         >
           <nav className={`mx-auto w-full max-w-[1400px] flex items-center justify-between transition-all duration-500 ${scrolled ? 'h-[52px]' : 'h-[60px]'} px-6 lg:px-8`}>
-            <Link to="/" className="flex items-center min-h-[40px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <Link to="/" aria-label="GreenTrip — về trang giới thiệu" className="flex items-center min-h-[40px] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
               <Logo size="md" />
             </Link>
 
             {/* Desktop nav */}
-            <div className="hidden items-center gap-1 md:flex">
+            <div className="hidden items-center gap-1 lg:flex">
               {navItems.map((item) => (
                 <NavLink
                   key={item.to}
@@ -158,7 +159,7 @@ export default function Navbar() {
             </div>
 
             {/* Right side - Unified primary pill */}
-            <div className="hidden items-center gap-2.5 md:flex">
+            <div className="hidden items-center gap-2.5 lg:flex">
               {isAuthenticated ? (
                 <button
                   type="button"
@@ -181,9 +182,10 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => setMobileOpen((o) => !o)}
-              className="flex items-center justify-center min-w-[40px] min-h-[40px] rounded-full p-2 text-neutral-950 hover:bg-neutral-950/[0.05] md:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className="flex items-center justify-center min-w-[40px] min-h-[40px] rounded-full p-2 text-neutral-950 hover:bg-neutral-950/[0.05] lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'}
               aria-expanded={mobileOpen}
+              aria-controls="landing-mobile-menu"
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
@@ -193,7 +195,7 @@ export default function Navbar() {
 
       {/* Mobile menu (renders below the sticky pill) */}
       {mobileOpen && (
-        <div className="fixed top-20 left-4 right-4 z-40 rounded-3xl gt-liquid-glass-popover md:hidden animate-fadeIn overflow-hidden">
+        <div id="landing-mobile-menu" data-landing-menu="true" className="fixed top-20 left-4 right-4 z-40 rounded-3xl lg:hidden overflow-hidden">
           <div className="space-y-1 px-4 py-4">
             {navItems.map((item) => (
               <NavLink

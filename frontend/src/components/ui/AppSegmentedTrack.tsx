@@ -23,11 +23,11 @@ export interface AppSegmentedTrackProps<T extends string> {
 const TRACK_BUTTON_SIZE: Record<'sm' | 'md', Record<AppSegmentedVariant, string>> = {
   sm: {
     dark: 'min-h-8 px-2.5 text-xs',
-    elevated: 'h-7 px-3 text-xs',
+    elevated: 'h-8 px-3 text-xs',
   },
   md: {
-    dark: 'min-h-9 px-3.5 text-xs sm:text-[13px]',
-    elevated: 'h-8 px-3.5 text-xs sm:text-[13px]',
+    dark: 'min-h-9 px-3.5 text-xs ',
+    elevated: 'h-9 px-3.5 text-xs ',
   },
 };
 

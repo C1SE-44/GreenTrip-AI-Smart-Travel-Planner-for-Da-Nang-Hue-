@@ -152,7 +152,7 @@ export default function ExplorePoiCard({
     >
       {/* 1:1 Airbnb-style Image Frame */}
       <div
-        className={`gt-poi-media relative w-full aspect-[1.05/1] rounded-[20px] overflow-hidden bg-neutral-100 shadow-sm transition-shadow duration-200 isolate ${
+        className={`gt-poi-media relative w-full aspect-[4/3] rounded-[18px] overflow-hidden bg-neutral-100 shadow-sm transition-shadow duration-200 isolate ${
           active ? 'ring-2 ring-neutral-950 ring-offset-2' : ''
         }`}
       >

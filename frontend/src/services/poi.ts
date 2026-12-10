@@ -290,6 +290,8 @@ function buildAllPoisCacheKey(params: GetPoisParams): string {
 export function clearAllPoisCache(): void {
   allPoisCacheGeneration += 1;
   allPoisCache.clear();
+  poiProgressSnapshots.clear();
+  try { sessionStorage.removeItem("greentrip_poi_preview_v1"); } catch { /* Optional public cache. */ }
   allPoisInFlight.clear();
   try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(PUBLIC_CATALOGUE_STORAGE_KEY); } catch { /* RAM cache remains available when storage is restricted. */ }
 }
@@ -298,7 +300,7 @@ export function clearAllPoisCache(): void {
  * Lấy toàn bộ danh sách POI (hỗ trợ tự động phân trang nếu backend giới hạn số lượng trên 1 trang).
  * Chỉ cache một snapshot phân trang đầy đủ; dữ liệu thay đổi cần tải lại từ trang đầu.
  */
-export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedPoisResponse> {
+async function loadAllPois(params: GetPoisParams = {}): Promise<PaginatedPoisResponse> {
   const pageSize =
     params.limit !== undefined && params.limit > 0
       ? Math.min(Math.floor(params.limit), 100)
@@ -340,6 +342,11 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
     };
     validatePage(firstPage, 1);
     const items = [...firstPage.items];
+    if (generation === allPoisCacheGeneration) publishPoiProgress(cacheKey, items);
+    if (generation === allPoisCacheGeneration && cacheKey === 'limit=100') {
+      try { sessionStorage.setItem('greentrip_poi_preview_v1', JSON.stringify({ at: Date.now(), items: items.slice(0, 100) })); }
+      catch { /* Optional public cache. */ }
+    }
 
     if (totalPages > 1) {
       for (let p = 2; p <= totalPages; p += MAX_CONCURRENT_POI_PAGES) {
@@ -353,6 +360,7 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
         for (const [index, page] of batchResults.entries()) {
           validatePage(page, batchPages[index]);
           items.push(...page.items);
+          if (generation === allPoisCacheGeneration) publishPoiProgress(cacheKey, items);
         }
       }
     }
@@ -394,6 +402,61 @@ export async function getAllPois(params: GetPoisParams = {}): Promise<PaginatedP
       allPoisInFlight.delete(cacheKey);
     }
   }
+}
+
+// Partial results are presentation-only; the canonical cache still requires every page.
+const poiProgressListeners = new Map<string, Set<(items: BackendPoiItem[]) => void>>();
+const poiProgressSnapshots = new Map<string, BackendPoiItem[]>();
+function publishPoiProgress(key: string, items: BackendPoiItem[]) {
+  const snapshot = [...items];
+  poiProgressSnapshots.set(key, snapshot);
+  for (const listener of poiProgressListeners.get(key) || []) listener(snapshot);
+}
+let cataloguePreviewRequest: Promise<BackendPoiItem[] | null> | null = null;
+function loadCataloguePreview(): Promise<BackendPoiItem[] | null> {
+  if (!cataloguePreviewRequest) {
+    cataloguePreviewRequest = fetch('/catalogue-preview.json', { signal: AbortSignal.timeout(4000) })
+      .then(async response => {
+        if (!response.ok) return null;
+        const preview = await response.json();
+        return Array.isArray(preview?.items) && preview.items.length <= 24
+          && preview.items.every((item: BackendPoiItem) => item && item.id && item.name) ? preview.items : null;
+      }).catch(() => null);
+  }
+  return cataloguePreviewRequest;
+}
+export async function getAllPois(
+  params: GetPoisParams = {}, onProgress?: (items: BackendPoiItem[]) => void,
+): Promise<PaginatedPoisResponse> {
+  const limit = params.limit && params.limit > 0 ? Math.min(Math.floor(params.limit), 100) : 100;
+  const key = buildAllPoisCacheKey({ ...params, limit });
+  const listeners = poiProgressListeners.get(key) || new Set();
+  if (onProgress) {
+    listeners.add(onProgress);
+    poiProgressListeners.set(key, listeners);
+    if (key === 'limit=100' && !poiProgressSnapshots.has(key)) {
+      try {
+        const preview = JSON.parse(sessionStorage.getItem('greentrip_poi_preview_v1') || 'null');
+        if (preview && Date.now() - preview.at >= 0 && Date.now() - preview.at < 86_400_000
+            && Array.isArray(preview.items) && preview.items.length <= 100
+            && preview.items.every((item: BackendPoiItem) => item && item.id && item.name)) {
+          poiProgressSnapshots.set(key, preview.items);
+        }
+      } catch { /* Preview never replaces network validation. */ }
+    }
+    const snapshot = poiProgressSnapshots.get(key);
+    if (snapshot) onProgress([...snapshot]);
+    else if (key === 'limit=100' && typeof window !== 'undefined') {
+      const generation = allPoisCacheGeneration;
+      void loadCataloguePreview().then((items) => {
+        if (items && generation === allPoisCacheGeneration && !poiProgressSnapshots.has(key)) {
+          publishPoiProgress(key, items);
+        }
+      });
+    }
+  }
+  try { return await loadAllPois(params); }
+  finally { if (onProgress) listeners.delete(onProgress); }
 }
 
 export function normalizePoiSearchText(value: unknown): string {

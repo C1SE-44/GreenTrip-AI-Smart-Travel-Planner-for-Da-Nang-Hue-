@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
-import { TravelerSprite } from './TravelerSprite';
+import { ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react';
 import { places } from './places';
 import './scene-motion.css';
 
-const SLIDE_INTERVAL_MS = 3000;
-const TRANSITION_MS = 760;
+const SLIDE_INTERVAL_MS = 7000;
+const TRANSITION_MS = 600;
 
 interface HeroSlide {
   id: string;
@@ -28,11 +27,12 @@ const HERO_SLIDES: ReadonlyArray<HeroSlide> = [
     positionClass: 'image-danang',
   },
   {
-    id: 'danang-night',
+    id: 'han-river',
     cityKey: 'danang',
-    image: '/images/landing/hero-cau-rong-dem.jpg',
-    label: 'ĐÀ NẴNG · SÔNG HÀN ĐÊM',
-    tagline: 'Rực rỡ sắc đèn bên nhịp cầu Rồng.',
+    image: '/images/landing/han-river-2048.webp',
+    srcSet: '/images/landing/han-river-640.webp 640w, /images/landing/han-river-1280.webp 1280w, /images/landing/han-river-2048.webp 2048w',
+    label: 'ĐÀ NẴNG · SÔNG HÀN',
+    tagline: 'Một buổi sáng bên dòng sông Hàn.',
     positionClass: 'image-night',
   },
   {
@@ -45,19 +45,21 @@ const HERO_SLIDES: ReadonlyArray<HeroSlide> = [
     positionClass: 'image-hue',
   },
   {
-    id: 'danang-cau-vang',
+    id: 'danang-coast',
     cityKey: 'danang',
-    image: '/images/landing/hero-cau-vang.png',
-    label: 'ĐÀ NẴNG · CẦU VÀNG',
-    tagline: 'Giữa mây trời và núi xanh Bà Nà.',
+    image: '/images/landing/danang-coast-2048.webp',
+    srcSet: '/images/landing/danang-coast-640.webp 640w, /images/landing/danang-coast-1280.webp 1280w, /images/landing/danang-coast-2048.webp 2048w',
+    label: 'ĐÀ NẴNG · BIỂN VÀ NÚI',
+    tagline: 'Dành thời gian cho biển, núi và nhịp sống địa phương.',
     positionClass: 'image-golden',
   },
   {
-    id: 'haivan-quan',
+    id: 'hue-citadel',
     cityKey: 'hue',
-    image: '/images/landing/hero-hai-van-quan.jpg',
-    label: 'ĐÈO HẢI VÂN · HẢI VÂN QUAN',
-    tagline: 'Cung đường di sản nối Đà Nẵng và Huế.',
+    image: '/images/landing/hue-citadel-2048.webp',
+    srcSet: '/images/landing/hue-citadel-640.webp 640w, /images/landing/hue-citadel-1280.webp 1280w, /images/landing/hue-citadel-2048.webp 2048w',
+    label: 'HUẾ · CỬA THÀNH',
+    tagline: 'Đi chậm qua những lớp thời gian của cố đô.',
     positionClass: 'image-haivan',
   },
 ];
@@ -78,7 +80,7 @@ export function HeroScenes({
 }) {
   const [activeIndex, setActiveIndex] = useState<number>(() => firstIndexForCity(selectedCity));
   const [transition, setTransition] = useState<{ from: number; to: number; id: number } | null>(null);
-  const [beat, setBeat] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [timerNonce, setTimerNonce] = useState(0);
   const [ready, setReady] = useState(false);
   const currentRef = useRef<number>(firstIndexForCity(selectedCity));
@@ -116,7 +118,7 @@ export function HeroScenes({
       const id = ++seqRef.current;
       currentRef.current = normalized;
       setTransition({ from, to: normalized, id });
-      setBeat(id);
+
 
       timerRef.current = window.setTimeout(() => {
         changingRef.current = false;
@@ -138,12 +140,12 @@ export function HeroScenes({
   }, [selectedCity, goToSlide]);
 
   useEffect(() => {
-    if (!running || reduced || !ready) return;
+    if (!running || paused || reduced || !ready) return;
     const interval = window.setInterval(() => {
       goToSlide(currentRef.current + 1);
     }, SLIDE_INTERVAL_MS);
     return () => window.clearInterval(interval);
-  }, [running, reduced, ready, goToSlide, timerNonce]);
+  }, [running, paused, reduced, ready, goToSlide, timerNonce]);
 
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
 
@@ -168,9 +170,9 @@ export function HeroScenes({
         aria-hidden="true"
         data-scene={visibleSlide.id}
         data-transitioning={Boolean(transition)}
-        data-paused={!running}
+        data-paused={!running || paused}
       >
-        {HERO_SLIDES.map((slide, idx) => (
+        {HERO_SLIDES.map((slide, idx) => (idx === activeIndex || idx === (visibleIndex + 1) % HERO_SLIDES.length || idx === transition?.from || idx === transition?.to) && (
           <div key={slide.id} className={`hero-scene ${slideClass(idx)}`}>
             <div className="hero-scene-motion">
               <img
@@ -180,17 +182,12 @@ export function HeroScenes({
                 decoding="async"
                 className={`hero-scene-img ${slide.positionClass}`}
                 alt=""
-                loading={idx === 0 ? 'eager' : 'lazy'}
+                loading="eager"
                 {...({ fetchpriority: idx === 0 ? 'high' : 'low' } as Record<string, string>)}
               />
             </div>
           </div>
         ))}
-        {transition && <div key={transition.id} className="scene-sweep" />}
-      </div>
-
-      <div className="hero-travelers">
-        <TravelerSprite active={running && ready && !reduced} transitionId={beat} reducedMotion={reduced} />
       </div>
 
       <div className="scene-caption">
@@ -201,8 +198,20 @@ export function HeroScenes({
         <p>{visibleSlide.tagline}</p>
       </div>
 
-      {/* Interactive Hero Slide Controls & 3s Progress Indicator */}
+      {/* Hero slide controls and seven-second progress indicator */}
       <div className="hero-slide-controls" role="region" aria-label="Điều khiển ảnh nền Hero">
+        <button
+          type="button"
+          className="hero-slide-btn aui-press"
+          onClick={() => {
+            setPaused((value) => !value);
+            setTimerNonce((value) => value + 1);
+          }}
+          aria-label={paused ? 'Tiếp tục chuyển ảnh' : 'Tạm dừng chuyển ảnh'}
+          aria-pressed={paused}
+        >
+          {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+        </button>
         <button
           type="button"
           className="hero-slide-btn aui-press"
@@ -225,7 +234,7 @@ export function HeroScenes({
               className="hero-slide-fill"
               style={{
                 animationDuration: `${SLIDE_INTERVAL_MS}ms`,
-                animationPlayState: running && ready && !reduced ? 'running' : 'paused',
+                animationPlayState: running && !paused && ready && !reduced ? 'running' : 'paused',
               }}
             />
           </div>

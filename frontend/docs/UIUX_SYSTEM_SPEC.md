@@ -81,3 +81,16 @@ Keyboard focus rõ, nhãn ARIA giữ nguyên, Escape đóng, contrast preference
 - Không sửa tests/planner-sync-logic.test.mjs. Chạy typecheck → test:unit → lint:ci → build.
 - Desktop: /, /home, /explore, /chat, /saved, /trips, /planner, /profile, /login. Ghi rõ populated/empty/guest, console errors và blocker API. Không tuyên bố mọi route 0 lỗi khi backend không chạy.
 - Báo cáo bằng chứng và số đo nằm ở docs/UIUX_SYSTEM_VERIFICATION.md. Tablet/mobile không nằm trong lượt nghiệm thu này theo yêu cầu người dùng.
+
+
+## Bổ sung 10/12/2026: tải ưu tiên và Khách / tài khoản
+
+- Header desktop 60px, đệm ngang 24px; nút header 36px, toolbar phụ 32px; chữ điều khiển 12px semibold. AppSegmentedTrack sm/md dùng 32/36px cho cả hai variant. Card POI dùng ảnh 4:3, bo 18px, tiêu đề 14px; heading trang 24px, heading mục 18px. Không ép các nút zoom/bản đồ theo nút toolbar.
+- Khách mới có 0 planner. Bản dùng thử giới hạn 1 trip trên thiết bị. Mở tạo thêm sẽ gọi LoginModal; guard kiểm tra lại trước khi commit trip. Lịch tham khảo từ Landing cũng có thể lưu thành bản Khách đầu tiên.
+- Danh sách tài khoản lấy từ server theo user_id; cache chỉ dự phòng theo tài khoản. Nhận bản Khách cần xác nhận, gán owner trước mạng, giữ backup nếu lỗi, dọn đúng bản sau server xác nhận. Không tự chuyển bản chưa xác nhận sang tài khoản mới. Logout/auth-change/storage đổi token reset state riêng tư.
+- Saved cho Khách mở đăng nhập, không tạo yêu thích giả. Giữ luồng yêu thích/collection đã xác thực và request scope hiện có.
+- Hiện trước preview công khai 24 POI từ website/CDN; cập nhật dần khi API trả từng trang, tối đa 2 request phân trang đồng thời. Preview và danh mục đầy đủ có namespace riêng; không dùng preview làm bằng chứng tải đủ. Khi API lỗi sau trang đầu, giữ nội dung đã hiện và báo dữ liệu chưa đầy đủ.
+- Preview `public/catalogue-preview.json` lấy từ API POI công khai ngày 10/12/2026, cần cập nhật cùng các lần phát hành dữ liệu; không chứa token hay dữ liệu tài khoản. Giá/độ khả dụng chỉ là tham khảo đến khi API cập nhật.
+- Lazy load domain không đang xem, giữ Suspense cục bộ để tải modal/bản đồ không làm mất giao diện nền.
+
+- Leaflet CSS đóng gói từ dependency hiện có, tải cùng map chunk; bỏ stylesheet unpkg chặn render toàn trang.

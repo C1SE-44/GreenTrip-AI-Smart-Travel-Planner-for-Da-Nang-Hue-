@@ -1297,7 +1297,7 @@ export default function SavedPlacesView({
 
                     return (
                       <div key={poi.id} className="flex flex-col group text-left select-none">
-                        <div className="relative aspect-[1.05/1] w-full rounded-2xl overflow-hidden bg-neutral-100">
+                        <div className="relative aspect-[4/3] w-full rounded-[18px] overflow-hidden bg-neutral-100">
                           <PoiImage
                             src={poi.image}
                             alt={poi.name}

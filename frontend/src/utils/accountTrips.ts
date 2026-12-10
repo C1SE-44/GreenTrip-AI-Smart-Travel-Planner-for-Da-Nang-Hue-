@@ -109,13 +109,13 @@ export function readGuestTrips(storage: Storage, userId?: string): UserTrip[] {
   return (readTrips(storage, GUEST_TRIPS_STORAGE_KEY) || []).filter((trip) => {
     try {
       const owner = storage.getItem(guestClaimOwnerKey(trip.id));
-      return !owner || owner === userId;
+      return userId ? (!owner || owner === userId) : !owner;
     } catch { return false; }
   });
 }
 
 export function loadGuestTrips(storage: Storage): UserTrip[] {
-  return readGuestTrips(storage);
+  return readGuestTrips(storage).slice(0, 1);
 }
 
 export function writeGuestTrips(storage: Storage, trips: UserTrip[]): void {
@@ -128,10 +128,13 @@ export function saveGuestTrips(storage: Storage, trips: UserTrip[]): boolean {
     const raw = storage.getItem(GUEST_TRIPS_STORAGE_KEY);
     const existing = readTrips(storage, GUEST_TRIPS_STORAGE_KEY);
     if (raw !== null && !existing) return false;
+    // Updating/deleting the current draft is allowed; silently replacing it is not.
+    if (existing?.length && trips.some((trip) => !trip.id.startsWith('sample-') && !existing.some((draft) => draft.id === trip.id))) return false;
     const reserved = (existing || [])
       .filter((trip) => storage.getItem(guestClaimOwnerKey(trip.id)));
     const ids = new Set(reserved.map((trip) => trip.id));
     const guestTrips = [...reserved, ...trips.filter((trip) => !trip.id.startsWith('sample-') && !ids.has(trip.id))];
+    if (guestTrips.length > 1) return false;
     if (guestTrips.length === 0) storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
     else storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(guestTrips));
     return true;
@@ -166,7 +169,7 @@ export function mergeGuestTripsIntoOwned(
 export function loadCachedAccountTrips(storage: Storage, userId: string): UserTrip[] {
   const cached = mergePendingDrafts(storage, userId, readTrips(storage, tripStorageKey(userId)) || []);
   return mergeGuestTripsIntoOwned(cached, readGuestTrips(storage, userId).filter((trip) => {
-    try { return !storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`); }
+    try { return storage.getItem(guestClaimOwnerKey(trip.id)) === userId && !storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`); }
     catch { return false; }
   })).merged;
 }
@@ -244,6 +247,7 @@ export async function loadAccountTrips(
   getOwned: () => Promise<(OwnedTripSummary | UserTrip)[]>,
   claim?: (trip: UserTrip) => Promise<'saved' | 'owned'>,
   isCurrent: () => boolean = () => true,
+  claimConsent = false,
 ): Promise<UserTrip[]> {
   // If storage is temporarily inaccessible, stop before assigning or submitting a claim.
   storage.getItem(GUEST_TRIPS_STORAGE_KEY);
@@ -255,6 +259,7 @@ export async function loadAccountTrips(
   const legacy = readTrips(storage, 'greentrip_user_trips') || [];
   const guestDrafts = readGuestTrips(storage, userId).filter((trip) => {
     if (!isCurrent()) return false;
+    if (!claimConsent && storage.getItem(guestClaimOwnerKey(trip.id)) !== userId) return false;
     if (storage.getItem(`greentrip_itinerary_deleted_account-${encodeURIComponent(userId)}_${trip.id}`)) return false;
     // Record assignment before any network request; keep the original guest backup.
     storage.setItem(guestClaimOwnerKey(trip.id), userId);

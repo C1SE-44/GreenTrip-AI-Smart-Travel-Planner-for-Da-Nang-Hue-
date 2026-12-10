@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css';
 import { groupPlannerMapPoints, hasBothPlannerCities } from '@/components/planner/plannerMapScope';
 import PlannerMapControls from '@/components/planner/PlannerMapControls';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';

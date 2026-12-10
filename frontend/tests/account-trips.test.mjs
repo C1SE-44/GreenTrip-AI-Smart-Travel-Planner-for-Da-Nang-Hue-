@@ -275,3 +275,22 @@ test('Server remote.metadata acts as SSOT over stale local cache while legacy ro
   }));
   assert.equal(applyRemoteTripMetadata({ peopleCount: 6 }, { peopleCount: 2 }).peopleCount, 6);
 });
+
+
+test('Guest starts empty, cannot store two drafts, and an account never claims without consent', async () => {
+  const db = storage();
+  assert.equal(loadGuestTrips(db).length, 0);
+  assert.equal(saveGuestTrips(db, [{ id: 'guest-one' }]), true);
+  assert.equal(saveGuestTrips(db, [{ id: 'guest-one' }, { id: 'guest-two' }]), false);
+  assert.equal(saveGuestTrips(db, [{ id: 'guest-two' }]), false, 'A second entry point cannot replace the first draft');
+  let claims = 0;
+  const claim = async () => { claims++; return 'saved'; };
+  assert.equal((await loadAccountTrips(db, 'bob', async () => [], claim)).length, 0);
+  assert.equal(claims, 0);
+  assert.equal(loadGuestTrips(db).length, 1);
+  const accepted = await loadAccountTrips(db, 'alice', async () => [], claim, () => true, true);
+  assert.equal(accepted[0].id, 'guest-one');
+  assert.equal(claims, 1);
+  assert.equal(loadGuestTrips(db).length, 0);
+  assert.equal((await loadAccountTrips(db, 'bob', async () => [], claim)).length, 0);
+});

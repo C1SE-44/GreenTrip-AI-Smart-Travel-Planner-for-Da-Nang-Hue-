@@ -4042,7 +4042,7 @@ export default function TripItineraryView({
                           onPointerDown={event => startDrag(event, poi.id)}
                           onClickCapture={stopClickAfterDrag}
                           aria-label={`Kéo ${poi.name} vào một ngày`}
-                          className="group/ideatile relative h-[133px] w-[139px] sm:h-[143px] sm:w-[150px] shrink-0 cursor-grab active:cursor-grabbing rounded-2xl overflow-hidden bg-neutral-100 ring-1 ring-black/[0.05] select-none"
+                          className="group/ideatile relative h-[156px] w-[164px] sm:h-[168px] sm:w-[176px] shrink-0 cursor-grab active:cursor-grabbing rounded-2xl overflow-hidden bg-neutral-100 ring-1 ring-black/[0.05] select-none"
                         >
                           <button
                             type="button"

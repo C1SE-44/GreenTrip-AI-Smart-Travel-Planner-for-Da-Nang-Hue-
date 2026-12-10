@@ -9,8 +9,9 @@ const saved = new Map<string, UserTrip>();
 const generations = new Map<string, number>();
 const deleting = new Map<string, {path: string; promise: Promise<void>}>();
 const deleted = new Set<string>();
+const missingWorkspaces = new Set<string>();
 const generation = (key: string) => generations.get(key) || 0;
-const invalidate = (key: string) => { generations.set(key, generation(key) + 1); saved.delete(key); };
+const invalidate = (key: string) => { generations.set(key, generation(key) + 1); saved.delete(key); missingWorkspaces.delete(key); };
 function assertWorkspaceScope(token: string, key: string, version: number) {
   if (token !== tokenNow()) throw new Error('Tài khoản đã thay đổi.');
   if (deleting.has(key) || deleted.has(key) || generation(key) !== version) {
@@ -30,6 +31,7 @@ export async function loadTripWorkspace(id: string, signal?: AbortSignal): Promi
   const version = generation(key);
   await writes.get(key)?.catch(() => undefined);
   assertWorkspaceScope(token, key, version);
+  if (missingWorkspaces.has(key)) return undefined;
   try {
     const trip = await fetchJson<UserTrip>(`/trip-workspaces/${encodeURIComponent(id)}`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -40,6 +42,7 @@ export async function loadTripWorkspace(id: string, signal?: AbortSignal): Promi
     if (trip.id !== id || !Number.isInteger(trip.workspaceRevision) || (trip.workspaceRevision || 0) < 1) {
       throw new Error('Bản lưu phương tiện không khớp chuyến đi.');
     }
+    missingWorkspaces.delete(key);
     const result = { ...trip, transportPlan: normalizeTransportPlan(trip.transportPlan) };
     saved.set(key, result);
     return result;
@@ -49,6 +52,7 @@ export async function loadTripWorkspace(id: string, signal?: AbortSignal): Promi
     const status = (error as { status?: number }).status;
     if (status !== 404 && status !== 410) throw error;
     if (status === 410) { deleted.add(key); invalidate(key); }
+    else { missingWorkspaces.add(key); }
     saved.delete(key);
     return undefined;
   }
@@ -70,11 +74,16 @@ export async function listTripWorkspaces() {
     return !deleting.has(key) && !deleted.has(key) && generation(key) === (versions.get(key) || 0);
   };
   for (const id of workspaces.deleted_ids) { const key = `${token}:${id}`; deleted.add(key); invalidate(key); }
-  for (const trip of workspaces.items.filter(current)) saved.set(`${token}:${trip.id}`, trip);
+  for (const trip of workspaces.items.filter(current)) {
+    const key = `${token}:${trip.id}`;
+    missingWorkspaces.delete(key);
+    saved.set(key, trip);
+  }
   const known = new Set([...workspaces.items.map(t => t.id), ...workspaces.deleted_ids]);
   const legacyTrips: UserTrip[] = legacy
     .filter((trip) => !known.has(trip.trip_id))
     .map((trip) => {
+      missingWorkspaces.add(`${token}:${trip.trip_id}`);
       const meta = applyRemoteTripMetadata(trip.metadata);
       return {
         ...meta,
@@ -116,6 +125,7 @@ export function saveTripWorkspace(trip: UserTrip, options: { transportOnly?: boo
       || (trip.transportPlan && JSON.stringify(normalizeTransportPlan(result.transportPlan)) !== JSON.stringify(normalizeTransportPlan(trip.transportPlan)))) {
       throw new Error('Máy chủ chưa xác nhận đúng phương tiện của chuyến đi.');
     }
+    missingWorkspaces.delete(key);
     const normalized = { ...result, transportPlan: normalizeTransportPlan(result.transportPlan) };
     saved.set(key, normalized);
     return normalized;

@@ -165,7 +165,7 @@ test('Scheduled POIs disappear from both suggestion sections without hiding sele
   visit(ast);assert.ok(relatedDeclaration);assert.ok(visibility);
   const recommendations=[{id:'scheduled'},{id:'selected-idea'},{id:'new'}];
   const related=[{poi:{id:'scheduled'},reason:'nearby'},{poi:{id:'related'},reason:'culture'}];
-  const context={exports:{},useMemo:factory=>factory(),forYouPois:related,scheduledPoiIds:new Set(['scheduled'])};
+  const context={exports:{},useMemo:factory=>factory(),forYouPois:related,scheduledPoiIds:new Set(['scheduled']),matchesTripCityScope:()=>true};
   const executable='export '+relatedDeclaration+';export const visible = (poi) => '+visibility;
   vm.runInNewContext(ts.transpileModule(executable,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,context);
   assert.deepEqual(recommendations.filter(context.exports.visible).map(poi=>poi.id),['selected-idea','new']);

@@ -36,3 +36,34 @@ export function insertStopInDay(day: ItineraryDay, stop: ItineraryStop, insertIn
   });
   return { ...day, stops: updated };
 }
+
+// Allow free manual placement anywhere in a day even when the day is already packed or late.
+export function insertStopInDayFlexible(day: ItineraryDay, stop: ItineraryStop, insertIndex: number, now: { date: string; minutes: number }): ItineraryDay {
+  try {
+    return insertStopInDay(day, stop, insertIndex, now);
+  } catch (cause) {
+    if (cause instanceof Error && cause.message.includes('đã có')) throw cause;
+    const index = Math.max(0, Math.min(day.stops.length, insertIndex));
+    const stops = [...day.stops];
+    const duration = Math.max(15, Math.min(180, stop.duration_minutes || 60));
+    const previous = stops[index - 1];
+    const next = stops[index];
+    const baseStart = previous?.end_time
+      ? minutesFromTime(previous.end_time) + 15
+      : next?.start_time
+        ? Math.max(8 * 60, minutesFromTime(next.start_time) - duration - 15)
+        : 8 * 60;
+    const start = Math.max(0, Math.min(baseStart, 23 * 60 + 45 - duration));
+    const end = Math.min(23 * 60 + 59, start + duration);
+    stops.splice(index, 0, {
+      ...stop,
+      duration_minutes: duration,
+      start_time: timeFromMinutes(start),
+      end_time: timeFromMinutes(end),
+    });
+    return {
+      ...day,
+      stops: stops.map((item, sequence) => ({ ...item, sequence })),
+    };
+  }
+}

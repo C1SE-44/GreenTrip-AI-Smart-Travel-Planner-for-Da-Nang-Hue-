@@ -1,5 +1,5 @@
 import PlannerSwitch from './PlannerSwitch';
-import { dayDisplayLabel, dayDisplayTitle, insertStopInDay } from './plannerDayUtils';
+import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './plannerDayUtils';
 import { usePlannerIdeaDrag } from './usePlannerIdeaDrag';
 import OptimizationPreviewModal, { type OptimizationPreview } from './OptimizationPreviewModal';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
@@ -798,13 +798,27 @@ export default function TripItineraryView({
   const [editingNoteStopId, setEditingNoteStopId] = useState<string | null>(null);
   const [noteInput, setNoteInput] = useState('');
 
+  const isDaNang = useCallback((c?: string) => /da\s*nang|đà\s*nẵng/i.test(c || ''), []);
+  const isHue = useCallback((c?: string) => /hue|huế/i.test(c || ''), []);
+  const tripCityScope = useMemo<'all' | 'Đà Nẵng' | 'Huế'>(() => {
+    const hasDn = isDaNang(trip.destination);
+    const hasHue = isHue(trip.destination);
+    if (hasDn && !hasHue) return 'Đà Nẵng';
+    if (hasHue && !hasDn) return 'Huế';
+    return 'all';
+  }, [trip.destination, isDaNang, isHue]);
+
   // Modal Thêm địa điểm vào Ý tưởng / Ngày (Chuẩn 1:1 TripOverviewView & Mindtrip)
   const [showAddIdeasModal, setShowAddIdeasModal] = useState(false);
   const [modalTab, setModalTab] = useState<'search' | 'ideas' | 'saved' | 'custom'>('search');
   const [modalSearch, setModalSearch] = useState('');
-  const [modalCity, setModalCity] = useState<'all' | 'Đà Nẵng' | 'Huế'>('all');
+  const [modalCity, setModalCity] = useState<'all' | 'Đà Nẵng' | 'Huế'>(() => tripCityScope);
   const [modalCategory, setModalCategory] = useState<string>('for-you');
   const [customIdeaInput, setCustomIdeaInput] = useState('');
+
+  useEffect(() => {
+    setModalCity(tripCityScope);
+  }, [trip.id, tripCityScope]);
 
   useEffect(() => {
     if (activeDayMenuNumber === null) return;
@@ -961,13 +975,21 @@ export default function TripItineraryView({
     });
     return ids;
   }, [plan.days]);
+  const matchesTripCityScope = useCallback(
+    (city?: string) => {
+      if (tripCityScope === 'Đà Nẵng') return isDaNang(city);
+      if (tripCityScope === 'Huế') return isHue(city);
+      return true;
+    },
+    [tripCityScope, isDaNang, isHue],
+  );
   const unscheduledForYouPois = useMemo(
-    () => forYouPois.filter(({ poi }) => !scheduledPoiIds.has(poi.id)),
-    [forYouPois, scheduledPoiIds],
+    () => forYouPois.filter(({ poi }) => !scheduledPoiIds.has(poi.id) && matchesTripCityScope(poi.city)),
+    [forYouPois, scheduledPoiIds, matchesTripCityScope],
   );
   const unscheduledIdeaPois = useMemo(
-    () => ideaPois.filter((poi) => !scheduledPoiIds.has(poi.id)),
-    [ideaPois, scheduledPoiIds],
+    () => ideaPois.filter((poi) => !scheduledPoiIds.has(poi.id) && matchesTripCityScope(poi.city)),
+    [ideaPois, scheduledPoiIds, matchesTripCityScope],
   );
   const pacingLevel = pacingOverride || pacingForTrip(trip);
 
@@ -1606,12 +1628,11 @@ export default function TripItineraryView({
 
   // Thêm ý tưởng vào ngày cụ thể
   const handleAddIdeaToDay = (dayNumber: number, poi: Poi, targetIndex?: number) => {
-    if (poi.category === 'luu-tru') return;
     setDismissedRecommendationIds((current) => current.filter((id) => id !== poi.id));
     let nextDays: ItineraryDay[];
     try {
       nextDays = plan.days.map(day => day.day_number === dayNumber
-        ? insertStopInDay(day, { ...stopFromPoi(poi, 'manual'), duration_minutes: getPoiVisitDurationMinutes(poi) }, targetIndex ?? day.stops.length, vietnamNow())
+        ? insertStopInDayFlexible(day, { ...stopFromPoi(poi, 'manual'), duration_minutes: getPoiVisitDurationMinutes(poi) }, targetIndex ?? day.stops.length, vietnamNow())
         : day);
     } catch (cause) {
       setSyncFeedback(cause instanceof Error ? cause.message : 'Chưa chèn được địa điểm.');
@@ -1642,7 +1663,7 @@ export default function TripItineraryView({
         try {
           const days = plan.days.map(day => {
             const trimmed = { ...day, stops: day.stops.filter(item => item.stop_id !== id).map((item, sequence) => ({ ...item, sequence })) };
-            return day.day_number === target.dayNumber ? insertStopInDay(trimmed, { ...stop, source: 'manual' }, at, vietnamNow()) : trimmed;
+            return day.day_number === target.dayNumber ? insertStopInDayFlexible(trimmed, { ...stop, source: 'manual' }, at, vietnamNow()) : trimmed;
           });
           persistPlan({ ...plan, days });
         } catch (cause) { setSyncFeedback(cause instanceof Error ? cause.message : 'Chưa di chuyển được điểm.'); }
@@ -2786,9 +2807,6 @@ export default function TripItineraryView({
     };
   }, [currentFilteredStops, trip.id, mapDayFilter]);
 
-  const isDaNang = useCallback((c?: string) => /da\s*nang|đà\s*nẵng/i.test(c || ''), []);
-  const isHue = useCallback((c?: string) => /hue|huế/i.test(c || ''), []);
-
   // Lọc danh sách POI cho Modal "Thêm vào chuyến đi" chuẩn 1:1 TripOverviewView
   const modalFilteredPois = useMemo(() => {
     let list: Poi[] = [];
@@ -2814,10 +2832,11 @@ export default function TripItineraryView({
       list = allPois;
     }
 
-    // 1. Lọc theo Thành phố
-    if (modalCity === 'Đà Nẵng') {
+    // 1. Lọc theo Thành phố (chuyến đi 1 điểm đến chỉ hiện riêng điểm đến đó)
+    const activeCityFilter = tripCityScope !== 'all' ? tripCityScope : modalCity;
+    if (activeCityFilter === 'Đà Nẵng') {
       list = list.filter((p) => isDaNang(p.city));
-    } else if (modalCity === 'Huế') {
+    } else if (activeCityFilter === 'Huế') {
       list = list.filter((p) => isHue(p.city));
     }
 
@@ -2849,7 +2868,7 @@ export default function TripItineraryView({
     }
 
     return list;
-  }, [allPois, ideaPois, places, savedIds, modalCity, modalCategory, modalSearch, modalTab, isDaNang, isHue]);
+  }, [allPois, ideaPois, places, savedIds, tripCityScope, modalCity, modalCategory, modalSearch, modalTab, isDaNang, isHue]);
 
   const detailPoi = activeDetailLookup?.status === 'ready' ? activeDetailLookup.poi : null;
   const detailPanel = selectedDetailPoiId && activeDetailLookup ? (
@@ -4071,6 +4090,19 @@ export default function TripItineraryView({
                             type="button"
                             onClick={(event) => {
                               event.stopPropagation();
+                              handleToggleIdeaInTrip(poi.id, 'remove');
+                            }}
+                            data-idea-quick-add
+                            aria-label={`Xóa ${poi.name} khỏi Ý tưởng`}
+                            title="Xóa khỏi Ý tưởng"
+                            className="absolute left-1.5 top-1.5 w-6 h-6 rounded-full bg-white/95 hover:bg-rose-50 text-neutral-700 hover:text-rose-600 shadow-xs flex items-center justify-center transition-opacity duration-150 cursor-pointer lg:opacity-0 lg:group-hover/ideatile:opacity-100 focus-visible:opacity-100"
+                          >
+                            <Trash2 size={11} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
                               handleAddIdeaToDay(targetDay, poi);
                             }}
                             data-idea-quick-add
@@ -4938,24 +4970,43 @@ export default function TripItineraryView({
               {/* Thanh điều hướng cuối danh sách: chế độ xem 1 ngày vs tất cả ngày */}
               {typeof mapDayFilter === 'number' ? (
                 <div className="no-print pt-1 flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={mapDayFilter <= 1}
-                    onClick={() => handleSelectOutlineDay(Math.max(1, mapDayFilter - 1))}
-                    className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-white ring-1 ring-black/[0.06] text-xs font-medium text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:ring-black/[0.14] disabled:opacity-40 transition cursor-pointer disabled:cursor-default"
-                  >
-                    <ChevronLeft size={13} aria-hidden="true" />
-                    <span>Ngày trước</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={mapDayFilter >= plan.days.length}
-                    onClick={() => handleSelectOutlineDay(Math.min(plan.days.length, mapDayFilter + 1))}
-                    className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-white ring-1 ring-black/[0.06] text-xs font-medium text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:ring-black/[0.14] disabled:opacity-40 transition cursor-pointer disabled:cursor-default"
-                  >
-                    <span>Ngày tiếp theo</span>
-                    <ChevronRight size={13} aria-hidden="true" />
-                  </button>
+                  {mapDayFilter > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectOutlineDay(Math.max(1, mapDayFilter - 1))}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-white ring-1 ring-black/[0.06] text-xs font-medium text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:ring-black/[0.14] transition cursor-pointer"
+                    >
+                      <ChevronLeft size={13} aria-hidden="true" />
+                      <span>Ngày trước</span>
+                    </button>
+                  ) : (
+                    <span aria-hidden="true" />
+                  )}
+                  {mapDayFilter >= plan.days.length ? (
+                    <button
+                      type="button"
+                      disabled={plan.days.length >= 31}
+                      onClick={() => {
+                        if (plan.days.length >= 31) return;
+                        const nextDayNumber = plan.days.length + 1;
+                        handleAddDay();
+                        handleSelectOutlineDay(nextDayNumber);
+                      }}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-white ring-1 ring-black/[0.06] text-xs font-medium text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:ring-black/[0.14] disabled:opacity-40 transition cursor-pointer disabled:cursor-default"
+                    >
+                      <Plus size={13} aria-hidden="true" />
+                      <span>Thêm ngày</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectOutlineDay(Math.min(plan.days.length, mapDayFilter + 1))}
+                      className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-white ring-1 ring-black/[0.06] text-xs font-medium text-neutral-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:ring-black/[0.14] transition cursor-pointer"
+                    >
+                      <span>Ngày tiếp theo</span>
+                      <ChevronRight size={13} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="no-print pt-2 flex items-center justify-center">
@@ -5448,9 +5499,10 @@ export default function TripItineraryView({
           activeDayAddModal={activeDayAddModal}
           modalTab={modalTab}
           onChangeModalTab={setModalTab}
-          ideaPoisCount={ideaPois.length}
+          ideaPoisCount={ideaPois.filter((p) => matchesTripCityScope(p.city)).length}
           savedCount={savedCount}
           modalCity={modalCity}
+          allowedCityScope={tripCityScope}
           onChangeModalCity={setModalCity}
           modalSearch={modalSearch}
           onChangeModalSearch={setModalSearch}
@@ -5478,7 +5530,7 @@ export default function TripItineraryView({
           onResetFilters={() => {
             setModalCategory('for-you');
             setModalSearch('');
-            setModalCity('all');
+            setModalCity(tripCityScope);
           }}
         />
       )}

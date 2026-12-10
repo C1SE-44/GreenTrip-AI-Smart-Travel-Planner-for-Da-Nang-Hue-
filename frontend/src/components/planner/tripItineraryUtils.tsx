@@ -76,22 +76,45 @@ export function getCategoryIcon(cat?: string | null) {
   return <Compass size={12} className="text-emerald-300 shrink-0" />;
 }
 
-// Thời lượng gợi ý mặc định: Lấy từ dữ liệu địa điểm, thiếu thì 1 giờ (60 phút)
+// Thời lượng mẫu cho điểm dừng trong lịch trình ngày (theo tính chất địa điểm, tránh lấy giờ mở cửa cả ngày)
 export function getPoiVisitDurationMinutes(poi?: Poi | null): number {
   if (!poi) return 60;
-  if (poi.average_visit_minutes && poi.average_visit_minutes > 0) return poi.average_visit_minutes;
-  const durText = poi.visitDuration || '';
-  const match = durText.match(/(\d+(?:\.\d+)?)/);
-  if (match) {
-    const num = parseFloat(match[1]);
-    if (durText.includes('giờ') || durText.includes('hour') || durText.includes('h')) {
-      return Math.round(num * 60);
-    }
-    if (durText.includes('phút') || durText.includes('min')) {
-      return Math.round(num);
+  const cat = (poi.category || '').toLowerCase();
+  const sub = (poi.sub_category || '').toLowerCase();
+  const name = (poi.name || '').toLowerCase();
+
+  // Lưu trú: thời gian mẫu nhận phòng / ghé nghỉ trong lịch trình ngày là 60 phút (không dùng 720p qua đêm)
+  if (cat === 'luu-tru') return 60;
+
+  let rawMinutes = 0;
+  if (poi.average_visit_minutes && poi.average_visit_minutes > 0) {
+    rawMinutes = poi.average_visit_minutes;
+  } else {
+    const durText = poi.visitDuration || '';
+    const match = durText.match(/(\d+(?:\.\d+)?)/);
+    if (match) {
+      const num = parseFloat(match[1]);
+      if (durText.includes('giờ') || durText.includes('hour') || durText.includes('h')) {
+        rawMinutes = Math.round(num * 60);
+      } else if (durText.includes('phút') || durText.includes('min')) {
+        rawMinutes = Math.round(num);
+      }
     }
   }
-  return 60;
+
+  if (sub.includes('cafe') || sub.includes('coffee') || /coffee|cafe|cà phê|tiệm trà/i.test(name)) {
+    return rawMinutes > 0 && rawMinutes <= 90 ? rawMinutes : 45;
+  }
+  if (cat === 'quan-an') {
+    return rawMinutes > 0 && rawMinutes <= 120 ? rawMinutes : 60;
+  }
+  if (cat === 'di-tich' || cat === 'chua') {
+    return rawMinutes > 0 && rawMinutes <= 150 ? rawMinutes : 90;
+  }
+  if (cat === 'canh-quan') {
+    return rawMinutes > 0 && rawMinutes <= 180 ? rawMinutes : 90;
+  }
+  return rawMinutes > 0 && rawMinutes <= 180 ? rawMinutes : 60;
 }
 
 // Link chỉ đường Google Maps thực tế

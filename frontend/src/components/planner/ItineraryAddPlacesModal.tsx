@@ -11,6 +11,7 @@ interface ItineraryAddPlacesModalProps {
   ideaPoisCount: number;
   savedCount: number;
   modalCity: 'all' | 'Đà Nẵng' | 'Huế';
+  allowedCityScope?: 'all' | 'Đà Nẵng' | 'Huế';
   onChangeModalCity: (city: 'all' | 'Đà Nẵng' | 'Huế') => void;
   modalSearch: string;
   onChangeModalSearch: (search: string) => void;
@@ -38,6 +39,7 @@ export default function ItineraryAddPlacesModal({
   ideaPoisCount,
   savedCount,
   modalCity,
+  allowedCityScope = 'all',
   onChangeModalCity,
   modalSearch,
   onChangeModalSearch,
@@ -87,21 +89,23 @@ export default function ItineraryAddPlacesModal({
     >
       {modalTab !== 'custom' ? (
         <>
-          {/* Bộ chọn khu vực */}
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <AppSegmentedTrack<'all' | 'Đà Nẵng' | 'Huế'>
-              ariaLabel="Chọn khu vực tìm kiếm"
-              fullWidth={false}
-              size="sm"
-              options={[
-                { id: 'all', label: 'Đà Nẵng & Huế' },
-                { id: 'Đà Nẵng', label: 'Đà Nẵng' },
-                { id: 'Huế', label: 'Huế' },
-              ]}
-              value={modalCity}
-              onChange={onChangeModalCity}
-            />
-          </div>
+          {/* Bộ chọn khu vực (ẩn khi chuyến đi chỉ chọn 1 thành phố riêng biệt) */}
+          {allowedCityScope === 'all' && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <AppSegmentedTrack<'all' | 'Đà Nẵng' | 'Huế'>
+                ariaLabel="Chọn khu vực tìm kiếm"
+                fullWidth={false}
+                size="sm"
+                options={[
+                  { id: 'all', label: 'Đà Nẵng & Huế' },
+                  { id: 'Đà Nẵng', label: 'Đà Nẵng' },
+                  { id: 'Huế', label: 'Huế' },
+                ]}
+                value={modalCity}
+                onChange={onChangeModalCity}
+              />
+            </div>
+          )}
 
           {/* Ô tìm kiếm & Nút đặt lại bộ lọc */}
           <div className="flex items-center gap-2.5 shrink-0">

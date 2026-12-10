@@ -363,3 +363,37 @@ test('Planner label placement keeps nearby names readable without changing map c
   }
   assert.ok(pois.every(poi=>poi.lat===200&&poi.lng===200));
 });
+
+test('handleAddIdeaToDay adds luu-tru and regular POIs into the target day and ideas list', async () => {
+  const service = await server.ssrLoadModule('/src/services/itineraryService.ts');
+  const { insertStopInDayFlexible } = await server.ssrLoadModule('/src/components/planner/plannerDayUtils.ts');
+  const { getPoiVisitDurationMinutes } = await server.ssrLoadModule('/src/components/planner/tripItineraryUtils.tsx');
+  const trip = { id: 'stay-add-qa', destination: 'Đà Nẵng', daysCount: 2, peopleCount: 2 };
+  const plan = service.createEmptyItinerary(trip);
+  let savedPlan = null;
+  const addedIdeas = [];
+  const context = {
+    ...service,
+    insertStopInDayFlexible,
+    getPoiVisitDurationMinutes,
+    vietnamNow: () => ({ date: '2026-12-10', minutes: 8 * 60 }),
+    plan,
+    tripIdeas: [],
+    setDismissedRecommendationIds() {},
+    setSyncFeedback(msg) { throw new Error(`Unexpected feedback: ${msg}`); },
+    handleToggleIdeaInTrip: (id, action) => addedIdeas.push({ id, action }),
+    persistPlan: (next) => { savedPlan = next; },
+  };
+  const add = plannerHandler('handleAddIdeaToDay', context);
+  const stayPoi = { id: 'stay-1', name: 'An Nam Hue Boutique', category: 'luu-tru', city: 'Huế', lat: 16.46, lng: 107.59, average_visit_minutes: 720 };
+  add(2, stayPoi, 0);
+  assert.ok(savedPlan, 'persistPlan should be called for luu-tru POI');
+  assert.equal(savedPlan.days[1].stops.length, 1);
+  assert.equal(savedPlan.days[1].stops[0].poi_id, 'stay-1');
+  assert.equal(savedPlan.days[1].stops[0].duration_minutes, 60);
+  assert.deepEqual(addedIdeas, [{ id: 'stay-1', action: 'add' }]);
+
+  const lateDay = { ...plan.days[1], stops: [{ stop_id: 'late', poi_id: 'late-poi', title: 'Late', start_time: '22:30', end_time: '23:30', duration_minutes: 60, sequence: 0 }] };
+  const flexible = insertStopInDayFlexible(lateDay, { stop_id: 'free', poi_id: 'free-poi', title: 'Free', duration_minutes: 60, sequence: 1 }, 1, { date: '2026-12-10', minutes: 8 * 60 });
+  assert.equal(flexible.stops.length, 2);
+});

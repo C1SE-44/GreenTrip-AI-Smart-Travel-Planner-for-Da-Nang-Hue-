@@ -1691,3 +1691,8 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-location-name { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/20px system-ui,sans-serif; }
 .planner-location-pin.planner-location-pill.is-active { background: #ecfdf5; box-shadow: 0 0 0 2px #047857,0 3px 12px #18241e26; }
 @media (prefers-reduced-motion: reduce) { .planner-drop-row { transition: none; } }
+
+@media (min-width: 1024px) {
+  .planner-trip-header.planner-trip-header { min-height: 60px; padding: 0 24px; }
+  .planner-header-actions > button { height: 36px; font-size: 12px; font-weight: 600; }
+}

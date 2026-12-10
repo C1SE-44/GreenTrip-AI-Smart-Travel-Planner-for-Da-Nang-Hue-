@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { StudioSampleSheet } from './StudioSampleSheet';
 import { loadLandingCatalogue } from '@/services/landingCatalogue';
 import { getAccessToken, getMe, ApiError } from '@/services/auth';
-import { saveLandingSample } from '@/services/saveLandingSample';
+import { saveLandingSample, sampleTripPayload } from '@/services/saveLandingSample';
+import { loadGuestTrips, saveGuestTrips } from '@/utils/accountTrips';
+import { saveTripItineraryWithStatus } from '@/services/itineraryService';
 import type { DestinationScope, DurationDays, ItineraryDayPlan, PlaceCatalogItem } from '@/data/landingSampleModel';
 import './sample-sheet.css';
 const LoginModal = lazy(() => import('@/components/auth/LoginModal'));
@@ -66,7 +68,23 @@ export function SampleItineraryModal({isOpen, city, days, onClose, onCityChange,
   const prepare = async (draft: Draft) => {
     if (busy.current) return;
     pendingDraft.current = draft; setSaveError('');
-    if (!getAccessToken()) { setAuthOpen(true); return; }
+    if (!getAccessToken()) {
+      if (loadGuestTrips(localStorage).length) {
+        setSaveError('Khách chỉ được tạo 1 lịch trình dùng thử. Đăng nhập để tạo thêm.');
+        setAuthOpen(true); return;
+      }
+      busy.current = true; setSaving(true);
+      try {
+        const { trip, itinerary } = sampleTripPayload(draft, crypto.randomUUID());
+        if (!saveGuestTrips(localStorage, [trip])) throw new Error('Không lưu được bản nháp trên thiết bị.');
+        const result = await saveTripItineraryWithStatus(itinerary);
+        if (result.syncStatus !== 'guest') throw new Error('Phiên đăng nhập đã thay đổi. Hãy mở lại chuyến đi.');
+        onClose();
+        navigate(`/planner?trip=${encodeURIComponent(trip.id)}&tab=itinerary`, { state: { quickLaunchTrip: trip } });
+      } catch (reason) { setSaveError(reason instanceof Error ? reason.message : 'Không lưu được bản nháp.'); }
+      finally { busy.current = false; setSaving(false); }
+      return;
+    }
     busy.current = true; setSaving(true);
     try {
       const token = getAccessToken(); const profile = await getMe();

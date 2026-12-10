@@ -160,7 +160,7 @@ export default function PoiCard({
       className="flex flex-col group select-none"
     >
       {/* 1. Card Image Box */}
-      <div className={`relative w-full ${compact ? 'aspect-[1.35/1] rounded-2xl' : 'aspect-[1.05/1] rounded-[20px]'} overflow-hidden bg-neutral-100 shadow-sm transition-all duration-200 isolate ${
+      <div className={`relative w-full aspect-[4/3] rounded-[18px] overflow-hidden bg-neutral-100 shadow-sm transition-all duration-200 isolate ${
         active 
           ? (poi.isGreen ? 'ring-2 ring-emerald-600 shadow-md' : 'ring-2 ring-neutral-900') 
           : poi.isGreen && isCardHovered
@@ -305,7 +305,7 @@ export default function PoiCard({
       <div className={`${compact ? 'mt-2 space-y-0.5' : 'mt-[22px] space-y-1'}`}>
         {/* Dòng 1: Tên (cho phép 2 dòng, min-h-[2.5rem]) + rating nằm góc phải */}
         <div className="flex items-start justify-between gap-2 min-w-0">
-          <h3 className={`min-w-0 flex-1 font-bold ${compact ? 'text-sm' : 'text-[15px]'} text-neutral-950 tracking-tight leading-snug group-hover:text-emerald-900`} title={poi.name}>
+          <h3 className={`min-w-0 flex-1 font-bold text-sm text-neutral-950 tracking-tight leading-snug group-hover:text-emerald-900`} title={poi.name}>
             <button
               type="button"
               onClick={onClick}

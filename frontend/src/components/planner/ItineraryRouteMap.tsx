@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css';
 import PlannerMapControls from './PlannerMapControls';
 import React, { useState, useEffect, useMemo, useRef, useCallback, useContext } from 'react';
 import { TransportContext } from './transportContext';

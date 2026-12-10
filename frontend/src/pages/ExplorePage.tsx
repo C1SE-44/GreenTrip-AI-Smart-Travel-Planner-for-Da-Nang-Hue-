@@ -1344,15 +1344,48 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         data-purpose="sidebar"
       >
         <div className="flex flex-col">
-          <div className={`flex ${isSidebarCollapsed ? 'flex-col gap-2' : 'items-center justify-between'} mb-6`}>
-            <Link to="/" aria-label="GreenTrip — về trang giới thiệu" title="Về trang giới thiệu" className="inline-flex min-h-10 min-w-9 items-center gap-1.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
-              <Leaf size={22} strokeWidth={2.5} className="text-black" aria-hidden="true" />
-              {!isSidebarCollapsed && <span className="font-body text-[22px] font-bold tracking-tighter text-black">greentrip</span>}
-            </Link>
-            <button type="button" onClick={toggleSidebar} aria-label={isSidebarCollapsed ? 'Mở rộng menu' : 'Thu gọn menu'} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-600 hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-emerald-700">
-              <i className={isSidebarCollapsed ? 'ph ph-caret-right' : 'ph ph-caret-left'} aria-hidden="true" />
-            </button>
-          </div>
+          {isSidebarCollapsed ? (
+            <div className="relative mb-6 flex h-10 w-full items-center justify-center group/brand">
+              <Link
+                to="/"
+                aria-label="GreenTrip — về trang giới thiệu"
+                title="Về trang giới thiệu"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200 ease-out group-hover/brand:opacity-0 group-hover/brand:scale-75 group-focus-within/brand:opacity-0 group-focus-within/brand:scale-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <Leaf size={22} strokeWidth={2.5} className="text-black" aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={(event) => { event.currentTarget.blur(); toggleSidebar(); }}
+                aria-label="Mở rộng menu"
+                title="Mở rộng menu"
+                className="absolute inset-0 m-auto flex h-9 w-9 items-center justify-center rounded-full text-neutral-700 hover:bg-neutral-100 hover:text-black opacity-0 scale-90 pointer-events-none transition-all duration-200 ease-out group-hover/brand:opacity-100 group-hover/brand:scale-100 group-hover/brand:pointer-events-auto focus-visible:opacity-100 focus-visible:scale-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <i className="ph ph-caret-right text-[16px]" aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <div className="mb-6 flex h-10 items-center justify-between">
+              <Link
+                to="/"
+                aria-label="GreenTrip — về trang giới thiệu"
+                title="Về trang giới thiệu"
+                className="inline-flex min-h-10 min-w-9 items-center gap-1.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <Leaf size={22} strokeWidth={2.5} className="text-black" aria-hidden="true" />
+                <span className="font-body text-[22px] font-bold tracking-tighter text-black">greentrip</span>
+              </Link>
+              <button
+                type="button"
+                onClick={(event) => { event.currentTarget.blur(); toggleSidebar(); }}
+                aria-label="Thu gọn menu"
+                title="Thu gọn menu"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-black opacity-0 scale-90 pointer-events-none transition-all duration-200 ease-out group-hover/sidebar:opacity-100 group-hover/sidebar:scale-100 group-hover/sidebar:pointer-events-auto focus-visible:opacity-100 focus-visible:scale-100 focus-visible:pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <i className="ph ph-caret-left text-[15px]" aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           {/* Navigation Links */}
           <nav className="flex flex-col space-y-2 text-sm">

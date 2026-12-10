@@ -1,0 +1,37 @@
+
+> vite-react-typescript-starter@0.0.0 build
+> vite build
+
+vite v5.4.8 building for production...
+transforming...
+✓ 1857 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                    2.33 kB │ gzip:   1.01 kB
+dist/assets/Phosphor-Fill-D4CDmGRg.woff2         131.74 kB
+dist/assets/Phosphor-DtdjzkpE.woff2              147.38 kB
+dist/assets/Phosphor-Bold-BCak21uZ.woff2         150.05 kB
+dist/assets/Phosphor-Fill-N9gYSHy0.ttf           449.25 kB
+dist/assets/Phosphor-Fill-CS2zOYDV.woff          449.33 kB
+dist/assets/Phosphor-CDxgqcPu.ttf                488.64 kB
+dist/assets/Phosphor-BdqudwT5.woff               488.72 kB
+dist/assets/Phosphor-Bold-y1cGIEs3.ttf           495.31 kB
+dist/assets/Phosphor-Bold-Bs3tcKfK.woff          495.39 kB
+dist/assets/Phosphor-Fill-BofDnXwa.svg         2,766.90 kB │ gzip: 740.48 kB
+dist/assets/Phosphor-Bold-CIyscVBM.svg         2,967.22 kB │ gzip: 828.47 kB
+dist/assets/Phosphor-BXRFlF4V.svg              2,996.37 kB │ gzip: 815.48 kB
+dist/assets/SampleItineraryModal-CMzb6sxr.css      1.49 kB │ gzip:   0.65 kB
+dist/assets/index-Cbr3O0eb.css                   511.22 kB │ gzip:  87.56 kB
+dist/assets/SampleItineraryModal-DOCe0-QX.js      36.05 kB │ gzip:  10.33 kB
+dist/assets/index-CgxrSn2S.js                  1,937.44 kB │ gzip: 544.04 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 16.13s
+npm notice
+npm notice New major version of npm available! 11.12.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

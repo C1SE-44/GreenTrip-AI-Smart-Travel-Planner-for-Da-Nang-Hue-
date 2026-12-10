@@ -263,7 +263,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
             <p className="mt-2 text-2xl font-bold text-neutral-900">
               {overview ? overview.total_pois : '—'}
             </p>
-            <p className="mt-1 text-xs text-neutral-600">Đà Nẵng & Huế trên Supabase</p>
+            <p className="mt-1 text-xs text-neutral-600">Đà Nẵng &amp; Huế</p>
           </article>
           <article className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Đang hiển thị</p>
@@ -277,7 +277,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
             <p className="mt-2 text-2xl font-bold text-neutral-900">
               {overview ? overview.total_users : '—'}
             </p>
-            <p className="mt-1 text-xs text-neutral-600">Quản trị viên (ADMIN): {overview ? overview.admin_users : 0}</p>
+            <p className="mt-1 text-xs text-neutral-600">Quản trị viên: {overview ? overview.admin_users : 0}</p>
           </article>
           <article className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Lịch trình đã lưu</p>
@@ -504,7 +504,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           <div className="mb-3 flex items-center gap-2">
             <ClipboardList className="h-5 w-5 text-emerald-700" aria-hidden="true" />
             <h2 id="admin-audit-heading" className="text-base font-bold text-neutral-900">
-              Nhật ký Kiểm toán Gần đây (`admin_audit_logs`)
+              Nhật ký chỉnh sửa gần đây
             </h2>
           </div>
 

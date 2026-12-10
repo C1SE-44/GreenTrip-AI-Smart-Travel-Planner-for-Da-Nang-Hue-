@@ -1,5 +1,5 @@
 import { API_BASE_URL, fetchJson, IS_DEVELOPMENT } from '../lib/api';
-import { clearLocalTripCaches, getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt } from './itineraryService';
+import { clearLocalTripCaches, getSyncedTripUpdatedAt, recordSyncedTripUpdatedAt, serializeTripWrite } from './itineraryService';
 import type { CopilotStop } from '@/components/planner/copilotTripData';
 import type { OwnedTripSummary } from '@/utils/accountTrips';
 import { deleteTripAndWorkspace } from './tripWorkspace';
@@ -179,6 +179,7 @@ export interface UpdateMyTripPayload {
 }
 
 export async function updateMyTrip(tripId: string, payload: UpdateMyTripPayload): Promise<OwnedTripSummary> {
+  return serializeTripWrite(tripId, async () => {
   const expectedUpdatedAt = payload.expected_updated_at ?? getSyncedTripUpdatedAt(tripId);
   const requestPayload = expectedUpdatedAt
     ? { ...payload, expected_updated_at: expectedUpdatedAt }
@@ -192,6 +193,7 @@ export async function updateMyTrip(tripId: string, payload: UpdateMyTripPayload)
     recordSyncedTripUpdatedAt(tripId, updated.updated_at);
   }
   return updated;
+  });
 }
 
 export async function deleteMyTrip(tripId: string): Promise<void> {

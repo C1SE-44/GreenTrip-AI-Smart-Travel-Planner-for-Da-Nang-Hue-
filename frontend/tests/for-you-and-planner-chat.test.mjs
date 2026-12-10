@@ -2,10 +2,54 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
+import { createRequire } from 'node:module';
+import { renderToStaticMarkup } from 'react-dom/server';
+import vm from 'node:vm';
 
 const explorePagePath = path.resolve('src/pages/ExplorePage.tsx');
 const plannerViewPath = path.resolve('src/components/planner/TripOverviewView.tsx');
 const poiCardPath = path.resolve('src/components/poi/PoiCard.tsx');
+
+test('Planner standalone Copilot dialog provides a touch-accessible close action in Unified Planner', () => {
+  const source = fs.readFileSync(explorePagePath, 'utf8');
+  const ast = ts.createSourceFile(explorePagePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const dialogs = [];
+  const visit = (node) => {
+    if (ts.isJsxElement(node) && node.openingElement.attributes.properties.some((attribute) =>
+      ts.isJsxAttribute(attribute) && attribute.name.getText(ast) === 'aria-label'
+      && attribute.initializer?.text === 'Hỏi GreenTrip AI')) dialogs.push(node.getText(ast));
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  assert.equal(dialogs.length, 1, 'Cover the unified Planner standalone entry point');
+  for (const jsx of dialogs) {
+    const toggles = [];
+    const context = {
+      exports: {}, require: createRequire(import.meta.url), plannerTrip: { id: 'test-trip' },
+      allPois: [], currentUser: null, tripCopilotPlan: {},
+      TripOverviewView: () => null, setIsTripCopilotOpen: (value) => toggles.push(value),
+    };
+    vm.runInNewContext(ts.transpileModule(`export const dialog = (${jsx});`, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText, context);
+    const tree = context.exports.dialog;
+    const markup = renderToStaticMarkup(tree);
+    assert.match(markup, /aria-label="Đóng Trợ lý AI"/);
+    let close;
+    const findClose = (element) => {
+      if (!element || typeof element !== 'object') return;
+      if (element.props?.['aria-label'] === 'Đóng Trợ lý AI') close = element;
+      const children = element.props?.children;
+      (Array.isArray(children) ? children : [children]).forEach(findClose);
+    };
+    findClose(tree);
+    assert.ok(close, 'A real button is required; Escape/backdrop alone cannot close a full-width touch drawer');
+    assert.equal(close.type, 'button');
+    close.props.onClick();
+    assert.deepEqual(toggles, [false]);
+  }
+});
 
 test('Explore Page: TABS replaces "Tất cả" with "Dành cho bạn" and 4 categories', () => {
   const content = fs.readFileSync(explorePagePath, 'utf8');
@@ -112,4 +156,30 @@ test('PB14 Copilot: Existing chat features remain available from the optional dr
   assert.ok(content.includes('<PoiMap'), 'Right column map component preserved');
   assert.ok(content.includes('Xem lịch theo ngày'), 'Itinerary button preserved');
   assert.ok(content.includes('Ý tưởng'), 'Ideas button preserved');
+});
+
+
+test('Copilot collapses KG explanation variants only beside visual cards and keeps the follow-up visible', () => {
+  const filename = path.resolve('src/components/planner/copilotMessageMarkdown.tsx');
+  const require = createRequire(import.meta.url);
+  const context = { exports: {}, require: (id) => id === './chatAttachmentUtils'
+    ? { normalizeCopilotMessageSingleCta: (text) => text } : require(id) };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, context);
+  const render = (text, hasVisualCards) => renderToStaticMarkup(context.exports.FormattedCopilotMessage({ text, hasVisualCards }));
+  for (const heading of [
+    'Gợi ý chọn lọc từ Đồ thị Tri thức GreenTrip:',
+    '### Danh sách quán cà phê (kèm lý giải Đồ thị Tri thức & Điểm Xanh):',
+    '**Danh sách địa điểm (Knowledge Graph):**',
+  ]) {
+    const text = 'Các điểm phù hợp với bạn.\n' + heading + '\n- Quán mẫu: không gian xanh.\nBạn muốn ghim quán nào?';
+    const markup = render(text, true);
+    assert.match(markup, /<details[^>]*>/);
+    assert.match(markup, /Quán mẫu: không gian xanh/);
+    assert.ok(markup.indexOf('Bạn muốn ghim quán nào?') < markup.indexOf('<details'), 'Follow-up stays outside the closed explanation');
+    assert.doesNotMatch(render(text, false), /<details/);
+  }
+  assert.doesNotMatch(render('Danh sách địa điểm yêu thích:\n- Quán mẫu', true), /<details/);
+  assert.match(render('### Danh sách điểm (Đồ thị Tri thức):\n- Quán mẫu', true), /<details/);
 });

@@ -1,0 +1,26 @@
+[
+  {
+    "overflow": false,
+    "routes": 2,
+    "tiles": true,
+    "w": 1536
+  },
+  {
+    "overflow": false,
+    "routes": 2,
+    "tiles": true,
+    "w": 1280
+  },
+  {
+    "overflow": false,
+    "routes": 2,
+    "tiles": true,
+    "w": 768
+  },
+  {
+    "overflow": false,
+    "routes": 2,
+    "tiles": false,
+    "w": 390
+  }
+]

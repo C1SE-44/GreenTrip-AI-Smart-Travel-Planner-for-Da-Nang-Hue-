@@ -1,0 +1,402 @@
+{
+  "colors": [
+    {
+      "color": "#20352b",
+      "onWhite": "13.08",
+      "onCanvas": "12.13"
+    },
+    {
+      "color": "#607067",
+      "onWhite": "5.24",
+      "onCanvas": "4.85"
+    },
+    {
+      "color": "#2e6a50",
+      "onWhite": "6.38",
+      "onCanvas": "5.91"
+    }
+  ],
+  "engines": [
+    {
+      "name": "ItineraryMapPanel.tsx",
+      "unchanged": true
+    },
+    {
+      "name": "ItineraryRouteMap.tsx",
+      "unchanged": true
+    },
+    {
+      "name": "PoiMap.tsx",
+      "unchanged": true
+    }
+  ],
+  "errors": [
+    {
+      "stage": "before",
+      "count": 1
+    },
+    {
+      "stage": "after",
+      "count": 2
+    }
+  ],
+  "images": [
+    {
+      "name": "after-ai-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "after-ai-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "after-ai-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "after-ai-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "after-calendar-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "after-calendar-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "after-calendar-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "after-calendar-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "after-customization-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "after-customization-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "after-customization-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "after-customization-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "after-ideas-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "after-ideas-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "after-ideas-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "after-ideas-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "after-itinerary-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "after-itinerary-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "after-itinerary-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "after-itinerary-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "after-suggestions-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "after-suggestions-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "after-suggestions-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "after-suggestions-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "before-ai-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "before-ai-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "before-ai-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "before-ai-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "before-calendar-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "before-calendar-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "before-calendar-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "before-calendar-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "before-customization-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "before-customization-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "before-customization-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "before-customization-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "before-ideas-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "before-ideas-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "before-ideas-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "before-ideas-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "before-itinerary-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "before-itinerary-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "before-itinerary-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "before-itinerary-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "before-suggestions-1280.jpg",
+      "dimensions": [
+        1280,
+        800
+      ]
+    },
+    {
+      "name": "before-suggestions-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "before-suggestions-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "before-suggestions-768.jpg",
+      "dimensions": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "calendar-hue-map-390.jpg",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    {
+      "name": "itinerary-hue-map-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    },
+    {
+      "name": "parameter-dialog-accessibility-1536.jpg",
+      "dimensions": [
+        1536,
+        864
+      ]
+    }
+  ]
+}

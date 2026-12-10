@@ -1,0 +1,182 @@
+[
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:13:59.343Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:13:59.344Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:13:59.344Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:13:59.346Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.300Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.306Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.314Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.347Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.347Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.347Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.379Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.379Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.429Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.429Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.429Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.429Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.429Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.436Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.463Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.499Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.499Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.500Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.538Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.538Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.538Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.538Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.546Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.557Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.569Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "Error: Invalid LatLng object: (NaN, NaN)\n    at new LatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:941:17)\n    at Object.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1125:18)\n    at Object.pointToLatLng (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1027:34)\n    at NewClass.unproject (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2652:35)\n    at NewClass.frame (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2220:22)",
+    "timestamp": "2026-12-05T14:14:00.581Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  }
+]

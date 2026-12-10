@@ -20,12 +20,13 @@ class TravelerCounts:
     children: int | None = None
     infants: int | None = None
     pets: int | None = None
+    total_humans: int | None = None
 
     @property
     def human_count(self) -> int | None:
         values = (self.adults, self.children, self.infants)
         if any(value is None for value in values):
-            return None
+            return self.total_humans
         total = sum(value for value in values if value is not None)
         return total if total > 0 else None
 

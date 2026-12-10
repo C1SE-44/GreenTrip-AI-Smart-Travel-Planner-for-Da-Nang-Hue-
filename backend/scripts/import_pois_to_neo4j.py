@@ -2064,7 +2064,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-skipped-ratio",
         type=ratio,
         default=DEFAULT_MAX_SKIPPED_RATIO,
-        help=f"Full-sync guard limit for skipped rows (default: {DEFAULT_MAX_SKIPPED_RATIO:.0%}).",
+        help=f"Full-sync guard limit for skipped rows (default: {DEFAULT_MAX_SKIPPED_RATIO * 100:.0f}%%).",
     )
     parser.add_argument(
         "--max-poi-drop-ratio",
@@ -2072,7 +2072,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_POI_DROP_RATIO,
         help=(
             "Full-sync guard limit for source row loss relative to current "
-            f"managed graph (default: {DEFAULT_MAX_POI_DROP_RATIO:.0%})."
+            f"managed graph (default: {DEFAULT_MAX_POI_DROP_RATIO * 100:.0f}%%)."
         ),
     )
     parser.add_argument(
@@ -2081,7 +2081,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_UNMAPPED_CATEGORY_RATIO,
         help=(
             "Full-sync guard limit for missing/unmapped categories "
-            f"(default: {DEFAULT_MAX_UNMAPPED_CATEGORY_RATIO:.0%})."
+            f"(default: {DEFAULT_MAX_UNMAPPED_CATEGORY_RATIO * 100:.0f}%%)."
         ),
     )
     parser.add_argument(
@@ -2090,7 +2090,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_MISSING_LOCATION_RATIO,
         help=(
             "Full-sync guard limit for missing/unmapped locations "
-            f"(default: {DEFAULT_MAX_MISSING_LOCATION_RATIO:.0%})."
+            f"(default: {DEFAULT_MAX_MISSING_LOCATION_RATIO * 100:.0f}%%)."
         ),
     )
     return parser

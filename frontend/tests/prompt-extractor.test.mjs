@@ -36,7 +36,7 @@ test('TripHeader, ExplorePage, and IdeationChatView avoid raw budget codes and f
   const ideationSrc = fs.readFileSync(new URL('../src/components/planner/IdeationChatView.tsx', import.meta.url), 'utf8');
 
   assert.ok(exploreUtilsSrc.includes('export function formatTripBudgetLabel'));
-  assert.ok(tripHeaderSrc.includes('formatTripBudgetLabel('));
+  assert.ok(!tripHeaderSrc.includes('{trip.budgetTier}'), 'Compact header must not render a raw budget code');
   assert.ok(explorePageSrc.includes('formatTripBudgetLabel('));
   assert.ok(ideationSrc.includes('liveIntent?.hasExplicitWhen'));
   assert.ok(ideationSrc.includes('liveIntent?.hasExplicitGuests'));

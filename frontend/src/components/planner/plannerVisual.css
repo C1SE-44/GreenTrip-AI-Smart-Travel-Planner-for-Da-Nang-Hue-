@@ -1,0 +1,1693 @@
+@import '../../styles/greentrip-tokens.css';
+/* GreenTrip Planner: unified Explore-aligned workspace + iOS 26 Liquid Glass Map chrome.
+   Scoped selectors intentionally outrank utilities on both cold load and HMR. */
+.planner-workspace, .planner-ideas-panel, .planner-ai-panel, [data-planner-surface] {
+  --planner-ink: var(--gt-ink);
+  --planner-secondary: var(--gt-ink-secondary);
+  --planner-accent: var(--gt-accent);
+  --planner-canvas: var(--gt-bg);
+  --planner-surface: var(--gt-surface);
+  --planner-line: var(--gt-border);
+  color: var(--gt-ink);
+  font-variant-numeric: tabular-nums;
+  font-optical-sizing: auto;
+}
+.planner-workspace.planner-workspace { background: var(--gt-bg); animation: none; }
+.planner-workspace :is(button,summary,a):focus-visible, [data-planner-surface] :is(button,input,summary):focus-visible { outline: 2px solid var(--gt-accent); outline-offset: 3px; }
+.planner-workspace button, [data-planner-surface] button { touch-action: manipulation; }
+.planner-workspace button:not(:disabled):active, [data-planner-surface] button:not(:disabled):active { filter: brightness(.97); }
+.planner-workspace [role='menu'] { background: #fff; backdrop-filter: none; border-color: var(--gt-border); box-shadow: 0 12px 32px rgba(10, 10, 10, 0.10); }
+.planner-workspace [role='menu'] button { min-height: 36px; }
+
+/* Identity and editable facts belong together, rather than in competing capsules. */
+.planner-trip-header.planner-trip-header { position: relative; z-index: 30; flex-shrink: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 0 20px; padding: 8px 24px; background: #fff; }
+.planner-header-identity.planner-header-identity { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.planner-back-button.planner-back-button { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 9999px; color: var(--gt-ink-secondary); flex-shrink: 0; }
+.planner-back-button:hover { background: var(--gt-surface-subtle); color: var(--gt-ink); }
+.planner-trip-thumbnail { width: 40px; height: 40px; min-height: 40px; border-radius: 12px; overflow: hidden; flex-shrink: 0; }
+.planner-identity-copy { min-width: 0; }
+.planner-trip-header.planner-trip-header h1 { margin: 0; min-width: 0; font-size: 16px; font-weight: 650; line-height: 21px; letter-spacing: -.02em; color: var(--gt-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.planner-header-actions.planner-header-actions { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 8px; }
+.planner-header-actions.planner-header-actions button { border-color: var(--gt-border); background: var(--gt-bg); color: var(--gt-ink); box-shadow: none; border-radius: 9999px; min-height: 36px; height: 36px; }
+.planner-header-actions.planner-header-actions button[aria-pressed='true'] { background: var(--gt-accent); border-color: var(--gt-accent); color: #ffffff; }
+.planner-header-actions.planner-header-actions button:hover { background: var(--gt-surface-subtle); border-color: #d4d4d4; }
+.planner-header-actions.planner-header-actions button[aria-pressed='true']:hover { background: var(--gt-accent-strong); border-color: var(--gt-accent-strong); }
+.planner-trip-facts { display: flex; gap: 0 10px; align-items: center; min-width: 0; flex-wrap: wrap; }
+.planner-trip-fact.planner-trip-fact { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; color: #607067; font-size: 12px; font-weight: 450; white-space: nowrap; border-radius: 6px; }
+button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; text-underline-offset: 4px; }
+.planner-save-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #607067; }
+.planner-save-error { color: #a33838; font-size: 12px; }
+
+/* One stable navigation plane, with only local actions at its trailing edge. */
+.planner-mode-row.planner-mode-row { row-gap: 8px; column-gap: 12px; padding-top: 8px; padding-bottom: 8px; background: var(--gt-bg); border-bottom: 1px solid var(--gt-border); }
+.planner-mode-row.planner-mode-row > .planner-mode-actions > button { border-radius: 9999px; }
+.planner-context-picker:focus-within { outline: 2px solid #2e6a50; outline-offset: 3px; }
+
+/* Discovery: complete names, deliberate photo framing, no giant card shells. */
+.planner-list-pane.planner-list-pane { background: var(--gt-bg); }
+.planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child h2 { font-size: 20px; line-height: 26px; letter-spacing: -.02em; font-weight: 650; }
+.planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child p { margin-top: 4px; font-size: 12.5px; line-height: 18px; color: var(--gt-ink-secondary); }
+.planner-recommendation-grid.planner-recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); align-items: stretch; gap: 14px; }
+.planner-poi-card.planner-poi-card { border: 1px solid var(--gt-border); border-radius: 16px; box-shadow: none; background: var(--gt-bg); padding: 10px; }
+.planner-poi-card.planner-poi-card:hover { box-shadow: 0 4px 16px rgba(10, 10, 10, 0.05); border-color: #d4d4d4; }
+.planner-poi-photo.planner-poi-photo { border-radius: 12px; min-height: 0; max-height: 164px; aspect-ratio: 1.6; }
+.planner-poi-caption.planner-poi-caption { padding: 8px 2px 4px; }
+.planner-poi-title.planner-poi-title { font-size: 13.5px; line-height: 18.5px; font-weight: 600; color: var(--gt-ink); min-height: 37px; }
+.planner-poi-caption.planner-poi-caption p { color: var(--gt-ink-secondary); font-size: 12px; line-height: 17px; }
+.planner-poi-caption.planner-poi-caption .planner-poi-cost { color: var(--gt-ink); font-size: 12.5px; }
+.planner-poi-actions.planner-poi-actions { padding: 6px 0 0; gap: 6px; border-top: 1px solid var(--gt-border-subtle); }
+.planner-day-title.planner-day-title { display: grid; gap: 2px; }
+.planner-day-title.planner-day-title > span:first-child { font-size: 12px; line-height: 18px; letter-spacing: .04em; color: #607067; font-weight: 550; text-transform: uppercase; }
+.planner-day-title.planner-day-title > span:nth-child(2) { font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.4px; color: #20352b; }
+.planner-day-title.planner-day-title > span:last-child:not(:first-child) { font-size: 12px; font-weight: 450; line-height: 18px; color: #607067; letter-spacing: 0; }
+.planner-day-metrics { position: relative; font-size: 12px; color: #607067; }
+.planner-day-metrics > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; gap: 6px; }
+.planner-day-metrics > summary { list-style: none; }
+.planner-day-metrics > summary::-webkit-details-marker { display: none; }
+.planner-day-metrics[open] > summary svg { transform: rotate(180deg); }
+.planner-day-metrics-content { position: absolute; right: 0; z-index: 25; min-width: 230px; padding: 16px; margin-top: 4px; border: 1px solid #dfe7e1; border-radius: 12px; background: white; box-shadow: 0 8px 28px #20352b14; display: flex; flex-wrap: wrap; gap: 8px; }
+.planner-day-timeline.planner-day-timeline { padding-left: 0; margin-top: 12px; }
+.planner-stop-card.planner-stop-card { border: 1px solid transparent; border-radius: 12px; background: #fff; box-shadow: none; gap: 16px; min-height: 96px; padding: 12px; }
+.planner-stop-card.planner-stop-card:hover { background: #f6f9f7; box-shadow: none; }
+.planner-stop-card.planner-stop-card[data-selected='true'] { border-color: #a7c1ae; background: #f0f6f2; box-shadow: none; }
+.planner-stop-card.planner-stop-card > div:first-child { width: 76px; height: 76px; }
+.planner-stop-number.planner-stop-number { top: 3px; left: 3px; background: var(--gt-ink); color: #ffffff; border-radius: 9999px; box-shadow: none; --tw-ring-offset-shadow: 0 0 #0000; --tw-ring-shadow: 0 0 #0000; }
+.planner-stop-title.planner-stop-title { font-size: 15px; line-height: 21px; font-weight: 600; white-space: normal; }
+.planner-stop-card.planner-stop-card p { font-size: 12px; line-height: 18px; color: #607067; }
+.planner-stop-actions.planner-stop-actions { align-self: start; }
+.planner-travel-connector.planner-travel-connector { border: 0; border-left: 1px solid #d5e2d8; padding: 8px 0 8px 28px; margin: 0 0 0 49px; color: #607067; font-size: 12px; }
+
+/* Calendar: white appointment surfaces; category edges are the only color coding. */
+.planner-calendar-heading.planner-calendar-heading { padding-top: 24px; padding-bottom: 20px; }
+.planner-calendar-heading h2 { font-size: 24px; font-weight: 600; letter-spacing: -.6px; line-height: 30px; }
+.planner-calendar-grid.planner-calendar-grid { background: #fbfcfb; }
+.planner-calendar-days.planner-calendar-days { background: #fff; border-color: #dfe7e1; box-shadow: 0 4px 12px #20352b04; }
+.planner-calendar-days.planner-calendar-days button { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; min-height: 60px; text-align: left; background: white; }
+.planner-calendar-day-name { font-size: 12px; font-weight: 500; color: #607067; }
+.planner-calendar-date { display: flex; align-items: baseline; gap: 6px; font-size: 21px; font-weight: 600; line-height: 28px; letter-spacing: -.3px; }
+.planner-calendar-date small { font-size: 12px; font-weight: 450; letter-spacing: 0; color: #607067; }
+.planner-calendar-days.planner-calendar-days button[aria-pressed='true'] { box-shadow: inset 0 -2px #2e6a50; background: #f1f6f2; color: #25573f; }
+.planner-calendar-hour.planner-calendar-hour { border-color: #ebefec; }
+.planner-calendar-hour.planner-calendar-hour > div:first-child, .planner-calendar-days.planner-calendar-days > div:first-child { position: sticky; left: 0; z-index: 25; background: #fbfcfb; color: #607067; font-size: 12px; border-right: 0; }
+.planner-calendar-hour.planner-calendar-hour > div:nth-child(2) > div { background: transparent; border-left-color: #edf1ee; }
+.planner-calendar-event.planner-calendar-event { --event-accent: #3e755c; background: #fff; color: #20352b; border: 1px solid #e1e8e3; border-left: 3px solid var(--event-accent); border-radius: 7px; padding: 8px; overflow: hidden; box-shadow: none; margin-inline: 0; }
+.planner-calendar-event.calendar-food { --event-accent: #806246; }
+.planner-calendar-event.calendar-stay { --event-accent: #526e8a; }
+.planner-calendar-event.calendar-other { --event-accent: #72776f; }
+.planner-calendar-event.planner-calendar-event:hover { border-color: #a6bbae; border-left-color: var(--event-accent); box-shadow: 0 4px 12px #20352b0c; }
+.planner-calendar-event.planner-calendar-event[data-selected='true'] { background: #edf5ef; box-shadow: 0 0 0 2px #2e6a50; }
+.planner-event-time { color: var(--event-accent); font-size: 12px; line-height: 14px; font-weight: 550; padding-right: 20px; }
+.planner-event-title.planner-event-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 2px; padding-right: 14px; width: 100%; font-size: 13px; font-weight: 600; line-height: 16px; color: #20352b; }
+.planner-event-context { font-size: 12px; line-height: 16px; margin-top: 4px; color: #607067; }
+.planner-event-context > span:first-child { color: var(--event-accent); }
+.planner-event-delete.planner-event-delete { position: absolute; right: 3px; top: 3px; margin: 0; width: 28px; height: 28px; }
+.planner-calendar-event[data-compact='true'] .planner-event-title { margin-top: 1px; -webkit-line-clamp: 1; }
+
+/* Supporting surfaces share reading hierarchy and explicit dismissal. */
+.planner-ideas-panel.planner-ideas-panel { background: var(--gt-bg); }
+.planner-ideas-panel.planner-ideas-panel > header, .planner-ideas-panel.planner-ideas-panel > footer { background: white; padding: 16px 20px; border-color: var(--gt-border); }
+.planner-ideas-panel.planner-ideas-panel h2 { font-size: 18px; line-height: 24px; font-weight: 650; letter-spacing: -.02em; }
+.planner-ideas-panel.planner-ideas-panel > header p { margin-top: 4px; line-height: 18px; color: var(--gt-ink-secondary); }
+.planner-ideas-panel.planner-ideas-panel article { border: 1px solid var(--gt-border); padding: 12px; border-radius: 16px; box-shadow: none; align-items: start; }
+.planner-idea-title.planner-idea-title { font-size: 14px; line-height: 20px; font-weight: 600; white-space: normal; }
+.planner-idea-photo.planner-idea-photo { width: 64px; height: 64px; border-radius: 12px; }
+.planner-ideas-panel.planner-ideas-panel article > div:last-child { flex-direction: column; }
+.planner-ideas-panel.planner-ideas-panel footer > button { border-radius: 9999px; font-size: 13px; }
+.planner-ideas-panel.planner-ideas-panel footer > button:first-child { background: var(--gt-accent); min-height: 40px; }
+.planner-pane-heading.planner-pane-heading { background: var(--gt-bg); padding: 8px 16px; min-height: 48px; border-bottom: 1px solid var(--gt-border); }
+.planner-pane-heading.planner-pane-heading button { border-radius: 9999px; box-shadow: none; background: white; border-color: var(--gt-border); }
+.planner-ai-panel.planner-ai-panel { background: var(--gt-bg); }
+.planner-ai-welcome.planner-ai-welcome { align-items: start; text-align: left; padding: 24px 20px; }
+.planner-ai-welcome.planner-ai-welcome > div:first-child { box-shadow: none; border: 0; background: #e3eee6; color: #2e6a50; }
+.planner-ai-welcome.planner-ai-welcome h4 { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -.5px; }
+.planner-ai-welcome.planner-ai-welcome p { font-size: 14px; line-height: 22px; color: #607067; margin-top: 10px; }
+.planner-ai-welcome.planner-ai-welcome button { background: #fff; border: 1px solid #e2e9e4; box-shadow: none; padding: 16px; font-size: 13px; line-height: 20px; border-radius: 12px; min-height: 56px; font-weight: 500; }
+.planner-ai-panel.planner-ai-panel textarea { background: white; border-color: #dfe7e1; font-size: 14px; }
+
+/* Settings: the button owns the hit area, its spans own the track and thumb. */
+[data-planner-surface='customization'] > section { background: #F5F5F7; border: 0; }
+[data-planner-surface='customization'] > section > div:first-child { padding: 24px; background: white; border-color: #e5ece6; }
+[data-planner-surface='customization'] h3 { font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -.3px; }
+[data-planner-surface='customization'] > section > div:nth-child(2) { padding: 24px; }
+[data-planner-surface='customization'] button { min-height: 34px; border-radius: 9999px; }
+[data-planner-surface='customization'] [role='group'] { border-radius: 9999px; background: var(--gt-surface-subtle); padding: 3px; }
+[data-planner-surface='customization'] [role='group'] button { border-radius: 9999px; }
+.planner-setting-toggles { margin-top: 12px; }
+[data-planner-surface='customization'] button.gt-info-button { min-height: 28px; height: 28px; width: 28px; }
+.planner-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; font-size: 13px; color: #394b40; }
+.planner-switch.planner-switch { display: inline-flex; align-items: center; justify-content: center; width: 48px; min-width: 48px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; border-radius: 10px; cursor: pointer; }
+.planner-switch-track { display: block; position: relative; width: 42px; height: 26px; border-radius: 20px; background: #c4cec7; transition: background-color 120ms ease-out; }
+.planner-switch-thumb { display: block; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #20352b26; transition: transform 120ms ease-out; }
+.planner-switch[aria-checked='true'] .planner-switch-track { background: #2e6a50; }
+.planner-switch[aria-checked='true'] .planner-switch-thumb { transform: translateX(16px); }
+
+/* A single approximate glass layer is appropriate only above the moving map. */
+[data-planner-map-surface] .planner-pane-heading { backdrop-filter: none; }
+[data-planner-map-surface] button[aria-label='Căn giữa toàn bộ lộ trình'], [data-planner-map-surface] button[aria-label='Phóng to'], [data-planner-map-surface] button[aria-label='Thu nhỏ'] { border-radius: 10px; background: #fffffff2; box-shadow: 0 2px 10px #20352b12; }
+@supports (backdrop-filter: blur(12px)) { [data-planner-map-surface] button[aria-label='Căn giữa toàn bộ lộ trình'] { background: #ffffffd9; backdrop-filter: blur(12px); } }
+@media (max-width: 1279px) {
+  .planner-trip-header.planner-trip-header { gap: 0 12px; }
+  .planner-trip-thumbnail { width: 44px; }
+}
+@media (max-width: 1023px) {
+  .planner-header-actions button[aria-label='Trợ lý AI'] > span, .planner-header-actions [aria-label^='Trip,'] > span:first-of-type { display: none; }
+  .planner-mode-navigation.planner-mode-navigation { gap: 24px; }
+  .planner-mode-navigation.planner-mode-navigation [role='tab'] { min-height: 44px; }
+  .planner-workspace [role='menu'] button, .planner-poi-actions.planner-poi-actions button { min-height: 44px; }
+  .planner-event-delete.planner-event-delete { width: 32px; height: 32px; opacity: 1; }
+  [data-planner-surface='customization'] button:not(.planner-switch) { min-height: 44px; }
+}
+@media (max-width: 479px) {
+  .planner-trip-header.planner-trip-header { grid-template-columns: 36px minmax(0,1fr) auto; padding: 6px 12px; gap: 0 8px; }
+  .planner-header-identity.planner-header-identity, .planner-identity-copy { display: contents; }
+  .planner-back-button.planner-back-button { grid-column: 1; grid-row: 1; width: 36px; height: 32px; }
+  .planner-trip-header.planner-trip-header h1 { grid-column: 2 / -1; grid-row: 1; font-size: 14px; line-height: 20px; }
+  .planner-trip-thumbnail { display: block; grid-column: 1; grid-row: 2; width: 36px; min-height: 44px; border-radius: 9px; }
+  .planner-trip-thumbnail img { position: absolute; inset: 0; }
+  .planner-trip-thumbnail { position: relative; }
+  .planner-header-actions.planner-header-actions { grid-column: 3; grid-row: 2; gap: 0; }
+  .planner-header-actions.planner-header-actions > div { gap: 0; }
+  .planner-header-actions.planner-header-actions button { min-width: 36px; min-height: 40px; width: 36px; padding-inline: 0; }
+  .planner-header-actions [aria-label^='Trip,'] > span:first-of-type { display: none; }
+  .planner-header-actions .planner-save-status { position: absolute; right: 12px; top: 0; background: white; }
+  .planner-trip-facts { grid-column: 2; grid-row: 2; padding: 0; gap: 0 6px; justify-content: flex-start; }
+  .planner-trip-fact.planner-trip-fact:first-child { flex: 1 1 50%; min-width: 0; max-width: calc(100% - 52px); }
+  .planner-trip-fact.planner-trip-fact:nth-child(3) { order: 1; }
+  .planner-trip-fact.planner-trip-fact:nth-child(2) { order: 2; flex-basis: 100%; max-width: 100%; }
+  .planner-header-actions .planner-map-toggle span { display: none; }
+  .planner-header-actions button[aria-label^='Trip,'], .planner-header-actions button[aria-label^='Thông báo chuyến đi'] { position: relative; justify-content: center; }
+  .planner-header-actions button[aria-label^='Trip,'] > span:last-child, .planner-header-actions button[aria-label^='Thông báo chuyến đi'] > span { position: absolute; top: 0; right: 0; height: 16px; min-width: 16px; padding-inline: 3px; font-size: 10px; }
+  .planner-trip-fact.planner-trip-fact { min-height: 22px; font-size: 12px; }
+  .planner-trip-fact svg { display: none; }
+  .planner-mode-navigation.planner-mode-navigation { gap: 20px; }
+  .planner-mode-navigation.planner-mode-navigation [role='tab'] { font-size: 12px; }
+  .planner-list-pane.planner-list-pane { padding-top: 16px; }
+  .planner-recommendation-grid.planner-recommendation-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 12px; }
+  .planner-poi-card.planner-poi-card { padding: 4px; border-radius: 13px; }
+  .planner-poi-caption.planner-poi-caption { padding: 10px 6px 2px; }
+  .planner-poi-title.planner-poi-title { font-size: 14px; line-height: 20px; }
+  .planner-poi-actions.planner-poi-actions { padding: 6px; flex-wrap: wrap; }
+  .planner-poi-actions.planner-poi-actions button { font-size: 11px; padding-inline: 6px; }
+  .planner-stop-card.planner-stop-card { display: grid; grid-template-columns: 60px minmax(0,1fr); align-items: start; gap: 8px 12px; padding: 12px 4px; }
+  .planner-stop-card.planner-stop-card > div:first-child { width: 60px; height: 68px; }
+  .planner-stop-actions.planner-stop-actions { grid-column: 2; justify-self: end; }
+  .planner-stop-title.planner-stop-title { font-size: 14px; line-height: 20px; }
+  .planner-day-title.planner-day-title > span:nth-child(2) { font-size: 20px; line-height: 26px; }
+  .planner-day-metrics-content { right: auto; left: 0; max-width: 270px; }
+  .planner-calendar-heading.planner-calendar-heading { padding-top: 20px; padding-bottom: 16px; }
+  .planner-calendar-heading h2 { font-size: 22px; }
+  .planner-calendar-days.planner-calendar-days button { padding-inline: 12px; }
+.planner-calendar-date { font-size: 21px; }
+  .planner-event-title.planner-event-title { font-size: 13px; line-height: 18px; padding-right: 12px; }
+  .planner-event-time { font-size: 10px; }
+  .planner-ideas-panel.planner-ideas-panel > header, .planner-ideas-panel.planner-ideas-panel > footer { padding: 16px; }
+  .planner-idea-photo.planner-idea-photo { width: 56px; height: 64px; }
+  .planner-ideas-panel.planner-ideas-panel article { padding: 12px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { [data-planner-map-surface] button[aria-label='Căn giữa toàn bộ lộ trình'] { background-color: white; color: #20352b; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .planner-calendar-event.planner-calendar-event { border-color: #607067; } .planner-trip-fact.planner-trip-fact, .planner-calendar-day-name { color: #20352b; } }
+@media (prefers-reduced-motion: reduce) { .planner-workspace *, .planner-ideas-panel *, .planner-ai-panel *, [data-planner-surface] * { scroll-behavior: auto !important; transition-duration: 0s !important; animation-duration: 0s !important; } }
+@media print { .planner-calendar-grid.planner-calendar-grid { min-width: 0 !important; } .planner-calendar-event { print-color-adjust: exact; break-inside: avoid; } }
+
+.planner-calendar-event[data-short='true'] { padding: 5px 8px; }
+.planner-calendar-event[data-short='true'] .planner-event-title { -webkit-line-clamp: 2; font-size: 13px; line-height: 16px; margin-top: 2px; }
+.planner-calendar-event[data-short='true'] .planner-event-time { line-height: 14px; }
+.planner-calendar-event[data-compact='true'] .planner-event-title { -webkit-line-clamp: 1; font-size: 12px; line-height: 16px; margin-top: 1px; }
+[data-planner-surface='customization'] button[aria-pressed='true'] { background: #ffffff; color: var(--gt-ink); box-shadow: 0 1px 3px rgba(10, 10, 10, 0.08); }
+[data-planner-surface='customization'] section > div:last-child > button { background: var(--gt-ink); color: white; border-radius: 9999px; }
+
+.planner-workspace .text-\[\#86868B\], [data-planner-surface] .text-\[\#86868B\] { color: #607067; }
+
+[data-planner-surface='parameters'] { background: #20352b55; backdrop-filter: none; }
+[data-planner-surface='parameters'] > div { border-radius: 18px; border-color: #dfe7e1; box-shadow: 0 16px 56px #20352b24; }
+[data-planner-surface='parameters'] button { min-height: 36px; border-radius: 9999px; }
+[data-planner-surface='parameters'] button[aria-label^='Đóng'] { min-height: 40px; min-width: 40px; }
+[data-planner-surface='parameters'] .font-light { font-weight: 400; color: var(--gt-ink-secondary); }
+[data-planner-surface='parameters'] button.bg-black { background: var(--gt-ink); }
+@media (max-width: 479px) { [data-planner-surface='parameters'] > div { margin-inline: 0; padding: 20px; } [data-planner-surface='parameters'] button { min-height: 44px; } }
+
+
+/* One stable shell for all-day points and single-day routes; engines remain untouched. */
+[data-planner-map-shell='itinerary'] > div:first-child { padding-top: 12px; }
+[data-planner-map-shell='itinerary'] > div:first-child > div { border-radius: 14px; box-shadow: none; }
+.planner-map-toolbar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 10px; background: #fff; border-bottom: 1px solid #e8ede9; flex-shrink: 0; }
+.planner-map-scope { position: relative; display: inline-flex; align-items: center; min-width: 0; gap: 0; margin-right: auto; }
+.planner-map-toolbar button, .planner-map-toolbar select { min-height: 36px; font-size: 12px; color: #20352b; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+/* map day filter trigger styled via .planner-map-scope-trigger */
+.planner-map-scope select { max-width: 118px; padding-inline: 2px; font-weight: 600; }
+.planner-map-toolbar button:disabled { opacity: .3; cursor: default; }
+.planner-map-toolbar button:not(:disabled):hover, .planner-map-toolbar select:hover { background: #f0f5f1; }
+.planner-map-view { display: inline-flex; padding: 2px; background: #f1f5f2; border-radius: 9px; }
+.planner-map-view button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 8px; }
+.planner-map-view button[aria-pressed='true'] { background: white; box-shadow: 0 1px 4px #20352b12; color: #25573f; }
+.planner-map-expand { display: inline-flex; align-items: center; justify-content: center; width: 36px; flex-shrink: 0; }
+.planner-map-overview-summary { position: absolute; z-index: 1000; bottom: 66px; left: 12px; padding: 8px 12px; background: #fffffff2; border: 1px solid #dfe7e1; border-radius: 10px; font-size: 12px; color: #607067; pointer-events: none; }
+/* Expand/day controls move to the persistent toolbar; metrics and engine actions stay available. */
+[data-planner-map-shell='itinerary'] .planner-map-canvas button:is([aria-label='Thu gọn bản đồ'],[aria-label='Mở lại danh sách'],[aria-label='Mở rộng bản đồ'],[aria-label='Thu nhỏ về chia đôi màn hình']) { display: none; }
+.planner-route-canvas .absolute.left-3.top-3 { top: auto; bottom: 66px; right: auto; left: 12px; max-width: calc(100% - 76px); }
+.planner-route-canvas div:has(> button[aria-label='Ngày trước trên bản đồ']) { display: none; }
+.planner-route-canvas div:has(> button[aria-label='Ngày trước trên bản đồ']) + span { display: none; }
+.planner-route-canvas .absolute.left-3.top-3 > div { border-radius: 10px; padding: 8px 12px; min-height: 36px; }
+.planner-route-canvas .absolute.left-3.top-3 span.hidden { display: inline; }
+.planner-route-canvas .xl\:hidden:has(.tabular-nums) { display: none; }
+[data-planner-map-shell='itinerary'] .planner-map-canvas button:is([aria-label='Căn giữa toàn bộ lộ trình'],[aria-label='Your location'],[aria-label='Map layers'],[aria-label='Phóng to'],[aria-label='Thu nhỏ'],[aria-label='Zoom in'],[aria-label='Zoom out'],[aria-label='Toggle visible items']) { width: 40px; height: 40px; border-radius: 10px; }
+[data-planner-map-shell='itinerary'] button[aria-label='Toggle visible items'] { top: auto; bottom: 224px; right: 14px; }
+[data-planner-map-shell='itinerary'] .planner-map-canvas button[aria-label='Your location'] { margin-bottom: 0; }
+@media (max-width: 1023px) { .planner-map-toolbar { min-height: 56px; } .planner-map-toolbar button, .planner-map-toolbar select { min-height: 40px; } }
+@media (max-width: 479px) { .planner-map-toolbar { gap: 4px; padding-inline: 6px; } .planner-map-view button { padding-inline: 6px; } }
+
+@media (max-width: 1023px) { .planner-mode-row.planner-mode-row > .planner-mode-actions > button { min-height: 40px; } }
+
+[data-planner-map-shell='itinerary'] .planner-map-canvas button:is([aria-label='Căn giữa toàn bộ lộ trình'],[aria-label='Your location'],[aria-label='Map layers'],[aria-label='Phóng to'],[aria-label='Thu nhỏ'],[aria-label='Zoom in'],[aria-label='Zoom out'],[aria-label='Toggle visible items']) svg { width: 18px; height: 18px; }
+
+.planner-route-canvas .absolute.left-3.top-3 > div > span:first-child:not(.hidden) { display: none; }
+.planner-route-canvas .absolute.left-3.top-3 > div:not(:has(span.hidden)) { display: none; }
+
+.planner-route-canvas .absolute.left-3.top-3 > div > :first-child + span.hidden { display: none; }
+
+
+/* Functional utilities shared by both existing map engines, including Calendar. */
+.planner-map-utilities { position: absolute; right: 14px; bottom: 32px; z-index: 1001; display: flex; flex-direction: column; gap: 8px; }
+.planner-map-utilities .planner-map-utility { display: inline-flex; align-items: center; justify-content: center; width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border: 1px solid #dfe7e1; border-radius: 10px; background: white; color: #394b40; box-shadow: 0 2px 8px #20352b14; cursor: pointer; }
+.planner-map-utilities .planner-map-utility:hover { background: #f0f5f1; }
+.planner-map-utilities .planner-map-utility:disabled { opacity: .4; cursor: default; }
+.planner-map-utilities button:focus-visible, .planner-map-utilities input:focus-visible { outline: 2px solid #2e6a50; outline-offset: 3px; }
+.planner-map-options { max-height: calc(var(--planner-map-height, 350px) - 48px); overflow-y: auto; position: absolute; right: 48px; bottom: 0; width: 232px; max-width: calc(100vw - 90px); padding: 12px; border: 1px solid #dfe7e1; border-radius: 12px; background: white; color: #20352b; box-shadow: 0 6px 24px #20352b1a; font-family: inherit; font-size: 13px; line-height: 20px; }
+.planner-map-options header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.planner-map-options header button { display: inline-flex; justify-content: center; align-items: center; min-width: 36px; min-height: 36px; border: 0; border-radius: 8px; background: #f4f7f5; cursor: pointer; }
+.planner-map-options fieldset { margin: 8px 0; padding: 0 0 8px; border: 0; border-bottom: 1px solid #e8ede9; }
+.planner-map-options legend { font-size: 12px; color: #607067; }
+.planner-map-options label { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.planner-map-options input { accent-color: #2e6a50; width: 16px; height: 16px; flex-shrink: 0; }
+.planner-map-option-action { width: 100%; min-height: 40px; border: 0; background: #f0f5f1; color: #25573f; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.planner-ideas-map-expand { position: absolute; top: 12px; left: 12px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; z-index: 1001; border: 1px solid #dfe7e1; border-radius: 10px; background: white; color: #394b40; }
+.planner-map-view { display: grid; grid-template-columns: 1fr 1fr; width: 160px; flex-shrink: 0; }
+.planner-map-view button { padding-inline: 4px; white-space: nowrap; }
+
+/* Keep the time canvas in one lower stacking context; opaque sticky dates always win. */
+.planner-calendar-scroll { isolation: isolate; scroll-padding: 64px 12px 12px 56px; overflow-anchor: none; }
+.planner-calendar-days.planner-calendar-days { z-index: 50; background: white; backdrop-filter: none; }
+.planner-calendar-days.planner-calendar-days > div:first-child { z-index: 60; background: white; }
+.planner-calendar-timeline { z-index: 0; isolation: isolate; clip-path: inset(var(--calendar-scroll-top, 0px) 0 0); }
+.planner-calendar-grid.planner-calendar-grid { min-width: max(100%, 608px); }
+.planner-calendar-map { width: clamp(340px,40%,620px); flex: 0 0 clamp(340px,40%,620px); min-width: 0; height: 100%; }
+.planner-calendar-map[data-open='false'] { position: absolute; right: 0; top: 0; visibility: hidden; pointer-events: none; }
+.planner-calendar-map[data-expanded='true'] { width: 100%; flex-basis: 100%; }
+.planner-calendar-map-frame { border: 1px solid #e4ebe6; border-radius: 14px; }
+.planner-calendar-map-heading { display: flex; align-items: center; min-height: 56px; gap: 4px; padding: 8px 10px; border-bottom: 1px solid #e8ede9; flex-shrink: 0; }
+.planner-calendar-map-heading > div { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.planner-calendar-map-heading strong { font-size: 13px; font-weight: 600; }
+.planner-calendar-map-heading span { display: block; font-size: 12px; color: #607067; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.planner-calendar-map-heading button { width: 40px; height: 40px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: #394b40; cursor: pointer; }
+.planner-calendar-map-heading button:hover { background: #f0f5f1; }
+.planner-calendar-map-unavailable { position: absolute; top: 12px; left: 12px; right: 68px; z-index: 900; padding: 10px 12px; border-radius: 10px; background: white; border: 1px solid #dfe7e1; color: #607067; font-size: 12px; line-height: 18px; }
+.planner-calendar-heading.planner-calendar-heading { padding-block: 16px; }
+/* Navigation stays dominant; existing schedule/customization actions form one quieter group. */
+.planner-mode-row.planner-mode-row > .planner-mode-actions > button { min-height: 36px; }
+@media (max-width: 1023px) {
+  .planner-calendar-workspace { flex-direction: column; }
+  .planner-calendar-schedule { min-height: 180px; }
+  .planner-calendar-map { width: 100%; height: 42%; min-height: 310px; flex: 0 0 42%; }
+  .planner-calendar-map[data-open='false'] { top: auto; bottom: 0; }
+  .planner-calendar-map[data-expanded='true'] { height: 100%; flex-basis: 100%; }
+  .planner-calendar-map > div { padding: 6px 12px 12px; }
+  .planner-calendar-map-heading { min-height: 48px; padding-block: 4px; }
+  .planner-calendar-map-frame { border-radius: 12px; }
+  .planner-mode-row.planner-mode-row > .planner-mode-actions > button { min-height: 40px; }
+}
+@media (max-width: 479px) {
+  .planner-map-toolbar { gap: 2px; }
+  .planner-map-scope select { max-width: 98px; }
+  .planner-map-view { width: 156px; }
+  .planner-calendar-map-heading span { max-width: 250px; }
+}
+@media print { .planner-calendar-map { display: none; } .planner-calendar-schedule { display: flex !important; width: 100%; } }
+
+@media print { .planner-calendar-timeline { clip-path: none; } }
+
+.planner-calendar-schedule { transition: none; }
+@media (max-width: 1023px) { .planner-header-actions .planner-map-toggle span { display: none; } }
+
+@media (max-width: 767px) { .planner-calendar-workspace { padding-bottom: 84px; } }
+
+/* The Calendar panel already isolates Map layers; avoid a second transform trapping its utilities below notices. */
+.planner-calendar-map-canvas > div { transform: none; }
+
+.planner-map-status { position: absolute; left: 12px; right: 68px; bottom: 112px; z-index: 1000; padding: 8px 10px; border: 1px solid #dfe7e1; border-radius: 10px; background: white; color: #607067; font-size: 12px; line-height: 18px; }
+.planner-map-status button { min-height: 36px; margin-left: 8px; padding: 4px 8px; border: 0; border-radius: 6px; background: #eef4ef; color: #25573f; cursor: pointer; }
+
+/* Map chrome stays outside the tile plane; individual tiles never fade over another zoom. */
+.planner-workspace .leaflet-container img.leaflet-tile { transition: none; }
+.planner-ideas-map-heading strong { margin-right: auto; font-size: 13px; font-weight: 600; color: #20352b; }
+.planner-ideas-map-heading > svg { color: #607067; }
+.planner-map-info { position: relative; flex-shrink: 0; }
+.planner-map-info summary { display: flex; align-items: center; justify-content: center; width: 32px; height: 36px; border-radius: 8px; color: #607067; cursor: pointer; list-style: none; }
+.planner-map-info summary::-webkit-details-marker { display: none; }
+.planner-map-info summary:hover { background: #f0f5f1; }
+.planner-map-info summary:focus-visible { outline: 2px solid #2e6a50; outline-offset: 2px; }
+.planner-map-info p { position: absolute; top: 40px; right: -36px; z-index: 1200; width: 260px; max-width: calc(100vw - 70px); padding: 12px; border: 1px solid #dfe7e1; border-radius: 10px; background: white; box-shadow: 0 6px 24px #20352b1a; color: #394b40; font-size: 12px; line-height: 18px; }
+.planner-location-marker { background: transparent; border: 0; }
+.planner-location-pin { display: flex; align-items: center; width: max-content; min-width: 36px; height: 36px; border: 1px solid #baccc0; border-radius: 10px; background: white; color: #315c45; box-shadow: 0 2px 6px #20352b20; }
+.planner-location-symbol { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; font: 600 12px/1 system-ui,sans-serif; }
+.planner-location-pin.is-active { position: relative; top: -5px; height: 42px; border-color: #2e6a50; background: #285b43; color: white; box-shadow: 0 0 0 3px #ffffffd9,0 3px 12px #20352b30; }
+.planner-location-pin.is-active.is-left { flex-direction: row-reverse; transform: translateX(calc(36px - 100%)); }
+.planner-location-pin.is-left .planner-location-label { padding-right: 0; padding-left: 10px; }
+.planner-location-label { display: block; max-width: 185px; padding: 3px 10px 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/16px system-ui,sans-serif; }
+.planner-location-label small { display: block; font-size: 12px; line-height: 15px; font-weight: 400; color: #e2eee6; }
+.planner-overview-cluster { background: none; border: 0; }
+.planner-overview-cluster > span { display: flex; align-items: center; justify-content: center; width: max-content; min-width: 40px; min-height: 40px; gap: 8px; padding: 0 10px; border: 2px solid white; border-radius: 12px; background: #315c45; box-shadow: 0 2px 8px #20352b35; color: white; font: 600 13px/20px system-ui,sans-serif; }
+.planner-overview-cluster b { font-size: 12px; font-weight: 500; }
+.planner-overview-cluster strong { font-size: 13px; font-weight: 650; }
+.planner-calendar-schedule { position: relative; }
+.planner-calendar-event-detail { position: absolute; bottom: 16px; left: 72px; z-index: 65; width: 340px; max-width: calc(100% - 88px); padding: 14px 40px 12px 14px; border: 1px solid #cad9cf; border-radius: 12px; background: white; box-shadow: 0 6px 24px #20352b20; color: #20352b; }
+.planner-calendar-event-detail > span, .planner-calendar-event-detail > p { display: block; font-size: 12px; line-height: 18px; color: #607067; }
+.planner-calendar-event-detail > strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; margin-block: 4px; }
+.planner-calendar-detail-close { position: absolute; right: 4px; top: 4px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+.planner-calendar-detail-map { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 6px; font-size: 12px; font-weight: 600; color: #25573f; }
+.planner-calendar-event:focus-within { outline: 2px solid #2e6a50; outline-offset: 1px; }
+.planner-calendar-event[data-tiny='true'] { padding: 0 4px; border-radius: 4px; }
+.planner-calendar-event[data-tiny='true'] .planner-event-time, .planner-calendar-event[data-tiny='true'] .planner-event-delete { display: none; }
+.planner-calendar-event[data-tiny='true'] .planner-event-title { margin: 0; padding: 0; line-height: 12px; }
+@media (max-width: 1023px) { .planner-workspace [aria-label='Chọn nhanh ngày'] button { min-height: 40px; } }
+@media (max-width: 767px) { .planner-calendar-event-detail { bottom: 96px; left: 12px; max-width: calc(100% - 24px); } .planner-map-info summary { height: 40px; } }
+
+/* Exact-leg editing portals above Map, without changing list geometry. */
+.planner-leg-overlay { position: fixed; inset: 0; z-index: 3000; }
+.planner-leg-editor { position: fixed; width: 360px; max-width: calc(100vw - 24px); max-height: min(480px, calc(100dvh - 24px)); overflow: hidden; display: flex; flex-direction: column; padding: 20px; border: 1px solid #dfe7e1; border-radius: 16px; background: white; box-shadow: 0 12px 48px #20352b26; color: #263b30; }
+.planner-leg-editor-body { min-height: 0; overflow-y: auto; margin-top: 12px; font-size: 14px; }
+.planner-leg-editor button:focus-visible, .planner-leg-editor input:focus-visible, .planner-leg-editor a:focus-visible, .planner-leg-editor summary:focus-visible { outline: 2px solid #25573f; outline-offset: 2px; }
+@media(max-width: 639px) { .planner-leg-overlay { background: #12251a40; } .planner-leg-editor { left: 0 !important; top: auto !important; bottom: 0; width: 100%; max-width: 100%; max-height: min(65dvh,480px); border-radius: 18px 18px 0 0; padding-bottom: max(20px,env(safe-area-inset-bottom)); } }
+
+.planner-overview-cluster { border-radius: 50%; background: #25573f; border: 3px solid white; color: white; box-shadow: 0 2px 8px #20352b40; display: grid; place-items: center; font-size: 14px; font-weight: 600; }
+
+
+/* ============================================================================
+   GREENTRIP DESKTOP PLANNER — COHESIVE APPLE HIG VISUAL SYSTEM (1024px+)
+   Scoped strictly to .planner-workspace / [data-planner-surface]
+   ============================================================================ */
+
+/* 1. Map Tile Seams Fix (Chromium + Leaflet 1.9.4):
+   Override plus-lighter additive seam artifact and seal 0.5px subpixel gaps. */
+.planner-workspace .leaflet-container {
+  background: #e8ecef;
+}
+.planner-workspace .leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal !important;
+  width: 257px !important;
+  height: 257px !important;
+  transition: none !important;
+  outline: none;
+}
+
+/* 2. Unified Neutral Semantic Tokens across all Planner modes */
+.planner-workspace, .planner-ideas-panel, .planner-ai-panel, [data-planner-surface] {
+  --planner-ink: var(--gt-ink);
+  --planner-secondary: var(--gt-ink-secondary);
+  --planner-accent: var(--gt-accent);
+  --planner-accent-soft: var(--gt-accent-soft);
+  --planner-canvas: var(--gt-bg);
+  --planner-surface: var(--gt-surface);
+  --planner-line: var(--gt-border);
+}
+
+/* 3. Desktop Unified Top Chrome & Mode Bar */
+@media (min-width: 1024px) {
+  .planner-trip-header.planner-trip-header {
+    padding: 8px 24px;
+    border-bottom: 1px solid var(--gt-border-subtle);
+  }
+  .planner-trip-thumbnail {
+    width: 40px;
+    min-height: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .planner-trip-header.planner-trip-header h1 {
+    font-size: 16px;
+    line-height: 21px;
+    letter-spacing: -0.02em;
+  }
+  .planner-mode-row.planner-mode-row {
+    min-height: 52px;
+    padding-inline: 24px;
+    border-bottom: 1px solid var(--gt-border);
+  }
+
+  /* 4. Seamless Integrated Desktop Split-Pane Map Frame (Suggestions, Itinerary, Calendar) */
+  [data-planner-map-shell='itinerary'] > div:first-child,
+  [data-planner-map-shell='ideas'] > div:first-child {
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  [data-planner-map-shell='itinerary'] > div:first-child > div,
+  [data-planner-map-shell='ideas'] > div:first-child > div,
+  .planner-calendar-map-frame {
+    border-radius: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .planner-map-toolbar,
+  .planner-calendar-map-heading {
+    min-height: 46px;
+    padding: 5px 14px;
+    background: #ffffff;
+    border-bottom: 1px solid var(--planner-line);
+  }
+  .planner-map-scope {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-right: auto;
+  }
+  .planner-map-overview-summary,
+  .planner-route-canvas .absolute.left-3.top-3 {
+    bottom: 32px !important;
+    left: 12px !important;
+  }
+  .planner-map-overview-summary {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(24, 36, 30, 0.08);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--planner-ink);
+    box-shadow: 0 2px 10px rgba(24, 36, 30, 0.08);
+  }
+  .planner-map-utilities {
+    right: 12px;
+    bottom: 32px;
+    gap: 6px;
+  }
+  .planner-map-utilities .planner-map-utility {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(24, 36, 30, 0.08);
+    box-shadow: 0 2px 8px rgba(24, 36, 30, 0.1);
+  }
+  .planner-map-utilities .planner-map-utility:hover {
+    background: #ffffff;
+    color: var(--planner-accent);
+  }
+
+  /* 5. Left List Pane Base */
+  .planner-list-pane.planner-list-pane {
+    padding: 0;
+  }
+  .planner-workspace [aria-label='Gợi ý địa điểm'] > div:first-child h2 {
+    font-size: 20px;
+    line-height: 26px;
+    letter-spacing: -0.025em;
+  }
+  .planner-recommendation-grid.planner-recommendation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .planner-poi-card.planner-poi-card {
+    border: 1px solid var(--gt-border);
+    border-radius: 16px;
+    padding: 10px;
+    background: var(--gt-bg);
+    overflow: hidden;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .planner-poi-card.planner-poi-card:hover {
+    border-color: #d4d4d4;
+    box-shadow: 0 4px 16px rgba(10, 10, 10, 0.05);
+  }
+  .planner-poi-photo.planner-poi-photo {
+    border-radius: 12px;
+    aspect-ratio: 16 / 9;
+    max-height: 164px;
+    min-height: 112px;
+  }
+  .planner-poi-caption.planner-poi-caption {
+    padding: 10px 2px 4px;
+  }
+  .planner-poi-title.planner-poi-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 19px;
+    letter-spacing: -0.01em;
+    min-height: 38px;
+    color: var(--gt-ink);
+  }
+  .planner-poi-caption.planner-poi-caption .planner-poi-cost {
+    margin-top: 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--gt-ink);
+  }
+  .planner-poi-actions.planner-poi-actions {
+    padding: 6px 0 0;
+    border-top: 1px solid var(--gt-border-subtle);
+    margin-top: auto;
+  }
+
+  /* 6. Detailed Itinerary: Editorial Timeline */
+  .planner-day-title.planner-day-title > span:first-child {
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    color: var(--gt-accent);
+  }
+  .planner-day-title.planner-day-title > span:nth-child(2) {
+    font-size: 16px;
+    line-height: 22px;
+    letter-spacing: -0.02em;
+  }
+  .planner-day-timeline.planner-day-timeline {
+    max-width: 760px;
+    margin-top: 8px;
+  }
+  .planner-stop-card.planner-stop-card {
+    border: 1px solid var(--gt-border);
+    border-radius: 16px;
+    padding: 10px 12px;
+    min-height: 64px;
+    gap: 12px;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .planner-stop-card.planner-stop-card:hover {
+    background: var(--gt-surface-hover);
+    border-color: #d4d4d4;
+  }
+  .planner-stop-card.planner-stop-card[data-selected='true'] {
+    border-color: #6ee7b7;
+    background: var(--gt-accent-soft);
+  }
+  .planner-stop-card.planner-stop-card > div:first-child {
+    width: 52px;
+    height: 52px;
+  }
+  .planner-stop-number.planner-stop-number {
+    top: 3px;
+    left: 3px;
+    background: var(--gt-ink);
+    color: #ffffff;
+    border-radius: 9999px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .planner-travel-connector.planner-travel-connector {
+    margin: 0 0 0 36px;
+    padding: 2px 0 2px 16px;
+    border-left: 1px solid var(--gt-border);
+    font-size: 11.5px;
+    color: var(--gt-ink-secondary);
+  }
+
+  /* 7. Calendar (Lịch): Compact macOS Calendar Density (56px/h, 48px Header, Tinted Cards) */
+  .planner-calendar-heading.planner-calendar-heading {
+    padding: 10px 24px;
+    border-bottom: 1px solid #eef2ef;
+    min-height: 44px;
+  }
+  .planner-calendar-heading h2 {
+    font-size: 19px;
+    line-height: 24px;
+    letter-spacing: -0.025em;
+    font-weight: 650;
+  }
+  .planner-calendar-days.planner-calendar-days {
+    border-bottom: 1px solid var(--planner-line);
+    box-shadow: 0 2px 8px rgba(24, 36, 30, 0.03);
+  }
+  .planner-calendar-days.planner-calendar-days button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    min-height: 48px;
+    background: #ffffff;
+  }
+  .planner-calendar-day-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .planner-calendar-day-name {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--planner-secondary);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .planner-calendar-day-count {
+    font-size: 10.5px;
+    font-weight: 500;
+    color: #7c8d84;
+  }
+  .planner-calendar-date {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1;
+    color: var(--planner-ink);
+    flex-shrink: 0;
+  }
+  .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] {
+    background: #f3f8f5;
+    box-shadow: inset 0 -2px 0 var(--planner-accent);
+  }
+  .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] .planner-calendar-day-name {
+    color: var(--planner-accent);
+  }
+  .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] .planner-calendar-date {
+    background: var(--planner-accent);
+    color: #ffffff;
+  }
+  .planner-calendar-hour.planner-calendar-hour {
+    border-color: #edf1ee;
+  }
+  .planner-calendar-event.planner-calendar-event {
+    --event-accent: #1f6b4e;
+    background: #f2f8f5;
+    border: 1px solid #d5e6dd;
+    border-left: 3px solid var(--event-accent);
+    border-radius: 7px;
+    padding: 5px 8px;
+    box-shadow: none;
+  }
+  .planner-calendar-event.calendar-food {
+    --event-accent: #9a6324;
+    background: #fbf6f0;
+    border-color: #ecdcc8;
+  }
+  .planner-calendar-event.calendar-stay {
+    --event-accent: #356899;
+    background: #f1f6fa;
+    border-color: #d2e0ed;
+  }
+  .planner-calendar-event.calendar-other {
+    --event-accent: #5d666e;
+    background: #f4f5f6;
+    border-color: #dde1e4;
+  }
+  .planner-calendar-event.planner-calendar-event:hover {
+    filter: brightness(0.98);
+    box-shadow: 0 3px 10px rgba(24, 36, 30, 0.08);
+  }
+  .planner-calendar-event.planner-calendar-event[data-selected='true'] {
+    box-shadow: 0 0 0 2px var(--planner-accent);
+  }
+  .planner-event-time {
+    font-size: 11px;
+    line-height: 13px;
+    font-weight: 600;
+  }
+  .planner-event-title.planner-event-title {
+    font-size: 12.5px;
+    line-height: 15.5px;
+    margin-top: 1px;
+  }
+  .planner-event-context {
+    font-size: 11px;
+    line-height: 14px;
+    margin-top: 2px;
+  }
+  /* Keep 15-min events visually accurate while widening invisible click hit region */
+  .planner-calendar-event[data-tiny='true'] {
+    overflow: visible;
+  }
+  .planner-calendar-event[data-tiny='true']::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  .planner-calendar-map {
+    width: clamp(360px, 38%, 540px);
+    flex: 0 0 clamp(360px, 38%, 540px);
+    border-left: 1px solid var(--planner-line);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .planner-map-overview-summary,
+  .planner-map-utilities .planner-map-utility {
+    background: #ffffff;
+    backdrop-filter: none;
+  }
+}
+
+
+/* ============================================================================
+   APPLE iOS 26 / macOS TAHOE — LIQUID GLASS FUNCTIONAL LAYER (1024px+)
+   Strict two-layer discipline: Glass ONLY on floating functional chrome,
+   NEVER on opaque content cards. Preserves Chromium Leaflet tile-seam fix.
+   ============================================================================ */
+@media (min-width: 1024px) {
+  /* 1. Desktop Calendar Header & Action Pill Alignment (No Legacy Mode-Track Override) */
+  .planner-workspace .planner-mode-actions > button,
+  .planner-workspace .planner-header-actions button {
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 100ms ease-out;
+  }
+  .planner-workspace .planner-mode-actions > button:not(:disabled):active,
+  .planner-workspace .planner-header-actions button:not(:disabled):active {
+    transform: scale(0.97);
+    filter: none;
+  }
+
+  /* 2. Full-Bleed Apple Maps Canvas + Floating Regular Liquid Glass Toolbars */
+  [data-planner-map-shell='itinerary'] .planner-map-toolbar,
+  [data-planner-map-shell='ideas'] .planner-map-toolbar,
+  .planner-calendar-map-heading {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    z-index: 1001;
+    min-height: 44px;
+    padding: 4px 10px 4px 14px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(246, 250, 248, 0.68) 100%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 0 -0.5px 0 rgba(24, 36, 30, 0.08),
+      0 8px 28px rgba(24, 36, 30, 0.13),
+      0 1px 3px rgba(24, 36, 30, 0.06);
+  }
+  .planner-calendar-map-unavailable {
+    top: 68px;
+  }
+  .planner-map-view {
+    background: rgba(24, 36, 30, 0.07);
+    border-radius: 999px;
+    padding: 2px;
+  }
+  .planner-map-view button {
+    border-radius: 999px;
+  }
+  .planner-map-view button[aria-pressed='true'] {
+    border-radius: 999px;
+    box-shadow: 0 1px 4px rgba(24, 36, 30, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .planner-map-expand {
+    border-radius: 999px !important;
+    width: 34px;
+    min-height: 34px;
+  }
+  .planner-map-info p {
+    top: 44px;
+    right: -32px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.86);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 32px rgba(24, 36, 30, 0.15);
+  }
+
+  /* 3. Single Unified Liquid Glass Utility Capsule (No Glass-on-Glass Stacking) */
+  .planner-map-utilities {
+    right: 12px;
+    bottom: 32px;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(246, 250, 248, 0.70) 100%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 8px 26px rgba(24, 36, 30, 0.14);
+  }
+  .planner-map-utilities .planner-map-utility {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+    min-height: 34px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    transition: background-color 140ms ease, color 140ms ease, transform 100ms ease-out;
+  }
+  .planner-map-utilities .planner-map-utility:hover {
+    background: rgba(24, 36, 30, 0.07);
+    color: var(--planner-accent);
+  }
+  .planner-map-utilities .planner-map-utility:not(:disabled):active {
+    transform: scale(0.92);
+  }
+  .planner-map-options {
+    right: 52px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.86);
+    -webkit-backdrop-filter: blur(26px) saturate(185%);
+    backdrop-filter: blur(26px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 14px 36px rgba(24, 36, 30, 0.16);
+  }
+
+  /* 4. Bottom-Left Map Summary Pills (Regular Liquid Glass) */
+  .planner-map-overview-summary,
+  .planner-route-canvas .absolute.left-3.top-3 > div {
+    border-radius: 999px !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(246, 250, 248, 0.70) 100%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.78) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 8px 24px rgba(24, 36, 30, 0.12) !important;
+    color: var(--planner-ink);
+  }
+
+  /* 5. Suggestions Photos: Clear Liquid Glass Price Pill & Subtle Hover Zoom */
+  .planner-poi-card.planner-poi-card {
+    border-radius: 18px;
+    border: 1px solid rgba(24, 36, 30, 0.08);
+  }
+  .planner-poi-photo img {
+    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .planner-poi-card.planner-poi-card:hover .planner-poi-photo img {
+    transform: scale(1.035);
+  }
+  .planner-poi-photo-price {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    z-index: 2;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(18, 28, 23, 0.52);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 14px rgba(0, 0, 0, 0.18);
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+  }
+
+  /* 6. Floating Menus, Transport Popover, Customization Drawer & Calendar Translucent Header */
+  .planner-workspace [role='menu'],
+  .planner-leg-editor,
+  .planner-calendar-event-detail {
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.97);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 14px 40px rgba(15, 23, 42, 0.14);
+  }
+  [data-planner-surface='customization'] > section {
+    background: #F5F5F7;
+    -webkit-backdrop-filter: blur(28px) saturate(175%);
+    backdrop-filter: blur(28px) saturate(175%);
+    border-left: 1px solid rgba(255, 255, 255, 0.72);
+  }
+  [data-planner-surface='customization'] > section > div:first-child {
+    background: rgba(255, 255, 255, 0.76);
+  }
+  .planner-calendar-days.planner-calendar-days {
+    background: rgba(255, 255, 255, 0.84);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+  .planner-calendar-days.planner-calendar-days button {
+    background: transparent;
+  }
+  .planner-calendar-days.planner-calendar-days > div:first-child {
+    background: rgba(251, 252, 251, 0.88);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  [data-planner-map-shell='itinerary'] .planner-map-toolbar,
+  [data-planner-map-shell='ideas'] .planner-map-toolbar,
+  .planner-calendar-map-heading,
+  .planner-map-utilities,
+  .planner-map-options,
+  .planner-map-info p,
+  .planner-map-overview-summary,
+  .planner-route-canvas .absolute.left-3.top-3 > div,
+  .planner-workspace [role='menu'],
+  .planner-leg-editor,
+  .planner-calendar-event-detail,
+  [data-planner-surface='customization'] > section,
+  .planner-calendar-days.planner-calendar-days,
+  .planner-calendar-days.planner-calendar-days > div:first-child {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: #c6d2ca !important;
+  }
+  .planner-poi-photo-price {
+    background: #18241e;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planner-poi-photo img,
+  .planner-mode-navigation.planner-mode-navigation [role='tab'],
+  .planner-map-utilities .planner-map-utility {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+
+/* ============================================================================
+   UNIFIED APPLE macOS TAHOE + TASTE-SKILL EDITORIAL PLANNER (Zero-Shift)
+   Clean alabaster canvas (#F5F5F7), frosted 60px top bar, floating inset
+   surfaces, borderless editorial POI cards, Liquid Glass floating Map chrome.
+   ============================================================================ */
+.planner-workspace, .planner-ideas-panel, .planner-ai-panel, [data-planner-surface] {
+  --planner-ink: var(--gt-ink);
+  --planner-secondary: var(--gt-ink-secondary);
+  --planner-accent: var(--gt-accent);
+  --planner-accent-soft: var(--gt-accent-soft);
+  --planner-canvas: #f5f5f7;
+  --planner-surface: var(--gt-surface);
+  --planner-line: rgba(0, 0, 0, 0.055);
+  color: var(--gt-ink);
+}
+.planner-workspace.planner-workspace {
+  background: #f5f5f7;
+  overflow: hidden;
+}
+@media screen {
+  html:has(.planner-workspace),
+  body:has(.planner-workspace) {
+    height: 100%;
+    overflow: hidden;
+  }
+}
+
+/* 1. Unified 60px Frosted Top Chrome (Desktop 3-Column, 0px Horizontal Shift) */
+.planner-header-actions.planner-header-actions button {
+  min-height: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  box-shadow: none;
+}
+.planner-header-actions.planner-header-actions button:not([aria-pressed='true']):not([aria-describedby='smart-schedule-help']):not([aria-expanded='true']):not([aria-label^='Thông báo']) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--gt-ink-secondary);
+}
+.planner-header-actions.planner-header-actions button:not([aria-pressed='true']):not([aria-describedby='smart-schedule-help']):hover {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: transparent;
+  color: var(--gt-ink);
+}
+.planner-header-actions.planner-header-actions button[aria-describedby='smart-schedule-help'] {
+  background: #0a0a0a;
+  border-color: #0a0a0a;
+  color: #ffffff;
+}
+.planner-header-actions.planner-header-actions button[aria-describedby='smart-schedule-help']:hover {
+  background: #262626;
+  border-color: #262626;
+  color: #ffffff;
+}
+.planner-header-actions.planner-header-actions button[aria-controls='itinerary-advanced-options'][aria-expanded='true'] {
+  background: var(--gt-accent-soft);
+  border-color: transparent;
+  color: var(--gt-accent-strong);
+}
+
+/* 1b. Floating White Stop Cards across all viewports (Taste-Skill hover physics + zero border shift) */
+.planner-stop-card.planner-stop-card {
+  border: 0;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.025),
+    0 2px 10px rgba(0, 0, 0, 0.025),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.03);
+  transition:
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 140ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .planner-stop-card.planner-stop-card:hover {
+    z-index: 20;
+    background: #ffffff;
+    transform: translateY(-2px);
+    box-shadow:
+      0 10px 28px -6px rgba(10, 10, 10, 0.08),
+      0 2px 6px rgba(0, 0, 0, 0.03),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.055);
+  }
+}
+.planner-stop-card.planner-stop-card[data-selected='true'] {
+  background: #f0fdf4;
+  box-shadow:
+    0 6px 20px rgba(4, 120, 87, 0.10),
+    inset 0 0 0 1.5px rgba(4, 120, 87, 0.45);
+}
+
+/* 2. Taste-Skill Borderless Editorial Photo-First POI Cards (No Boxy Borders) */
+.planner-poi-card.planner-poi-card {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .planner-poi-card.planner-poi-card:hover {
+    border: 0;
+    box-shadow: none;
+    transform: translateY(-2px);
+  }
+  .planner-poi-card.planner-poi-card:hover .planner-poi-photo img {
+    transform: scale(1.03);
+  }
+}
+.planner-poi-photo.planner-poi-photo {
+  border-radius: 14px;
+}
+.planner-poi-photo img {
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.planner-poi-caption.planner-poi-caption {
+  padding: 8px 2px 4px;
+}
+.planner-poi-title.planner-poi-title {
+  color: var(--gt-ink);
+  font-size: 13.5px;
+  line-height: 18.5px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-height: 37px;
+}
+.planner-poi-actions.planner-poi-actions {
+  border-top: 0;
+  margin-top: auto;
+  padding: 4px 0 0;
+  gap: 6px;
+}
+
+@media (min-width: 1024px) {
+  /* 3. Desktop Frosted Unified 60px Top Bar (Left Identity | Center Segmented | Right Actions) */
+  .planner-trip-header.planner-trip-header {
+    height: 60px;
+    min-height: 60px;
+    padding: 0 24px;
+    background: rgba(255, 255, 255, 0.86);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.055);
+  }
+  .planner-trip-header.planner-trip-header:has(.planner-header-center) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 0 16px;
+  }
+  .planner-trip-header:has(.planner-header-center) .planner-header-identity {
+    grid-column: 1;
+    justify-self: start;
+    max-width: 100%;
+  }
+  .planner-header-center {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+  }
+  .planner-trip-header:has(.planner-header-center) .planner-header-actions {
+    grid-column: 3;
+    justify-self: end;
+    gap: 6px;
+  }
+  .planner-list-pane.planner-list-pane {
+    border-right: 0;
+    background: #f5f5f7;
+    scrollbar-gutter: stable;
+  }
+  .planner-list-pane.planner-list-pane.planner-list-pane--split {
+    width: 50.5%;
+    max-width: 668px;
+    flex: 0 0 auto;
+  }
+  [data-planner-map-surface='true'].planner-aside--split {
+    display: flex;
+    flex: 1 1 0%;
+    min-width: 360px;
+  }
+  .planner-list-pane.planner-list-pane:has(.planner-calendar) {
+    padding: 16px 24px;
+    scrollbar-gutter: stable;
+  }
+  .planner-list-pane.planner-list-pane:has(.planner-calendar):has(+ aside:not(.hidden)) {
+    padding: 16px 8px 16px 24px;
+  }
+  .planner-ideas-pane {
+    scrollbar-gutter: stable;
+  }
+
+  /* 4. Floating Elevated White Itinerary Stop Cards & Refined Proportions */
+  .planner-stop-card.planner-stop-card {
+    border: 0;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.025),
+      0 2px 10px rgba(0, 0, 0, 0.025),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.03);
+    transition:
+      transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background-color 140ms ease;
+  }
+  .planner-stop-card.planner-stop-card:hover {
+    z-index: 20;
+    background: #ffffff;
+    transform: translateY(-2px);
+    box-shadow:
+      0 10px 28px -6px rgba(10, 10, 10, 0.08),
+      0 2px 6px rgba(0, 0, 0, 0.03),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.055);
+  }
+  .planner-stop-card.planner-stop-card[data-selected='true'] {
+    background: #f0fdf4;
+    box-shadow:
+      0 6px 20px rgba(4, 120, 87, 0.10),
+      inset 0 0 0 1.5px rgba(4, 120, 87, 0.45);
+  }
+  .planner-stop-number.planner-stop-number {
+    background: var(--gt-ink);
+    border-radius: 9999px;
+  }
+  .planner-travel-connector.planner-travel-connector {
+    border-left-color: rgba(0, 0, 0, 0.09);
+    color: var(--gt-ink-secondary);
+  }
+
+  /* 5. Floating Inset Mindtrip-Style Pastel Calendar Sheet */
+  .planner-calendar-heading.planner-calendar-heading {
+    height: 52px;
+    min-height: 52px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    background: #ffffff;
+    border-bottom: 1px solid #eceef0;
+  }
+  .planner-calendar-heading h2 {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--gt-ink);
+  }
+  .planner-calendar-grid.planner-calendar-grid {
+    background: #ffffff;
+  }
+  .planner-calendar-days.planner-calendar-days {
+    border-bottom: 1px solid #eceef0;
+    box-shadow: none;
+  }
+  .planner-calendar-days.planner-calendar-days .planner-calendar-day-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .planner-calendar-days.planner-calendar-days .planner-calendar-day-name {
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 500;
+    color: #86868b;
+  }
+  .planner-calendar-days.planner-calendar-days .planner-calendar-date {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-top: 3px;
+    border-radius: 9999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1d1d1f;
+    background: #f0f1f3;
+  }
+  .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] {
+    background: transparent;
+    box-shadow: none;
+  }
+  .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] .planner-calendar-day-name {
+    color: #1d1d1f;
+    font-weight: 600;
+  }
+  .planner-calendar-days.planner-calendar-days button[aria-pressed='true'] .planner-calendar-date {
+    background: #1d1d1f;
+    color: #ffffff;
+  }
+  .planner-calendar-hour.planner-calendar-hour {
+    border-color: #eceef0;
+  }
+  .planner-calendar-event.planner-calendar-event {
+    --event-bg: #ccf2e6;
+    --event-bg-hover: #baeada;
+    --event-border: #a7decb;
+    --event-ring: #1d1d1f;
+    --event-title: #112a24;
+    --event-time: #28594d;
+    background: var(--event-bg);
+    border: 1px solid var(--event-border);
+    border-radius: 8px;
+    padding: 5px 7px;
+    box-shadow: none;
+    transition: background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .planner-calendar-event.planner-calendar-event::before {
+    content: none;
+    display: none;
+  }
+  .planner-calendar-event.calendar-visit {
+    --event-bg: #ccf2e6;
+    --event-bg-hover: #baeada;
+    --event-border: #a7decb;
+    --event-title: #112a24;
+    --event-time: #28594d;
+  }
+  .planner-calendar-event.calendar-food {
+    --event-bg: #fef0b4;
+    --event-bg-hover: #fce796;
+    --event-border: #f0da7e;
+    --event-title: #382b07;
+    --event-time: #6e5614;
+  }
+  .planner-calendar-event.calendar-stay {
+    --event-bg: #f1ddf7;
+    --event-bg-hover: #e7c9f0;
+    --event-border: #dfb8ea;
+    --event-title: #33173d;
+    --event-time: #633575;
+  }
+  .planner-calendar-event.calendar-other {
+    --event-bg: #e1f2c2;
+    --event-bg-hover: #d3eba9;
+    --event-border: #c5de95;
+    --event-title: #22300d;
+    --event-time: #496124;
+  }
+  .planner-calendar-event.planner-calendar-event:hover {
+    background: var(--event-bg-hover);
+    filter: none;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .planner-calendar-event .planner-event-time {
+    color: var(--event-time);
+    font-size: 10.5px;
+    font-weight: 500;
+    margin-top: 2px;
+  }
+  .planner-calendar-event.calendar-visit .planner-event-time {
+    color: #28594d;
+  }
+  .planner-calendar-event.calendar-food .planner-event-time {
+    color: #6e5614;
+  }
+  .planner-calendar-event.calendar-stay .planner-event-time {
+    color: #633575;
+  }
+  .planner-calendar-event.calendar-other .planner-event-time {
+    color: #496124;
+  }
+  .planner-calendar-event .planner-event-title.planner-event-title {
+    color: var(--event-title);
+    font-weight: 600;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .planner-calendar-event.planner-calendar-event[data-selected='true'] {
+    background: var(--event-bg-hover);
+    box-shadow: 0 0 0 1.5px var(--event-ring), 0 4px 12px rgba(10, 10, 10, 0.08);
+  }
+  .planner-calendar-map {
+    border-left: 0;
+  }
+
+  /* 6. Neutral iOS 26 Liquid Glass Floating Map Capsules (Matches Explore Map Clarity) */
+  [data-planner-map-shell='itinerary'] .planner-map-toolbar,
+  [data-planner-map-shell='ideas'] .planner-map-toolbar,
+  .planner-calendar-map-heading,
+  .planner-map-utilities,
+  .planner-map-overview-summary,
+  .planner-route-canvas .absolute.left-3.top-3 > div {
+    background: var(--gt-glass-bg) !important;
+    border-color: var(--gt-glass-border) !important;
+    box-shadow: var(--gt-glass-shadow) !important;
+  }
+}
+
+@media (max-width: 1023px) {
+  .planner-trip-header.planner-trip-header:has(.planner-header-center) {
+    row-gap: 8px;
+    padding-bottom: 10px;
+  }
+  .planner-header-center {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
+/* ============================================================================
+   ZERO-SHIFT COMPACT EDITORIAL ITINERARY & GLASS STATUS PILL
+   ============================================================================ */
+@media (min-width: 1024px) {
+  .planner-day-title.planner-day-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+  }
+  .planner-day-title.planner-day-title > span:first-child {
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--gt-accent);
+    text-transform: uppercase;
+  }
+  .planner-day-title.planner-day-title > span:nth-child(2) {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--gt-ink);
+  }
+  .planner-day-title.planner-day-title > span:last-child:not(:first-child) {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--gt-ink-muted);
+  }
+
+  .planner-day-timeline.planner-day-timeline {
+    margin-top: 6px;
+    padding-left: 0;
+    max-width: 624px;
+  }
+  .planner-stop-card.planner-stop-card {
+    min-height: 68px;
+    padding: 10px 14px;
+    gap: 12px;
+  }
+  .planner-stop-card.planner-stop-card > div:first-child {
+    width: 56px;
+    height: 56px;
+  }
+  .planner-stop-number.planner-stop-number {
+    top: -4px;
+    left: -4px;
+    min-width: 19px;
+    height: 19px;
+    font-size: 10.5px;
+    border-radius: 9999px;
+  }
+  .planner-stop-title.planner-stop-title {
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .planner-travel-connector.planner-travel-connector {
+    margin: 0 0 0 36px;
+    padding: 3px 0 3px 14px;
+    font-size: 11.5px;
+  }
+  .planner-travel-connector .planner-leg-trigger {
+    min-height: 24px;
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  .planner-calendar-event[data-short='true'] {
+    padding: 3px 8px;
+  }
+  .planner-calendar-event[data-short='true'] .planner-event-time {
+    font-size: 10.5px;
+    line-height: 12px;
+  }
+  .planner-calendar-event[data-short='true'] .planner-event-title {
+    font-size: 12px;
+    line-height: 14px;
+    margin-top: 1px;
+  }
+  .planner-map-status {
+    width: fit-content;
+    max-width: calc(100% - 88px);
+    left: 12px;
+    right: auto;
+    bottom: 32px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: var(--gt-glass-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid var(--gt-glass-border);
+    box-shadow: var(--gt-glass-shadow);
+    color: var(--gt-ink);
+    font-size: 12px;
+    font-weight: 550;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .planner-map-status {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-color: #c6d2ca !important;
+  }
+}
+
+.planner-ideas-pane .planner-recommendation-grid.planner-recommendation-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 14px;
+}
+
+.planner-ideas-modal-body .planner-recommendation-grid.planner-recommendation-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 16px;
+}
+
+@media (max-width: 899px) {
+  .planner-ideas-modal-body .planner-recommendation-grid.planner-recommendation-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.planner-ideas-pane .planner-poi-photo {
+  max-height: 124px;
+  min-height: 108px;
+}
+
+.planner-ideas-pane .planner-poi-photo-price {
+  bottom: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.planner-ideas-pane .planner-poi-title {
+  font-size: 13.5px;
+  line-height: 18.5px;
+  min-height: 37px;
+}
+
+@media (max-width: 479px) {
+  .planner-ideas-pane .planner-recommendation-grid.planner-recommendation-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Custom Apple dropdown pill & menu for floating map day filter */
+.planner-map-toolbar .planner-map-scope-trigger.planner-map-scope-trigger {
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px 0 12px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--gt-ink);
+  background: transparent;
+  transition: background-color 140ms ease;
+}
+.planner-map-toolbar .planner-map-scope-trigger.planner-map-scope-trigger:not(:disabled):hover {
+  background: rgba(15, 23, 42, 0.055);
+}
+.planner-map-toolbar .planner-map-scope-menu.planner-map-scope-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 10px);
+  z-index: 1250;
+  width: 236px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.98);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 14px 38px rgba(15, 23, 42, 0.14);
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1d1d1f;
+  background: transparent;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option:not(:disabled):hover {
+  background: #f5f5f7;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-all-active,
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-all-active:not(:disabled):hover {
+  background: #1d1d1f;
+  color: #ffffff;
+  font-weight: 600;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-day-active {
+  background: #ecfdf5;
+  color: #065f46;
+  font-weight: 600;
+}
+.planner-map-toolbar .planner-map-scope-option.planner-map-scope-option.is-day-active:not(:disabled):hover {
+  background: #d1fae5;
+}
+.planner-map-scope-count {
+  font-size: 11px;
+  color: #86868b;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.planner-map-scope-option.is-all-active .planner-map-scope-count {
+  color: rgba(255, 255, 255, 0.75);
+}
+.planner-map-scope-divider {
+  margin: 4px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* Unified sleek thin light Apple scrollbars across planner panes, map overlays, and modals */
+.planner-workspace *::-webkit-scrollbar,
+.planner-list-pane::-webkit-scrollbar,
+.planner-calendar-scroll::-webkit-scrollbar,
+.planner-map-options::-webkit-scrollbar,
+.planner-map-scope-menu::-webkit-scrollbar,
+.planner-ideas-modal-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+.planner-workspace *::-webkit-scrollbar-track,
+.planner-workspace *::-webkit-scrollbar-track-piece,
+.planner-workspace *::-webkit-scrollbar-corner,
+.planner-list-pane::-webkit-scrollbar-track,
+.planner-calendar-scroll::-webkit-scrollbar-track,
+.planner-map-options::-webkit-scrollbar-track,
+.planner-map-scope-menu::-webkit-scrollbar-track,
+.planner-ideas-modal-body::-webkit-scrollbar-track {
+  background: transparent;
+  border: none;
+}
+.planner-workspace *::-webkit-scrollbar-button,
+.planner-list-pane::-webkit-scrollbar-button,
+.planner-calendar-scroll::-webkit-scrollbar-button,
+.planner-map-options::-webkit-scrollbar-button,
+.planner-map-scope-menu::-webkit-scrollbar-button,
+.planner-ideas-modal-body::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.planner-workspace *::-webkit-scrollbar-thumb,
+.planner-list-pane::-webkit-scrollbar-thumb,
+.planner-calendar-scroll::-webkit-scrollbar-thumb,
+.planner-map-options::-webkit-scrollbar-thumb,
+.planner-map-scope-menu::-webkit-scrollbar-thumb,
+.planner-ideas-modal-body::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 1px solid transparent;
+  background-clip: content-box;
+  border-radius: 9999px;
+}
+.planner-workspace *:hover::-webkit-scrollbar-thumb,
+.planner-list-pane:hover::-webkit-scrollbar-thumb,
+.planner-calendar-scroll:hover::-webkit-scrollbar-thumb,
+.planner-map-options:hover::-webkit-scrollbar-thumb,
+.planner-map-scope-menu:hover::-webkit-scrollbar-thumb,
+.planner-ideas-modal-body:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(15, 23, 42, 0.11);
+}
+.planner-workspace *::-webkit-scrollbar-thumb:hover,
+.planner-list-pane::-webkit-scrollbar-thumb:hover,
+.planner-calendar-scroll::-webkit-scrollbar-thumb:hover,
+.planner-map-options::-webkit-scrollbar-thumb:hover,
+.planner-map-scope-menu::-webkit-scrollbar-thumb:hover,
+.planner-ideas-modal-body::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 23, 42, 0.22);
+}
+
+/* Day editing and insertion share the same desktop alignment. */
+@media (min-width: 1024px) {
+  .planner-workspace .planner-day-toolbar { padding-left: 24px; padding-right: 24px; background: #F5F5F7; backdrop-filter: none; }
+  .planner-day-title.planner-day-title { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; }
+  .planner-day-title.planner-day-title > span:first-child { font-size: 12px; line-height: 20px; }
+  .planner-custom-day-title { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--gt-ink); }
+  .planner-stop-card.planner-stop-card { min-height: 88px; padding: 12px; gap: 12px; border-radius: 18px; border: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.045); }
+  .planner-stop-card.planner-stop-card > div:first-child { width: 64px; height: 64px; border-radius: 12px; }
+}
+.planner-drop-row { transition: transform 200ms cubic-bezier(.2,.8,.2,1); }
+.planner-drop-preview { display: flex; align-items: center; height: 64px; padding: 12px 16px; border: 2px dashed rgba(5,150,105,.6); border-radius: 16px; background: rgba(236,253,245,.7); color: #064e3b; font-size: 12px; font-weight: 600; pointer-events: none; }
+.planner-location-pin.planner-location-pill { position: relative; top: 0; display: flex; gap: 7px; width: max-content; min-width: 0; max-width: 170px; height: 32px; padding: 4px 10px; border: 0; border-radius: 9999px; background: rgba(255,255,255,.96); color: #1D1D1F; box-shadow: 0 2px 8px #18241e26,0 0 0 1px #00000014; }
+.planner-location-pin.planner-location-pill.is-left { flex-direction: row; transform: translateX(calc(28px - 100%)); }
+.planner-location-pill .planner-location-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: #047857; }
+.planner-location-name { display: block; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/20px system-ui,sans-serif; }
+.planner-location-pin.planner-location-pill.is-active { background: #ecfdf5; box-shadow: 0 0 0 2px #047857,0 3px 12px #18241e26; }
+@media (prefers-reduced-motion: reduce) { .planner-drop-row { transition: none; } }

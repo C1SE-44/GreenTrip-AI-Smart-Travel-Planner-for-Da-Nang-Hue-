@@ -1,0 +1,46 @@
+[
+  {
+    "clusters": [
+      "6",
+      "3"
+    ],
+    "count": "9",
+    "inside": "9",
+    "overflow": false,
+    "paths": 0,
+    "width": 1536
+  },
+  {
+    "clusters": [
+      "6",
+      "3"
+    ],
+    "count": "9",
+    "inside": "9",
+    "overflow": false,
+    "paths": 0,
+    "width": 1280
+  },
+  {
+    "clusters": [
+      "6",
+      "3"
+    ],
+    "count": "9",
+    "inside": "9",
+    "overflow": false,
+    "paths": 0,
+    "width": 768
+  },
+  {
+    "clusters": [
+      "6",
+      "3"
+    ],
+    "count": "9",
+    "inside": "9",
+    "overflow": false,
+    "paths": 0,
+    "width": 390
+  }
+]

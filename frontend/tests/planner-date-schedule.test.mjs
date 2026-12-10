@@ -55,7 +55,7 @@ test('Landing sample opens only after its complete plan syncs to the account', a
   assert.equal(savedPlan.days[0].stops.length, 1);
   assert.equal(savedPlan.days[0].stops[0].start_time, '08:30');
   assert.equal(savedPlan.days[0].stops[0].end_time, '10:00');
-  assert.equal(savedPlan.days[0].stops[0].stop_id, 'd1-poi-1');
+  assert.equal(savedPlan.days[0].stops[0].stop_id, 'sample-account-trip-d1-poi-1');
   assert.equal(savedPlan.metadata.peopleCount, 2);
 
   const offlineService = load('../src/services/saveLandingSample.ts', {

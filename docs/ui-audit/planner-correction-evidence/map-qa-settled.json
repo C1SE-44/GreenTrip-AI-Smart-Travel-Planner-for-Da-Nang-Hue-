@@ -1,0 +1,82 @@
+[
+  {
+    "width": 1536,
+    "scope": "1",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0603007,108.2232677&destination=16.0646855,108.2079332&waypoints=16.0611042%2C108.2276926&travelmode=driving",
+    "metrics": "5.4 km · 21p\n·\n388 g",
+    "coverage": {
+      "total": "209",
+      "visible": "209"
+    }
+  },
+  {
+    "width": 1536,
+    "scope": "2",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0041067,108.2643023&destination=16.1001729,108.2782027&waypoints=16.0578779%2C108.2452275&travelmode=driving",
+    "metrics": "16.1 km · 38p\n·\n1.16 kg",
+    "coverage": {
+      "total": "430",
+      "visible": "430"
+    }
+  },
+  {
+    "width": 1280,
+    "scope": "1",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0603007,108.2232677&destination=16.0646855,108.2079332&waypoints=16.0611042%2C108.2276926&travelmode=driving",
+    "metrics": "5.4 km · 21p\n·\n388 g",
+    "coverage": {
+      "total": "209",
+      "visible": "209"
+    }
+  },
+  {
+    "width": 1280,
+    "scope": "2",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0041067,108.2643023&destination=16.1001729,108.2782027&waypoints=16.0578779%2C108.2452275&travelmode=driving",
+    "metrics": "16.1 km · 38p\n·\n1.16 kg",
+    "coverage": {
+      "total": "430",
+      "visible": "430"
+    }
+  },
+  {
+    "width": 768,
+    "scope": "1",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0603007,108.2232677&destination=16.0646855,108.2079332&waypoints=16.0611042%2C108.2276926&travelmode=driving",
+    "metrics": "5.4 km · 21p\n·\n388 g",
+    "coverage": {
+      "total": "209",
+      "visible": "209"
+    }
+  },
+  {
+    "width": 768,
+    "scope": "2",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0041067,108.2643023&destination=16.1001729,108.2782027&waypoints=16.0578779%2C108.2452275&travelmode=driving",
+    "metrics": "16.1 km · 38p\n·\n1.16 kg",
+    "coverage": {
+      "total": "430",
+      "visible": "430"
+    }
+  },
+  {
+    "width": 390,
+    "scope": "1",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0603007,108.2232677&destination=16.0646855,108.2079332&waypoints=16.0611042%2C108.2276926&travelmode=driving",
+    "metrics": "5.4 km · 21p\n·\n388 g",
+    "coverage": {
+      "total": "209",
+      "visible": "209"
+    }
+  },
+  {
+    "width": 390,
+    "scope": "2",
+    "url": "https://www.google.com/maps/dir/?api=1&origin=16.0041067,108.2643023&destination=16.1001729,108.2782027&waypoints=16.0578779%2C108.2452275&travelmode=driving",
+    "metrics": "16.1 km · 38p\n·\n1.16 kg",
+    "coverage": {
+      "total": "430",
+      "visible": "430"
+    }
+  }
+]

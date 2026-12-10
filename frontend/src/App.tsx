@@ -1,10 +1,11 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
 import Navbar from '@/components/layout/Navbar';
-import VerifyEmailPage from '@/pages/VerifyEmailPage';
-import ExplorePage from '@/pages/ExplorePage';
-import LandingPage from '@/pages/LandingPage';
-import AdminDashboardPage from '@/pages/AdminDashboardPage';
-import DemoQrPage from '@/pages/DemoQrPage';
+const VerifyEmailPage = lazy(() => import('@/pages/VerifyEmailPage'));
+const ExplorePage = lazy(() => import('@/pages/ExplorePage'));
+const LandingPage = lazy(() => import('@/pages/LandingPage'));
+const AdminDashboardPage = lazy(() => import('@/pages/AdminDashboardPage'));
+const DemoQrPage = lazy(() => import('@/pages/DemoQrPage'));
 import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
 import NotFoundPage from '@/pages/NotFoundPage';
 import { SavedPlacesProvider } from '@/context/SavedPlacesContext';
@@ -13,6 +14,7 @@ function App() {
   return (
     <BrowserRouter>
       <SavedPlacesProvider>
+      <Suspense fallback={<div role="status" className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-700">Đang mở GreenTrip…</div>}>
       <Routes>
         {/* Landing Page & Auth Modal Overlay Routes */}
         <Route
@@ -64,7 +66,7 @@ function App() {
         {/* Trip Planner page (canonical route /planner; redirect legacy /my-trips and /trips) */}
         <Route path="/planner" element={<ExplorePage initialView="trips" />} />
         <Route path="/my-trips" element={<Navigate to="/planner" replace />} />
-        <Route path="/trips" element={<Navigate to="/planner" replace />} />
+        <Route path="/trips" element={<ExplorePage initialView="trips" />} />
 
         {/* Protected RBAC Admin Portal */}
         <Route
@@ -81,6 +83,7 @@ function App() {
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      </Suspense>
       </SavedPlacesProvider>
     </BrowserRouter>
   );

@@ -1,0 +1,127 @@
+Backend saveTripItinerary failed, using local storage state Error [TimeoutError]: timeout
+    at file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:120:38
+    at ModuleJob.run (node:internal/modules/esm/module_job:437:25)
+    at async node:internal/modules/esm/loader:639:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+Backend saveTripItinerary failed, using local storage state Error: server
+    at file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:120:101
+    at ModuleJob.run (node:internal/modules/esm/module_job:437:25)
+    at async node:internal/modules/esm/loader:639:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  status: 503
+}
+Failed to cache pending itinerary locally
+Backend saveTripItinerary failed, using local storage state Error: offline
+    at file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:133:52
+    at evalmachine.<anonymous>:1173:53
+    at async Object.saveTripItineraryWithStatus (evalmachine.<anonymous>:1236:16)
+    at async waitForActual (node:assert:646:5)
+    at async strict.rejects (node:assert:769:25)
+    at async TestContext.<anonymous> (file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:134:3)
+    at async Test.run (node:internal/test_runner/test:1208:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:831:7)
+Failed to save itinerary locally Error: QuotaExceededError
+    at s.setItem (file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:132:29)
+    at saveItineraryLocally (evalmachine.<anonymous>:994:26)
+    at evalmachine.<anonymous>:1224:33
+    at async Object.saveTripItineraryWithStatus (evalmachine.<anonymous>:1236:16)
+    at async waitForActual (node:assert:646:5)
+    at async strict.rejects (node:assert:769:25)
+    at async TestContext.<anonymous> (file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:134:3)
+    at async Test.run (node:internal/test_runner/test:1208:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:831:7)
+Backend saveTripItinerary failed, using local storage state Error: validation
+    at file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:140:57
+    at evalmachine.<anonymous>:1173:53
+    at async Object.saveTripItineraryWithStatus (evalmachine.<anonymous>:1236:16)
+    at async waitForActual (node:assert:646:5)
+    at async strict.rejects (node:assert:769:25)
+    at async TestContext.<anonymous> (file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:143:3)
+    at async Test.run (node:internal/test_runner/test:1208:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:831:7) {
+  status: 422
+}
+Failed to cache pending itinerary locally
+Failed to cache pending itinerary locally
+Failed to save itinerary locally Error: SecurityError
+    at s.getItem.s.setItem (file:///D:/%C4%90%E1%BB%92%20%C3%81N/repo-develop/frontend/tests/g22-persistence.test.mjs:159:41)
+    at saveItineraryLocally (evalmachine.<anonymous>:994:26)
+    at evalmachine.<anonymous>:1162:33
+    at async Object.saveTripItineraryWithStatus (evalmachine.<anonymous>:1236:16)
+✔ T045 server null start date clears stale account cache date (90.0873ms)
+✔ T046 tombstone excludes stale pending draft and migration without touching account B (311.1994ms)
+✔ T046 delete failure preserves cache; coordinated retry confirms cleanup before clearing (50.5364ms)
+✔ T046 remote deletion hides a previously synced pending draft and does not auto-push it (136.4ms)
+✔ T046 failed plan deletion stops before workspace/cache cleanup (18.5265ms)
+✔ T046 cleanup of A after switching to B never clears B itinerary (103.5866ms)
+✔ T059 timeout: local draft is labelled local, not synced (106.9293ms)
+✔ T059 server: local draft is labelled local, not synced (94.3629ms)
+✔ T059 offline and quota failure cannot report a durable save (81.283ms)
+✔ T059 validation rejection preserves draft for correction (86.6202ms)
+✔ T059 server success remains durable even when local storage is full (102.7989ms)
+✔ T059 disabled browser storage cannot report guest draft saved (71.8024ms)
+✔ T053 reducing occupied days keeps stops and warns instead of silently dropping them (82.5827ms)
+✔ isPoiOutdoor classifies outdoor, indoor, rest stops, and undefined inputs accurately (1666.2777ms)
+✔ suggestIndoorAlternativesForDay swaps outdoor stops to same-city unused indoor POIs (131.8685ms)
+✔ suggestNearbyAlternativesForStop sorts by distance, honors limit & exclusions, and handles missing coords (81.7718ms)
+✔ getStopShortReason produces concise 1-line Vietnamese reasons across stop variants (109.6869ms)
+✔ computeTripBudgetSummary handles multi-person costs, missing costs, over-budget, and null maxBudget (84.1879ms)
+✔ computeDayFatigue calculates activeCount, outdoorCount, fatigueHours, hasRestBlock, and needsRest (85.8288ms)
+✔ buildItineraryFromOutline pads HH:MM, deduplicates stop_ids across days, and clears invalid/overlapping times (80.5523ms)
+✔ insertRestInOrder keeps late-afternoon rest block after earlier timed stops (68.1962ms)
+✔ suggestIndoorAlternativesForDay excludes luu-tru stays even when closer or indoor (117.4503ms)
+✔ shouldFetchPersistedDayRoute skips client-draft and explicit empty-days trips to prevent 404 (115.8632ms)
+✔ Anti-zig-zag optimization reduces Da Nang backtracking distance and preserves rest breaks (1586.8297ms)
+✔ Carbon footprint estimation calculates exact grams and car-baseline savings across transport modes (101.0076ms)
+✔ Opening hours checker validates weekday_text closures, split hours, overnight schedules, and status_text (96.2646ms)
+✔ UI components integrate dynamic CO2 calculation and drop hardcoded 8% badge (2.6585ms)
+✔ T026 guest login resumes exact POI once, preserves returnTo, reload never toggles it off (372.2874ms)
+✔ T026 login cancellation and leaving auth routes discard an unbound intent (122.2785ms)
+✔ T026 success callback retains original navigation while closing modal (75.885ms)
+✔ T026 intent survives login-page reload and is bound only by explicit login callback (75.3775ms)
+✔ T026 account switch in flight never sends to B or displays stale success (41.6702ms)
+✔ T026 server failure does not show success or retry mutation automatically after reload (59.5203ms)
+✔ T026 lost successful response reconciles by GET after reload without another POST (59.1422ms)
+✔ T026 expired intent, malformed scope and storage quota cannot trigger save (81.7346ms)
+✔ T026 StrictMode discarded mount does not consume pending mutation (55.5395ms)
+✔ T026 attempted marker is owner-scoped and stores no token or legacy saved state (30.3868ms)
+✔ T026 explicit retry clears failed intent only after confirmed save (33.1603ms)
+✔ T026 malformed confirmation is not success; route cancellation prevents later save (64.0619ms)
+✔ T029 duplicate create in picker shows conflict and never adds POI or success (36.0291ms)
+✔ T029 duplicate rename keeps dialog open with clear conflict (91.7457ms)
+✔ fabricated POI id is reported and never accepted (2.6885ms)
+✔ POI outside a single-city trip is reported; Hội An stays valid for Đà Nẵng (0.4971ms)
+✔ multi-city trip accepts POIs from both cities (0.3093ms)
+✔ custom, rest and poi-less stops (even with internal stop ids) are never rejected (0.3269ms)
+✔ stops already in the saved plan stay valid even if the POI left the catalog (0.2756ms)
+✔ empty catalog cannot verify new POIs (fail closed) (0.2593ms)
+✔ suggested POIs without catalog entry are dropped, not synthesized (0.4309ms)
+✔ rejection message tells the user the itinerary is unchanged (0.3665ms)
+✔ TripOverviewView wires the guard into propose and confirm without fake POIs (1.6092ms)
+✔ T080: synchronous onApplyItineraryPlan commits and reports applied (1.7521ms)
+✔ T080: asynchronous onApplyItineraryPlan is awaited before commit/success toast (1.4021ms)
+✔ T080: rejected async callback reports error, preserves proposal, and never emits false success (0.6727ms)
+✔ T080: HTTP 409 conflict does not report success and surfaces conflict message (0.4625ms)
+✔ T080: expired credentials (401) do not report success and surface session error (0.5118ms)
+✔ T080: rapid double-click prevents duplicate apply while first save is pending (0.362ms)
+✔ T080: stale trip/account context after async save ignores completion without false toast (0.4329ms)
+✔ T080: TripOverviewView wires applyCopilotProposalSafely with Promise|void callback and disabled state (2.4641ms)
+✔ T097: extractPdfFilename parses RFC 5987 UTF-8 and ASCII headers safely and sanitizes unsafe characters (2.8549ms)
+✔ T097: fetchTripPdfBlob calls /my-trips/{id}/export with bearer token and validates PDF response (35.5324ms)
+✔ T097: fetchTripPdfBlob rejects missing auth, HTTP errors, wrong content-type, and empty blobs (2.936ms)
+✔ T097: tripService and TripItineraryView wire Xuất PDF cleanly without adding ICS (4.3978ms)
+✔ T098: Account A and Account B using the same tripId stay completely isolated (183.9693ms)
+✔ T098: Same account reload preserves packing checklist state (82.3617ms)
+✔ T098: Guest state is isolated from authenticated accounts and logout does not leak A into guest (36.7526ms)
+✔ T098: Legacy unscoped key greentrip_packing_<tripId> is NEVER imported into any account or guest (29.1511ms)
+✔ T098: Sample-trip checklist is isolated across Account A, Account B, and Guest (21.061ms)
+✔ T098: Account switch while UI is mounted notifies subscriber and loads new account state (25.4181ms)
+✔ T098: Raw access tokens are never used as localStorage keys (25.4355ms)
+ℹ tests 69
+ℹ suites 0
+ℹ pass 69
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3802.2267

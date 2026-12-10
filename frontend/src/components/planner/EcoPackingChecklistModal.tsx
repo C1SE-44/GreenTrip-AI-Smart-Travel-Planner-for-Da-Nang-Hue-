@@ -1,278 +1,50 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Backpack, Check, CloudRain, Download, Leaf, Printer, RotateCcw, Sun, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Backpack, Download, Printer, RotateCcw, Plus, Trash2 } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
 import type { TripItinerary } from '@/services/itineraryService';
-import {
-  downloadTripIcs,
-  getPackingItemsForSeason,
-  inferWeatherSeasonFromTrip,
-  loadPackingState,
-  savePackingState,
-  type WeatherSeason,
-} from '@/utils/tripExportAndChecklist';
-
+import { AppModalShell, AppSegmentedTrack } from '@/components/ui';
+import { downloadTripIcs, getPackingItemsForSeason, inferWeatherSeasonFromTrip, loadPackingState, savePackingState, subscribePackingAccountSwitch, type WeatherSeason } from '@/utils/tripExportAndChecklist';
+import { PACKING_REMINDERS, loadPackingExtras, savePackingExtras, type PackingExtras } from '@/utils/packingReminders';
 export interface EcoPackingChecklistModalProps {
   trip: Pick<UserTrip, 'id' | 'title' | 'destination' | 'startDate' | 'flexibleMonth'>;
   isOpen: boolean;
   onClose: () => void;
 }
-
-const GROUP_TITLES: Record<'green-core' | 'weather' | 'culture', string> = {
-  'green-core': 'Hành trang Xanh cốt lõi',
-  weather: 'Theo thời tiết dự kiến',
-  culture: 'Di sản & Di chuyển',
-};
-
-export default function EcoPackingChecklistModal({
-  trip,
-  isOpen,
-  onClose,
-}: EcoPackingChecklistModalProps) {
-  const defaultSeason = useMemo(() => inferWeatherSeasonFromTrip(trip), [trip]);
-  const [checkedIds, setCheckedIds] = useState<string[]>(() =>
-    loadPackingState(trip.id, defaultSeason).checkedIds
-  );
-  const [season, setSeason] = useState<WeatherSeason>(() =>
-    loadPackingState(trip.id, defaultSeason).season
-  );
-
-  // Đồng bộ lại khi đổi trip.id
+const GROUP_TITLES = { 'green-core': 'Hành trang xanh', weather: 'Theo thời tiết', culture: 'Di sản & di chuyển', personal: 'Đồ cá nhân' };
+export default function EcoPackingChecklistModal({ trip, isOpen, onClose }: EcoPackingChecklistModalProps) {
+  const defaultSeason = inferWeatherSeasonFromTrip(trip);
+  const [saved, setSaved] = useState(() => loadPackingState(trip.id, defaultSeason));
+  const [extras, setExtras] = useState<PackingExtras>(() => loadPackingExtras(trip.id));
+  const [newItem, setNewItem] = useState('');
+  const [notice, setNotice] = useState('');
   useEffect(() => {
-    const saved = loadPackingState(trip.id, defaultSeason);
-    setCheckedIds(saved.checkedIds);
-    setSeason(saved.season);
-  }, [trip.id, defaultSeason]);
-
-  // Đóng nhanh bằng phím Esc
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  const visibleItems = useMemo(() => getPackingItemsForSeason(season), [season]);
-  const checkedSet = useMemo(() => new Set(checkedIds), [checkedIds]);
-  const completedCount = useMemo(
-    () => visibleItems.filter((item) => checkedSet.has(item.id)).length,
-    [visibleItems, checkedSet]
-  );
-
+    const restore = () => { setSaved(loadPackingState(trip.id, defaultSeason)); setExtras(loadPackingExtras(trip.id)); setNewItem(''); setNotice(''); };
+    restore();
+    const unsubscribe = subscribePackingAccountSwitch(restore);
+    window.addEventListener('storage', restore);
+    return () => { unsubscribe(); window.removeEventListener('storage', restore); };
+  }, [trip.id, defaultSeason, isOpen]);
+  const visibleItems = [...getPackingItemsForSeason(saved.season), ...extras.items.map(item => ({ ...item, hint: '', group: 'personal' as const }))];
+  const checkedSet = new Set(saved.checkedIds);
+  const completedCount = visibleItems.filter(item => checkedSet.has(item.id)).length;
+  const progressPct = visibleItems.length ? Math.round(completedCount / visibleItems.length * 100) : 0;
+  const persist = (checkedIds: string[], season: WeatherSeason) => { const next = { checkedIds, season }; if (savePackingState(trip.id, next)) { setSaved(next); setNotice(''); } else setNotice('Chưa lưu được trên thiết bị. Hãy thử lại.'); };
+  const updateExtras = (next: PackingExtras) => { if (savePackingExtras(trip.id, next)) { setExtras(next); setNotice(''); return true; } setNotice('Chưa lưu được trên thiết bị. Hãy thử lại.'); return false; };
   if (!isOpen) return null;
-
-  const persist = (nextChecked: string[], nextSeason: WeatherSeason) => {
-    setCheckedIds(nextChecked);
-    setSeason(nextSeason);
-    savePackingState(trip.id, { checkedIds: nextChecked, season: nextSeason });
-  };
-
-  const handleToggleItem = (id: string) => {
-    const next = checkedSet.has(id)
-      ? checkedIds.filter((item) => item !== id)
-      : [...checkedIds, id];
-    persist(next, season);
-  };
-
-  const handleChangeSeason = (nextSeason: WeatherSeason) => {
-    persist(checkedIds, nextSeason);
-  };
-
-  const handleReset = () => {
-    persist([], defaultSeason);
-  };
-
-  const progressPct =
-    visibleItems.length > 0 ? Math.round((completedCount / visibleItems.length) * 100) : 0;
-
-  return (
-    <div
-      className="no-print fixed inset-0 z-[120] bg-neutral-950/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-2 sm:p-4"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="eco-packing-title"
-        className="w-full max-w-[540px] max-h-[90vh] bg-white rounded-2xl border border-neutral-200 shadow-2xl flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-neutral-200 flex items-start justify-between gap-3 bg-emerald-50/40 shrink-0">
-          <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-emerald-800">
-              <Leaf size={14} className="shrink-0" />
-              <span>Hành trang xanh</span>
-            </span>
-            <h2
-              id="eco-packing-title"
-              className="text-base sm:text-lg font-extrabold text-neutral-900 mt-0.5 leading-snug"
-            >
-              Checklist chuẩn bị chuyến đi
-            </h2>
-            <p className="text-xs text-neutral-600 mt-0.5">
-              {trip.destination || 'Đà Nẵng & Huế'} • Tự động lưu trên thiết bị
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng checklist hành trang xanh"
-            className="min-h-[44px] min-w-[44px] rounded-full bg-white border border-neutral-200 hover:border-neutral-900 text-neutral-700 hover:text-neutral-900 flex items-center justify-center transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Thanh chọn thời tiết & Tiến độ */}
-        <div className="px-4 sm:px-6 py-3 border-b border-neutral-200 bg-white space-y-3 shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Chọn chế độ thời tiết">
-              <button
-                type="button"
-                aria-pressed={season === 'sunny'}
-                onClick={() => handleChangeSeason('sunny')}
-                className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  season === 'sunny'
-                    ? 'bg-neutral-900 text-white border-neutral-900'
-                    : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
-                }`}
-              >
-                <Sun size={14} className="shrink-0" />
-                <span>Mùa nắng / Biển</span>
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={season === 'rainy'}
-                onClick={() => handleChangeSeason('rainy')}
-                className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  season === 'rainy'
-                    ? 'bg-neutral-900 text-white border-neutral-900'
-                    : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
-                }`}
-              >
-                <CloudRain size={14} className="shrink-0" />
-                <span>Mùa mưa miền Trung</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleReset}
-              className="min-h-[40px] px-3 rounded-full text-xs font-semibold text-neutral-700 hover:text-neutral-900 hover:bg-neutral-100 inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              title="Bỏ chọn toàn bộ và quay về mùa mặc định"
-            >
-              <RotateCcw size={13} />
-              <span>Đặt lại</span>
-            </button>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-neutral-700">
-              <span>
-                Đã chuẩn bị {completedCount}/{visibleItems.length} món
-              </span>
-              <span className="text-emerald-800 font-bold">{progressPct}%</span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-neutral-100 overflow-hidden" aria-hidden="true">
-              <div
-                className="h-full rounded-full bg-emerald-700 transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Danh sách vật dụng */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
-          {(season === 'rainy' || /đà nẵng|da nang|danang|cả/i.test(trip.destination || '')) && (
-            <div
-              role="note"
-              className="rounded-xl border border-amber-200 bg-amber-50/85 px-3.5 py-2.5 text-xs text-neutral-800 leading-relaxed"
-            >
-              <span className="font-bold text-neutral-950">Lưu ý an toàn biển Đà Nẵng: </span>
-              {season === 'rainy'
-                ? 'Tháng 9 – tháng 1 thường có mưa tạt, sóng lớn và dòng chảy xa bờ (rip currents). Luôn ưu tiên áo mưa bộ 2 mảnh, giày chống thấm và quan sát cờ cứu hộ khi xuống biển.'
-                : 'Biển Đà Nẵng có thể xuất hiện sóng lớn và dòng chảy xa bờ vào cuối ngày. Hãy tắm gần khu vực có lực lượng cứu hộ và đi cùng bạn đồng hành.'}
-            </div>
-          )}
-          {(['green-core', 'weather', 'culture'] as const).map((groupKey) => {
-            const items = visibleItems.filter((item) => item.group === groupKey);
-            if (items.length === 0) return null;
-            return (
-              <section key={groupKey} className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-800">
-                  {GROUP_TITLES[groupKey]}
-                </h3>
-                <div className="space-y-2">
-                  {items.map((item) => {
-                    const isChecked = checkedSet.has(item.id);
-                    return (
-                      <label
-                        key={item.id}
-                        className={`min-h-[44px] flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition select-none ${
-                          isChecked
-                            ? 'bg-emerald-50/70 border-emerald-300'
-                            : 'bg-white border-neutral-200 hover:border-neutral-400'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleToggleItem(item.id)}
-                          className="sr-only peer"
-                        />
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-700 peer-focus-visible:ring-offset-2 ${
-                            isChecked
-                              ? 'bg-emerald-700 border-emerald-700 text-white'
-                              : 'bg-white border-neutral-400 text-transparent'
-                          }`}
-                        >
-                          <Check size={14} strokeWidth={3} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span
-                            className={`block text-sm font-semibold leading-snug ${
-                              isChecked ? 'line-through text-neutral-600' : 'text-neutral-900'
-                            }`}
-                          >
-                            {item.label}
-                          </span>
-                          <span className="block text-xs text-neutral-600 mt-0.5 leading-relaxed">
-                            {item.hint}
-                          </span>
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </section>
-            );
-          })}
-        </div>
-
-        {/* Footer */}
-        <div className="px-4 sm:px-6 py-3 border-t border-neutral-200 bg-neutral-50/70 flex items-center justify-between gap-3 shrink-0">
-          <span className="text-xs text-neutral-600">
-            Mặc định gợi ý theo tháng {season === 'rainy' ? 'mùa mưa' : 'mùa nắng'}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[40px] px-5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-          >
-            Xong
-          </button>
-        </div>
-      </div>
+  return <AppModalShell title="Hành trang chuyến đi" titleId="eco-packing-title" subtitle={(trip.destination || 'Đà Nẵng & Huế') + ' · Lưu riêng trên thiết bị này'} maxWidthClass="max-w-2xl" onClose={onClose} closeLabel="Đóng checklist hành trang xanh" footer={<button type="button" onClick={onClose} className="min-h-10 rounded-full bg-neutral-950 px-5 text-sm font-semibold text-white">Xong</button>}>
+    <div className="space-y-6">
+      <AppSegmentedTrack value={saved.season} onChange={next => persist(saved.checkedIds, next)} options={[{ id: 'sunny', label: 'Mùa nắng / Biển' }, { id: 'rainy', label: 'Mùa mưa miền Trung' }]} ariaLabel="Chọn chế độ thời tiết" variant="elevated" size="md" />
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3"><h4 className="text-base font-semibold">Bạn đã có sẵn những món nào?</h4><button type="button" onClick={() => persist([], defaultSeason)} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-neutral-700 hover:bg-neutral-100"><RotateCcw size={13} />Đặt lại</button></div>
+        <p role="status" className="text-sm text-neutral-700 tabular-nums">{completedCount === visibleItems.length ? 'Đã chuẩn bị đủ 100%' : 'Đã có ' + completedCount + '/' + visibleItems.length + ' món · Còn thiếu ' + (visibleItems.length - completedCount) + ' món'}</p>
+        <progress aria-label="Tiến độ chuẩn bị" value={progressPct} max={100} className="h-1.5 w-full accent-emerald-700" />
+      </section>
+      {(['green-core', 'weather', 'culture', 'personal'] as const).map(group => <section key={group} className="space-y-2"><h4 className="text-xs font-semibold text-neutral-600">{GROUP_TITLES[group]}</h4>{visibleItems.filter(item => item.group === group).map(item => <div key={item.id} className={'flex items-center gap-2 rounded-2xl p-3 ' + (checkedSet.has(item.id) ? 'bg-emerald-50' : 'bg-[#F5F5F7]')}><label className="flex flex-1 cursor-pointer items-start gap-3"><input type="checkbox" className="mt-1 h-4 w-4 accent-emerald-700" checked={checkedSet.has(item.id)} onChange={() => persist(checkedSet.has(item.id) ? saved.checkedIds.filter(id => id !== item.id) : [...saved.checkedIds, item.id], saved.season)} /><span><span className="text-sm font-medium text-neutral-950">{item.label}</span>{item.hint && <span className="mt-0.5 block text-xs text-neutral-600">{item.hint}</span>}</span></label>{item.group === 'personal' && <button type="button" aria-label={'Xóa món ' + item.label} onClick={() => { if (updateExtras({ ...extras, items: extras.items.filter(i => i.id !== item.id) })) persist(saved.checkedIds.filter(id => id !== item.id), saved.season); }} className="flex h-10 w-10 items-center justify-center rounded-full text-neutral-600 hover:bg-white"><Trash2 size={15} /></button>}</div>)}</section>)}
+      <form className="flex gap-2" onSubmit={event => { event.preventDefault(); const label = newItem.trim(); if (!label || extras.items.length >= 100) return; if (updateExtras({ ...extras, items: [...extras.items, { id: 'personal-' + crypto.randomUUID(), label }] })) setNewItem(''); }}><input aria-label="Tên món cá nhân" value={newItem} onChange={event => setNewItem(event.target.value)} maxLength={80} placeholder="Tên món cá nhân…" className="min-w-0 flex-1 rounded-xl bg-neutral-100 px-3 text-sm" /><button type="submit" disabled={!newItem.trim() || extras.items.length >= 100} className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-sm font-semibold disabled:opacity-40"><Plus size={15} />Thêm món cá nhân</button></form>
+      <section className="space-y-3"><h4 className="text-sm font-semibold">Bạn muốn GreenTrip nhắc chuẩn bị khi nào?</h4><div className="flex flex-wrap gap-2">{PACKING_REMINDERS.map(item => <button key={item.id} type="button" aria-pressed={extras.reminder === item.id} onClick={() => updateExtras({ ...extras, reminder: item.id })} className={'min-h-10 rounded-full px-3 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-emerald-700 ' + (extras.reminder === item.id ? 'bg-emerald-800 text-white' : 'bg-neutral-100 text-neutral-700')}>{item.label}</button>)}</div><p className="text-xs text-neutral-600">Lời nhắc xuất hiện trong thông báo chuyến đi khi bạn mở GreenTrip. Chuyến linh hoạt sẽ nhắc khi mở thông báo; chọn ngày để có mốc cụ thể.</p></section>
+      {notice && <p role="alert" className="text-sm text-red-800">{notice}</p>}
     </div>
-  );
+  </AppModalShell>;
 }
 
 export interface TripExportToolbarProps {

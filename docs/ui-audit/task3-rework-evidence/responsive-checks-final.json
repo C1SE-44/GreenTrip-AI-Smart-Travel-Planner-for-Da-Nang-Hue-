@@ -1,0 +1,98 @@
+[
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Kế hoạch chi tiết",
+    "width": 1536
+  },
+  {
+    "calendarColumn": 468.328125,
+    "calendarEvents": 11,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Lịch",
+    "width": 1536
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [
+      "257.039px 257.039px 257.039px"
+    ],
+    "selectedMode": "Gợi ý địa điểm",
+    "width": 1536
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Kế hoạch chi tiết",
+    "width": 1280
+  },
+  {
+    "calendarColumn": 383,
+    "calendarEvents": 11,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Lịch",
+    "width": 1280
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [
+      "318.039px 318.047px"
+    ],
+    "selectedMode": "Gợi ý địa điểm",
+    "width": 1280
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Kế hoạch chi tiết",
+    "width": 768
+  },
+  {
+    "calendarColumn": 212.328125,
+    "calendarEvents": 11,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Lịch",
+    "width": 768
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [
+      "315px 315px"
+    ],
+    "selectedMode": "Gợi ý địa điểm",
+    "width": 768
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Kế hoạch chi tiết",
+    "width": 390
+  },
+  {
+    "calendarColumn": 184,
+    "calendarEvents": 11,
+    "overflow": false,
+    "poiColumns": [],
+    "selectedMode": "Lịch",
+    "width": 390
+  },
+  {
+    "calendarEvents": 0,
+    "overflow": false,
+    "poiColumns": [
+      "170px 170px"
+    ],
+    "selectedMode": "Gợi ý địa điểm",
+    "width": 390
+  }
+]

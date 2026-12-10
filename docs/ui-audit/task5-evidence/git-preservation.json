@@ -1,0 +1,7 @@
+{
+  "baseline_tracked_files": 32,
+  "changed_since_baseline": [
+    "diff --git a/frontend/src/pages/ExplorePage.tsx b/frontend/src/pages/ExplorePage.tsx"
+  ],
+  "removed_baseline_diffs": []
+}

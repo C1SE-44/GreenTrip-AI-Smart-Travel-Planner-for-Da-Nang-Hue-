@@ -1,0 +1,622 @@
+[
+  {
+    "bounds": "107.1826171875,15.32392288496476,108.76464843750001,17.0436552869869",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 1536
+  },
+  {
+    "bounds": "108.19713592529298,16.032037680357803,108.24657440185548,16.085815536515526",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 1536
+  },
+  {
+    "bounds": "108.16864013671876,15.938551797608444,108.36639404296876,16.153676925474972",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "430",
+    "documentOverflow": false,
+    "inView": "430",
+    "latitudeRange": [
+      16.00293,
+      16.10245
+    ],
+    "routeDisabled": false,
+    "scope": "2",
+    "width": 1536
+  },
+  {
+    "bounds": "107.1826171875,15.32392288496476,108.76464843750001,17.0436552869869",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 1536
+  },
+  {
+    "bounds": "108.19713592529298,16.032037680357803,108.24657440185548,16.085815536515526",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 1536
+  },
+  {
+    "bounds": "107.32543945312501,15.429853312047118,108.61907958984376,16.938587549881355",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 1280
+  },
+  {
+    "bounds": "108.20159912109375,16.03533735351372,108.24202537536623,16.0825167000793",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 1280
+  },
+  {
+    "bounds": "108.18649291992189,15.951756335484307,108.34819793701172,16.14048576556316",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "430",
+    "documentOverflow": false,
+    "inView": "430",
+    "latitudeRange": [
+      16.00293,
+      16.10245
+    ],
+    "routeDisabled": false,
+    "scope": "2",
+    "width": 1280
+  },
+  {
+    "bounds": "107.32543945312501,15.429853312047118,108.61907958984376,16.938587549881355",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 1280
+  },
+  {
+    "bounds": "108.20159912109375,16.03533735351372,108.24202537536623,16.0825167000793",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 1280
+  },
+  {
+    "bounds": "107.48748779296876,15.74335380840927,108.4130859375,16.68223961288527",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 768
+  },
+  {
+    "bounds": "108.19293022155762,16.02956288965527,108.25078010559083,16.08828962790089",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 768
+  },
+  {
+    "bounds": "108.15181732177736,15.928647823795641,108.38321685791017,16.163569718202112",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "430",
+    "documentOverflow": false,
+    "inView": "430",
+    "latitudeRange": [
+      16.00293,
+      16.10245
+    ],
+    "routeDisabled": false,
+    "scope": "2",
+    "width": 768
+  },
+  {
+    "bounds": "107.48748779296876,15.74335380840927,108.4130859375,16.68223961288527",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 768
+  },
+  {
+    "bounds": "108.19293022155762,16.02956288965527,108.25078010559083,16.08828962790089",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 768
+  },
+  {
+    "bounds": "107.01782226562501,14.939477452805818,109.01733398437501,17.324420443290116",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 390
+  },
+  {
+    "bounds": "108.19198608398439,16.01991091250606,108.25447082519533,16.09447472155267",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 390
+  },
+  {
+    "bounds": "108.20503234863283,15.971561511258631,108.3300018310547,16.12069737783473",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "430",
+    "documentOverflow": false,
+    "inView": "430",
+    "latitudeRange": [
+      16.00293,
+      16.10245
+    ],
+    "routeDisabled": false,
+    "scope": "2",
+    "width": 390
+  },
+  {
+    "bounds": "107.01782226562501,14.939477452805818,109.01733398437501,17.324420443290116",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "9",
+    "documentOverflow": false,
+    "inView": "9",
+    "latitudeRange": [
+      16.0041067,
+      16.4746944
+    ],
+    "routeDisabled": true,
+    "scope": "all",
+    "width": 390
+  },
+  {
+    "bounds": "108.19198608398439,16.01991091250606,108.25447082519533,16.09447472155267",
+    "controls": [
+      {
+        "name": "Tùy chọn bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Căn vừa các địa điểm",
+        "width": 40
+      },
+      {
+        "name": "Phóng to bản đồ",
+        "width": 40
+      },
+      {
+        "name": "Thu nhỏ bản đồ",
+        "width": 40
+      }
+    ],
+    "count": "209",
+    "documentOverflow": false,
+    "inView": "209",
+    "latitudeRange": [
+      16.056415,
+      16.064705
+    ],
+    "routeDisabled": false,
+    "scope": "1",
+    "width": 390
+  }
+]

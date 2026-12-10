@@ -8,6 +8,8 @@ import { ValuePropsSection } from '@/components/landing/ValuePropsSection';
 import { HiddenGemsSection } from '@/components/landing/HiddenGemsSection';
 import { TravelerStoriesAndAboutSection } from '@/components/landing/TravelerStoriesAndAboutSection';
 import { LandingFaqSection } from '@/components/landing/LandingFaqSection';
+import '@/styles/greentrip-tokens.css';
+import '@/styles/home-presentation.css';
 import '@/components/landing/landing.css';
 
 const SampleItineraryModal = lazy(() => import('@/components/landing/SampleItineraryModal').then(m => ({default:m.SampleItineraryModal})));
@@ -138,27 +140,27 @@ export default function LandingPage() {
         </main>
 
         {/* SECTION 9: STRUCTURED MULTI-COLUMN FOOTER */}
-        <footer className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 border-t border-neutral-200/80 pt-14 pb-10">
+        <footer className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 border-t border-neutral-200 pt-14 pb-10 bg-white">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
             <div className="lg:col-span-5">
               <a className="logo" href="#">
                 <Leaf size={25} aria-hidden="true" />
                 greentrip
               </a>
-              <p className="mt-4 max-w-sm text-sm text-[#575048] leading-relaxed">
-                Du lịch thông minh &amp; bền vững cho hành trình Đà Nẵng – Huế. Tối ưu cung đường xanh từ hơn 640 địa điểm chọn lọc.
+              <p className="mt-4 max-w-sm text-sm text-neutral-600 leading-relaxed">
+                Du lịch thông minh &amp; bền vững cho hành trình Đà Nẵng – Huế. Tối ưu cung đường xanh từ hơn 550 địa điểm chọn lọc.
               </p>
             </div>
 
             <div className="lg:col-span-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-950 mb-3">
                 Khám phá
               </h2>
               <ul className="space-y-1 text-sm">
                 <li>
                   <Link
                     to="/explore"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Khám phá điểm đến
                   </Link>
@@ -166,7 +168,7 @@ export default function LandingPage() {
                 <li>
                   <Link
                     to="/chat"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Trợ lý AI
                   </Link>
@@ -174,7 +176,7 @@ export default function LandingPage() {
                 <li>
                   <Link
                     to="/planner"
-                    className="aui-press inline-flex min-h-[40px] items-center gap-1 !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center gap-1 text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     <span>Lập lịch trình</span>
                     <ArrowUpRight size={14} aria-hidden="true" />
@@ -183,7 +185,7 @@ export default function LandingPage() {
                 <li>
                   <Link
                     to="/saved"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Địa điểm đã lưu
                   </Link>
@@ -192,7 +194,7 @@ export default function LandingPage() {
             </div>
 
             <div className="lg:col-span-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-950 mb-3">
                 Lịch trình gợi ý
               </h2>
               <ul className="space-y-1 text-sm">
@@ -200,7 +202,7 @@ export default function LandingPage() {
                   <button
                     type="button"
                     onClick={() => openSample('danang', 2)}
-                    className="aui-press inline-flex min-h-[40px] items-center text-left !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-left text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Đà Nẵng 2 ngày
                   </button>
@@ -209,7 +211,7 @@ export default function LandingPage() {
                   <button
                     type="button"
                     onClick={() => openSample('hue', 2)}
-                    className="aui-press inline-flex min-h-[40px] items-center text-left !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-left text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Huế Cố Đô 2 ngày
                   </button>
@@ -218,7 +220,7 @@ export default function LandingPage() {
                   <button
                     type="button"
                     onClick={() => openSample('danang_hue', 3)}
-                    className="aui-press inline-flex min-h-[40px] items-center text-left !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-left text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Liên tuyến Đà Nẵng – Huế 3 ngày
                   </button>
@@ -227,14 +229,14 @@ export default function LandingPage() {
             </div>
 
             <div className="lg:col-span-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-950 mb-3">
                 Tìm hiểu thêm
               </h2>
               <ul className="space-y-1 text-sm">
                 <li>
                   <a
                     href="#problem"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Vì sao chọn GreenTrip
                   </a>
@@ -242,7 +244,7 @@ export default function LandingPage() {
                 <li>
                   <a
                     href="#core-values"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Cách hoạt động
                   </a>
@@ -250,7 +252,7 @@ export default function LandingPage() {
                 <li>
                   <a
                     href="#about-us"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Về chúng tôi
                   </a>
@@ -258,7 +260,7 @@ export default function LandingPage() {
                 <li>
                   <a
                     href="#faq"
-                    className="aui-press inline-flex min-h-[40px] items-center !text-[#575048] hover:!text-neutral-900 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     Câu hỏi thường gặp
                   </a>
@@ -267,7 +269,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="mt-10 pt-6 border-t border-neutral-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#575048]">
+          <div className="mt-10 pt-6 border-t border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-neutral-500">
             <span>
               © {new Date().getFullYear()} GreenTrip AI · Dự án du lịch thông minh &amp; xanh.
             </span>

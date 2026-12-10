@@ -226,8 +226,9 @@ test('Planner For You suggestions use trip context without substituting catalogu
 
   const itinerary = fs.readFileSync(itineraryPath, 'utf8');
   assert.ok(itinerary.includes('rankPoisForYou(candidates, allPois, selectedPoiIds)'));
-  assert.ok(itinerary.includes('forYouPois.map(({ poi, reason }) => ('));
-  assert.ok(itinerary.includes('recommendationCards.map((poi) => ('));
+  assert.ok(itinerary.includes('unscheduledForYouPois.map(({ poi, reason }) => ('));
+  assert.ok(itinerary.includes('forYouPois.filter(({ poi }) => !scheduledPoiIds.has(poi.id))'));
+  assert.ok(itinerary.includes('recommendationCards.map((poi) => (!scheduledPoiIds.has(poi.id) && ('));
   assert.ok(itinerary.includes('onExplain={() => setExplanationPoi(poi)}'));
 });
 

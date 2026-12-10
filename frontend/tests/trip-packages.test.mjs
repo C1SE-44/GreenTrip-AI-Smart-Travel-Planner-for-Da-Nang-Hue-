@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
@@ -122,5 +122,41 @@ test('ExplanationModal localizes all local_business_type taxonomy values and sup
     assert.equal(modalMod.formatLocalBusinessTypeLabel('community_tourism'), 'Du lịch cộng đồng');
     assert.equal(modalMod.formatLocalBusinessTypeLabel('unknown_raw_snake_case'), null);
     assert.equal(modalMod.formatLocalBusinessTypeLabel(null), null);
+  });
+});
+
+test('resolveTripPackages preserves all 28 packages when live API renames POIs or omits optional contact fields', async () => {
+  await withViteSsr(async (server) => {
+    const [packagesModule, poisModule] = await Promise.all([
+      server.ssrLoadModule('/src/components/home/tripPackages.ts'),
+      server.ssrLoadModule('/src/data/pois.ts'),
+    ]);
+
+    const rawRecords = JSON.parse(
+      readFileSync(path.join(frontendRoot, 'src/data/tripPackagePois.json'), 'utf8'),
+    );
+    const liveRenamedRecords = rawRecords.map((item) => {
+      if (item.name === 'Mì Quảng Bà Mua') return { ...item, name: 'Mỳ Quảng Bà Mua' };
+      if (item.name === 'Chợ Bắc Mỹ An (Thiên Đường Ăn Vặt Giá Sinh Viên)') return { ...item, name: 'Chợ Bắc Mỹ An', phone_number: null };
+      if (item.name === 'Khách Sạn Pilgrimage Village') return { ...item, name: 'Pilgrimage Village Boutique Resort & Spa' };
+      if (item.name === 'Chùa Từ Hiếu & Làng Mai') return { ...item, name: 'Chùa Từ Hiếu (Tổ Đình Từ Hiếu)' };
+      if (item.name === 'Đỉnh Đèo Hải Vân & Di Tích Hải Vân Quan (Phía Bắc – Huế)') return { ...item, name: 'Đỉnh Đèo Hải Vân & Di Tích Hải Vân Quan (Phía Bắc)' };
+      if (item.name === 'Sena homestay Cầu Rồng Đà Nẵng') return { ...item, phone_number: null, website_url: null };
+      return item;
+    });
+
+    const normalizedLivePois = poisModule.normalizePois(liveRenamedRecords);
+    const resolved = packagesModule.resolveTripPackages(normalizedLivePois, {
+      catalogStatus: 'complete',
+    });
+
+    assert.equal(resolved.length, 28, 'All 28 curated packages must survive live API POI renames');
+    const requiredThemes = ['budget', 'luxury', 'family', 'checkin', 'eco', 'heritage', 'food', 'coffee', 'spiritual', 'shopping', 'couple', 'adventure', 'rainy', 'route'];
+    for (const theme of requiredThemes) {
+      assert.ok(
+        resolved.filter((pkg) => pkg.definition.theme === theme).length >= 2,
+        `Theme ${theme} must keep >= 2 packages after live catalog merge`,
+      );
+    }
   });
 });

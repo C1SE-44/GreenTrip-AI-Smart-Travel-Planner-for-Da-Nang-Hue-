@@ -65,7 +65,7 @@ test('accommodation UI keeps empty/error states separate from real catalogue rec
   assert.ok(panel.includes('Đang tải bản ghi lưu trú trong catalogue'));
   assert.ok(panel.includes('Chưa tải được dữ liệu lưu trú'));
   assert.ok(panel.includes('Chưa có bản ghi lưu trú thật trong catalogue'));
-  assert.ok(panel.includes('contextResponse?.groups || (activeError ? fallbackGroups'));
+  assert.ok(panel.includes('contextResponse?.groups || (activeError || guestLocked ? fallbackGroups'));
   assert.ok(panel.includes('Không nhận được phản hồi recommendation'));
   assert.ok(!panel.includes('MOCK_HOTELS'));
 });

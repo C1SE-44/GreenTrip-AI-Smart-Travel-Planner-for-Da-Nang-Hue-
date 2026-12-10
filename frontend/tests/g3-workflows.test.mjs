@@ -69,6 +69,7 @@ test('C/D: Calendar never autosaves A plan while props already show B', () => {
   const writes = [];
   const run = callback('../src/components/planner/TripCalendarView.tsx', text => text.includes('trip.daysCount') && text.includes('persistPlan('), {
     trip: { id: 'B', title: 'B', daysCount: 2 }, plan: { trip_id: 'A', days: [{}] }, loadedTripId: 'A',
+    embedded: false,
     alignItineraryToTrip: p => ({ changed: true, itinerary: { ...p, title: 'B' } }),
     setPlan: () => {}, persistPlan: p => writes.push(p),
   });
@@ -78,9 +79,11 @@ test('C/D: Calendar never autosaves A plan while props already show B', () => {
 test('D: cancelled Calendar A read cannot overwrite completed B read', async () => {
   const a = deferred(), b = deferred(), applied = [];
   const build = trip => callback('../src/components/planner/TripCalendarView.tsx', text => text.includes('getTripItinerary(trip.id)') && text.includes('active = false'), {
-    trip, getTripItinerary: id => id === 'A' ? a.promise : b.promise,
+    trip, embedded: false, latestTripRef: { current: trip }, latestAllPoisRef: { current: [] },
+    getTripItinerary: id => id === 'A' ? a.promise : b.promise,
+    normalizeLegacyLunchBreaks: p => ({ itinerary: p }), hydrateItineraryWithPois: p => ({ itinerary: p }),
     alignItineraryToTrip: p => ({ itinerary: p }), createEmptyItinerary: t => ({ trip_id: t.id }),
-    setPlan: p => applied.push(p.trip_id), setLoadedTripId: () => {}, setSelectedCalendarDay: () => {}, setSaveError: () => {}, setIsSaving: () => {},
+    setPlan: p => applied.push(p.trip_id), setLoadedTripId: () => {}, setSelectedCalendarDay: () => {}, setSelectedMapPoiId: () => {}, setSaveError: () => {}, setIsSaving: () => {},
   });
   const cleanup = build({ id: 'A' })(); cleanup(); build({ id: 'B' })();
   b.resolve({ trip_id: 'B' }); await new Promise(r => setImmediate(r));
@@ -91,11 +94,13 @@ test('D: cancelled Calendar A read cannot overwrite completed B read', async () 
 function collectionCaller(stored = true) {
   const scheduler = loadCode(source('../src/utils/savedCollectionScheduler.ts'), { require: () => ({}) });
   const account = loadCode(source('../src/utils/accountTrips.ts'));
+  const navigation = loadCode(source('../src/components/explore/exploreNavigation.ts'));
   const saved = [], opened = []; let trips = [];
   const run = callback('../src/pages/ExplorePage.tsx', text => text.includes('rebaseSavedCollectionPlan(') && text.includes('setActiveOverviewTrip('), {
     localStorage: { getItem: () => 'A' }, sessionStorage: { getItem: () => null },
     rebaseSavedCollectionPlan: scheduler.rebaseSavedCollectionPlan, allPois: [], resolveTripCoverImage: () => 'image',
     extractTripMetadata: account.extractTripMetadata, persistTripItinerary: async p => { saved.push(p); return stored; },
+    buildPlannerHref: navigation.buildPlannerHref,
     setUserTrips: fn => { trips = fn(trips); }, setActiveOverviewTrip: () => {}, setSelectedTripForDetails: () => {},
     setActiveTripSubTab: () => {}, setViewMode: () => {}, setCollectionPlannerConfig: () => {}, navigate: path => opened.push(path),
   });
@@ -114,7 +119,7 @@ test('B: actual Explore collection caller persists metadata/rebased IDs before n
   assert.equal(caller.saved[0].days[0].day_id, 'trip-col-stable-day-1');
   assert.equal(caller.saved[0].days[0].stops[0].stop_id, 'trip-col-stable-d1-stop-0');
   assert.equal(caller.trips().length, 1);
-  assert.equal(caller.opened[0], '/planner');
+  assert.equal(caller.opened[0], '/planner?trip=trip-col-stable&tab=itinerary');
 });
 
 test('B: actual collection caller cannot show a created trip when persistence reports failure', async () => {
@@ -161,20 +166,21 @@ test('A: late Explore filter response cannot replace the latest filter catalogue
   const a = deferred(), b = deferred(), applied = [];
   const effect = city => callback('../src/pages/ExplorePage.tsx', text => text.includes('async function loadPois()'), {
     needsPois: true, cityFilter: city, categoryFilter: 'all', filterValues: {},
-    setLoading: () => {}, setError: () => {}, getAllPois: p => p.city === 'A' ? a.promise : b.promise,
+    setLoading: () => {}, setError: () => {}, setLocalAuthenticPoiIds: () => {}, getAllPois: () => city === 'A' ? a.promise : b.promise,
     normalizePois: items => items, setAllPois: items => applied.push(Array.from(items, item => item.id)),
   });
   const cleanup = effect('A')(); cleanup(); effect('B')();
   b.resolve({ items: [{ id: 'B' }] }); await new Promise(r => setImmediate(r));
   a.resolve({ items: [{ id: 'A' }] }); await new Promise(r => setImmediate(r));
-  assert.deepEqual(applied, [[], [], ['B']]);
+  assert.deepEqual(applied, [['B']], 'Keep current cards until the newest complete catalogue arrives');
 });
 
 test('C: Calendar civil dates do not shift a day in a browser west of UTC', () => {
   const previous = process.env.TZ; process.env.TZ = 'America/Los_Angeles';
   try {
     const run = callback('../src/components/planner/TripCalendarView.tsx', text => text.includes('const dayNames') && text.includes('dayOfMonth'), {
-      plan: { days: [{ day_number: 1, date: '2030-01-02', stops: [] }] }, startMeta: { year: 2030, month: 1, day: 2 },
+      activePlan: { days: [{ day_number: 1, date: '2030-01-02', stops: [] }] }, startMeta: { year: 2030, month: 1, day: 2 },
+      calendarEventLanes: () => [],
     });
     assert.equal(run()[0].dayOfMonth, 2);
   } finally { if (previous === undefined) delete process.env.TZ; else process.env.TZ = previous; }

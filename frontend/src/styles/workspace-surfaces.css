@@ -1,0 +1,163 @@
+/* Shared workspace presentation; Map engines and data flows remain unchanged. */
+.gt-saved-workspace.gt-saved-workspace, .gt-profile-workspace.gt-profile-workspace { background: #f5f5f7; color: var(--gt-ink); }
+.gt-workspace-card, .gt-workspace-empty { background: var(--gt-surface, #fff); border: 0; border-radius: 22px; box-shadow: 0 0 0 1px rgb(0 0 0 / .045), 0 1px 2px rgb(0 0 0 / .03), 0 10px 30px rgb(0 0 0 / .045); }
+.gt-workspace-empty { border-radius: 24px; }
+.gt-soft-pill.gt-soft-pill { border-color: transparent; background: rgb(0 0 0 / .045); box-shadow: none; }
+.gt-soft-pill.gt-soft-pill:hover { border-color: transparent; background: rgb(0 0 0 / .08); }
+.gt-collection-menu, .gt-home-city-menu { border-radius: 18px; border: 1px solid rgb(0 0 0 / .08); background: var(--gt-glass-bg, #fff); backdrop-filter: blur(22px) saturate(185%); -webkit-backdrop-filter: blur(22px) saturate(185%); box-shadow: 0 14px 38px rgb(0 0 0 / .14); }
+.gt-home-city-menu { position: fixed; z-index: 80; width: 240px; padding: 6px; }
+.gt-home-city-menu button { display: flex; width: 100%; min-height: 40px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 12px; color: var(--gt-ink-secondary); font-size: 13px; }
+.gt-home-city-menu button:hover, .gt-home-city-menu button:focus-visible { background: rgb(0 0 0 / .045); }
+.gt-home-city-menu button:focus-visible { outline: 2px solid var(--gt-accent); outline-offset: -2px; }
+.gt-home-city-menu button[aria-checked="true"] { color: var(--gt-ink); font-weight: 600; }
+.gt-saved-detail-header { box-shadow: 0 1px 0 rgb(0 0 0 / .035); }
+.gt-sample-preview-surface { background: #fff; border-color: rgb(0 0 0 / .045); }
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .gt-saved-card-actions { opacity: 0; transition: opacity 120ms; }
+  .gt-saved-place:hover .gt-saved-card-actions, .gt-saved-place:focus-within .gt-saved-card-actions { opacity: 1; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .gt-collection-menu, .gt-home-city-menu { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-contrast: more) { .gt-workspace-card, .gt-workspace-empty, .gt-collection-menu, .gt-home-city-menu { outline: 1px solid #737373; } }
+@media (prefers-reduced-motion: reduce) { .gt-saved-card-actions { transition: none; } }
+
+
+.gt-trips-workspace,
+.gt-explore-map-canvas,
+.gt-trip-copilot-surface.gt-trip-copilot-surface {
+  background: #f5f5f7;
+}
+
+.gt-explore-scrollbar-track { width: 5px; }
+.gt-explore-scrollbar-thumb { background: rgb(15 23 42 / .15); }
+.gt-explore-scrollbar-thumb:hover,
+.gt-explore-scrollbar-thumb:active { background: rgb(15 23 42 / .25); }
+
+.gt-trip-ai-message.gt-trip-ai-message {
+  border: 0;
+  border-radius: 20px;
+  background: var(--gt-surface, #fff);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .045),
+    0 1px 2px rgb(0 0 0 / .03), 0 10px 28px rgb(0 0 0 / .045);
+}
+
+.gt-trip-copilot-surface .planner-ai-welcome button.gt-trip-ai-prompt {
+  min-height: 44px;
+  padding: 12px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--gt-surface, #fff);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .045);
+}
+
+.gt-trip-copilot-surface .planner-ai-welcome button.gt-trip-ai-prompt:hover {
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .045), 0 2px 8px rgb(0 0 0 / .06);
+}
+
+.gt-saved-detail-surface.gt-saved-detail-surface {
+  height: calc(100% - 32px);
+  margin: 16px;
+  border-radius: 22px;
+  background: var(--gt-surface, #fff);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .045),
+    0 1px 2px rgb(0 0 0 / .03), 0 10px 30px rgb(0 0 0 / .045);
+}
+
+@media (max-width: 1023px) {
+  .gt-saved-detail-surface.gt-saved-detail-surface { width: calc(100% - 32px); }
+}
+
+.gt-profile-workspace .gt-settings-input {
+  background: rgb(245 245 247 / .7);
+  border-color: rgb(0 0 0 / .08);
+}
+
+.gt-profile-workspace .gt-settings-input:focus {
+  background: #fff;
+  border-color: var(--gt-accent);
+}
+
+@media (prefers-contrast: more) {
+  .gt-profile-workspace .gt-settings-input { border-color: #737373; }
+  .gt-trip-ai-message.gt-trip-ai-message,
+  .gt-trip-copilot-surface .planner-ai-welcome button.gt-trip-ai-prompt,
+  .gt-saved-detail-surface.gt-saved-detail-surface { outline: 1px solid #737373; }
+}
+
+/* Prompt chips float over photographs, so their soft surface stays opaque. */
+.gt-home-composer .gt-soft-pill { background: #f3f3f3; }
+.gt-home-composer .gt-soft-pill:hover { background: #ebebeb; }
+
+
+/* Trip management and Home keep secondary actions out of the resting view. */
+.gt-home-experience-chip { background: #f3f3f3; }
+.gt-home-experience-chip:hover { background: #e9e9ec; }
+.gt-home-workspace .gt-home-content { padding-bottom: 112px; }
+.gt-home-workspace .gt-home-composer { isolation: isolate; bottom: 0; padding-bottom: 12px; }
+.gt-home-composer::before {
+  content: ''; position: absolute; inset: -40px 0 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(0deg, #fff 0%, rgb(255 255 255 / .96) 50%, rgb(255 255 255 / 0) 100%);
+}
+.gt-package-open-arrow { opacity: 0; transform: translateX(-3px); transition: opacity 140ms, transform 140ms; }
+.gt-package-card:hover .gt-package-open-arrow,
+.gt-package-card:focus-within .gt-package-open-arrow { opacity: 1; transform: none; }
+.gt-home-packages .gt-package-card { border-color: rgb(0 0 0 / .045); }
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .gt-trip-delete-action { opacity: 0; transition: opacity 120ms; }
+  .gt-trip-cover:hover .gt-trip-delete-action,
+  .gt-trip-cover:focus-within .gt-trip-delete-action { opacity: 1; }
+}
+
+/* The account sheet changes materials only; auth steps and validation stay intact. */
+.gt-auth-backdrop { background: rgb(10 10 10 / .4); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.gt-auth-panel {
+  border: 0; border-radius: 28px; background: rgb(255 255 255 / .95);
+  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .06), 0 24px 64px rgb(0 0 0 / .22);
+}
+.gt-auth-icon { background: rgb(0 0 0 / .05); }
+.gt-auth-icon:hover { background: rgb(0 0 0 / .09); }
+.gt-auth-panel input[name="email"], .gt-auth-panel input[name="password"] {
+  height: 48px; border: 0; border-radius: 16px; background: #f5f5f7;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .06);
+}
+.gt-auth-panel input[name="email"]:focus, .gt-auth-panel input[name="password"]:focus {
+  background: #fff; outline: none; box-shadow: 0 0 0 2px rgb(4 120 87 / .35);
+}
+.gt-auth-panel input.border-rose-500 { box-shadow: 0 0 0 2px rgb(244 63 94 / .45); }
+.gt-auth-panel .gt-gbtn {
+  height: 48px; border: 0; border-radius: 999px; background: #f5f5f7; color: #1d1d1f;
+}
+.gt-auth-panel .gt-gbtn:hover:not(:disabled) { background: #eaeaef; box-shadow: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .gt-auth-panel { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .gt-auth-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .gt-auth-panel, .gt-auth-panel input, .gt-auth-panel .gt-gbtn { outline: 1px solid #737373; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gt-trip-delete-action, .gt-package-open-arrow { transition: none; transform: none; }
+}
+
+
+/* Shared presentation only: Map instances and handlers stay owned by each workspace. */
+.gt-floating-map-shell { min-height: 0; padding: 12px; background: var(--gt-canvas, #f5f5f7); }
+.gt-floating-map-surface { min-height: 0; isolation: isolate; z-index: 0; border: 0; border-radius: var(--gt-radius-panel, 22px); background: var(--gt-surface, #fff); box-shadow: var(--gt-shadow-surface); }
+@media (min-width: 1024px) { .gt-floating-map-shell.gt-floating-map-shell { padding: 12px 24px 16px 8px; } }
+.gt-apple-menu { border: 0; border-radius: var(--gt-radius-popover, 18px); background: var(--gt-glass-bg, #fff); -webkit-backdrop-filter: blur(22px) saturate(185%); backdrop-filter: blur(22px) saturate(185%); box-shadow: 0 0 0 1px rgb(0 0 0 / .045), 0 14px 38px rgb(0 0 0 / .14); }
+.gt-apple-menu :is(button, [role='menuitemradio']) { min-height: 36px; border-radius: 12px; }
+.gt-modal-panel { border-radius: var(--gt-radius-modal, 28px); }
+.gt-poi-card { transition: transform 180ms var(--gt-ease), box-shadow 180ms var(--gt-ease); }
+.gt-poi-card img { border-radius: inherit; transition: transform 180ms var(--gt-ease); }
+@media (hover: hover) and (pointer: fine) { .gt-poi-card:hover { transform: translateY(-2px); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .gt-apple-menu { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .gt-modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) { .gt-floating-map-surface, .gt-apple-menu, .gt-modal-panel { outline: 1px solid #737373; } }
+@media (prefers-reduced-motion: reduce) {
+  .gt-poi-card, .gt-poi-card:hover, .gt-poi-card img { transform: none !important; transition: none !important; }
+}
+.gt-poi-card .gt-poi-media { border-radius: var(--gt-radius-image, 16px); }
+@media (hover: hover) and (pointer: fine) { .gt-poi-card:hover .gt-poi-media img { transform: scale(1.03); } }
+@media (prefers-reduced-motion: reduce) { .gt-poi-card:hover .gt-poi-media img { transform: none; } }

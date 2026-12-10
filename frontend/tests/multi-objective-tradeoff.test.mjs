@@ -159,7 +159,41 @@ test('formatCarbonEquivalence converts saved CO2 to % vs car and tree-days', asy
   assert.ok(txt && txt.includes('76%') && txt.includes('20 ngày cây xanh'));
 });
 
-test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative and updates 5 research metrics', async () => {
+test('Budget proposals reject unknown prices, unrelated categories and closed venues without changing modes', async () => {
+  const { optimizeItineraryWithTradeoff } = await loadItineraryService();
+  const original = { ...SAMPLE_POIS[0], id: 'priced', lat: 16, lng: 108 };
+  const stop = { stop_id: 's', poi_id: original.id, title: original.name, stop_type: 'poi', city: original.city, latitude: 16, longitude: 108, start_time: '09:00', end_time: '10:00', duration_minutes: 60 };
+  const days = [{ day_id: 'd', day_number: 1, date: null, stops: [stop] }];
+  const alternatives = [
+    { ...original, id: 'no-price', estimatedCost: null },
+    { ...original, id: 'wrong-category', category: 'quan-an', estimatedCost: 10000 },
+    { ...original, id: 'closed', estimatedCost: 10000, opening_hours: { status_text: '17:00 - 22:00' } },
+  ];
+  const result = optimizeItineraryWithTradeoff(days, [original, ...alternatives], 'budget', 'motorcycle', 2);
+  assert.equal(result.swappedCount, 0);
+  assert.equal(result.recommendedTransportMode, 'motorcycle');
+  assert.deepEqual(result.days, days);
+});
+
+test('Route proposals account for travel duration and reject late-night or known closed schedules', async () => {
+  const { optimizeDayRouteOrder } = await loadItineraryService();
+  const stops = [[16,108],[16,108.1],[16,108.02]].map(([latitude,longitude], index) => ({
+    stop_id: 's'+index, poi_id: 'p'+index, title: 'Điểm '+index, stop_type: 'poi', sequence: index,
+    latitude, longitude, duration_minutes: 60, start_time: `${8+index*2}:00`.padStart(5,'0'), end_time: `${9+index*2}:00`.padStart(5,'0'),
+  }));
+  const day = { day_id: 'd', day_number: 1, date: null, stops };
+  const walking = optimizeDayRouteOrder(day, undefined, 'walking');
+  const car = optimizeDayRouteOrder(day, undefined, 'driving');
+  assert.equal(walking.reordered, true);
+  assert.equal(car.reordered, true);
+  assert.ok(walking.day.stops[1].start_time > car.day.stops[1].start_time);
+  const late = { ...day, stops: stops.map(stop => ({ ...stop, start_time: '21:00', end_time: '22:00' })) };
+  assert.equal(optimizeDayRouteOrder(late, undefined, 'walking').reordered, false);
+  const pois = new Map(stops.map(stop => [stop.poi_id, { id: stop.poi_id, opening_hours: { status_text: '17:00 - 22:00' } }]));
+  assert.equal(optimizeDayRouteOrder(day, pois, 'driving').reordered, false);
+});
+
+test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative and updates 5 research metrics', async (t) => {
   const { computeItineraryResearchMetrics, optimizeItineraryWithTradeoff } = await loadItineraryService();
   const days = [
     {
@@ -196,8 +230,8 @@ test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative
           source: 'manual',
           sequence: 1,
           duration_minutes: 60,
-          start_time: '13:30',
-          end_time: '14:30',
+          start_time: '14:30',
+          end_time: '15:30',
           comment: null,
           latitude: 16.065,
           longitude: 108.212,
@@ -212,8 +246,18 @@ test('optimizeItineraryWithTradeoff swaps crowded spot for local eco alternative
 
   const res = optimizeItineraryWithTradeoff(days, SAMPLE_POIS, 'green_local', 'driving', 2);
   assert.strictEqual(res.swappedCount, 1);
+  const fast = optimizeItineraryWithTradeoff(days, SAMPLE_POIS, 'fast', 'driving', 2);
+  const cheap = {...SAMPLE_POIS[0], id:'fixture-cheap', name:'Fixture cheaper local alternative', lat:15.998, lng:107.988, estimatedCost:10000, popularityScore:2, isLocalBusiness:true};
+  const budget = optimizeItineraryWithTradeoff(days, [...SAMPLE_POIS,cheap], 'budget', 'driving', 2);
+  assert.equal(fast.swappedCount,0);
+  assert.equal(fast.recommendedTransportMode,'driving');
+  assert.equal(budget.swappedCount,1);
+  assert.ok(budget.after.totalCost < budget.before.totalCost);
+  assert.equal(budget.recommendedTransportMode,'driving', 'Cost proposals must not assume an unverified bus is cheaper');
+  t.diagnostic(JSON.stringify({fixture:true,fast:{swaps:fast.swappedCount,mode:fast.recommendedTransportMode},budget:{swaps:budget.swappedCount,before:budget.before.totalCost,after:budget.after.totalCost},green:{swaps:res.swappedCount,beforeCrowded:res.before.crowdedStopCount,afterCrowded:res.after.crowdedStopCount}}));
   assert.ok(res.after.localBusinessExposurePct > res.before.localBusinessExposurePct);
-  assert.ok(res.after.emissionReductionPct > res.before.emissionReductionPct);
+  assert.equal(res.recommendedTransportMode, 'driving', 'Local proposals preserve the chosen transport');
+  assert.ok(res.after.co2Grams < res.before.co2Grams, 'A shorter route reduces modeled emissions without changing mode');
   assert.strictEqual(res.after.crowdedStopCount, 0);
 
   // Crowded mass-tourism landmark with broad isLocalBusiness=true must not inflate community exposure
@@ -311,7 +355,8 @@ test('Guest draft trips merge seamlessly on login, /planner hides duplicate empt
   const poiMapSrc = await readFile(path.join(root, 'src/components/poi/PoiMap.tsx'), 'utf8');
   const bannerSrc = await readFile(path.join(root, 'src/components/planner/CentralVietnamAdvisoryBanner.tsx'), 'utf8');
 
-  assert.ok(exploreSrc.includes("!(tripsSubTab === 'trips' && userTrips.length === 0)"));
+  assert.ok(exploreSrc.includes('userTrips.length > 0 ? ('));
+  assert.ok(!exploreSrc.includes('tripsSubTab'));
   assert.ok(exploreSrc.includes('hasSavedForPlanner'));
   assert.ok(poiMapSrc.includes('Tìm trong khu vực này'));
   assert.ok(poiMapSrc.includes('Chạm để di chuyển bản đồ') && poiMapSrc.includes('Khóa bản đồ để cuộn trang'));

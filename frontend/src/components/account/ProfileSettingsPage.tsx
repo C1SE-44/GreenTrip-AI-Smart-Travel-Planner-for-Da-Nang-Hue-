@@ -1,6 +1,7 @@
+import '@/styles/workspace-surfaces.css';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Camera, CheckCircle2, Crop, LogOut, ShieldCheck, UserRound } from 'lucide-react';
-import Button from '@/components/ui/Button';
+import { ArrowLeft, Camera, CheckCircle2, Crop, Loader2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { AppPillButton, AppSectionHeader } from '@/components/ui';
 import Input from '@/components/ui/Input';
 import type { UserProfile } from '@/services/auth';
 import { updateProfile, uploadAvatar } from '@/services/profile';
@@ -62,12 +63,12 @@ export default function ProfileSettingsPage({
 
   if (loading) {
     return (
-      <main className="h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
+      <main className="gt-profile-workspace h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
         <div className="w-full animate-pulse" role="status" aria-label="Đang tải hồ sơ">
           <div className="h-8 w-56 rounded-lg bg-neutral-200" />
           <div className="mt-3 h-4 w-96 max-w-full rounded bg-neutral-100" />
           <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
-            <div className="border-b border-neutral-100 pb-8 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8">
+            <div className="gt-workspace-card p-6">
               <div className="h-56 w-full rounded-3xl bg-neutral-100" />
               <div className="mt-5 space-y-2">
                 <div className="h-11 w-full rounded-xl bg-neutral-100" />
@@ -75,7 +76,7 @@ export default function ProfileSettingsPage({
               </div>
             </div>
             <div className="space-y-8">
-              <div className="space-y-4 border-b border-neutral-100 pb-8">
+              <div className="gt-workspace-card space-y-4 p-6">
                 <div className="h-6 w-44 rounded bg-neutral-200" />
                 <div className="h-14 w-full rounded-xl bg-neutral-100" />
                 <div className="h-14 w-full rounded-xl bg-neutral-100" />
@@ -90,23 +91,30 @@ export default function ProfileSettingsPage({
 
   if (!user) {
     return (
-      <main className="h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
-        <header className="border-b border-neutral-200 pb-6">
-          <h1 id="profile-settings-title" className="text-3xl font-bold tracking-tight text-neutral-950 sm:text-4xl">
-            Hồ sơ &amp; Cài đặt
-          </h1>
-          <p className="mt-2 text-sm text-neutral-600">Quản lý thông tin cá nhân và bảo mật tài khoản.</p>
+      <main className="gt-profile-workspace h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white px-5 py-7 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
+        <header className="pb-2">
+          <AppSectionHeader
+            as="h1"
+            titleId="profile-settings-title"
+            title="Hồ sơ & Cài đặt"
+            subtitle="Quản lý thông tin cá nhân và bảo mật tài khoản."
+          />
         </header>
-        <section className="py-10 max-w-lg" aria-labelledby="profile-sign-in-heading">
+        <section className="gt-workspace-card mt-6 p-6 max-w-lg" aria-labelledby="profile-sign-in-heading">
           <h2 id="profile-sign-in-heading" className="text-lg font-semibold text-neutral-950">
             Đăng nhập để xem hồ sơ
           </h2>
           <p className="mt-2 text-sm text-neutral-600 leading-relaxed">
             Bạn cần đăng nhập để xem và cập nhật thông tin cá nhân cũng như đồng bộ các chuyến đi đã lưu.
           </p>
-          <Button type="button" className="mt-5 min-h-11 rounded-full px-6" variant="dark" onClick={onLogin}>
+          <AppPillButton
+            variant="primary"
+            size="md"
+            className="mt-5 min-h-11 px-6 text-sm"
+            onClick={onLogin}
+          >
             Đăng nhập
-          </Button>
+          </AppPillButton>
         </section>
       </main>
     );
@@ -186,46 +194,40 @@ export default function ProfileSettingsPage({
   const initials = user.full_name.trim().charAt(0).toUpperCase() || 'G';
 
   return (
-    <main className="h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white" data-purpose="profile-page">
+    <main className="gt-profile-workspace h-full min-w-0 flex-1 overflow-y-auto auto-hide-scrollbar bg-white" data-purpose="profile-page">
       <div className="w-full px-4 py-6 sm:px-8 sm:py-8 lg:px-10 lg:py-9">
-        {/* Header chuẩn Airbnb Web Account Settings */}
-        <header className="flex items-start justify-between gap-3 border-b border-neutral-200/90 pb-6">
-          <div className="flex min-w-0 items-start gap-3">
+        {/* Header thống nhất theo GreenTrip Design System */}
+        <header className="flex items-start justify-between gap-3 pb-2">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
             <button
               type="button"
               onClick={onBack}
               aria-label="Quay lại Khám phá"
-              className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-neutral-200 text-neutral-800 hover:border-neutral-950 hover:bg-neutral-50 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className="gt-soft-pill mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               <ArrowLeft size={19} aria-hidden="true" />
             </button>
-            <div className="min-w-0">
-              <h1 id="profile-settings-title" className="text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
-                Hồ sơ &amp; Cài đặt
-              </h1>
-              <p id="profile-settings-description" className="mt-1.5 text-sm text-neutral-600">
-                Quản lý thông tin cá nhân, ảnh đại diện và bảo mật tài khoản.
-              </p>
+            <div className="min-w-0 flex-1">
+              <AppSectionHeader
+                as="h1"
+                titleId="profile-settings-title"
+                title="Hồ sơ & Cài đặt"
+                subtitle="Quản lý thông tin cá nhân, ảnh đại diện và bảo mật tài khoản."
+              />
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onBack}
-            className="hidden sm:inline-flex min-h-10 items-center justify-center rounded-full bg-neutral-100 hover:bg-neutral-200 px-5 text-sm font-semibold text-neutral-950 transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-          >
-            Xong
-          </button>
+
         </header>
 
-        {/* Bố cục 2 cột chuẩn Airbnb Account Settings & Profile */}
+        {/* Bố cục 2 cột Quiet Luxury */}
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] xl:gap-12">
           {/* Cột trái: Thẻ hồ sơ nổi + Danh mục cài đặt */}
-          <aside className="min-w-0 border-b border-neutral-200/90 pb-8 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8 space-y-6" aria-labelledby="account-overview-heading">
+          <aside className="min-w-0" aria-labelledby="account-overview-heading">
             <h2 id="account-overview-heading" className="sr-only">Tài khoản của bạn</h2>
 
-            {/* Airbnb Profile Identity Card */}
-            <div className="rounded-3xl bg-white border border-neutral-200/90 shadow-[0_6px_24px_rgba(28,25,23,0.07)] p-5 sm:p-6">
+            {/* Profile Identity Card */}
+            <div className="gt-workspace-card p-5 sm:p-6">
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
                   <div
@@ -266,36 +268,37 @@ export default function ProfileSettingsPage({
                 onChange={(event) => onSelectAvatar(event.target.files?.[0])}
               />
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  type="button"
-                  variant="ghostDark"
-                  className="min-h-11 rounded-full px-4 border-neutral-300"
+                <AppPillButton
+                  variant="secondary"
+                  size="md"
+                  className="gt-soft-pill min-h-10 px-4"
                   onClick={() => fileInputRef.current?.click()}
+                  icon={<Camera size={16} aria-hidden="true" />}
                 >
-                  <Camera size={16} aria-hidden="true" />
                   Chọn ảnh
-                </Button>
+                </AppPillButton>
                 {selectedFile && previewUrl && (
-                  <Button
-                    type="button"
-                    variant="ghostDark"
-                    className="min-h-11 rounded-full px-4 border-neutral-300"
+                  <AppPillButton
+                    variant="secondary"
+                    size="md"
+                    className="gt-soft-pill min-h-10 px-4"
                     onClick={() => setCropModalOpen(true)}
+                    icon={<Crop size={15} aria-hidden="true" />}
                   >
-                    <Crop size={15} aria-hidden="true" />
                     Cắt ảnh
-                  </Button>
+                  </AppPillButton>
                 )}
                 {selectedFile && (
-                  <Button
-                    type="button"
-                    variant="dark"
-                    loading={avatarBusy}
-                    className="min-h-11 rounded-full px-5"
+                  <AppPillButton
+                    variant="primary"
+                    size="md"
+                    disabled={avatarBusy}
+                    className="min-h-10 px-5"
                     onClick={saveAvatar}
+                    icon={avatarBusy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : undefined}
                   >
                     {avatarBusy ? 'Đang tải ảnh…' : 'Tải ảnh lên'}
-                  </Button>
+                  </AppPillButton>
                 )}
               </div>
               <p className="mt-3 text-center text-xs text-neutral-600">
@@ -305,8 +308,8 @@ export default function ProfileSettingsPage({
               {avatarSuccess && <p role="status" className="mt-2 text-center text-xs font-semibold text-emerald-800">{avatarSuccess}</p>}
             </div>
 
-            {/* Điều hướng nhanh kiểu Airbnb Account Settings */}
-            <nav aria-label="Danh mục cài đặt tài khoản" className="hidden lg:block space-y-1">
+            {/* Điều hướng nhanh đồng bộ sidebar Explore */}
+            <nav aria-label="Danh mục cài đặt tài khoản" className="mt-6 hidden lg:block space-y-1">
               {([
                 { key: 'personal', id: 'personal-info-heading', label: 'Thông tin cá nhân', Icon: UserRound },
                 { key: 'security', id: 'account-security-heading', label: 'Bảo mật & đăng nhập', Icon: ShieldCheck },
@@ -318,10 +321,10 @@ export default function ProfileSettingsPage({
                     key={key}
                     type="button"
                     onClick={() => scrollToSection(key, id)}
-                    className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 text-left text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                    className={`flex min-h-11 w-full items-center gap-3 rounded-full px-4 text-left text-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                       isActive
-                        ? 'bg-neutral-100 font-semibold text-neutral-950'
-                        : 'font-medium text-neutral-700 hover:bg-neutral-50 hover:text-neutral-950'
+                        ? 'bg-[#F2F2F2] font-semibold text-neutral-950'
+                        : 'font-medium text-neutral-600 hover:bg-neutral-50 hover:text-neutral-950'
                     }`}
                   >
                     <Icon size={17} className="shrink-0" aria-hidden="true" />
@@ -333,21 +336,20 @@ export default function ProfileSettingsPage({
           </aside>
 
           {/* Cột phải: Các mục nội dung chi tiết */}
-          <div className="min-w-0 max-w-5xl divide-y divide-neutral-200/90">
-            <section aria-labelledby="personal-info-heading" className="pb-8 scroll-mt-6">
-              <h2 id="personal-info-heading" className="text-xl font-bold tracking-tight text-neutral-950">
-                Thông tin cá nhân
-              </h2>
-              <p className="mt-1 text-sm text-neutral-600">
-                Cập nhật tên hiển thị và số điện thoại liên hệ cho các hành trình của bạn.
-              </p>
+          <div className="min-w-0 max-w-5xl space-y-5">
+            <section aria-labelledby="personal-info-heading" className="gt-workspace-card p-6 scroll-mt-6">
+              <AppSectionHeader
+                titleId="personal-info-heading"
+                title="Thông tin cá nhân"
+                subtitle="Cập nhật tên hiển thị và số điện thoại liên hệ cho các hành trình của bạn."
+              />
 
               <form className="mt-6 grid gap-x-5 gap-y-5 xl:grid-cols-2" onSubmit={saveProfile}>
                 <Input
                   id="profile-full-name"
                   name="full_name"
                   label="Họ và tên"
-                  className="bg-white border-neutral-300 focus:ring-emerald-800 focus:border-emerald-800"
+                  className="gt-settings-input focus:ring-emerald-800 focus:border-emerald-800"
                   autoComplete="name"
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
@@ -370,7 +372,7 @@ export default function ProfileSettingsPage({
                     name="phone"
                     label="Số điện thoại"
                     type="tel"
-                    className="bg-white border-neutral-300 focus:ring-emerald-800 focus:border-emerald-800"
+                    className="gt-settings-input focus:ring-emerald-800 focus:border-emerald-800"
                     autoComplete="tel"
                     inputMode="tel"
                     value={phone}
@@ -381,44 +383,53 @@ export default function ProfileSettingsPage({
                 </div>
                 {error && <p role="alert" className="text-sm font-medium text-rose-700 xl:col-span-2">{error}</p>}
                 <div className="flex flex-wrap items-center gap-3 pt-1 xl:col-span-2">
-                  <Button type="submit" variant="dark" loading={profileBusy} className="min-h-11 rounded-full px-6">
+                  <AppPillButton
+                    type="submit"
+                    variant="primary"
+                    size="md"
+                    disabled={profileBusy}
+                    className="min-h-11 px-6 text-sm"
+                    icon={profileBusy ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : undefined}
+                  >
                     {profileBusy ? 'Đang lưu…' : 'Lưu thay đổi'}
-                  </Button>
+                  </AppPillButton>
                   {profileSuccess && <p role="status" className="text-sm font-medium text-emerald-800">{profileSuccess}</p>}
                 </div>
               </form>
             </section>
 
-            <section aria-labelledby="account-security-heading" className="py-8 scroll-mt-6">
-              <h2 id="account-security-heading" className="flex items-center gap-2 text-xl font-bold tracking-tight text-neutral-950">
-                <ShieldCheck size={20} className="text-emerald-700 shrink-0" aria-hidden="true" />
-                <span>Bảo mật tài khoản</span>
-              </h2>
+            <section aria-labelledby="account-security-heading" className="gt-workspace-card p-6 scroll-mt-6">
+              <AppSectionHeader
+                titleId="account-security-heading"
+                title="Bảo mật tài khoản"
+                subtitle="Đổi mật khẩu định kỳ để giữ an toàn cho tài khoản GreenTrip."
+              />
               <div className="mt-5">
                 <ChangePasswordForm hasPassword={user.has_password !== false} />
               </div>
             </section>
 
-            <section aria-labelledby="account-actions-heading" className="py-8 scroll-mt-6">
-              <h2 id="account-actions-heading" className="text-xl font-bold tracking-tight text-neutral-950">
-                Tài khoản
-              </h2>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-neutral-200/90 bg-neutral-50/50 p-4 sm:p-5">
+            <section aria-labelledby="account-actions-heading" className="gt-workspace-card p-6 scroll-mt-6">
+              <AppSectionHeader
+                titleId="account-actions-heading"
+                title="Tài khoản"
+              />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-neutral-200/85 bg-neutral-50/50 p-4 sm:p-5">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-neutral-950">Đăng xuất khỏi thiết bị này</p>
                   <p className="mt-1 text-sm leading-6 text-neutral-600">
                     Các phiên trên thiết bị khác vẫn hoạt động cho đến khi mã truy cập hết hạn.
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="ghostDark"
-                  className="min-h-11 rounded-full border-rose-200 bg-white text-rose-700 hover:bg-rose-50 hover:border-rose-300 px-5 shrink-0"
+                <AppPillButton
+                  variant="secondary"
+                  size="md"
+                  className="min-h-11 border-rose-200 bg-white text-rose-700 hover:bg-rose-50 hover:border-rose-300 px-5 text-sm"
                   onClick={onLogout}
+                  icon={<LogOut size={16} aria-hidden="true" />}
                 >
-                  <LogOut size={16} aria-hidden="true" />
                   Đăng xuất
-                </Button>
+                </AppPillButton>
               </div>
             </section>
           </div>

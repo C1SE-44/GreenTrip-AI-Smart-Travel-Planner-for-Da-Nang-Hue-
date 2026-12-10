@@ -1,0 +1,22 @@
+{
+  "listToMap": {
+    "markers": [
+      "1 $",
+      "2 An Nhiên Farm",
+      "3 $$$"
+    ],
+    "selectedCards": [
+      "2An Nhiên Farm09:45 – 11:45xã Bà Nà, thành phố Đà NẵngKhung 09:45–11:45 ngoài giờ mở cửa (15:00–22:00)."
+    ]
+  },
+  "mapToList": {
+    "markers": [
+      "1 Đình Làng Bồ Bản",
+      "2 $$",
+      "3 $$$"
+    ],
+    "selectedCards": [
+      "1Đình Làng Bồ Bản (Di Tích Kiến Trúc Nghệ Thuật Cấp Quốc Gia)08:30 – 09:30Huyện Hòa Vang, Đà Nẵng"
+    ]
+  }
+}

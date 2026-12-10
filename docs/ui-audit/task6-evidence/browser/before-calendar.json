@@ -1,0 +1,462 @@
+[
+  {
+    "docWidth": 1536,
+    "dpr": 1,
+    "events": [
+      {
+        "height": "230px",
+        "label": "Tàu di sản Đà Nẵng – Huế, 07:50, 195 phút, ngày 3",
+        "text": "07:50 – 11:05Tàu di sản Đà Nẵng – HuếCảnh quan · Huế",
+        "top": "62px"
+      },
+      {
+        "height": "176px",
+        "label": "Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn), 08:30, 150 phút, ngày 2",
+        "text": "08:30 – 11:00Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn)Chùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Chùa Thiên Mụ (Linh Mụ Tự), 08:00, 90 phút, ngày 4",
+        "text": "08:00 – 09:30Chùa Thiên Mụ (Linh Mụ Tự)",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Đồi Vọng Cảnh, 08:30, 120 phút, ngày 5",
+        "text": "08:30 – 10:30Đồi Vọng CảnhCảnh quan · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "140px",
+        "label": "Bảo Tàng Điêu Khắc Chăm Đà Nẵng, 09:00, 120 phút, ngày 1",
+        "text": "09:00 – 11:00Bảo Tàng Điêu Khắc Chăm Đà NẵngDi tích · Đà Nẵng",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Lăng Tự Đức & Vườn thông, 10:00, 120 phút, ngày 4",
+        "text": "10:00 – 12:00Lăng Tự Đức & Vườn thôngDi tích · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "68px",
+        "label": "Mì Quảng Bà Mua, 11:30, 60 phút, ngày 1",
+        "text": "11:30 – 12:30Mì Quảng Bà Mua",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand), 11:30, 90 phút, ngày 2",
+        "text": "11:30 – 13:00Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand)",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm Hến Hoa Đông (Cồn Hến), 11:30, 90 phút, ngày 5",
+        "text": "11:30 – 13:00Cơm Hến Hoa Đông (Cồn Hến)",
+        "top": "38px"
+      },
+      {
+        "height": "68px",
+        "label": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+        "text": "12:30 – 13:30Bún Bò Huế Bà Tuyết",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm chay thực dưỡng An Nhiên Garden, 12:30, 90 phút, ngày 4",
+        "text": "12:30 – 14:00Cơm chay thực dưỡng An Nhiên Garden",
+        "top": "38px"
+      },
+      {
+        "height": "212px",
+        "label": "Chùa Linh Ứng Bãi Bụt, 14:30, 180 phút, ngày 2",
+        "text": "14:30 – 17:30Chùa Linh Ứng Bãi BụtChùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Đại Nội Huế (Hoàng Thành & Tử Cấm Thành), 14:30, 150 phút, ngày 3",
+        "text": "14:30 – 17:00Đại Nội Huế (Hoàng Thành & Tử Cấm Thành)Di tích · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cầu Rồng, 15:30, 90 phút, ngày 1",
+        "text": "15:30 – 17:00Cầu Rồng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Nhà Hàng Cồn Tộc – Phá Tam Giang, 15:00, 150 phút, ngày 5",
+        "text": "15:00 – 17:30Nhà Hàng Cồn Tộc – Phá Tam GiangQuán ăn · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "104px",
+        "label": "Bánh Khoái Hồng Mai, 17:30, 90 phút, ngày 3",
+        "text": "17:30 – 19:00Bánh Khoái Hồng Mai",
+        "top": "38px"
+      },
+      {
+        "height": "86px",
+        "label": "Bánh Xèo Tôm Nhảy Năm Hiền, 18:30, 75 phút, ngày 1",
+        "text": "18:30 – 19:45Bánh Xèo Tôm Nhảy Năm Hiền",
+        "top": "38px"
+      }
+    ],
+    "header": 77,
+    "hour": 72,
+    "scale": 1,
+    "viewport": [
+      1536,
+      864
+    ]
+  },
+  {
+    "docWidth": 1280,
+    "dpr": 1,
+    "events": [
+      {
+        "height": "230px",
+        "label": "Tàu di sản Đà Nẵng – Huế, 07:50, 195 phút, ngày 3",
+        "text": "07:50 – 11:05Tàu di sản Đà Nẵng – HuếCảnh quan · Huế",
+        "top": "62px"
+      },
+      {
+        "height": "176px",
+        "label": "Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn), 08:30, 150 phút, ngày 2",
+        "text": "08:30 – 11:00Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn)Chùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Chùa Thiên Mụ (Linh Mụ Tự), 08:00, 90 phút, ngày 4",
+        "text": "08:00 – 09:30Chùa Thiên Mụ (Linh Mụ Tự)",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Đồi Vọng Cảnh, 08:30, 120 phút, ngày 5",
+        "text": "08:30 – 10:30Đồi Vọng CảnhCảnh quan · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "140px",
+        "label": "Bảo Tàng Điêu Khắc Chăm Đà Nẵng, 09:00, 120 phút, ngày 1",
+        "text": "09:00 – 11:00Bảo Tàng Điêu Khắc Chăm Đà NẵngDi tích · Đà Nẵng",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Lăng Tự Đức & Vườn thông, 10:00, 120 phút, ngày 4",
+        "text": "10:00 – 12:00Lăng Tự Đức & Vườn thôngDi tích · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "68px",
+        "label": "Mì Quảng Bà Mua, 11:30, 60 phút, ngày 1",
+        "text": "11:30 – 12:30Mì Quảng Bà Mua",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand), 11:30, 90 phút, ngày 2",
+        "text": "11:30 – 13:00Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand)",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm Hến Hoa Đông (Cồn Hến), 11:30, 90 phút, ngày 5",
+        "text": "11:30 – 13:00Cơm Hến Hoa Đông (Cồn Hến)",
+        "top": "38px"
+      },
+      {
+        "height": "68px",
+        "label": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+        "text": "12:30 – 13:30Bún Bò Huế Bà Tuyết",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm chay thực dưỡng An Nhiên Garden, 12:30, 90 phút, ngày 4",
+        "text": "12:30 – 14:00Cơm chay thực dưỡng An Nhiên Garden",
+        "top": "38px"
+      },
+      {
+        "height": "212px",
+        "label": "Chùa Linh Ứng Bãi Bụt, 14:30, 180 phút, ngày 2",
+        "text": "14:30 – 17:30Chùa Linh Ứng Bãi BụtChùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Đại Nội Huế (Hoàng Thành & Tử Cấm Thành), 14:30, 150 phút, ngày 3",
+        "text": "14:30 – 17:00Đại Nội Huế (Hoàng Thành & Tử Cấm Thành)Di tích · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cầu Rồng, 15:30, 90 phút, ngày 1",
+        "text": "15:30 – 17:00Cầu Rồng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Nhà Hàng Cồn Tộc – Phá Tam Giang, 15:00, 150 phút, ngày 5",
+        "text": "15:00 – 17:30Nhà Hàng Cồn Tộc – Phá Tam GiangQuán ăn · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "104px",
+        "label": "Bánh Khoái Hồng Mai, 17:30, 90 phút, ngày 3",
+        "text": "17:30 – 19:00Bánh Khoái Hồng Mai",
+        "top": "38px"
+      },
+      {
+        "height": "86px",
+        "label": "Bánh Xèo Tôm Nhảy Năm Hiền, 18:30, 75 phút, ngày 1",
+        "text": "18:30 – 19:45Bánh Xèo Tôm Nhảy Năm Hiền",
+        "top": "38px"
+      }
+    ],
+    "header": 77,
+    "hour": 72,
+    "scale": 1,
+    "viewport": [
+      1280,
+      800
+    ]
+  },
+  {
+    "docWidth": 768,
+    "dpr": 1,
+    "events": [
+      {
+        "height": "230px",
+        "label": "Tàu di sản Đà Nẵng – Huế, 07:50, 195 phút, ngày 3",
+        "text": "07:50 – 11:05Tàu di sản Đà Nẵng – HuếCảnh quan · Huế",
+        "top": "62px"
+      },
+      {
+        "height": "176px",
+        "label": "Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn), 08:30, 150 phút, ngày 2",
+        "text": "08:30 – 11:00Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn)Chùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Chùa Thiên Mụ (Linh Mụ Tự), 08:00, 90 phút, ngày 4",
+        "text": "08:00 – 09:30Chùa Thiên Mụ (Linh Mụ Tự)",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Đồi Vọng Cảnh, 08:30, 120 phút, ngày 5",
+        "text": "08:30 – 10:30Đồi Vọng CảnhCảnh quan · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "140px",
+        "label": "Bảo Tàng Điêu Khắc Chăm Đà Nẵng, 09:00, 120 phút, ngày 1",
+        "text": "09:00 – 11:00Bảo Tàng Điêu Khắc Chăm Đà NẵngDi tích · Đà Nẵng",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Lăng Tự Đức & Vườn thông, 10:00, 120 phút, ngày 4",
+        "text": "10:00 – 12:00Lăng Tự Đức & Vườn thôngDi tích · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "68px",
+        "label": "Mì Quảng Bà Mua, 11:30, 60 phút, ngày 1",
+        "text": "11:30 – 12:30Mì Quảng Bà Mua",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand), 11:30, 90 phút, ngày 2",
+        "text": "11:30 – 13:00Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand)",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm Hến Hoa Đông (Cồn Hến), 11:30, 90 phút, ngày 5",
+        "text": "11:30 – 13:00Cơm Hến Hoa Đông (Cồn Hến)",
+        "top": "38px"
+      },
+      {
+        "height": "68px",
+        "label": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+        "text": "12:30 – 13:30Bún Bò Huế Bà Tuyết",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm chay thực dưỡng An Nhiên Garden, 12:30, 90 phút, ngày 4",
+        "text": "12:30 – 14:00Cơm chay thực dưỡng An Nhiên Garden",
+        "top": "38px"
+      },
+      {
+        "height": "212px",
+        "label": "Chùa Linh Ứng Bãi Bụt, 14:30, 180 phút, ngày 2",
+        "text": "14:30 – 17:30Chùa Linh Ứng Bãi BụtChùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Đại Nội Huế (Hoàng Thành & Tử Cấm Thành), 14:30, 150 phút, ngày 3",
+        "text": "14:30 – 17:00Đại Nội Huế (Hoàng Thành & Tử Cấm Thành)Di tích · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cầu Rồng, 15:30, 90 phút, ngày 1",
+        "text": "15:30 – 17:00Cầu Rồng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Nhà Hàng Cồn Tộc – Phá Tam Giang, 15:00, 150 phút, ngày 5",
+        "text": "15:00 – 17:30Nhà Hàng Cồn Tộc – Phá Tam GiangQuán ăn · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "104px",
+        "label": "Bánh Khoái Hồng Mai, 17:30, 90 phút, ngày 3",
+        "text": "17:30 – 19:00Bánh Khoái Hồng Mai",
+        "top": "38px"
+      },
+      {
+        "height": "86px",
+        "label": "Bánh Xèo Tôm Nhảy Năm Hiền, 18:30, 75 phút, ngày 1",
+        "text": "18:30 – 19:45Bánh Xèo Tôm Nhảy Năm Hiền",
+        "top": "38px"
+      }
+    ],
+    "header": 77,
+    "hour": 72,
+    "scale": 1,
+    "viewport": [
+      768,
+      1024
+    ]
+  },
+  {
+    "docWidth": 390,
+    "dpr": 1,
+    "events": [
+      {
+        "height": "230px",
+        "label": "Tàu di sản Đà Nẵng – Huế, 07:50, 195 phút, ngày 3",
+        "text": "07:50 – 11:05Tàu di sản Đà Nẵng – HuếCảnh quan · Huế",
+        "top": "62px"
+      },
+      {
+        "height": "176px",
+        "label": "Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn), 08:30, 150 phút, ngày 2",
+        "text": "08:30 – 11:00Chùa Linh Ứng Non Nước (Linh Ứng Ngũ Hành Sơn)Chùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Chùa Thiên Mụ (Linh Mụ Tự), 08:00, 90 phút, ngày 4",
+        "text": "08:00 – 09:30Chùa Thiên Mụ (Linh Mụ Tự)",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Đồi Vọng Cảnh, 08:30, 120 phút, ngày 5",
+        "text": "08:30 – 10:30Đồi Vọng CảnhCảnh quan · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "140px",
+        "label": "Bảo Tàng Điêu Khắc Chăm Đà Nẵng, 09:00, 120 phút, ngày 1",
+        "text": "09:00 – 11:00Bảo Tàng Điêu Khắc Chăm Đà NẵngDi tích · Đà Nẵng",
+        "top": "2px"
+      },
+      {
+        "height": "140px",
+        "label": "Lăng Tự Đức & Vườn thông, 10:00, 120 phút, ngày 4",
+        "text": "10:00 – 12:00Lăng Tự Đức & Vườn thôngDi tích · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "68px",
+        "label": "Mì Quảng Bà Mua, 11:30, 60 phút, ngày 1",
+        "text": "11:30 – 12:30Mì Quảng Bà Mua",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand), 11:30, 90 phút, ngày 2",
+        "text": "11:30 – 13:00Nhà Hàng Bếp Cuốn Đà Nẵng (MICHELIN Bib Gourmand)",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm Hến Hoa Đông (Cồn Hến), 11:30, 90 phút, ngày 5",
+        "text": "11:30 – 13:00Cơm Hến Hoa Đông (Cồn Hến)",
+        "top": "38px"
+      },
+      {
+        "height": "68px",
+        "label": "Bún Bò Huế Bà Tuyết, 12:30, 60 phút, ngày 3",
+        "text": "12:30 – 13:30Bún Bò Huế Bà Tuyết",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cơm chay thực dưỡng An Nhiên Garden, 12:30, 90 phút, ngày 4",
+        "text": "12:30 – 14:00Cơm chay thực dưỡng An Nhiên Garden",
+        "top": "38px"
+      },
+      {
+        "height": "212px",
+        "label": "Chùa Linh Ứng Bãi Bụt, 14:30, 180 phút, ngày 2",
+        "text": "14:30 – 17:30Chùa Linh Ứng Bãi BụtChùa · Đà Nẵng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Đại Nội Huế (Hoàng Thành & Tử Cấm Thành), 14:30, 150 phút, ngày 3",
+        "text": "14:30 – 17:00Đại Nội Huế (Hoàng Thành & Tử Cấm Thành)Di tích · Huế",
+        "top": "38px"
+      },
+      {
+        "height": "104px",
+        "label": "Cầu Rồng, 15:30, 90 phút, ngày 1",
+        "text": "15:30 – 17:00Cầu Rồng",
+        "top": "38px"
+      },
+      {
+        "height": "176px",
+        "label": "Nhà Hàng Cồn Tộc – Phá Tam Giang, 15:00, 150 phút, ngày 5",
+        "text": "15:00 – 17:30Nhà Hàng Cồn Tộc – Phá Tam GiangQuán ăn · Huế",
+        "top": "2px"
+      },
+      {
+        "height": "104px",
+        "label": "Bánh Khoái Hồng Mai, 17:30, 90 phút, ngày 3",
+        "text": "17:30 – 19:00Bánh Khoái Hồng Mai",
+        "top": "38px"
+      },
+      {
+        "height": "86px",
+        "label": "Bánh Xèo Tôm Nhảy Năm Hiền, 18:30, 75 phút, ngày 1",
+        "text": "18:30 – 19:45Bánh Xèo Tôm Nhảy Năm Hiền",
+        "top": "38px"
+      }
+    ],
+    "header": 77,
+    "hour": 72,
+    "scale": 1,
+    "viewport": [
+      390,
+      844
+    ]
+  }
+]

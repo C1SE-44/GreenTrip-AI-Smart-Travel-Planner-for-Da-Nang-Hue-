@@ -114,7 +114,7 @@ export function sampleTripPayload(draft: SampleDraft, id: string, now = new Date
           Number(time![1].slice(0, 2)) * 60 + Number(time![1].slice(3)) < current.minutes;
         return {
           ...stopFromPoi(lookup.get(stop.placeId)!.poi),
-          stop_id: `d${day.dayNumber}-${stop.placeId}`,
+          stop_id: `${id}-d${day.dayNumber}-${stop.placeId}`,
           sequence: index,
           start_time: pastTime ? null : time?.[1] || null,
           end_time: pastTime ? null : time?.[2] || null,

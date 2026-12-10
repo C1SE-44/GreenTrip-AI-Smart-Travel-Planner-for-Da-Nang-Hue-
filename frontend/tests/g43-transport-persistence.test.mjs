@@ -211,3 +211,112 @@ test('actual apply reports persistence error without success; old success cannot
   assert.equal(old.state.updatedTrip, undefined);
   assert.equal(old.state.SaveMessage, '');
 });
+
+
+test('saved mode resolves only the exact ordered day/stop leg, never default motorcycle or another leg', () => {
+  const option = { mode:'CAR', availability:'AVAILABLE', route_status:'ROUTED', duration_seconds:480, distance_meters:6300, emissions_status:'UNAVAILABLE', estimated_co2e_kg:null };
+  const legs = [1,2].map(day => ({day_number:day,leg_id:'leg-'+day,origin:{point_type:'POI',point_id:'a'},destination:{point_type:'POI',point_id:'b'},options:[option]}));
+  const response = { legs };
+  const confirmed = transport.currentTransportSelections(plan(), 'confirmed', fingerprint, legs);
+  const resolved = transport.resolveTransportLeg(response,confirmed,1,'a','b');
+  assert.equal(resolved.option.mode,'CAR');
+  assert.equal(resolved.option.duration_seconds,480);
+  assert.equal(resolved.option.estimated_co2e_kg,null);
+  assert.equal(transport.resolveTransportLeg(response,confirmed,2,'a','b').option,undefined);
+  assert.equal(transport.resolveTransportLeg(response,confirmed,1,'b','a').leg,undefined);
+  const stale = transport.currentTransportSelections(plan(),'confirmed','b'.repeat(64),legs);
+  assert.equal(transport.resolveTransportLeg(response,stale,1,'a','b').option,undefined);
+});
+
+test('contextual save preserves other confirmed legs and does not apply their unsaved drafts', async () => {
+  let sent;
+  const {context} = panelHarness(async trip => {sent=trip;return {...trip,workspaceRevision:4};});
+  context.confirmed={'leg-2':'TRAIN'};
+  context.draft={'leg-1':'CAR','leg-2':'CAR'};
+  context.response.legs.push({leg_id:'leg-2',options:[{mode:'TRAIN',availability:'USER_PROVIDED',train_departure_at:'08:00',train_arrival_at:'09:00',train_ticket_status:'NOT_CONFIRMED'}]});
+  await context.apply('leg-1');
+  assert.equal(sent.transportPlan.confirmedAlternatives[0].selections.find(item=>item.legId==='leg-2').mode,'TRAIN');
+});
+
+
+test('Task4 local popover draft saves exact leg without changing shared draft, rejects unsupported choices', async () => {
+  let calls=0,sent;
+  const {context,state}=panelHarness(async trip=>{calls++;sent=trip;return {...trip,workspaceRevision:4};});
+  Object.assign(context,{workspaceReady:'scope-A',disabled:false,loading:false,saving:false,canApply:false,confirmed:{'leg-2':'TRAIN'},draft:{}});
+  context.response.legs.push({leg_id:'leg-2',options:[{mode:'TRAIN',availability:'USER_PROVIDED',train_departure_at:'08:00',train_arrival_at:'09:00',train_ticket_status:'NOT_CONFIRMED'}]});
+  assert.equal(await context.apply('leg-1','WALKING'),false);
+  assert.equal(calls,0);
+  assert.equal(await context.apply('leg-1','CAR'),true);
+  assert.equal(calls,1);
+  assert.deepEqual(plain(context.draft),{});
+  assert.equal(sent.transportPlan.confirmedAlternatives[0].selections.find(item=>item.legId==='leg-2').mode,'TRAIN');
+  assert.equal(state.StoredPlan.confirmedAlternatives[0].selections.find(item=>item.legId==='leg-1').mode,'CAR');
+});
+
+
+test('Task4 overview filters missing/invalid coordinates and grouping preserves every place deterministically', () => {
+  const helpers=module('components/planner/plannerMapScope.ts',{});
+  const pois=[{id:'a',lat:16,lng:108},{id:'a',lat:16,lng:108},{id:'bad',lat:null,lng:108},{id:'range',lat:100,lng:108},{id:'b',lat:16.47,lng:107.58}];
+  assert.deepEqual(plain(helpers.validPlannerPois(pois)).map(p=>p.id),['a','b']);
+  const points=[{id:'c',x:200,y:300},{id:'b',x:12,y:14},{id:'a',x:10,y:10}];
+  const groups=helpers.groupOverviewPoints(points);
+  assert.deepEqual(plain(groups).map(g=>g.map(p=>p.id)),[['a','b'],['c']]);
+  assert.deepEqual(plain(helpers.groupOverviewPoints([...points].reverse())),plain(groups));
+});
+
+test('Task4 late route result cannot overwrite a newer day, even if provider ignores abort', async () => {
+  const source=readFileSync(new URL('../src/components/planner/ItineraryRouteMap.tsx',import.meta.url),'utf8');
+  const routeAst=ts.createSourceFile('route.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  let callback;
+  function walk(node){if(ts.isVariableDeclaration(node)&&node.name.getText(routeAst)==='loadDayRoute')callback=node.initializer.arguments[0].getText(routeAst);ts.forEachChild(node,walk);}walk(routeAst);
+  const pending=new Map(),seen=[];
+  const context={routeRequestRef:{current:0},routeCacheRef:{current:new Map()},getLiveStopsForDay:n=>[{poi_id:'poi'+n,latitude:16+n/100,longitude:108}],computeDynamicRoute:(_s,_p,_id,n)=>new Promise(r=>pending.set(n,r)),setRouteData:data=>{if(data)seen.push(data.day_number);},setLoading:()=>{},setError:()=>{},priorityProfile:'balanced',itineraryId:'isolated',propTotalDays:2,days:[],console};
+  context.routeInputsKey=JSON.stringify([1,2].map(n=>[n,context.getLiveStopsForDay(n)])); context.routeTotalDays=context.propTotalDays; context.hasLiveDays=true;
+  vm.runInNewContext(ts.transpileModule('globalThis.load='+callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+  const first=context.load(1),second=context.load(2);
+  pending.get(2)({day_number:2});await second;
+  pending.get(1)({day_number:1});await first;
+  assert.deepEqual(seen,[2]);
+  assert.equal(context.routeCacheRef.current.size,1);
+});
+
+
+test('Focused route presentation uses only confirmed provider metrics and never invents missing CO2', () => {
+  const presentation=module('components/planner/transportPresentation.ts',{'@/services/transport':transport});
+  assert.equal(presentation.confirmedLegSummary(), 'Chưa xác nhận phương tiện cho chặng này');
+  const option={mode:'CAR',distance_meters:1800,duration_seconds:120,emissions_status:'ESTIMATED',estimated_co2e_kg:0.3078};
+  const label=presentation.confirmedLegSummary(option);
+  assert.ok(label.includes('1,8 km') && label.includes('2 phút') && label.includes('0,308 kg CO₂e'));
+  assert.ok(!presentation.confirmedLegSummary({...option,emissions_status:'UNAVAILABLE'}).includes('CO₂e'));
+  assert.ok(!presentation.confirmedLegSummary({...option,distance_meters:null,duration_seconds:null,estimated_co2e_kg:null}).includes('km'));
+});
+
+test('Unavailable routes are not presented as measured zero distance or zero carbon',()=>{
+  const available=module('components/planner/transportPresentation.ts',{'@/services/transport':transport}).routeMetricsAvailable;
+  assert.equal(available(null),false);
+  assert.equal(available({routing_provider:'client_unavailable'}),false);
+  assert.equal(available({routing_provider:'osrm',distance_meters:0}),true,'Co-located measured stops legitimately have zero distance');
+  assert.equal(available({routing_provider:'fallback',distance_meters:1000}),true,'Labeled provider estimates remain usable');
+});
+
+test('A failed route request preserves real stops and is not cached as a zero-distance success', async()=>{
+  const {createServer}=await import('vite');
+  const server=await createServer({server:{middlewareMode:true},appType:'custom',logLevel:'silent'});
+  const helpers=await server.ssrLoadModule('/src/components/planner/routeLegPresentation.ts');
+  try {
+  const source=readFileSync('src/components/planner/ItineraryRouteMap.tsx','utf8');
+  const ast=ts.createSourceFile('route.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  let callback;
+  const walk=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='loadDayRoute')callback=node.initializer.arguments[0].getText(ast);ts.forEachChild(node,walk);};walk(ast);
+  const stops=[{poi_id:'a',latitude:16.47,longitude:107.58},{poi_id:'b',latitude:16.48,longitude:107.59}];
+  let shown;
+  const context={estimateFallbackRoute:helpers.estimateFallbackRoute,routeRequestRef:{current:0},routeCacheRef:{current:new Map()},getLiveStopsForDay:()=>stops,computeDynamicRoute:async()=>{throw Object.assign(new Error('rate limit'),{status:429});},setRouteData:data=>{shown=data;},setLoading:()=>{},setError:()=>{},priorityProfile:'balanced',itineraryId:'trip',propTotalDays:1,days:[],console:{warn:()=>{}}};
+  context.routeInputsKey=JSON.stringify([1,2].map(n=>[n,context.getLiveStopsForDay(n)])); context.routeTotalDays=context.propTotalDays; context.hasLiveDays=true;
+  vm.runInNewContext(ts.transpileModule('globalThis.load='+callback,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
+  await context.load(1);
+  assert.equal(shown.routing_provider,'client_estimate');
+  assert.ok(shown.distance_meters > 0 && shown.duration_seconds > 0);
+  assert.deepEqual(plain(shown.stops),stops);
+  assert.equal(context.routeCacheRef.current.size,1,'The labeled fallback prevents a render from retrying the API');
+  } finally { await server.close(); }
+});

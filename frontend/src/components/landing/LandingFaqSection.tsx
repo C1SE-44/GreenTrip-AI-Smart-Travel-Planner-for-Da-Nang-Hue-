@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronDown } from 'lucide-react';
 import { useRevealOnScroll } from './useRevealOnScroll';
@@ -14,7 +14,7 @@ const FAQ_ITEMS = [
     id: 'faq-data',
     question: 'Các địa điểm gợi ý tại Đà Nẵng và Huế có dữ liệu thực tế không?',
     answer:
-      'Có. Hệ thống hiện có hơn 640 địa điểm tại Đà Nẵng và Huế với thông tin vị trí, phân loại, giờ mở cửa và mức chi phí tham khảo theo từng cụm khu vực.',
+      'Có. Hệ thống hiện có hơn 550 địa điểm tại Đà Nẵng và Huế với thông tin vị trí, phân loại, giờ mở cửa và mức chi phí tham khảo theo từng cụm khu vực.',
   },
   {
     id: 'faq-edit',
@@ -62,7 +62,7 @@ function FaqAccordionItem({ id, question, answer, isOpen, onToggle }: FaqAccordi
   }, [isOpen]);
 
   return (
-    <div className="rounded-2xl border border-neutral-200/90 bg-white overflow-hidden shadow-sm">
+    <div className="rounded-2xl border border-neutral-200/80 bg-white overflow-hidden shadow-2xs">
       <h3>
         <button
           type="button"
@@ -70,13 +70,13 @@ function FaqAccordionItem({ id, question, answer, isOpen, onToggle }: FaqAccordi
           aria-expanded={isOpen}
           aria-controls={panelId}
           onClick={onToggle}
-          className="aui-press w-full min-h-[52px] px-5 py-4 !bg-white hover:!bg-neutral-50 !text-[#111111] text-left flex items-center justify-between gap-4 font-semibold text-sm sm:text-[15px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700"
+          className="w-full min-h-[52px] px-5 py-4 bg-white hover:bg-neutral-50 text-neutral-950 text-left flex items-center justify-between gap-4 font-semibold text-sm sm:text-[15px] cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700"
         >
           <span>{question}</span>
           <ChevronDown
             size={18}
             aria-hidden="true"
-            className={`aui-disclosure-chevron shrink-0 text-neutral-600 ${isOpen ? 'rotate-180' : ''}`}
+            className={`aui-disclosure-chevron shrink-0 text-neutral-500 ${isOpen ? 'rotate-180' : ''}`}
           />
         </button>
       </h3>
@@ -109,7 +109,7 @@ export function LandingFaqSection() {
       id="faq"
       aria-labelledby="faq-heading"
       onFocusCapture={reveal.onFocusCapture}
-      className="bg-[#FAF8F5] py-16 sm:py-24 border-t border-neutral-200/70"
+      className="bg-[#FAFAFA] py-16 sm:py-24 border-t border-neutral-100"
     >
       <div
         data-revealed={reveal.revealed ? 'true' : 'false'}
@@ -118,24 +118,21 @@ export function LandingFaqSection() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left intro */}
           <div className="lg:col-span-4 lg:sticky lg:top-24">
-            <p className="text-xs font-semibold text-emerald-800 mb-2.5">
-              Rõ ràng trước khi xuất phát
-            </p>
             <h2
               id="faq-heading"
-              className="text-3xl sm:text-4xl font-extrabold text-[#111111] tracking-[-0.03em] leading-[1.15]"
+              className="text-3xl sm:text-4xl font-extrabold text-neutral-950 tracking-[-0.03em] leading-[1.15]"
             >
               Câu hỏi thường gặp
             </h2>
-            <p className="mt-3.5 text-sm sm:text-base text-neutral-600 leading-relaxed">
-              Mọi thông tin về dữ liệu địa điểm Đà Nẵng – Huế, Điểm xanh và cách xuất lịch trình đều minh bạch trước khi bạn bắt đầu.
+            <p className="mt-3 text-sm sm:text-base text-neutral-600 leading-relaxed">
+              Dữ liệu địa điểm Đà Nẵng – Huế, Điểm xanh và cách xuất lịch trình đều minh bạch trước khi bạn bắt đầu.
             </p>
             <div className="mt-6">
               <Link
                 to="/chat"
-                className="aui-press inline-flex min-h-[44px] items-center gap-2 rounded-full bg-white hover:bg-neutral-50 border border-neutral-300 px-4 py-2.5 text-xs sm:text-sm font-semibold !text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-neutral-950 px-4 py-2 text-xs sm:text-sm font-semibold text-neutral-950 active:scale-[0.97] transition-[background-color,border-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               >
-                <span>Vẫn còn thắc mắc? Hỏi Trợ lý AI</span>
+                <span>Hỏi Trợ lý AI</span>
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>

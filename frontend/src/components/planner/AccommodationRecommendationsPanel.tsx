@@ -629,25 +629,70 @@ export default function AccommodationRecommendationsPanel({
                     <article key={item.stay.stay_id} className="overflow-hidden rounded-xl border border-neutral-200">
                       {item.stay.image_url ? <img src={item.stay.image_url} alt={item.stay.name} loading="lazy" className="h-36 w-full object-cover" /> : <div className="flex h-20 items-center justify-center bg-neutral-50 text-neutral-500"><BedDouble size={24} aria-hidden="true" /></div>}
                       <div className="space-y-1.5 p-3">
-                        <div className="flex items-start justify-between gap-2"><p className="font-semibold text-neutral-900">{item.stay.name}</p>{item.match_score != null ? <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold">{item.match_score.toFixed(0)}% phù hợp</span> : <span className="text-xs text-neutral-600">Chưa xếp hạng</span>}</div>
-                        <p className="text-xs text-neutral-700">{item.stay.city}{item.stay.address ? ` · ${item.stay.address}` : ''}</p>
-                        <p className="text-xs text-neutral-700">{item.stay.nightly_room_price != null ? formatNightlyPrice(item.stay.nightly_room_price, item.stay.currency, item.stay.price_unit) : 'Chưa có giá/phòng/đêm xác minh'}</p>
-                        {total != null && <p className="text-xs font-medium text-neutral-800">Tổng ước tính: {total.toLocaleString('vi-VN')} {item.stay.currency} · {savedRooms} phòng × {group.nights} đêm</p>}
-                        {item.average_coordinate_distance_km != null && <p className="flex items-center gap-1 text-xs text-neutral-700"><MapPin size={12} aria-hidden="true" /> Trung bình {item.average_coordinate_distance_km.toFixed(1)} km theo tọa độ tới cụm POI</p>}
-                        {item.stay.rating != null && <p className="text-xs text-neutral-700">Đánh giá nguồn: {item.stay.rating.toFixed(1)}{item.stay.review_count != null ? ` · ${item.stay.review_count} nhận xét` : ''}</p>}
-                        {!!item.stay.amenities.length && <p className="text-xs text-neutral-700">Tiện nghi theo catalogue: {item.stay.amenities.join(', ')}</p>}
-                        {!!item.stay.room_types.length && <p className="text-xs text-neutral-700">Loại phòng theo catalogue: {item.stay.room_types.join(', ')}</p>}
-                        {(item.stay.check_in || item.stay.check_out) && <p className="text-xs text-neutral-700">Giờ nguồn ghi nhận: nhận phòng {item.stay.check_in || 'chưa rõ'} · trả phòng {item.stay.check_out || 'chưa rõ'}</p>}
-                        {item.stay.sustainability_evidence && <p className="text-xs text-neutral-700">Bằng chứng bền vững đã xác minh: {item.stay.sustainability_evidence}</p>}
-                        {item.stay.max_guests_per_room != null ? <p className="text-xs text-neutral-700">
-                          {`Tối đa ${item.stay.max_guests_per_room} khách/phòng theo dữ liệu.`}
-                          {Number(savedRooms) > 0 ? ` Với ${savedRooms} phòng, sức chứa ghi nhận tối đa ${item.stay.max_guests_per_room * Number(savedRooms)} người cho nhóm ${humanCount} người lớn, trẻ em và trẻ sơ sinh.` : ' Nhập số phòng để đối chiếu với số du khách.'}
-                          {' '}Thú cưng không tính là người; chính sách tiếp nhận cần xác nhận với nơi lưu trú.
-                        </p> : <p className="text-xs text-neutral-700">Chưa có dữ liệu sức chứa.</p>}
-                        <details className="text-xs text-neutral-700"><summary className="min-h-10 cursor-pointer font-medium">Lý do và độ đầy đủ dữ liệu</summary><ul className="list-disc space-y-1 pl-5">{item.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul><p className="mt-1">Nguồn: {item.stay.data_source}{item.stay.updated_at ? ` · Cập nhật ${item.stay.updated_at}` : ''}</p></details>
-                        {item.stay.website_url && <a href={item.stay.website_url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 text-sm underline">Xem chi tiết <ExternalLink size={13} /></a>}
-                        <button type="button" disabled={!onTripUpdate || !signature || responseRequestKey !== requestKey} onClick={() => selectRecommendation(group, item)} className="min-h-11 w-full rounded-full bg-neutral-950 px-4 text-sm font-semibold text-white disabled:opacity-50">Chọn cho phương án này</button>
-                        <button type="button" disabled={!onTripUpdate || !signature || responseRequestKey !== requestKey} onClick={() => confirmRecommendationBooked(group, item)} className="min-h-11 w-full rounded-full border border-neutral-400 px-4 text-sm font-semibold text-neutral-900 disabled:opacity-50">Tôi đã đặt nơi này</button>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-neutral-900 line-clamp-1">{item.stay.name}</p>
+                          {item.match_score != null ? (
+                            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-900">{item.match_score.toFixed(0)}% phù hợp</span>
+                          ) : (
+                            <span className="shrink-0 text-xs text-neutral-500">Chưa xếp hạng</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-neutral-600 line-clamp-1">
+                          {item.stay.city}{item.stay.address ? ` · ${item.stay.address}` : ''}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-700">
+                          <span className="font-semibold text-neutral-900">
+                            {item.stay.nightly_room_price != null ? formatNightlyPrice(item.stay.nightly_room_price, item.stay.currency, item.stay.price_unit) : 'Liên hệ giá phòng'}
+                          </span>
+                          {item.stay.rating != null && (
+                            <span className="font-medium text-neutral-700">★ {item.stay.rating.toFixed(1)}{item.stay.review_count != null ? ` (${item.stay.review_count})` : ''}</span>
+                          )}
+                        </div>
+                        {total != null && (
+                          <p className="text-xs font-medium text-emerald-900">
+                            Ước tính: {total.toLocaleString('vi-VN')} {item.stay.currency} ({savedRooms} phòng × {group.nights} đêm)
+                          </p>
+                        )}
+                        {item.average_coordinate_distance_km != null && (
+                          <p className="flex items-center gap-1 text-xs text-neutral-600">
+                            <MapPin size={12} className="shrink-0 text-emerald-700" aria-hidden="true" />
+                            <span>Cách cụm điểm tham quan ~{item.average_coordinate_distance_km.toFixed(1)} km</span>
+                          </p>
+                        )}
+                        <details className="pt-1 text-xs text-neutral-600">
+                          <summary className="min-h-9 cursor-pointer font-medium text-neutral-800 hover:text-emerald-800">
+                            Chi tiết phòng, tiện nghi &amp; lý do gợi ý
+                          </summary>
+                          <div className="mt-1.5 space-y-1.5 border-t border-neutral-100 pt-2">
+                            {!!item.stay.amenities.length && <p>Tiện nghi: {item.stay.amenities.join(', ')}</p>}
+                            {!!item.stay.room_types.length && <p>Loại phòng: {item.stay.room_types.join(', ')}</p>}
+                            {(item.stay.check_in || item.stay.check_out) && <p>Nhận phòng {item.stay.check_in || '—'} · Trả phòng {item.stay.check_out || '—'}</p>}
+                            {item.stay.sustainability_evidence && <p>Tiêu chí xanh: {item.stay.sustainability_evidence}</p>}
+                            {item.stay.max_guests_per_room != null && (
+                              <p>
+                                Sức chứa: tối đa {item.stay.max_guests_per_room} khách/phòng
+                                {Number(savedRooms) > 0 ? ` (${item.stay.max_guests_per_room * Number(savedRooms)} khách / ${savedRooms} phòng cho nhóm ${humanCount} người)` : ''}.
+                              </p>
+                            )}
+                            {item.reasons.length > 0 && (
+                              <ul className="list-disc space-y-0.5 pl-4 text-neutral-700">
+                                {item.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                              </ul>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-neutral-500">
+                              <span>Nguồn: {item.stay.data_source}{item.stay.updated_at ? ` · ${item.stay.updated_at}` : ''}</span>
+                              {item.stay.website_url && (
+                                <a href={item.stay.website_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-emerald-800 underline">
+                                  Xem trang web <ExternalLink size={12} />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </details>
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <button type="button" disabled={!onTripUpdate || !signature || responseRequestKey !== requestKey} onClick={() => selectRecommendation(group, item)} className="min-h-10 rounded-full bg-neutral-950 px-3 text-xs font-semibold text-white hover:bg-neutral-800 transition cursor-pointer disabled:opacity-50">Chọn nơi này</button>
+                          <button type="button" disabled={!onTripUpdate || !signature || responseRequestKey !== requestKey} onClick={() => confirmRecommendationBooked(group, item)} className="min-h-10 rounded-full border border-neutral-300 px-3 text-xs font-semibold text-neutral-900 hover:border-neutral-950 transition cursor-pointer disabled:opacity-50">Tôi đã đặt nơi này</button>
+                        </div>
                       </div>
                     </article>
                   );

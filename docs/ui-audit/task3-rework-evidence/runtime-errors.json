@@ -1,0 +1,14 @@
+[
+  {
+    "level": "error",
+    "message": "TypeError: Cannot read properties of undefined (reading '_leaflet_pos')\n    at getPosition (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1570:19)\n    at NewClass._getMapPanePos (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2989:18)\n    at NewClass._getNewPixelOrigin (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:3001:76)\n    at NewClass._move (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2806:36)\n    at NewClass._onZoomTransitionEnd (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:3152:16)",
+    "timestamp": "2026-12-05T13:08:03.352Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  },
+  {
+    "level": "error",
+    "message": "TypeError: Cannot read properties of undefined (reading '_leaflet_pos')\n    at getPosition (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:1570:19)\n    at NewClass._getMapPanePos (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2989:18)\n    at NewClass._getNewPixelOrigin (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:3001:76)\n    at NewClass._move (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:2806:36)\n    at NewClass._onZoomTransitionEnd (http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460:3152:16)",
+    "timestamp": "2026-12-05T13:12:13.200Z",
+    "url": "http://localhost:5175/node_modules/.vite/deps/chunk-NB5MQSEJ.js?v=88bc8460"
+  }
+]

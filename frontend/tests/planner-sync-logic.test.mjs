@@ -453,8 +453,8 @@ test('ISSUE-01 regression: Map stays mounted across AI/Transport tab transitions
     'ItineraryMapPanel forwards isVisible to ItineraryRouteMap',
   );
   assert.ok(
-    routeMapContent.includes('if (!isVisible) return;') && routeMapContent.includes('mapRef.current?.invalidateSize()'),
-    'ItineraryRouteMap invalidates Leaflet size and recenters when returning from AI panel',
+    routeMapContent.includes('if (!isVisible) return;') && routeMapContent.includes('recenterRef.current?.()'),
+    'ItineraryRouteMap recenters Google Maps when returning from AI panel',
   );
 });
 

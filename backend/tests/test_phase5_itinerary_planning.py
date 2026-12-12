@@ -165,7 +165,7 @@ def test_missing_coordinates_and_duration_are_labeled_assumptions():
     assert len(stops) == 2
     assert any("Chưa có số liệu" in stop["comment"] or "tạm tính 60 phút" in stop["comment"] for stop in stops)
     assert details["unknown_route_legs"] >= 1
-    assert any("ESTIMATED_HEURISTIC" in warning for warning in warnings)
+    assert any("Google Routes API" in warning or "xếp hạng nội bộ" in warning for warning in warnings)
 
 
 def test_opening_hours_can_defer_a_closed_weekday_to_the_next_day():

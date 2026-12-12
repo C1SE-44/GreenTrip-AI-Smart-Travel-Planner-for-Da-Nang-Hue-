@@ -175,12 +175,12 @@ def _route_run(
         scope = _scope(origin, destination)
         mode = "PRIVATE_CAR" if scope == "INTERCITY" else "CAR"
         warnings: list[str] = []
-        if provider == "osrm" and metric is not None:
+        if provider in ("google_routes", "osrm") and metric is not None:
             route_status = "ROUTED"
             availability = "AVAILABLE"
             distance = metric.get("distance_meters")
             duration = metric.get("duration_seconds")
-            data_source = "OSRM driving profile"
+            data_source = "Google Routes API (computeRoutes)" if provider == "google_routes" else "OSRM driving profile"
         elif provider == "fallback" and metric is not None:
             route_status = "HEURISTIC"
             availability = "ESTIMATE_UNVERIFIED"

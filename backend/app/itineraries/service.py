@@ -19,19 +19,32 @@ class InvalidPoiCoordinatesError(Exception):
     """Raised when a POI has missing or out-of-range coordinates."""
 
 
+def _google_mode_to_app_mode(travel_mode: str) -> str:
+    upper = (travel_mode or "DRIVE").strip().upper()
+    if upper == "TWO_WHEELER":
+        return "motorcycle"
+    if upper == "WALK":
+        return "walking"
+    if upper == "TRANSIT":
+        return "electric_bus"
+    return "taxi_car"
+
+
 def build_day_segments(
     stops: list[RouteStop],
     profile: PriorityProfile = "balanced",
     custom_modes: dict[int, str] | None = None,
-    legs: list[dict[str, float]] | None = None,
+    legs: list[dict[str, object]] | None = None,
+    travel_mode: str = "DRIVE",
 ) -> tuple[list[RouteSegment], float, float]:
-    """Build segment-level transport evaluations and compute day totals."""
+    """Build segment-level metrics directly from Google Routes legs without heuristic overrides."""
     if len(stops) < 2:
         return [], 0.0, 0.0
 
     segments: list[RouteSegment] = []
     total_cost_vnd = 0.0
     total_carbon_kg = 0.0
+    default_app_mode = _google_mode_to_app_mode(travel_mode)
 
     for i in range(len(stops) - 1):
         stop_a = stops[i]
@@ -45,34 +58,52 @@ def build_day_segments(
                 stop_a.latitude, stop_a.longitude, stop_b.latitude, stop_b.longitude
             )
         )
-        # Unified threshold: 40 km (INTERCITY_DISTANCE_THRESHOLD_METERS)
         is_intercity = has_corridor or (h_dist >= routing_service.INTERCITY_DISTANCE_THRESHOLD_METERS)
+        leg_info = legs[i] if legs and i < len(legs) else None
 
-        # BUG-03 fix: Use exact OSRM leg distance if provided and valid
-        if legs and i < len(legs) and legs[i].get("distance_meters", 0.0) > 0:
-            seg_dist_m = round(legs[i]["distance_meters"], 1)
-        else:
-            detour = 1.35 if is_intercity else 1.25
-            seg_dist_m = round(h_dist * detour, 1)
+        if leg_info and leg_info.get("status") == "error":
+            custom_mode = custom_modes.get(i) if custom_modes else None
+            selected_mode = custom_mode or default_app_mode
+            segments.append(
+                RouteSegment(
+                    segment_index=i,
+                    from_stop=stop_a,
+                    to_stop=stop_b,
+                    distance_meters=None,
+                    duration_seconds=None,
+                    transit_duration_seconds=0.0,
+                    transfer_duration_seconds=0.0,
+                    is_intercity=is_intercity,
+                    recommended_mode=selected_mode,
+                    selected_mode=selected_mode,
+                    coordinates=[],
+                    status="error",
+                    error_message=str(leg_info.get("error_message") or "Không tìm thấy tuyến đường cho chặng này."),
+                    options=[],
+                )
+            )
+            continue
+
+        if leg_info is None or leg_info.get("distance_meters") is None or leg_info.get("duration_seconds") is None:
+            raise routing_service.RoutingUnavailableError(
+                "Thiếu dữ liệu chặng từ Google Routes API.",
+                status_code=502,
+            )
+
+        seg_dist_m = float(leg_info["distance_meters"])  # type: ignore[arg-type]
+        seg_dur_s = float(leg_info["duration_seconds"])  # type: ignore[arg-type]
+        leg_coords = list(leg_info.get("coordinates") or [])  # type: ignore[arg-type]
 
         custom_mode = custom_modes.get(i) if custom_modes else None
+        selected_mode = custom_mode or default_app_mode
 
         options = evaluate_segment_transport_options(
             distance_meters=seg_dist_m,
             is_intercity=is_intercity,
             profile=profile,
-            user_preferred_mode=custom_mode,
+            user_preferred_mode=selected_mode,
         )
-
-        rec_opt = next((opt for opt in options if opt.recommendation_type == "best_match"), options[0] if options else None)
-        rec_mode = rec_opt.mode if rec_opt else "motorcycle"
-
-        selected_mode = custom_mode if custom_mode else rec_mode
-        selected_opt = next((opt for opt in options if opt.mode == selected_mode), rec_opt)
-
-        duration_sec = selected_opt.duration_seconds if selected_opt else 600.0
-        transit_sec = getattr(selected_opt, "transit_duration_seconds", duration_sec)
-        transfer_sec = getattr(selected_opt, "transfer_duration_seconds", 0)
+        selected_opt = next((opt for opt in options if opt.mode == selected_mode), options[0] if options else None)
         cost_vnd = selected_opt.estimated_cost_vnd if selected_opt else 0.0
         carbon_kg = selected_opt.carbon_kg if selected_opt else 0.0
 
@@ -85,12 +116,14 @@ def build_day_segments(
                 from_stop=stop_a,
                 to_stop=stop_b,
                 distance_meters=seg_dist_m,
-                duration_seconds=duration_sec,
-                transit_duration_seconds=transit_sec,
-                transfer_duration_seconds=transfer_sec,
+                duration_seconds=seg_dur_s,
+                transit_duration_seconds=seg_dur_s,
+                transfer_duration_seconds=0.0,
                 is_intercity=is_intercity,
-                recommended_mode=rec_mode,
+                recommended_mode=selected_mode,
                 selected_mode=selected_mode,
+                coordinates=leg_coords,  # type: ignore[arg-type]
+                status="ok",
                 options=options,
             )
         )
@@ -103,6 +136,9 @@ def get_itinerary_day_route(
     day_number: int,
     profile: PriorityProfile = "balanced",
     custom_modes: dict[int, str] | None = None,
+    travel_mode: str = "DRIVE",
+    departure_time: str | None = None,
+    force_refresh: bool = False,
 ) -> DayRouteResponse:
     """
     Retrieve ordered route geometry and sequential POI stops for a specific day of an itinerary.
@@ -185,23 +221,32 @@ def get_itinerary_day_route(
             )
         )
 
-    # 5. Compute route geometry with legs
-    route_res = routing_service.compute_route_geometry(
-        ordered_route_stops, return_legs=True
+    # 5. Compute Google Routes v2 geometry with legs
+    route_res = routing_service.compute_google_route(
+        ordered_route_stops,
+        travel_mode=travel_mode,
+        departure_time=departure_time,
+        force_refresh=force_refresh,
     )
-    if len(route_res) == 6:
-        route_geom, distance_m, duration_s, is_fallback, provider, legs = route_res
-    else:
-        route_geom, distance_m, duration_s, is_fallback, provider = route_res
-        legs = []
+    legs = [
+        {
+            "distance_meters": l.distance_meters,
+            "duration_seconds": l.duration_seconds,
+            "coordinates": l.coordinates,
+            "status": l.status,
+            "error_message": l.error_message,
+        }
+        for l in route_res.legs
+    ]
 
-    # 6. Build segments and calculate multi-criteria transport options
+    # 6. Build segments directly from Google Routes leg metrics
     segments, day_cost, day_carbon = build_day_segments(
-        ordered_route_stops, profile=profile, custom_modes=merged_custom_modes, legs=legs
+        ordered_route_stops,
+        profile=profile,
+        custom_modes=merged_custom_modes,
+        legs=legs,
+        travel_mode=route_res.travel_mode,
     )
-
-    # BUG-02 fix: Calculate total trip duration (transit + buffers)
-    total_trip_duration_s = sum(seg.duration_seconds for seg in segments) if segments else duration_s
 
     return DayRouteResponse(
         itinerary_id=itinerary["itinerary_id"],
@@ -209,12 +254,19 @@ def get_itinerary_day_route(
         total_days=itinerary.get("total_days"),
         total_stops=len(ordered_route_stops),
         stops=ordered_route_stops,
-        route=route_geom,
-        distance_meters=distance_m,
-        duration_seconds=duration_s,
-        total_trip_duration_seconds=round(total_trip_duration_s, 1),
-        is_fallback=is_fallback,
-        routing_provider=provider,
+        route=RouteGeometry(type="LineString", coordinates=route_res.coordinates),
+        distance_meters=route_res.distance_meters,
+        duration_seconds=route_res.duration_seconds,
+        distance_km=route_res.distance_km,
+        duration_minutes=route_res.duration_minutes,
+        total_trip_duration_seconds=float(route_res.duration_seconds or 0.0),
+        travel_mode=route_res.travel_mode,
+        departure_time_used=route_res.departure_time_used,
+        departure_time_past_adjusted=route_res.departure_time_past_adjusted,
+        totals_complete=route_res.totals_complete,
+        error_message=route_res.error_message,
+        is_fallback=False,
+        routing_provider=route_res.provider,
         segments=segments,
         day_total_cost_vnd=day_cost,
         day_total_carbon_kg=day_carbon,

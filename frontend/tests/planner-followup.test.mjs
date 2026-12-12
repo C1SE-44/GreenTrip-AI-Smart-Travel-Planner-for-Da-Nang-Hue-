@@ -14,23 +14,22 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
-test('Failed map routing caches the fallback; only an explicit retry recomputes it', async () => {
+test('Failed map routing sets error cleanly and allows explicit retry without fake fallback', async () => {
   const ts = createRequire(import.meta.url)('typescript');
   const source = readFileSync('src/components/planner/ItineraryRouteMap.tsx', 'utf8');
   const ast = ts.createSourceFile('Map.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let callback;
   const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'loadDayRoute') callback = node.initializer.arguments[0].getText(ast); ts.forEachChild(node, visit); };
   visit(ast); assert.ok(callback);
-  let calls = 0, data, loading;
+  let calls = 0, data, loading, errorMsg;
   const stops = [{poi_id:'a',latitude:16,longitude:108},{poi_id:'b',latitude:16.1,longitude:108.1}];
-  const context = {exports:{}, itineraryId:'qa',priorityProfile:'balanced',routeInputsKey:JSON.stringify([[1,stops]]),routeTotalDays:1,hasLiveDays:true,
-    routeRequestRef:{current:0},routeCacheRef:{current:new Map()},setRouteData:value=>data=value,setLoading:value=>loading=value,setError(){},
-    computeDynamicRoute:async()=>{calls++;throw new Error('503');},estimateFallbackRoute:()=>({distance_meters:1000,duration_seconds:120}),console:{warn(){}}};
+  const context = {exports:{}, activeGoogleMode:'DRIVE',activeDepartureTime:null,itineraryId:'qa',priorityProfile:'balanced',routeInputsKey:JSON.stringify([[1,stops]]),routeTotalDays:1,hasLiveDays:true,
+    routeRequestRef:{current:0},routeCacheRef:{current:new Map()},setRouteData:value=>data=value,setLoading:value=>loading=value,setError:msg=>errorMsg=msg,
+    computeDynamicRoute:async()=>{calls++;throw new Error('503');},console:{warn(){}}};
   vm.runInNewContext(ts.transpileModule('export default '+callback,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
   const load = context.exports.default;
-  await load(1); const fallback=data;
-  await load(1); assert.equal(calls,1); assert.equal(data,fallback); assert.equal(loading,false);
-  assert.equal(data.routing_provider,'client_estimate');
+  await load(1);
+  assert.equal(calls,1); assert.equal(data,null); assert.equal(loading,false); assert.ok(typeof errorMsg === 'string' && errorMsg.length > 0);
   await load(1,undefined,true); assert.equal(calls,2);
   const dependencies = source.slice(source.indexOf('const loadDayRoute'),source.indexOf('// Chuyển đổi tọa độ GeoJSON'));
   assert.ok(!dependencies.includes('[itineraryId, priorityProfile, getLiveStopsForDay]'));
@@ -246,8 +245,6 @@ test('Real road geometry stays ordered across per-leg colors and confirmed modes
   assert.equal(routes.legStyle('walking',0).dashArray, '3, 7');
   assert.equal(routes.legStyle('transit',0).dashArray, '10, 6');
   assert.equal(routes.legStyle('driving',0).weight, 5.5);
-  assert.ok(routes.estimateFallbackRoute([a,b]).distance_meters > 1500);
-  assert.equal(routes.estimateFallbackRoute([a,a]).distance_meters, 0);
   for (const mode of ['MOTORCYCLE','BUS','WALKING']) {
     const value = transport.buildConfirmedTransportPlan(undefined, 'confirmed', 'f'.repeat(64), { leg: mode }, '2030-01-01T00:00:00Z');
     assert.equal(transport.currentTransportSelections(value,'confirmed','f'.repeat(64)).leg, mode);

@@ -1939,9 +1939,9 @@ export default function TripItineraryView({
 
     for (const day of plan.days) {
       const measuredDayKm = dayRouteMetrics[day.day_number]?.distanceKm;
-      totalRoadKm += measuredDayKm !== undefined && measuredDayKm > 0
-        ? measuredDayKm
-        : calculateStopsPathKm(day.stops, poiById, true);
+      if (measuredDayKm !== undefined && measuredDayKm > 0) {
+        totalRoadKm += measuredDayKm;
+      }
       if (detectSameDayIntercityConflict(day, poiById)) {
         intercityConflictCount += 1;
       }
@@ -4414,14 +4414,10 @@ export default function TripItineraryView({
                                   (normName(seg.from_stop?.name) === normName(stop.title) &&
                                     normName(seg.to_stop?.name) === normName(nextStop.title))
                                 );
-                                if (beSeg && Number.isFinite(beSeg.distance_meters) && beSeg.distance_meters > 0) {
+                                if (beSeg && beSeg.distance_meters != null && Number.isFinite(beSeg.distance_meters) && beSeg.distance_meters > 0) {
                                   transitDistKm = Math.round((beSeg.distance_meters / 1000) * 10) / 10;
                                 } else {
-                                  const straightKm = distanceKm(
-                                    { latitude: originLat, longitude: originLng },
-                                    { latitude: destLat, longitude: destLng }
-                                  );
-                                  transitDistKm = straightKm != null ? Math.round(straightKm * 1.18 * 10) / 10 : null;
+                                  transitDistKm = null;
                                 }
                               }
 

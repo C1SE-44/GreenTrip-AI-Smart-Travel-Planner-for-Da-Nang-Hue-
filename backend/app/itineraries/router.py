@@ -9,9 +9,11 @@ from app.itineraries import repository
 from app.itineraries.schemas import (
     ComputeRouteRequest,
     DayRouteResponse,
+    RouteGeometry,
     RouteStop,
     UpdateSegmentTransportRequest,
 )
+from app.itineraries.routing_service import RoutingUnavailableError
 from app.itineraries.service import (
     DayNotFoundError,
     InvalidPoiCoordinatesError,
@@ -123,6 +125,9 @@ def get_day_route(
     profile: Literal["balanced", "eco_priority", "budget_constrained", "fastest"] = Query(
         default="balanced", description="Hồ sơ trọng số ưu tiên: balanced, eco_priority, budget_constrained, fastest"
     ),
+    travel_mode: str = Query(default="DRIVE", description="Phương tiện định tuyến: DRIVE, TWO_WHEELER, WALK, TRANSIT"),
+    departure_time: str | None = Query(default=None, description="Giờ khởi hành ISO-8601"),
+    refresh: bool = Query(default=False, description="Bỏ qua cache chống trùng"),
     user_id: str | None = Depends(get_optional_user_id),
 ) -> DayRouteResponse:
     if day_number < 1:
@@ -141,9 +146,17 @@ def get_day_route(
             itinerary_id=itinerary_id,
             day_number=day_number,
             profile=profile_str,
+            travel_mode=travel_mode,
+            departure_time=departure_time,
+            force_refresh=refresh,
         )
     except HTTPException:
         raise
+    except RoutingUnavailableError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
     except ItineraryNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -280,22 +293,34 @@ def compute_route(
                 except Exception:
                     merged_custom_modes = {}
 
-    route_res = routing_service.compute_route_geometry(
-        payload.stops, return_legs=True
-    )
-    if len(route_res) == 6:
-        route_geom, distance_m, duration_s, is_fallback, provider, legs = route_res
-    else:
-        route_geom, distance_m, duration_s, is_fallback, provider = route_res
-        legs = []
+    try:
+        route_res = routing_service.compute_google_route(
+            payload.stops,
+            travel_mode=payload.travel_mode,
+            departure_time=payload.departure_time,
+            force_refresh=payload.refresh,
+        )
+    except RoutingUnavailableError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    legs = [
+        {
+            "distance_meters": l.distance_meters,
+            "duration_seconds": l.duration_seconds,
+            "coordinates": l.coordinates,
+            "status": l.status,
+            "error_message": l.error_message,
+        }
+        for l in route_res.legs
+    ]
 
     segments, day_cost, day_carbon = build_day_segments(
         payload.stops,
         profile=payload.priority_profile,
         custom_modes=merged_custom_modes or None,
         legs=legs,
+        travel_mode=route_res.travel_mode,
     )
-    total_trip_duration_s = sum(seg.duration_seconds for seg in segments) if segments else duration_s
 
     return DayRouteResponse(
         itinerary_id=payload.itinerary_id or "dynamic",
@@ -303,12 +328,19 @@ def compute_route(
         total_days=1,
         total_stops=len(payload.stops),
         stops=payload.stops,
-        route=route_geom,
-        distance_meters=distance_m,
-        duration_seconds=duration_s,
-        total_trip_duration_seconds=round(total_trip_duration_s, 1),
-        is_fallback=is_fallback,
-        routing_provider=provider,
+        route=RouteGeometry(type="LineString", coordinates=route_res.coordinates),
+        distance_meters=route_res.distance_meters,
+        duration_seconds=route_res.duration_seconds,
+        distance_km=route_res.distance_km,
+        duration_minutes=route_res.duration_minutes,
+        total_trip_duration_seconds=float(route_res.duration_seconds or 0.0),
+        travel_mode=route_res.travel_mode,
+        departure_time_used=route_res.departure_time_used,
+        departure_time_past_adjusted=route_res.departure_time_past_adjusted,
+        totals_complete=route_res.totals_complete,
+        error_message=route_res.error_message,
+        is_fallback=False,
+        routing_provider=route_res.provider,
         segments=segments,
         day_total_cost_vnd=day_cost,
         day_total_carbon_kg=day_carbon,

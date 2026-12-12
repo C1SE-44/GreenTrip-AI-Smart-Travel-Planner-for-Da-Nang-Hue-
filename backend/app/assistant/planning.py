@@ -816,7 +816,7 @@ def create_plan(
                     unknown_route_legs += 1
                     total_travel_minutes += travel
                 else:
-                    travel_note = f"Di chuyển ESTIMATED_HEURISTIC khoảng {travel} phút; chưa phải ETA hoặc tuyến đường thực tế."
+                    travel_note = "Thời gian di chuyển thực tế sẽ được tính qua Google Routes API khi xem bản đồ."
                     total_travel_minutes += travel
                     total_distance_km += km
                 if not duration_known:
@@ -936,7 +936,7 @@ def create_plan(
         warnings.append("Nhịp nhanh dùng thời lượng ghé ngắn hơn một nửa so với dữ liệu; đây là giả định cần bạn kiểm tra.")
     if light:
         warnings.append("Nhịp thư thả chừa khoảng nghỉ 30 phút sau tối đa 120 phút tham quan; không giới hạn cứng số POI mỗi ngày.")
-    warnings.append(f"Khung giờ tham quan {clock(day_start_min)}–{clock(day_end_min)}; tuyến nội thành là ESTIMATED_HEURISTIC, không gọi dịch vụ routing và chưa tính giờ đến/đi, khách sạn, ăn uống hoặc phương tiện.")
+    warnings.append(f"Khung giờ tham quan {clock(day_start_min)}–{clock(day_end_min)}; thứ tự điểm dùng xếp hạng nội bộ, lộ trình và thời gian di chuyển thực tế tính qua Google Routes API.")
 
     if details is not None:
         details.clear()

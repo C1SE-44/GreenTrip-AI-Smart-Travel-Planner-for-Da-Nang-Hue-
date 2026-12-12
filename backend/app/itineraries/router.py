@@ -139,6 +139,9 @@ def get_day_route(
     profile_str = str(getattr(profile, "default", profile)) if not isinstance(profile, str) else profile
     if profile_str not in ("balanced", "eco_priority", "budget_constrained", "fastest"):
         profile_str = "balanced"
+    travel_mode_str = str(getattr(travel_mode, "default", travel_mode)) if not isinstance(travel_mode, str) else travel_mode
+    departure_time_val = getattr(departure_time, "default", departure_time) if not isinstance(departure_time, (str, type(None))) else departure_time
+    refresh_bool = bool(getattr(refresh, "default", refresh)) if not isinstance(refresh, bool) else refresh
 
     try:
         _assert_itinerary_read_access(itinerary_id, user_id)
@@ -146,9 +149,9 @@ def get_day_route(
             itinerary_id=itinerary_id,
             day_number=day_number,
             profile=profile_str,
-            travel_mode=travel_mode,
-            departure_time=departure_time,
-            force_refresh=refresh,
+            travel_mode=travel_mode_str,
+            departure_time=departure_time_val,
+            force_refresh=refresh_bool,
         )
     except HTTPException:
         raise

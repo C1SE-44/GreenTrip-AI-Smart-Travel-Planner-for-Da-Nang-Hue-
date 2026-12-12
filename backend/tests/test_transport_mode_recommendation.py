@@ -4,6 +4,7 @@ Tests all 20 business, mathematical, algorithmic, and integration criteria.
 """
 
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -33,6 +34,39 @@ from app.tools.implementations import (
 )
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _mock_google_routes_default(monkeypatch):
+    from types import SimpleNamespace
+    from app.itineraries import routing_service
+    monkeypatch.setattr(routing_service, "get_settings", lambda: SimpleNamespace(GOOGLE_ROUTES_API_KEY="test-routes-key"))
+    def _mock_google(payload, *_a, **_kw):
+        o = payload["origin"]["location"]["latLng"]
+        d = payload["destination"]["location"]["latLng"]
+        is_intercity = abs(o["latitude"] - d["latitude"]) > 0.25 or abs(o["longitude"] - d["longitude"]) > 0.25
+        leg_dist = 95000 if is_intercity else 3000
+        leg_dur = 7200 if is_intercity else 360
+        leg_count = len(payload.get("intermediates", [])) + 1
+        return {
+            "routes": [
+                {
+                    "distanceMeters": leg_dist * leg_count,
+                    "duration": f"{leg_dur * leg_count}s",
+                    "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+                    "legs": [
+                        {
+                            "distanceMeters": leg_dist,
+                            "duration": f"{leg_dur}s",
+                            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"},
+                        }
+                        for _ in range(leg_count)
+                    ],
+                }
+            ]
+        }
+
+    monkeypatch.setattr(routing_service, "call_google_compute_routes", _mock_google)
 
 
 @pytest.fixture(autouse=True)
@@ -279,21 +313,17 @@ def test_compute_route_with_transport_recommendations():
     assert len(data["segments"][0]["options"]) > 0
 
 
-# 13. OSRM active vs Haversine fallback behavior
-def test_osrm_active_vs_haversine_fallback():
-    from app.itineraries.routing_service import build_fallback_route, haversine_distance_meters
+# 13. Google Routes active vs error behavior
+def test_google_routes_active_vs_error():
+    from app.itineraries.routing_service import RoutingUnavailableError, compute_google_route
     stops = [
         RouteStop(order=1, poi_id="p1", name="A", latitude=16.0611, longitude=108.2270),
         RouteStop(order=2, poi_id="p2", name="B", latitude=16.4699, longitude=107.5779),
     ]
-    # Fallback route must produce geometry, distance, and duration
-    geom, dist_m, dur_s, is_fb, provider = build_fallback_route(stops)
-    assert geom.type == "LineString"
-    assert len(geom.coordinates) >= 2
-    assert dist_m > 70000.0  # Da Nang to Hue corridor distance > 70km
-    assert dur_s > 3600.0
-    assert is_fb is True
-    assert provider == "fallback"
+    with patch("app.itineraries.routing_service.get_settings", return_value=type("S", (), {"GOOGLE_ROUTES_API_KEY": "test-key"})()):
+        with patch("app.itineraries.routing_service.call_google_compute_routes", return_value={"routes": []}):
+            with pytest.raises(RoutingUnavailableError):
+                compute_google_route(stops, travel_mode="DRIVE", force_refresh=True)
 
 
 # 14. Tool get_route_information enhancement

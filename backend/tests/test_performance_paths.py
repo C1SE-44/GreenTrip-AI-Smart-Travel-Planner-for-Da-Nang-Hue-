@@ -9,7 +9,7 @@ from app.trips import itinerary_constraints as constraints
 from app.trips import itinerary_repository as repository
 
 
-def test_route_cache_reuses_across_workers_and_expires_fallback(monkeypatch):
+def test_route_dedup_cache_reuses_short_window_and_force_refresh_bypasses(monkeypatch):
     clock = [0.0]
     store = {}
     class Redis:
@@ -23,29 +23,29 @@ def test_route_cache_reuses_across_workers_and_expires_fallback(monkeypatch):
         cache = CacheBackend()
         monkeypatch.setattr(cache, '_get_redis_client', lambda: redis)
         return cache
-    monkeypatch.setattr(routes, '_ROUTE_CACHE', worker())
+    monkeypatch.setattr(routes, '_DEDUP_CACHE', worker())
+    monkeypatch.setattr(routes, 'get_settings', lambda: SimpleNamespace(GOOGLE_ROUTES_API_KEY='test-key'))
     calls = []
-    available = [False]
-    def provider(url, client=None):
-        calls.append(url)
-        return {'code': 'Ok', 'routes': [{'geometry': {'coordinates': [[108, 16], [108.01, 16.01]]},
-            'distance': 2000, 'duration': 300, 'legs': [{'distance': 2000, 'duration': 300}]}]} if available[0] else None
-    monkeypatch.setattr(routes, 'fetch_osrm_json', provider)
+    def provider(payload, api_key, client=None):
+        calls.append(payload)
+        return {'routes': [{'distanceMeters': 2000, 'duration': '300s',
+            'polyline': {'encodedPolyline': '_p~iF~ps|U_ulLnnqC'},
+            'legs': [{'distanceMeters': 2000, 'duration': '300s', 'polyline': {'encodedPolyline': '_p~iF~ps|U_ulLnnqC'}}]}]}
+    monkeypatch.setattr(routes, 'call_google_compute_routes', provider)
     stops = [RouteStop(order=1, poi_id='a', name='A', latitude=16, longitude=108),
              RouteStop(order=2, poi_id='b', name='B', latitude=16.01, longitude=108.01)]
-    fallback = routes.compute_route_geometry(stops)
-    assert fallback[3] is True and fallback[1] > 0
-    monkeypatch.setattr(routes, '_ROUTE_CACHE', worker())
-    assert routes.compute_route_geometry(stops)[3] is True
-    assert len(calls) == 1, 'Separate worker shares the Redis-backed cached result'
-    clock[0] = routes.FALLBACK_CACHE_TTL_SECONDS + 1
-    available[0] = True
-    assert routes.compute_route_geometry(stops)[4] == 'osrm'
-    assert len(calls) == 2, 'Fallback must not mask provider recovery forever'
-    routes.compute_route_geometry(stops, osrm_url='https://other-provider.invalid/route')
-    assert len(calls) == 3, 'Provider URL is part of the geometry key'
-    routes.compute_route_geometry(list(reversed(stops)))
-    assert len(calls) == 4, 'Stop order is part of the geometry key'
+    first = routes.compute_google_route(stops, travel_mode='DRIVE')
+    assert first.provider == 'google_routes' and first.distance_meters == 2000.0
+    monkeypatch.setattr(routes, '_DEDUP_CACHE', worker())
+    second = routes.compute_google_route(stops, travel_mode='DRIVE')
+    assert second.distance_meters == 2000.0
+    assert len(calls) == 1, 'Short-lived dedup cache prevents duplicate concurrent/immediate calls'
+    routes.compute_google_route(stops, travel_mode='DRIVE', force_refresh=True)
+    assert len(calls) == 2, 'Explicit refresh bypasses dedup cache'
+    routes.compute_google_route(stops, travel_mode='WALK')
+    assert len(calls) == 3, 'Travel mode is part of the dedup key'
+    routes.compute_google_route(list(reversed(stops)), travel_mode='DRIVE')
+    assert len(calls) == 4, 'Stop order is part of the dedup key'
 
 
 def test_opening_hours_for_many_ids_uses_one_query_and_keeps_missing_unknown():

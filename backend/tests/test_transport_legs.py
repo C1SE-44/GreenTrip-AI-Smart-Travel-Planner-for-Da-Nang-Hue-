@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -370,47 +371,46 @@ def test_osrm_via_route_exposes_per_leg_metrics_from_one_provider_request():
         RouteStop(order=3, poi_id="route-c-unique", name="C", latitude=16.10333, longitude=108.20333),
     ]
     payload = {
-        "code": "Ok",
         "routes": [{
-            "geometry": {"type": "LineString", "coordinates": [[108.20111, 16.10111], [108.20222, 16.10222], [108.20333, 16.10333]]},
-            "distance": 3100,
-            "duration": 900,
+            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+            "distanceMeters": 3100,
+            "duration": "900s",
             "legs": [
-                {"distance": 1200, "duration": 320},
-                {"distance": 1900, "duration": 580},
+                {"distanceMeters": 1200, "duration": "320s", "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"}},
+                {"distanceMeters": 1900, "duration": "580s", "polyline": {"encodedPolyline": "_ulLnnqC_mqNvxq`@"}},
             ],
         }],
     }
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=payload) as fetch:
-        metrics, provider = compute_route_leg_metrics(route_stops)
+    with patch("app.itineraries.routing_service.get_settings", return_value=SimpleNamespace(GOOGLE_ROUTES_API_KEY="test-key")):
+        with patch("app.itineraries.routing_service.call_google_compute_routes", return_value=payload) as fetch:
+            metrics, provider = compute_route_leg_metrics(route_stops)
 
-    assert provider == "osrm"
+    assert provider == "google_routes"
     assert metrics == [
-        {"distance_meters": 1200, "duration_seconds": 320},
-        {"distance_meters": 1900, "duration_seconds": 580},
+        {"distance_meters": 1200.0, "duration_seconds": 320.0},
+        {"distance_meters": 1900.0, "duration_seconds": 580.0},
     ]
     assert fetch.call_count == 1
 
 
-def test_osrm_aggregate_without_leg_breakdown_does_not_split_total():
+def test_google_routes_missing_leg_breakdown_raises_error():
+    from app.itineraries.routing_service import RoutingUnavailableError
     route_stops = [
         RouteStop(order=1, poi_id="aggregate-a-unique", name="A", latitude=16.11111, longitude=108.21111),
         RouteStop(order=2, poi_id="aggregate-b-unique", name="B", latitude=16.11222, longitude=108.21222),
         RouteStop(order=3, poi_id="aggregate-c-unique", name="C", latitude=16.11333, longitude=108.21333),
     ]
     payload = {
-        "code": "Ok",
         "routes": [{
-            "geometry": {"type": "LineString", "coordinates": [[108.21111, 16.11111], [108.21333, 16.11333]]},
-            "distance": 3000,
-            "duration": 800,
+            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"},
+            "distanceMeters": 3000,
+            "duration": "800s",
         }],
     }
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=payload):
-        metrics, provider = compute_route_leg_metrics(route_stops)
-
-    assert provider == "osrm"
-    assert metrics == [None, None]
+    with patch("app.itineraries.routing_service.get_settings", return_value=SimpleNamespace(GOOGLE_ROUTES_API_KEY="test-key")):
+        with patch("app.itineraries.routing_service.call_google_compute_routes", return_value=payload):
+            with pytest.raises(RoutingUnavailableError):
+                compute_route_leg_metrics(route_stops)
 
 
 def test_emissions_uses_passenger_km_unit_and_excludes_pets_from_human_count():

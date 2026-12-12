@@ -1,5 +1,5 @@
 import logging
-from app.itineraries.schemas import DayRouteResponse, RouteSegment, RouteStop
+from app.itineraries.schemas import DayRouteResponse, RouteGeometry, RouteSegment, RouteStop
 from app.itineraries import repository
 from app.itineraries import routing_service
 from app.itineraries.transport_service import PriorityProfile, evaluate_segment_transport_options
@@ -104,6 +104,8 @@ def build_day_segments(
             user_preferred_mode=selected_mode,
         )
         selected_opt = next((opt for opt in options if opt.mode == selected_mode), options[0] if options else None)
+        rec_opt = next((opt for opt in options if opt.recommendation_type == "best_match"), options[0] if options else None)
+        rec_mode = rec_opt.mode if rec_opt else default_app_mode
         cost_vnd = selected_opt.estimated_cost_vnd if selected_opt else 0.0
         carbon_kg = selected_opt.carbon_kg if selected_opt else 0.0
 
@@ -120,7 +122,7 @@ def build_day_segments(
                 transit_duration_seconds=seg_dur_s,
                 transfer_duration_seconds=0.0,
                 is_intercity=is_intercity,
-                recommended_mode=selected_mode,
+                recommended_mode=rec_mode,
                 selected_mode=selected_mode,
                 coordinates=leg_coords,  # type: ignore[arg-type]
                 status="ok",

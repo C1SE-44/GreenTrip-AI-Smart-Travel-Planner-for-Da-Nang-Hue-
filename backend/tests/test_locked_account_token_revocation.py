@@ -37,7 +37,7 @@ def isolated_revocation_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     monkeypatch.setenv("JWT_ALGORITHM", "HS256")
     monkeypatch.setattr(postgres, "_SQLITE_DB_PATH", db_path)
     monkeypatch.setattr(store, "PATH", tmp_path / "t014_assistant.db")
-    monkeypatch.setattr("app.itineraries.routing_service.fetch_osrm_json", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.itineraries.routing_service.call_google_compute_routes", lambda *args, **kwargs: {"routes": []})
     get_settings.cache_clear()
 
     store.initialize_store()

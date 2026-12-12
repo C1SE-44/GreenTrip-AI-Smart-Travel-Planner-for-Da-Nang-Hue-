@@ -363,18 +363,19 @@ def test_scenario_16_tool_safety_whitelist_unknown_tools(orchestrator):
 # ==============================================================================
 
 def test_scenario_17_resilience_osrm_fallback_to_haversine():
-    """Scenario 17: OSRM timeout / failure falls back to Haversine detour cleanly."""
-    from app.itineraries.routing_service import compute_route_geometry, RouteStop
+    """Scenario 17: Google Routes timeout / failure raises RoutingUnavailableError cleanly instead of fake numbers."""
+    from types import SimpleNamespace
+    from app.itineraries.routing_service import RoutingUnavailableError, compute_route_geometry, RouteStop
+    import httpx
 
-    with patch("httpx.Client.get", side_effect=Exception("OSRM Connection Timeout")):
-        stops = [
-            RouteStop(order=1, poi_id="poi_a", name="A", latitude=16.0544, longitude=108.2022),
-            RouteStop(order=2, poi_id="poi_b", name="B", latitude=16.0748, longitude=108.2240),
-        ]
-        geom, dist, dur, is_fallback, r_type = compute_route_geometry(stops)
-        assert is_fallback is True
-        assert r_type == "fallback"
-        assert dist > 0
+    with patch("app.itineraries.routing_service.get_settings", return_value=SimpleNamespace(GOOGLE_ROUTES_API_KEY="test-key")):
+        with patch("httpx.Client.post", side_effect=httpx.TimeoutException("Google Routes Timeout")):
+            stops = [
+                RouteStop(order=1, poi_id="poi_a", name="A", latitude=16.0544, longitude=108.2022),
+                RouteStop(order=2, poi_id="poi_b", name="B", latitude=16.0748, longitude=108.2240),
+            ]
+            with pytest.raises(RoutingUnavailableError):
+                compute_route_geometry(stops, force_refresh=True)
 
 
 def test_scenario_18_resilience_neo4j_fallback_to_relational():

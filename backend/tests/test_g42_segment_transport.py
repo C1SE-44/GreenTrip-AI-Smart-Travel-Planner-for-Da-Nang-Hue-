@@ -18,9 +18,10 @@ from app.main import app
 @pytest.fixture
 def qa(tmp_path, monkeypatch):
     db = tmp_path / "g42.sqlite3"
-    settings = Settings(APP_ENV="test", DATABASE_URL="", TEST_DATABASE_PATH=str(db), _env_file=None)
+    settings = Settings(APP_ENV="test", DATABASE_URL="", TEST_DATABASE_PATH=str(db), GOOGLE_ROUTES_API_KEY="test-routes-key", _env_file=None)
     monkeypatch.setattr(postgres, "get_settings", lambda: settings)
     monkeypatch.setattr(repository, "get_settings", lambda: settings)
+    monkeypatch.setattr(routing_service, "get_settings", lambda: settings)
     with postgres.get_connection() as conn:
         postgres._ensure_sqlite_tables(conn._conn)
     repository.ensure_itinerary_tables()
@@ -39,13 +40,32 @@ def qa(tmp_path, monkeypatch):
     repository.ensure_itinerary_tables()  # Finish legacy alias normalization before snapshots.
     pois = {f"g42-p{i}": {"name": f"QA {i}", "latitude": 16.06 + i * .01, "longitude": 108.22 + i * .01} for i in range(3)}
     monkeypatch.setattr(repository, "get_poi_by_id", lambda poi_id: pois.get(poi_id))
-    # Never call OSRM, even if a new test forgets to patch the routing provider.
-    monkeypatch.setattr(routing_service, "fetch_osrm_json", lambda *_args, **_kwargs: None)
-    routing_service._ROUTE_CACHE.reset()
+    # Never call live Google Routes API in unit tests.
+    def _mock_google_routes(payload, *_args, **_kwargs):
+        leg_count = len(payload.get("intermediates", [])) + 1
+        return {
+            "routes": [
+                {
+                    "distanceMeters": 1600 * leg_count,
+                    "duration": f"{300 * leg_count}s",
+                    "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+                    "legs": [
+                        {
+                            "distanceMeters": 1600,
+                            "duration": "300s",
+                            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"},
+                        }
+                        for _ in range(leg_count)
+                    ],
+                }
+            ]
+        }
+    monkeypatch.setattr(routing_service, "call_google_compute_routes", _mock_google_routes)
+    routing_service._DEDUP_CACHE.reset()
     headers = {"Authorization": f"Bearer {create_access_token('g42-a')}"}
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, headers, db, pois
-    routing_service._ROUTE_CACHE.reset()
+    routing_service._DEDUP_CACHE.reset()
 
 
 def post(qa, **payload):
@@ -137,22 +157,23 @@ def test_invalid_computed_geometry_never_persists(qa, monkeypatch, geometry):
 
 
 @pytest.mark.parametrize("provider", ["timeout", "exception", "bad-response"])
-def test_existing_labeled_fallback_is_still_allowed(qa, monkeypatch, provider):
-    def fetch(*_args, **_kwargs):
-        if provider == "timeout": raise TimeoutError("provider timed out")
-        if provider == "exception": raise OSError("provider down")
-        return {"code": "NoRoute"}
-    monkeypatch.setattr(routing_service, "fetch_osrm_json", fetch)
+def test_provider_failure_never_writes_fake_modes(qa, monkeypatch, provider):
+    before = snapshot(qa)
+    def fail_google(*_args, **_kwargs):
+        if provider == "timeout": raise routing_service.RoutingUnavailableError("timeout", status_code=504)
+        if provider == "exception": raise routing_service.RoutingUnavailableError("down", status_code=502)
+        return {"routes": []}
+    monkeypatch.setattr(routing_service, "call_google_compute_routes", fail_google)
+    routing_service._DEDUP_CACHE.reset()
     response = post(qa)
-    assert response.status_code == 200, response.text
-    assert response.json()["is_fallback"] is True
-    assert response.json()["routing_provider"] == "fallback"
-    assert modes(qa)["0"] == "taxi_car"
+    assert response.status_code in (422, 502, 504)
+    assert snapshot(qa) == before
 
 
 def test_malformed_provider_response_without_usable_fallback_never_writes(qa, monkeypatch):
-    monkeypatch.setattr(routing_service, "fetch_osrm_json", lambda *_a, **_kw: {
-        "code": "Ok", "routes": [{"geometry": {"coordinates": [[108, 16], [None, None]]}}]})
+    monkeypatch.setattr(routing_service, "call_google_compute_routes", lambda *_a, **_kw: {
+        "routes": [{"distanceMeters": 100, "duration": "10s", "legs": []}]})
+    routing_service._DEDUP_CACHE.reset()
     before = snapshot(qa)
     assert post(qa).status_code == 502
     assert snapshot(qa) == before

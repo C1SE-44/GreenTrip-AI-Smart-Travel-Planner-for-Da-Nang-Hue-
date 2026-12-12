@@ -192,6 +192,10 @@ def test_bug08_unified_intercity_threshold():
         RouteStop(order=1, poi_id="p1", name="P1", latitude=16.068, longitude=108.212),
         RouteStop(order=2, poi_id="p2", name="P2", latitude=16.445, longitude=108.212),
     ]
-    segs, _, _ = build_day_segments(stops_42km, profile="balanced")
+    segs, _, _ = build_day_segments(
+        stops_42km,
+        profile="balanced",
+        legs=[{"distance_meters": 42000.0, "duration_seconds": 3600.0, "coordinates": []}],
+    )
     assert len(segs) == 1
     assert segs[0].is_intercity is True

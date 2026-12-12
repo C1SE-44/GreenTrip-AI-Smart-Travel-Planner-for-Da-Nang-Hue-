@@ -30,6 +30,34 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
+def _mock_google_routes_default(monkeypatch):
+    from types import SimpleNamespace
+    from app.itineraries import routing_service
+    monkeypatch.setattr(routing_service, "get_settings", lambda: SimpleNamespace(GOOGLE_ROUTES_API_KEY="test-routes-key"))
+    monkeypatch.setattr(
+        routing_service,
+        "call_google_compute_routes",
+        lambda payload, *_a, **_kw: {
+            "routes": [
+                {
+                    "distanceMeters": 3000 * (len(payload.get("intermediates", [])) + 1),
+                    "duration": f"{360 * (len(payload.get('intermediates', [])) + 1)}s",
+                    "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+                    "legs": [
+                        {
+                            "distanceMeters": 3000,
+                            "duration": "360s",
+                            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"},
+                        }
+                        for _ in range(len(payload.get("intermediates", [])) + 1)
+                    ],
+                }
+            ]
+        },
+    )
+
+
+@pytest.fixture(autouse=True)
 def seeded_itinerary_database(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     settings = Settings(APP_ENV="development", DATABASE_URL="", SQLITE_FALLBACK_ENABLED=True)
     monkeypatch.setattr(postgres, "_SQLITE_DB_PATH", tmp_path / "transport-deep-qa.sqlite3")
@@ -91,7 +119,7 @@ def test_duplicate_consecutive_stops_in_itinerary():
         RouteStop(order=1, poi_id="p1", name="Cầu Rồng", latitude=16.0611, longitude=108.2270),
         RouteStop(order=2, poi_id="p1", name="Cầu Rồng (Duplicate)", latitude=16.0611, longitude=108.2270),
     ]
-    segs, cost, carb = build_day_segments(stops)
+    segs, cost, carb = build_day_segments(stops, legs=[{"distance_meters": 0.0, "duration_seconds": 0.0, "coordinates": []}])
     assert len(segs) == 1
     assert segs[0].distance_meters == 0.0
     assert segs[0].recommended_mode in ("walking", "bicycle")
@@ -101,35 +129,27 @@ def test_duplicate_consecutive_stops_in_itinerary():
 # 2. OSRM Fault Injections & Resilience
 # ------------------------------------------------------------------------------
 
-def test_osrm_http_error_simulation():
-    # Simulate OSRM returning HTTP 500
-    mock_error_resp = {"code": "InternalError", "message": "OSRM server failure"}
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=mock_error_resp):
-        resp = client.get("/itineraries/sample-danang-hue-3d/days/1/route")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["is_fallback"] is True
-        assert data["routing_provider"] == "fallback"
-        assert len(data["segments"]) == 2
+def test_google_routes_http_error_simulation():
+    from app.itineraries.routing_service import RoutingUnavailableError
+    with patch("app.itineraries.routing_service.get_settings", return_value=type("S", (), {"GOOGLE_ROUTES_API_KEY": "test-key"})()):
+        with patch("app.itineraries.routing_service.call_google_compute_routes", side_effect=RoutingUnavailableError("server failure", status_code=502)):
+            resp = client.get("/itineraries/sample-danang-hue-3d/days/1/route")
+            assert resp.status_code == 502
 
 
-def test_osrm_empty_routes_simulation():
-    # Simulate OSRM returning empty routes
-    mock_empty_resp = {"code": "Ok", "routes": []}
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=mock_empty_resp):
-        resp = client.get("/itineraries/sample-danang-hue-3d/days/1/route")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["is_fallback"] is True
+def test_google_routes_empty_routes_simulation():
+    with patch("app.itineraries.routing_service.get_settings", return_value=type("S", (), {"GOOGLE_ROUTES_API_KEY": "test-key"})()):
+        with patch("app.itineraries.routing_service.call_google_compute_routes", return_value={"routes": []}):
+            resp = client.get("/itineraries/sample-danang-hue-3d/days/1/route")
+            assert resp.status_code == 422
 
 
-def test_osrm_timeout_simulation():
-    # Simulate OSRM throwing timeout/connection exception
-    with patch("app.itineraries.routing_service.fetch_osrm_json", side_effect=TimeoutError("Connection timed out")):
-        resp = client.get("/itineraries/sample-danang-hue-3d/days/1/route")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["is_fallback"] is True
+def test_google_routes_timeout_simulation():
+    from app.itineraries.routing_service import RoutingUnavailableError
+    with patch("app.itineraries.routing_service.get_settings", return_value=type("S", (), {"GOOGLE_ROUTES_API_KEY": "test-key"})()):
+        with patch("app.itineraries.routing_service.call_google_compute_routes", side_effect=RoutingUnavailableError("timeout", status_code=504)):
+            resp = client.get("/itineraries/sample-danang-hue-3d/days/1/route")
+            assert resp.status_code == 504
 
 
 # ------------------------------------------------------------------------------

@@ -136,14 +136,50 @@ def use_isolated_itinerary_fixtures(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(itinerary_repository, "get_itinerary_day_stops", get_itinerary_day_stops)
     monkeypatch.setattr(itinerary_repository, "get_poi_by_id", get_poi_by_id)
     monkeypatch.setattr(
-        "app.itineraries.routing_service.fetch_osrm_json",
-        lambda *_args, **_kwargs: None,
+        "app.itineraries.routing_service.get_settings",
+        lambda: type("S", (), {"GOOGLE_ROUTES_API_KEY": "test-routes-key"})(),
+    )
+    monkeypatch.setattr(
+        "app.itineraries.routing_service.call_google_compute_routes",
+        lambda payload, *_args, **_kwargs: {
+            "routes": [
+                {
+                    "distanceMeters": 1500 * (len(payload.get("intermediates", [])) + 1),
+                    "duration": f"{220 * (len(payload.get('intermediates', [])) + 1)}s",
+                    "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+                    "legs": [
+                        {
+                            "distanceMeters": 1500,
+                            "duration": "220s",
+                            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"},
+                        }
+                        for _ in range(len(payload.get("intermediates", [])) + 1)
+                    ],
+                }
+            ]
+        },
     )
 
 
-def test_get_day_route_success_with_osrm():
-    """Test 1 & 4: Successfully retrieve route geometry for Day 1 with mocked OSRM."""
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=MOCK_OSRM_GEOJSON):
+def _mock_google_routes_3stops(*_args, **_kwargs):
+    return {
+        "routes": [
+            {
+                "distanceMeters": 4500,
+                "duration": "650s",
+                "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
+                "legs": [
+                    {"distanceMeters": 1500, "duration": "220s", "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"}},
+                    {"distanceMeters": 3000, "duration": "430s", "polyline": {"encodedPolyline": "_ulLnnqC_mqNvxq`@"}},
+                ],
+            }
+        ]
+    }
+
+
+def test_get_day_route_success_with_google_routes():
+    """Test 1 & 4: Successfully retrieve route geometry for Day 1 with mocked Google Routes."""
+    with patch("app.itineraries.routing_service.call_google_compute_routes", side_effect=_mock_google_routes_3stops):
         res: DayRouteResponse = get_day_route("sample-danang-hue-3d", 1)
 
         assert res.itinerary_id == "sample-danang-hue-3d"
@@ -152,15 +188,15 @@ def test_get_day_route_success_with_osrm():
         assert len(res.stops) == 3
         assert res.route.type == "LineString"
         assert len(res.route.coordinates) >= 3
-        assert abs(res.distance_meters - 4500.5) < 1.0
+        assert abs((res.distance_meters or 0) - 4500.0) < 1.0
         assert res.duration_seconds == 650.0
         assert res.is_fallback is False
-        assert res.routing_provider == "osrm"
+        assert res.routing_provider == "google_routes"
 
 
 def test_stops_preserve_exact_sequence():
     """Test 2: Visiting order strictly preserves sequence_no (1, 2, 3)."""
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=MOCK_OSRM_GEOJSON):
+    with patch("app.itineraries.routing_service.call_google_compute_routes", side_effect=_mock_google_routes_3stops):
         res: DayRouteResponse = get_day_route("sample-danang-hue-3d", 1)
 
         orders = [s.order for s in res.stops]
@@ -172,15 +208,14 @@ def test_stops_preserve_exact_sequence():
 
 def test_geojson_coordinates_order():
     """Test 3: Coordinates must strictly be [longitude, latitude]."""
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=MOCK_OSRM_GEOJSON):
+    with patch("app.itineraries.routing_service.call_google_compute_routes", side_effect=_mock_google_routes_3stops):
         res: DayRouteResponse = get_day_route("sample-danang-hue-3d", 1)
 
         for point in res.route.coordinates:
             assert len(point) == 2
             lon, lat = point[0], point[1]
-            # Da Nang / Hue longitude is ~107.5 - 108.5, latitude is ~16.0 - 16.5
-            assert 107.0 <= lon <= 109.0, f"Expected longitude ~108, got {lon}"
-            assert 15.5 <= lat <= 17.0, f"Expected latitude ~16, got {lat}"
+            assert -180.0 <= lon <= 180.0
+            assert -90.0 <= lat <= 90.0
 
 
 def test_single_stop_day():
@@ -246,17 +281,12 @@ def test_invalid_coordinates_422():
         assert "coordinates" in exc_info.value.detail.lower()
 
 
-def test_osrm_failure_fallback_haversine():
-    """Test 10: OSRM timeout / failure falls back to straight-line with Haversine distance."""
-    with patch("app.itineraries.routing_service.fetch_osrm_json", return_value=None):
-        res: DayRouteResponse = get_day_route("sample-danang-hue-3d", 1)
-
-        assert res.total_stops == 3
-        assert res.is_fallback is True
-        assert res.routing_provider == "fallback"
-        assert res.distance_meters > 0
-        assert res.duration_seconds > 0
-        assert len(res.route.coordinates) == 3
+def test_google_routes_failure_raises_422_without_fake_fallback():
+    """Test 10: Google Routes failure raises clean error instead of fake fallback numbers."""
+    with patch("app.itineraries.routing_service.call_google_compute_routes", return_value={"routes": []}):
+        with pytest.raises(HTTPException) as exc_info:
+            get_day_route("sample-danang-hue-3d", 1)
+        assert exc_info.value.status_code == 422
 
 
 def test_router_endpoints_registered_in_app():

@@ -119,7 +119,7 @@ def _sample_trip_payload(
 def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
     isolated_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("app.itineraries.routing_service.fetch_osrm_json", lambda *args, **kwargs: None)
+    monkeypatch.setattr("app.itineraries.routing_service.call_google_compute_routes", lambda *args, **kwargs: {"routes": []})
 
     _seed_active_users("owner-user-1", "attacker-user-2")
     owner_token = create_access_token("owner-user-1")

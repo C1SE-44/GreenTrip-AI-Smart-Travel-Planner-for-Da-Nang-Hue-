@@ -2,6 +2,7 @@ import PlannerSwitch from './PlannerSwitch';
 import { useEffect, useRef } from 'react';
 import { Calendar as CalendarIcon, Minus, Plus, X } from 'lucide-react';
 import DateRangeCalendar from './DateRangeCalendar';
+import { calendarDaysInclusive, currentYearMonthValue, formatFlexibleMonthLabel } from '@/utils/tripDates';
 
 /** Parameter dialogs keep keyboard focus inside and return it to the opening control. */
 function useParameterDialog(onClose: () => void) {
@@ -128,10 +129,12 @@ export function TripWhereModal({
 }
 
 const THREE_MONTHS_LIST = [0, 1, 2].map((offset) => {
-  const d = new Date();
-  d.setDate(1);
-  d.setMonth(d.getMonth() + offset);
-  return { id: `m${offset + 1}`, label: `Tháng ${d.getMonth() + 1}` };
+  const value = currentYearMonthValue(new Date(), offset);
+  return {
+    id: `m${offset + 1}`,
+    value,
+    label: formatFlexibleMonthLabel(value) || value,
+  };
 });
 
 interface TripWhenModalProps {
@@ -145,6 +148,7 @@ interface TripWhenModalProps {
   onChangeFlexibleDays: (days: number) => void;
   selectedMonth: string;
   onChangeSelectedMonth: (month: string) => void;
+  errorMessage?: string | null;
   onClose: () => void;
   onSave: () => void;
 }
@@ -160,6 +164,7 @@ export function TripWhenModal({
   onChangeFlexibleDays,
   selectedMonth,
   onChangeSelectedMonth,
+  errorMessage,
   onClose,
   onSave,
 }: TripWhenModalProps) {
@@ -215,8 +220,12 @@ export function TripWhenModal({
               onChangeRangeStart(s);
               onChangeRangeEnd(e);
               if (s && e) {
-                const diffDays = Math.round((e.getTime() - s.getTime()) / 86400000) + 1;
-                onChangeFlexibleDays(Math.min(14, Math.max(1, diffDays)));
+                const diffDays = calendarDaysInclusive(s, e);
+                if (diffDays >= 1 && diffDays <= 31) {
+                  onChangeFlexibleDays(diffDays);
+                }
+              } else if (s && !e) {
+                onChangeFlexibleDays(1);
               }
             }}
             onClear={() => {
@@ -248,7 +257,7 @@ export function TripWhenModal({
                 </div>
                 <button
                   type="button"
-                  onClick={() => onChangeFlexibleDays(Math.min(14, flexibleDays + 1))}
+                  onClick={() => onChangeFlexibleDays(Math.min(31, flexibleDays + 1))}
                   className="w-9 h-9 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition cursor-pointer text-gray-700"
                 >
                   <Plus size={15} />
@@ -262,13 +271,14 @@ export function TripWhenModal({
               </div>
               <div className="flex justify-center gap-3.5">
                 {THREE_MONTHS_LIST.map((m) => {
-                  const isSelected = selectedMonth === m.label;
+                  const legacyLabel = `Tháng ${Number(m.value.slice(5, 7))}`;
+                  const isSelected = selectedMonth === m.value || selectedMonth === legacyLabel || selectedMonth === m.label;
                   return (
                     <button
                       key={m.id}
                       type="button"
-                      onClick={() => onChangeSelectedMonth(m.label)}
-                      className={`w-[110px] h-[105px] border rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-all ${
+                      onClick={() => onChangeSelectedMonth(m.value)}
+                      className={`w-[122px] h-[105px] px-2 border rounded-2xl flex flex-col items-center justify-center cursor-pointer transition-all ${
                         isSelected
                           ? 'border-black bg-gray-50 ring-1 ring-black shadow-xs'
                           : 'border-gray-200 hover:border-gray-400 bg-white'
@@ -294,6 +304,12 @@ export function TripWhenModal({
               </button>
             </div>
           </div>
+        )}
+
+        {errorMessage && (
+          <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
+            {errorMessage}
+          </p>
         )}
       </div>
     </div>

@@ -47,11 +47,12 @@ import {
   requiresFeasibilityConfirmation,
   type FeasibilityResult,
 } from '@/utils/tripFeasibility';
-import { saveTripWorkspace } from '@/services/tripWorkspace';
+import { computeToggledTripPlaces, getTripIdeaIds } from '@/components/planner/tripIdeaSelection';
 import {
   buildItineraryFromOutline,
   clearLocalTripCaches,
   recordSyncedTripUpdatedAt,
+  sameItineraryContent,
   saveTripItineraryWithStatus,
   claimGuestTrip,
   type TripItinerary,
@@ -70,7 +71,8 @@ import MobileNotchedTabBar from '@/components/layout/MobileNotchedTabBar';
 import { AppPillButton, AppSectionHeader } from '@/components/ui';
 import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, getAccessToken, type UserProfile } from '@/services/auth';
-import { deleteMyTrip, getMyTrips, updateMyTrip } from '@/services/tripService';
+import { deleteMyTrip, getMyTrips, updateMyTrip, type UpdateMyTripPayload } from '@/services/tripService';
+import { canonicalIsoDate } from '@/utils/tripDates';
 import {
   extractTripMetadata,
   loadAccountTrips,
@@ -213,7 +215,7 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     setHoveredPoiId(id);
   }, []);
   const addedTrips = useMemo(
-    () => new Set(userTrips.flatMap((trip) => [...(trip.savedPlaces ?? []), ...(trip.ideas ?? [])])),
+    () => new Set(userTrips.flatMap((trip) => getTripIdeaIds(trip))),
     [userTrips],
   );
 
@@ -307,38 +309,31 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
 
   const commitTripPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => {
     if (poiIds.length === 0) return;
-    let updatedTripForWorkspace: UserTrip | null = null;
-    const updateTripPlaces = (trip: UserTrip): UserTrip => {
-      const resolvePoiId = (value: string) => allPois.find((poi) =>
-        poi.id === value || poi.name.toLocaleLowerCase('vi-VN') === value.toLocaleLowerCase('vi-VN')
-      )?.id || value;
-      const savedPlaces = new Set((trip.savedPlaces ?? []).map(resolvePoiId));
-      const ideas = new Set((trip.ideas ?? []).map(resolvePoiId));
-      poiIds.map(resolvePoiId).forEach((poiId) => {
-        if (allPlacesAlreadySaved) {
-          savedPlaces.delete(poiId);
-          ideas.delete(poiId);
-        } else {
-          savedPlaces.add(poiId);
-          ideas.add(poiId);
-        }
-      });
-      const next: UserTrip = {
-        ...trip,
-        savedPlaces: Array.from(savedPlaces),
-        ideas: Array.from(ideas),
-      };
-      updatedTripForWorkspace = next;
-      return next;
+    const previousTrip = selectedTripForDetails?.id === tripId
+      ? selectedTripForDetails
+      : activeOverviewTrip?.id === tripId
+        ? activeOverviewTrip
+        : userTrips.find((item) => item.id === tripId);
+    if (!previousTrip) return;
+
+    const resolvePoiId = (value: string) => allPois.find((poi) =>
+      poi.id === value || poi.name.toLocaleLowerCase('vi-VN') === value.toLocaleLowerCase('vi-VN')
+    )?.id || value;
+    const { ideas, savedPlaces } = computeToggledTripPlaces(previousTrip, poiIds, allPlacesAlreadySaved, resolvePoiId);
+    const nextTrip: UserTrip = { ...previousTrip, ideas, savedPlaces };
+
+    const applyTripSnapshot = (snapshot: UserTrip) => {
+      setUserTrips((prev) => prev.map((trip) => (trip.id === tripId ? snapshot : trip)));
+      setActiveOverviewTrip((current) => (current?.id === tripId ? snapshot : current));
+      setSelectedTripForDetails((current) => (current?.id === tripId ? snapshot : current));
     };
 
-    setUserTrips((prev) => prev.map((trip) => trip.id === tripId ? updateTripPlaces(trip) : trip));
-    setActiveOverviewTrip((current) => current?.id === tripId ? updateTripPlaces(current) : current);
-    setSelectedTripForDetails((current) => current?.id === tripId ? updateTripPlaces(current) : current);
-    if (updatedTripForWorkspace) {
-      const trip: UserTrip = updatedTripForWorkspace;
-      void saveTripWorkspace(trip);
-    }
+    applyTripSnapshot(nextTrip);
+    void persistPlannerTripMetadata(nextTrip, { previousTripOverride: previousTrip }).catch((err) => {
+      applyTripSnapshot(previousTrip);
+      const apiErr = err as { detail?: string; message?: string };
+      setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được địa điểm vào chuyến đi. Vui lòng thử lại.');
+    });
   };
 
   const toggleTripSavedPlaces = (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean): boolean => {
@@ -350,7 +345,7 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     const targetTrip = userTrips.find((item) => item.id === tripId);
     if (targetTrip) {
       try {
-        const beforeIds = Array.from(new Set(targetTrip.ideas ?? targetTrip.savedPlaces ?? []));
+        const beforeIds = Array.from(new Set(getTripIdeaIds(targetTrip)));
         const afterIds = Array.from(new Set([...beforeIds, ...poiIds]));
         const before = evaluateTripFeasibility(targetTrip, beforeIds, allPois, []);
         const after = evaluateTripFeasibility(targetTrip, afterIds, allPois, []);
@@ -1294,31 +1289,44 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
   const plannerTrip = selectedTripForDetails || activeOverviewTrip;
   const persistPlannerTripMetadata = useCallback(async (
     updatedTrip: UserTrip,
-    options?: { itineraryAlreadySaved?: boolean },
+    options?: { itineraryAlreadySaved?: boolean; previousTripOverride?: UserTrip },
   ) => {
-    const previousTrip = selectedTripForDetails?.id === updatedTrip.id
-      ? selectedTripForDetails
-      : activeOverviewTrip?.id === updatedTrip.id
-        ? activeOverviewTrip
-        : userTrips.find((item) => item.id === updatedTrip.id);
+    const previousTrip = options?.previousTripOverride ?? (
+      selectedTripForDetails?.id === updatedTrip.id
+        ? selectedTripForDetails
+        : activeOverviewTrip?.id === updatedTrip.id
+          ? activeOverviewTrip
+          : userTrips.find((item) => item.id === updatedTrip.id)
+    );
 
     if (currentUser && !updatedTrip.id.startsWith('sample-') && !options?.itineraryAlreadySaved) {
-      const payload: {
-        title?: string;
-        destination?: string;
-        start_date?: string;
-        metadata?: Record<string, unknown>;
-        expected_updated_at?: string;
-      } = {};
+      const payload: UpdateMyTripPayload = {};
       if (previousTrip?.title !== updatedTrip.title) payload.title = updatedTrip.title;
       if (previousTrip?.destination !== updatedTrip.destination) payload.destination = updatedTrip.destination;
-      if (previousTrip?.startDate !== updatedTrip.startDate && /^\d{4}-\d{2}-\d{2}$/.test(updatedTrip.startDate || '')) {
-        payload.start_date = updatedTrip.startDate;
+      const prevIsoStart = canonicalIsoDate(previousTrip?.startDate);
+      const nextIsoStart = canonicalIsoDate(updatedTrip.startDate);
+      if (updatedTrip.dateMode === 'flex' && (prevIsoStart || previousTrip?.dateMode === 'dates')) {
+        payload.start_date = null;
+      } else if (prevIsoStart !== nextIsoStart && nextIsoStart) {
+        payload.start_date = nextIsoStart;
+      }
+      if (
+        typeof updatedTrip.daysCount === 'number' &&
+        Number.isInteger(updatedTrip.daysCount) &&
+        updatedTrip.daysCount >= 1 &&
+        updatedTrip.daysCount <= 31 &&
+        previousTrip?.daysCount !== updatedTrip.daysCount
+      ) {
+        payload.days_count = updatedTrip.daysCount;
       }
       const nextMetadata = extractTripMetadata(updatedTrip);
       const prevMetadata = previousTrip ? extractTripMetadata(previousTrip) : {};
-      if (JSON.stringify(nextMetadata) !== JSON.stringify(prevMetadata) || Object.keys(payload).length > 0) {
-        payload.metadata = nextMetadata;
+      const { transportPlan: _nextTransport, ...nextPgMetadata } = nextMetadata;
+      const { transportPlan: _prevTransport, ...prevPgMetadata } = prevMetadata;
+      void _nextTransport;
+      void _prevTransport;
+      if (JSON.stringify(nextPgMetadata) !== JSON.stringify(prevPgMetadata) || Object.keys(payload).length > 0) {
+        payload.metadata = nextPgMetadata;
       }
       if (Object.keys(payload).length > 0) {
         const updated = await updateMyTrip(updatedTrip.id, payload);
@@ -1330,6 +1338,34 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
     setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? updatedTrip : item));
   }, [activeOverviewTrip, currentUser, selectedTripForDetails, userTrips]);
+  const handlePlannerTripUpdate = useCallback((updatedTrip: UserTrip) => {
+    const previousTrip = selectedTripForDetails?.id === updatedTrip.id
+      ? selectedTripForDetails
+      : activeOverviewTrip?.id === updatedTrip.id
+        ? activeOverviewTrip
+        : userTrips.find((item) => item.id === updatedTrip.id);
+    setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? updatedTrip : current);
+    setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? updatedTrip : current);
+    setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? updatedTrip : item));
+    void persistPlannerTripMetadata(updatedTrip, { previousTripOverride: previousTrip }).catch((err) => {
+      if (previousTrip) {
+        setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? previousTrip : current);
+        setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? previousTrip : current);
+        setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? previousTrip : item));
+      }
+      const apiErr = err as { detail?: string; message?: string };
+      setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được thay đổi chuyến đi lên tài khoản. Vui lòng thử lại.');
+    });
+  }, [activeOverviewTrip, persistPlannerTripMetadata, selectedTripForDetails, userTrips]);
+  const handlePlannerPlanChange = useCallback((nextPlan: TripItinerary) => {
+    setTripCopilotPlan((current) => {
+      if (!current || current.trip_id !== nextPlan.trip_id) return current;
+      if (current === nextPlan || (sameItineraryContent(current, nextPlan) && current.updated_at === nextPlan.updated_at)) {
+        return current;
+      }
+      return nextPlan;
+    });
+  }, []);
   const handleExternalCopilotPlanConsumed = useCallback((plan: TripItinerary) => {
     setTripCopilotPlanUpdate((current) => current?.plan === plan ? null : current);
   }, []);
@@ -1707,6 +1743,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                 activeTab={activeTripSubTab}
                 externalCopilotPlan={tripCopilotPlanUpdate?.tripId === plannerTrip.id ? tripCopilotPlanUpdate.plan : null}
                 onExternalCopilotPlanConsumed={handleExternalCopilotPlanConsumed}
+                onPlanChange={handlePlannerPlanChange}
                 onOpenCopilot={(currentPlan) => {
                   setTripCopilotPlan(currentPlan);
                   setIsTripCopilotOpen(true);
@@ -1725,11 +1762,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                       setTripCopilotPlanUpdate({ version: Date.now(), tripId: plannerTrip.id, plan: updatedPlan });
                     }}
                     onBack={closeInlineCopilot}
-                    onUpdateTrip={(updatedTrip) => {
-                      setSelectedTripForDetails(updatedTrip);
-                      setActiveOverviewTrip(updatedTrip);
-                      setUserTrips((prev) => prev.map((item) => (item.id === updatedTrip.id ? updatedTrip : item)));
-                    }}
+                    onUpdateTrip={(updatedTrip) => handlePlannerTripUpdate(updatedTrip)}
                   /></Suspense>
                 )}
                 onBack={handleOpenTripsView}
@@ -1753,11 +1786,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                     navigate(buildPlannerHref(target.id, tab), { replace: true });
                   }
                 }}
-                onUpdateTrip={(updatedTrip) => {
-                  setSelectedTripForDetails(updatedTrip);
-                  setActiveOverviewTrip(updatedTrip);
-                  setUserTrips((prev) => prev.map((t) => (t.id === updatedTrip.id ? updatedTrip : t)));
-                }}
+                onUpdateTrip={(updatedTrip) => handlePlannerTripUpdate(updatedTrip)}
                 onPersistTripMetadata={persistPlannerTripMetadata}
               />
               </Suspense>
@@ -1794,11 +1823,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                         setTripCopilotPlanUpdate({ version: Date.now(), tripId: plannerTrip.id, plan });
                       }}
                       onBack={() => setIsTripCopilotOpen(false)}
-                      onUpdateTrip={(updatedTrip) => {
-                        setSelectedTripForDetails(updatedTrip);
-                        setActiveOverviewTrip(updatedTrip);
-                        setUserTrips((prev) => prev.map((item) => (item.id === updatedTrip.id ? updatedTrip : item)));
-                      }}
+                      onUpdateTrip={(updatedTrip) => handlePlannerTripUpdate(updatedTrip)}
                     /></Suspense>
                     </div>
                   </div>
@@ -1822,10 +1847,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                 setActiveTripSubTab(tab);
                 setSelectedTripForDetails(activeOverviewTrip);
               }}
-              onUpdateTrip={(updatedTrip) => {
-                setActiveOverviewTrip(updatedTrip);
-                setUserTrips((prev) => prev.map((t) => (t.id === updatedTrip.id ? updatedTrip : t)));
-              }}
+              onUpdateTrip={(updatedTrip) => handlePlannerTripUpdate(updatedTrip)}
             /></Suspense>
           ) : null
         ) : (

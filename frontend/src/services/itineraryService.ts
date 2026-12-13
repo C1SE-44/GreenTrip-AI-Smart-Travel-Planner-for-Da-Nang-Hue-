@@ -51,7 +51,7 @@ function evaluateStopLocalAuthentic(
   return { isLocalAuthentic, isCraftVillage, badgeLabel };
 }
 import type { UserTrip } from '@/pages/ExplorePage';
-import { dateAt, tripStartDate, vietnamNow } from '@/utils/tripDates';
+import { canonicalIsoDate, dateAt, vietnamNow } from '@/utils/tripDates';
 import { extractTripMetadata, guestClaimOwnerKey } from '@/utils/accountTrips';
 
 export interface RouteStop {
@@ -573,7 +573,7 @@ export interface TripItinerary {
 
 export function createEmptyItinerary(trip: UserTrip): TripItinerary {
   const count = Math.max(1, Math.min(31, trip.daysCount || 1));
-  const start = tripStartDate(trip.startDate);
+  const start = canonicalIsoDate(trip.startDate);
   return {
     trip_id: trip.id,
     title: trip.title,
@@ -1248,8 +1248,8 @@ export function scheduleError(next: TripItinerary, previous?: TripItinerary | nu
     )
   );
   const now = vietnamNow();
-  const prevStart = tripStartDate(previous?.start_date);
-  const nextStart = tripStartDate(next.start_date);
+  const prevStart = canonicalIsoDate(previous?.start_date);
+  const nextStart = canonicalIsoDate(next.start_date);
   const isTripShiftForward = Boolean(
     previous &&
       nextStart &&
@@ -1764,7 +1764,7 @@ export function normalizeSequence(days: ItineraryDay[]): ItineraryDay[] {
 
 export function alignItineraryToTrip(itinerary: TripItinerary, trip: UserTrip): { itinerary: TripItinerary; changed: boolean; warning: string } {
   const requestedDays = Math.max(1, Math.min(31, trip.daysCount || itinerary.days_count));
-  const nextStart = tripStartDate(trip.startDate);
+  const nextStart = canonicalIsoDate(trip.startDate);
   const days = [...itinerary.days].sort((a, b) => a.day_number - b.day_number);
   let warning = '';
   let changed =
@@ -3231,14 +3231,14 @@ export function computeTripBudgetSummary(
   }
 
   totalCost = Math.round(totalCost);
-  if (maxBudget != null && Number.isFinite(maxBudget) && maxBudget > 0) {
+  if (maxBudget != null && Number.isFinite(maxBudget) && maxBudget >= 0) {
     const cleanMax = Math.round(maxBudget);
     return {
       totalCost,
       maxBudget: cleanMax,
       remaining: cleanMax - totalCost,
       isOverBudget: totalCost > cleanMax,
-      percentUsed: Math.round((totalCost / cleanMax) * 100),
+      percentUsed: cleanMax > 0 ? Math.round((totalCost / cleanMax) * 100) : totalCost > 0 ? 100 : 0,
     };
   }
 

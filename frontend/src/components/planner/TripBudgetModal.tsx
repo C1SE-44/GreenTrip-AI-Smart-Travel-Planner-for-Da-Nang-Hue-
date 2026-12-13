@@ -1,9 +1,11 @@
 import type React from 'react';
+import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   ACTIVITIES_BUDGET_OPTIONS,
   DINING_BUDGET_OPTIONS,
   LODGING_BUDGET_OPTIONS,
+  parseOptionalTripTotalBudget,
   type CategoryBudgets,
 } from './tripOverviewConstants';
 
@@ -12,6 +14,7 @@ interface TripBudgetModalProps {
   onChangeCategoryBudgets: React.Dispatch<React.SetStateAction<CategoryBudgets>>;
   totalBudget?: number | null;
   onChangeTotalBudget?: (value: number | null) => void;
+  errorMessage?: string | null;
   onClose: () => void;
   onSave: () => void;
 }
@@ -21,9 +24,39 @@ export default function TripBudgetModal({
   onChangeCategoryBudgets,
   totalBudget,
   onChangeTotalBudget,
+  errorMessage,
   onClose,
   onSave,
 }: TripBudgetModalProps) {
+  const [totalBudgetText, setTotalBudgetText] = useState<string>(() =>
+    totalBudget != null && Number.isFinite(totalBudget) ? String(totalBudget) : '',
+  );
+  const [totalBudgetError, setTotalBudgetError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTotalBudgetText(totalBudget != null && Number.isFinite(totalBudget) ? String(totalBudget) : '');
+    setTotalBudgetError(null);
+  }, [totalBudget]);
+
+  const handleTotalBudgetChange = (raw: string) => {
+    setTotalBudgetText(raw);
+    const parsed = parseOptionalTripTotalBudget(raw);
+    setTotalBudgetError(parsed.error);
+    if (!parsed.error) {
+      onChangeTotalBudget?.(parsed.value);
+    }
+  };
+
+  const handleSaveClick = () => {
+    if (onChangeTotalBudget) {
+      const parsed = parseOptionalTripTotalBudget(totalBudgetText);
+      if (parsed.error) {
+        setTotalBudgetError(parsed.error);
+        return;
+      }
+    }
+    onSave();
+  };
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
@@ -178,34 +211,42 @@ export default function TripBudgetModal({
         {onChangeTotalBudget && (
           <div className="mb-5 rounded-2xl border border-gray-200/70 bg-gray-50/80 p-3.5">
             <label htmlFor="planner-total-budget" className="mb-2 block text-[13px] font-bold text-gray-900">
-              Tổng ngân sách (VNĐ - tùy chọn)
+              Tổng ngân sách cả nhóm (B_max, VNĐ - tùy chọn)
             </label>
             <input
               id="planner-total-budget"
-              type="number"
-              min={0}
-              step={500000}
-              placeholder="Ví dụ: 10400000"
-              value={totalBudget ?? ''}
-              onChange={(event) => {
-                const value = Number.parseInt(event.target.value, 10);
-                onChangeTotalBudget(Number.isFinite(value) && value > 0 ? value : null);
-              }}
+              type="text"
+              inputMode="numeric"
+              placeholder="Ví dụ: 10400000 (hoặc 0 nếu chuyến đi miễn phí)"
+              value={totalBudgetText}
+              onChange={(event) => handleTotalBudgetChange(event.target.value)}
               className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-[13.5px] text-gray-900 focus:border-black focus:outline-none"
             />
+            {(totalBudgetError || errorMessage) && (
+              <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700">
+                {totalBudgetError || errorMessage}
+              </p>
+            )}
           </div>
         )}
 
+        {!onChangeTotalBudget && errorMessage && (
+          <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
+            {errorMessage}
+          </p>
+        )}
+
         <div className="p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl text-xs text-amber-900 leading-relaxed mb-5">
-          <strong>Cơ chế tính minh bạch:</strong> Tổng dự trù trên thanh lịch trình tính cho toàn bộ số khách, gồm vé tham quan và ăn uống tại các điểm dừng; chưa gồm lưu trú và vé xe/tàu liên tỉnh. Gợi ý Nhà hàng dùng ngân sách Ăn uống; gợi ý Di tích &amp; Cảnh quan dùng ngân sách Hoạt động.
+          <strong>Cơ chế tính minh bạch:</strong> Tổng ngân sách (B_max) tính theo mức trần cả nhóm (VNĐ). Phần dự trù trên thanh lịch trình hiện gồm vé tham quan và ăn uống tại các điểm dừng; chưa gồm lưu trú và vé xe/tàu liên tỉnh nếu chưa nhập. Gợi ý Nhà hàng dùng mức Ăn uống; Di tích &amp; Cảnh quan dùng mức Hoạt động.
         </div>
 
         {/* Nút Cập nhật góc dưới bên phải */}
         <div className="flex justify-end pt-1">
           <button
             type="button"
-            onClick={onSave}
-            className="px-8 py-2.5 bg-black text-white font-bold text-[13.5px] rounded-full hover:bg-neutral-800 transition active:scale-95 cursor-pointer shadow-xs"
+            onClick={handleSaveClick}
+            disabled={Boolean(totalBudgetError)}
+            className="px-8 py-2.5 bg-black text-white font-bold text-[13.5px] rounded-full hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition active:scale-95 cursor-pointer shadow-xs"
           >
             Cập nhật ngân sách
           </button>

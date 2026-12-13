@@ -93,6 +93,7 @@ def test_development_sqlite_requires_explicit_opt_in(monkeypatch, tmp_path: Path
         postgres,
         "get_settings",
         lambda: Settings(
+            _env_file=None,
             APP_ENV="development",
             SQLITE_FALLBACK_ENABLED=False,
             SQLITE_DATABASE_PATH=str(database_path),
@@ -107,6 +108,7 @@ def test_development_sqlite_requires_explicit_opt_in(monkeypatch, tmp_path: Path
         postgres,
         "get_settings",
         lambda: Settings(
+            _env_file=None,
             APP_ENV="development",
             SQLITE_FALLBACK_ENABLED=True,
             SQLITE_DATABASE_PATH=str(database_path),

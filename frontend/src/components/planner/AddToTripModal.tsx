@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, MapPin, Plus } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import type { UserTrip } from '@/pages/ExplorePage';
+import { getTripIdeaIds } from './tripIdeaSelection';
 
 export interface AddToTripModalProps {
   isOpen: boolean;
@@ -77,7 +78,7 @@ export default function AddToTripModal({
       ) : (
         <ul className="divide-y divide-neutral-200">
           {trips.map((trip) => {
-            const savedPlaces = new Set(trip.savedPlaces ?? []);
+            const savedPlaces = new Set(getTripIdeaIds(trip));
             const savedCount = poiIds.filter((id) => savedPlaces.has(id)).length;
             const isAdded = savedCount === placeCount;
             const isPartiallyAdded = savedCount > 0 && !isAdded;

@@ -1770,7 +1770,7 @@ export default function PoiMap({
         {/* Retain a small tile margin after pans without holding twelve offscreen rows. */}
         <TileLayer
           url={DEFAULT_POI_TILE_PROVIDER.url}
-          subdomains={DEFAULT_POI_TILE_PROVIDER.subdomains}
+          {...(DEFAULT_POI_TILE_PROVIDER.subdomains ? { subdomains: DEFAULT_POI_TILE_PROVIDER.subdomains } : {})}
           attribution={DEFAULT_POI_TILE_PROVIDER.attribution}
           keepBuffer={DEFAULT_POI_TILE_PROVIDER.keepBuffer}
           updateWhenIdle={DEFAULT_POI_TILE_PROVIDER.updateWhenIdle}

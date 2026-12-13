@@ -52,6 +52,7 @@ import {
   type RecommendedPoiRecord,
 } from '@/services/recommendations';
 import {
+  getTripIdeaIds,
   uniqueTripRecommendationPois,
   updateTripIdeaIds,
   type TripIdeaSelectionAction,
@@ -100,7 +101,6 @@ import {
   minutesFromTime,
   findRestSlot,
   insertRestInOrder,
-  updateDateRangeWithDays,
   getRoutePositionsForStops,
   calculateStopsPathKm,
   getRouteCoordinateCoverage,
@@ -138,7 +138,6 @@ import {
   getPoiImage,
   getPoiVisitDurationMinutes,
   displayDateVi,
-  formatTripDateRange,
 } from './tripItineraryUtils';
 import ItineraryCarbonBudgetPanel from './ItineraryCarbonBudgetPanel';
 import TransportOptionsPanel, { TransportWorkspaceProvider } from './TransportOptionsPanel';
@@ -152,8 +151,22 @@ import TripHeader from './TripHeader';
 import { TripWhereModal, TripWhenModal, TripWhoModal } from './TripParameterModals';
 import TripBudgetModal from './TripBudgetModal';
 import TripPreferencesModal from './TripPreferencesModal';
-import { parseCategoryBudgets, type CategoryBudgets } from './tripOverviewConstants';
-import { dateAt, tripStartDate, vietnamNow } from '@/utils/tripDates';
+import {
+  buildUpdatedTripBudgetFields,
+  normalizeCategoryBudgets,
+  resolveSemanticBudgetTier,
+  type CategoryBudgets,
+} from './tripOverviewConstants';
+import {
+  calendarDaysInclusive,
+  canonicalIsoDate,
+  currentYearMonthValue,
+  dateAt,
+  dateKey,
+  isValidIsoDate,
+  tripWhenLabel,
+  vietnamNow,
+} from '@/utils/tripDates';
 import PoiImage from '@/components/ui/PoiImage';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
@@ -246,23 +259,27 @@ function categoryBudgetToRecommendationTier(value: string): ValidatedTripData['b
 }
 
 function hasUserEnteredBudget(value?: number | null): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 function withUpdatedRecommendationData(trip: UserTrip, categoryBudgets?: CategoryBudgets): UserTrip {
   const previous = trip.recommendationTripData;
-  if (!previous) return trip;
+  const parsedCategories = normalizeCategoryBudgets(categoryBudgets ?? trip.categoryBudgets, trip.budgetTier);
+  if (!previous) {
+    return categoryBudgets ? { ...trip, categoryBudgets: parsedCategories } : trip;
+  }
 
   const days = Math.max(1, trip.daysCount || previous.days);
   const people = Math.max(1, trip.peopleCount || previous.num_people);
   const tier = previous.budget_tier;
   const totalBudget = hasUserEnteredBudget(trip.totalBudget) ? trip.totalBudget : null;
-  const categoryTier = categoryBudgets
-    ? categoryBudgetToRecommendationTier(
-        categoryBudgets.activities !== 'any' ? categoryBudgets.activities : categoryBudgets.dining,
-      )
-    : undefined;
-  const startDate = tripStartDate(trip.startDate);
+  const semanticTier = resolveSemanticBudgetTier(parsedCategories, trip.budgetTier);
+  const categoryTier = (semanticTier === 'budget' || semanticTier === 'standard' || semanticTier === 'luxury')
+    ? semanticTier
+    : categoryBudgetToRecommendationTier(
+        parsedCategories.activities !== 'any' ? parsedCategories.activities : parsedCategories.dining,
+      );
+  const startDate = canonicalIsoDate(trip.startDate);
   const minBudget = 200_000 * days * people;
   const budgetData = totalBudget === null ? {} : {
     total_budget: totalBudget,
@@ -274,7 +291,8 @@ function withUpdatedRecommendationData(trip: UserTrip, categoryBudgets?: Categor
 
   return {
     ...trip,
-    totalBudget: totalBudget ?? undefined,
+    ...(categoryBudgets ? { categoryBudgets: parsedCategories } : {}),
+    totalBudget: trip.totalBudget === null ? null : (totalBudget ?? undefined),
     recommendationTripData: {
       ...previous,
       destination: trip.destination,
@@ -318,6 +336,7 @@ export interface TripItineraryViewProps {
   renderCopilotPanel?: (currentPlan: TripItinerary, onClose: () => void) => React.ReactNode;
   externalCopilotPlan?: TripItinerary | null;
   onExternalCopilotPlanConsumed?: (plan: TripItinerary) => void;
+  onPlanChange?: (plan: TripItinerary) => void;
   onNavigateToCalendar?: () => void;
   onNavigateToTab?: (tab: 'ideas' | 'itinerary' | 'calendar') => void;
 }
@@ -340,6 +359,7 @@ export default function TripItineraryView({
   renderCopilotPanel,
   externalCopilotPlan,
   onExternalCopilotPlanConsumed,
+  onPlanChange,
   onNavigateToCalendar,
   onNavigateToTab,
 }: TripItineraryViewProps) {
@@ -391,10 +411,7 @@ export default function TripItineraryView({
   latestAllPois.current = allPois;
 
   // ─── 2. Quản lý Ý tưởng (Ideas List) ───
-  const [tripIdeas, setTripIdeas] = useState<string[]>(() => {
-    if (Array.isArray(trip.ideas)) return trip.ideas;
-    return [];
-  });
+  const [tripIdeas, setTripIdeas] = useState<string[]>(() => getTripIdeaIds(trip));
   // Keep the latest selection available to another click before React commits this render.
   const tripIdeasRef = useRef(tripIdeas);
   const [tripRecommendationSession, setTripRecommendationSession] = useState<{
@@ -692,12 +709,16 @@ export default function TripItineraryView({
   const [rangeStartDraft, setRangeStartDraft] = useState<Date | null>(null);
   const [rangeEndDraft, setRangeEndDraft] = useState<Date | null>(null);
   const [flexibleDaysDraft, setFlexibleDaysDraft] = useState(trip.daysCount || 4);
-  const [selectedMonthDraft, setSelectedMonthDraft] = useState(trip.flexibleMonth || 'Tháng 11');
+  const [selectedMonthDraft, setSelectedMonthDraft] = useState(
+    trip.flexibleMonth || currentYearMonthValue(),
+  );
   const [peopleDraft, setPeopleDraft] = useState(trip.peopleCount || 2);
   const [childrenDraft, setChildrenDraft] = useState(0);
   const [infantsDraft, setInfantsDraft] = useState(0);
   const [petsDraft, setPetsDraft] = useState(0);
-  const [categoryBudgetDraft, setCategoryBudgetDraft] = useState<CategoryBudgets>(() => parseCategoryBudgets(trip.budgetTier));
+  const [categoryBudgetDraft, setCategoryBudgetDraft] = useState<CategoryBudgets>(() =>
+    normalizeCategoryBudgets(trip.categoryBudgets, trip.budgetTier),
+  );
   const [totalBudgetDraft, setTotalBudgetDraft] = useState<number | null>(
     hasUserEnteredBudget(trip.totalBudget) ? trip.totalBudget : null,
   );
@@ -708,7 +729,11 @@ export default function TripItineraryView({
   const [pendingTripMetadata, setPendingTripMetadata] = useState<UserTrip | null>(null);
   const recommendationTrip = pendingTripMetadata ?? trip;
   const latestTripRef = useRef(recommendationTrip);
-  latestTripRef.current = recommendationTrip;
+  latestTripRef.current = {
+    ...recommendationTrip,
+    ideas: tripIdeas,
+    ...(pacingOverride ? { pacingLevel: pacingOverride } : {}),
+  };
   const recommendationRequest = useMemo<RecommendationRequest>(() => {
     const preferenceText = recommendationTrip.preferenceText?.trim();
     const interests = Array.from(new Set([
@@ -845,10 +870,9 @@ export default function TripItineraryView({
 
   // Phụ đề gọn (không bị lặp '4 ngày 4 ngày')
   const displaySubtitle = useMemo(() => {
-    let dates = trip.startDate || 'Tháng 11/2026';
-    dates = dates.replace(/\s*\(\d+\s*ngày\)/gi, '').trim();
+    const dates = tripWhenLabel({ ...trip, daysCount: plan.days.length });
     return `${trip.destination || 'Đà Nẵng & Huế'} • ${dates} (${plan.days.length} ngày)`;
-  }, [trip.destination, trip.startDate, plan.days.length]);
+  }, [trip, plan.days.length]);
 
   const poiById = useMemo(() => new Map(allPois.map((poi) => [poi.id, poi])), [allPois]);
 
@@ -999,7 +1023,10 @@ export default function TripItineraryView({
     try {
       const payload: TripItinerary = {
         ...snapshot,
-        metadata: snapshot.metadata ?? extractTripMetadata(latestTripRef.current),
+        metadata: {
+          ...(snapshot.metadata || {}),
+          ...extractTripMetadata(latestTripRef.current),
+        },
       };
       const result = await saveTripItineraryWithStatus(payload);
       if (result.syncStatus === 'synced') {
@@ -1142,7 +1169,7 @@ export default function TripItineraryView({
   };
 
   const openTripMetadataModal = (modal: NonNullable<typeof headerModal>) => {
-    const start = tripStartDate(trip.startDate);
+    const start = trip.dateMode === 'flex' ? null : canonicalIsoDate(trip.startDate);
     const startDate = start ? new Date(`${start}T12:00:00`) : null;
     const days = trip.daysCount || 4;
     setWhereDraft(trip.destination || 'Đà Nẵng & Huế');
@@ -1151,12 +1178,12 @@ export default function TripItineraryView({
     setRangeStartDraft(startDate);
     setRangeEndDraft(start ? new Date(`${dateAt(start, days - 1)}T12:00:00`) : null);
     setFlexibleDaysDraft(days);
-    setSelectedMonthDraft(trip.flexibleMonth || (startDate ? `Tháng ${startDate.getMonth() + 1}` : 'Tháng 11'));
+    setSelectedMonthDraft(trip.flexibleMonth || (start ? start.slice(0, 7) : currentYearMonthValue()));
     setPeopleDraft(trip.peopleCount || 2);
     setChildrenDraft(0);
     setInfantsDraft(0);
     setPetsDraft(0);
-    setCategoryBudgetDraft(parseCategoryBudgets(trip.budgetTier));
+    setCategoryBudgetDraft(normalizeCategoryBudgets(trip.categoryBudgets, trip.budgetTier));
     setTotalBudgetDraft(hasUserEnteredBudget(trip.totalBudget) ? trip.totalBudget : null);
     setPreferencesDraft(trip.preferences ?? []);
     setPreferenceTextDraft(trip.preferenceText ?? '');
@@ -1182,7 +1209,7 @@ export default function TripItineraryView({
 
       const overrides = { ...(nextTrip.localMetadataOverrides ?? {}) };
       delete overrides.daysCount;
-      if (nextTrip.startDate && !tripStartDate(nextTrip.startDate)) {
+      if (nextTrip.startDate && !canonicalIsoDate(nextTrip.startDate)) {
         overrides.startDate = nextTrip.startDate;
       } else {
         delete overrides.startDate;
@@ -1244,7 +1271,7 @@ export default function TripItineraryView({
     try {
       const overrides = { ...(nextTrip.localMetadataOverrides ?? {}) };
       if (nextTrip.daysCount) overrides.daysCount = nextTrip.daysCount;
-      if (nextTrip.startDate && !tripStartDate(nextTrip.startDate)) {
+      if (nextTrip.startDate && !canonicalIsoDate(nextTrip.startDate)) {
         overrides.startDate = nextTrip.startDate;
       } else {
         delete overrides.startDate;
@@ -1254,6 +1281,10 @@ export default function TripItineraryView({
         localMetadataOverrides: overrides,
       }, categories);
       await persistTripMetadata(updatedTrip);
+      if (scheduleInputsChanged) {
+        const aligned = alignItineraryToTrip(plan, updatedTrip);
+        if (aligned.changed) setPlan(aligned.itinerary);
+      }
       setHeaderModal(null);
     } catch (cause) {
       const error = cause as { detail?: string; message?: string };
@@ -1274,22 +1305,53 @@ export default function TripItineraryView({
   };
 
   const handleSaveWhen = () => {
-    const days = whenTabDraft === 'dates' && rangeStartDraft && rangeEndDraft
-      ? Math.max(1, Math.round((rangeEndDraft.getTime() - rangeStartDraft.getTime()) / 86_400_000) + 1)
-      : whenTabDraft === 'dates' && rangeStartDraft
-        ? trip.daysCount || flexibleDaysDraft
-        : flexibleDaysDraft;
-    const startDate = whenTabDraft === 'dates' && rangeStartDraft
-      ? `${rangeStartDraft.getFullYear()}-${String(rangeStartDraft.getMonth() + 1).padStart(2, '0')}-${String(rangeStartDraft.getDate()).padStart(2, '0')}`
-      : `${days} ngày • ${selectedMonthDraft}`;
+    setTripMetadataError('');
+    if (whenTabDraft === 'dates') {
+      if (!rangeStartDraft) {
+        setTripMetadataError('Vui lòng chọn ngày khởi hành.');
+        return;
+      }
+      const effectiveEnd = rangeEndDraft ?? rangeStartDraft;
+      const days = calendarDaysInclusive(rangeStartDraft, effectiveEnd);
+      if (days < 1) {
+        setTripMetadataError('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.');
+        return;
+      }
+      if (days > 31) {
+        setTripMetadataError('Chuyến đi hỗ trợ tối đa 31 ngày.');
+        return;
+      }
+      const startDate = dateKey(rangeStartDraft);
+      if (!isValidIsoDate(startDate)) {
+        setTripMetadataError('Ngày bắt đầu không hợp lệ.');
+        return;
+      }
+      const updatedTrip = withUpdatedRecommendationData({
+        ...trip,
+        startDate,
+        dateMode: 'dates',
+        daysCount: days,
+        flexibleDays: days,
+        hasExplicitWhen: true,
+        localMetadataOverrides: { ...(trip.localMetadataOverrides ?? {}), daysCount: days },
+      });
+      void commitTripMetadata(updatedTrip);
+      return;
+    }
+
+    if (!Number.isInteger(flexibleDaysDraft) || flexibleDaysDraft < 1 || flexibleDaysDraft > 31) {
+      setTripMetadataError('Số ngày linh hoạt phải từ 1 đến 31.');
+      return;
+    }
     const updatedTrip = withUpdatedRecommendationData({
       ...trip,
-      startDate,
-      daysCount: days,
-      flexibleDays: days,
+      startDate: undefined,
+      dateMode: 'flex',
+      daysCount: flexibleDaysDraft,
+      flexibleDays: flexibleDaysDraft,
       flexibleMonth: selectedMonthDraft,
       hasExplicitWhen: true,
-      localMetadataOverrides: { ...(trip.localMetadataOverrides ?? {}), daysCount: days },
+      localMetadataOverrides: { ...(trip.localMetadataOverrides ?? {}), daysCount: flexibleDaysDraft },
     });
     void commitTripMetadata(updatedTrip);
   };
@@ -1300,13 +1362,11 @@ export default function TripItineraryView({
   };
 
   const handleSaveBudget = () => {
-    const budgetTier = `dining:${categoryBudgetDraft.dining};lodging:${categoryBudgetDraft.lodging};activities:${categoryBudgetDraft.activities}`;
-    const totalBudget = hasUserEnteredBudget(totalBudgetDraft) ? totalBudgetDraft : undefined;
+    const budgetFields = buildUpdatedTripBudgetFields(trip, categoryBudgetDraft, totalBudgetDraft);
     void commitTripMetadata(withUpdatedRecommendationData({
       ...trip,
-      budgetTier,
-      totalBudget,
-    }, categoryBudgetDraft), categoryBudgetDraft);
+      ...budgetFields,
+    }, budgetFields.categoryBudgets), budgetFields.categoryBudgets);
   };
 
   const handleSavePreferences = () => {
@@ -1424,20 +1484,26 @@ export default function TripItineraryView({
   }, [trip.id, flushPendingSave, persistPlan]);
 
   useEffect(() => {
-    const incomingIdeas = Array.isArray(trip.ideas) ? trip.ideas : [];
+    const incomingIdeas = getTripIdeaIds(trip);
     tripIdeasRef.current = incomingIdeas;
     setTripIdeas((current) => {
       const hasSameIdeas = current.length === incomingIdeas.length
         && current.every((idea, index) => idea === incomingIdeas[index]);
       return hasSameIdeas ? current : incomingIdeas;
     });
-  }, [trip.id, trip.ideas]);
+  }, [trip.id, trip.ideas, trip.savedPlaces]);
 
   useEffect(() => {
     if (!externalCopilotPlan || externalCopilotPlan.trip_id !== trip.id) return;
     persistPlan(externalCopilotPlan);
     onExternalCopilotPlanConsumed?.(externalCopilotPlan);
   }, [externalCopilotPlan, onExternalCopilotPlanConsumed, persistPlan, trip.id]);
+
+  useEffect(() => {
+    if (!isLoading && plan.trip_id === trip.id) {
+      onPlanChange?.(plan);
+    }
+  }, [isLoading, onPlanChange, plan, trip.id]);
 
   // Hydrate stops with real coordinates/ids once allPois finishes loading asynchronously
   useEffect(() => {
@@ -2312,13 +2378,11 @@ export default function TripItineraryView({
     persistPlan({ ...plan, start_date: startDate, days_count: normalizedDays.length, days: normalizedDays });
     setActiveDayMenuNumber(null);
     if (onUpdateTrip) {
-      const dateLabel = position === 'before' && anchorDayNumber === 1 && startDate
-        ? formatTripDateRange(startDate, normalizedDays.length)
-        : updateDateRangeWithDays(trip.startDate, normalizedDays.length);
+      const canonicalStart = trip.dateMode === 'flex' ? undefined : (canonicalIsoDate(startDate) || canonicalIsoDate(trip.startDate) || undefined);
       onUpdateTrip({
         ...trip,
         daysCount: normalizedDays.length,
-        startDate: dateLabel,
+        ...(canonicalStart ? { startDate: canonicalStart, dateMode: 'dates' as const } : { startDate: undefined, flexibleDays: normalizedDays.length }),
       });
     }
   };
@@ -2349,11 +2413,11 @@ export default function TripItineraryView({
 
     // Đồng bộ ngược ra UserTrip: daysCount & startDate (ví dụ: du lịch từ 1-5, thêm 1 ngày thành 1-6)
     if (onUpdateTrip) {
-      const nextDateStr = updateDateRangeWithDays(trip.startDate, nextDays.length);
+      const canonicalStart = trip.dateMode === 'flex' ? undefined : (canonicalIsoDate(trip.startDate) || undefined);
       onUpdateTrip({
         ...trip,
         daysCount: nextDays.length,
-        startDate: nextDateStr,
+        ...(canonicalStart ? { startDate: canonicalStart, dateMode: 'dates' as const } : { startDate: undefined, flexibleDays: nextDays.length }),
       });
     }
   };
@@ -2372,13 +2436,11 @@ export default function TripItineraryView({
 
     // Đồng bộ ngược ra UserTrip: daysCount & startDate
     if (onUpdateTrip) {
-      const nextDateStr = dayNumber === 1 && startDate
-        ? formatTripDateRange(startDate, nextDays.length)
-        : updateDateRangeWithDays(trip.startDate, nextDays.length);
+      const canonicalStart = trip.dateMode === 'flex' ? undefined : (canonicalIsoDate(startDate) || canonicalIsoDate(trip.startDate) || undefined);
       onUpdateTrip({
         ...trip,
         daysCount: nextDays.length,
-        startDate: nextDateStr,
+        ...(canonicalStart ? { startDate: canonicalStart, dateMode: 'dates' as const } : { startDate: undefined, flexibleDays: nextDays.length }),
       });
     }
   };
@@ -2601,7 +2663,9 @@ export default function TripItineraryView({
     if (onUpdateTrip) {
       onUpdateTrip({
         ...trip,
-        startDate: formatTripDateRange(tomorrowIso, nextDays.length),
+        startDate: tomorrowIso,
+        dateMode: 'dates',
+        hasExplicitWhen: true,
       });
     }
   };
@@ -5196,6 +5260,7 @@ export default function TripItineraryView({
           onChangeFlexibleDays={setFlexibleDaysDraft}
           selectedMonth={selectedMonthDraft}
           onChangeSelectedMonth={setSelectedMonthDraft}
+          errorMessage={tripMetadataError}
           onClose={closeTripMetadataModal}
           onSave={handleSaveWhen}
         />
@@ -5222,6 +5287,7 @@ export default function TripItineraryView({
           onChangeCategoryBudgets={setCategoryBudgetDraft}
           totalBudget={totalBudgetDraft}
           onChangeTotalBudget={setTotalBudgetDraft}
+          errorMessage={tripMetadataError}
           onClose={closeTripMetadataModal}
           onSave={handleSaveBudget}
         />

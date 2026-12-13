@@ -105,7 +105,10 @@ test('itineraryService: Khai báo đầy đủ updateDateRangeWithDays, parseSta
 
 test('TripItineraryView: Tích hợp đồng bộ ngày & ý tưởng', () => {
   const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
-  assert.ok(viewContent.includes('updateDateRangeWithDays'), 'TripItineraryView must import and use updateDateRangeWithDays');
+  assert.ok(
+    viewContent.includes('canonicalIsoDate') && viewContent.includes('tripWhenLabel'),
+    'TripItineraryView must preserve canonicalIsoDate and display via tripWhenLabel',
+  );
   assert.ok(viewContent.includes('onUpdateTrip'), 'TripItineraryView must notify parent on trip update');
   assert.ok(viewContent.includes('handleAddDay'), 'TripItineraryView must handle add day');
   assert.ok(viewContent.includes('handleDeleteDay'), 'TripItineraryView must handle delete day');

@@ -173,7 +173,8 @@ export async function getMyTrips(): Promise<OwnedTripSummary[]> {
 export interface UpdateMyTripPayload {
   title?: string;
   destination?: string;
-  start_date?: string;
+  start_date?: string | null;
+  days_count?: number;
   metadata?: Record<string, unknown> | null;
   expected_updated_at?: string | null;
 }

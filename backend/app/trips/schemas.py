@@ -33,6 +33,9 @@ ALLOWED_PREFERENCES = {
 
 
 MAX_TRIP_METADATA_BYTES = 64 * 1024
+MAX_TRIP_BUDGET_VND = 1_000_000_000
+_ALLOWED_CATEGORY_BUDGET_TIERS = frozenset({"any", "$", "$$", "$$$"})
+_ALLOWED_CATEGORY_BUDGET_KEYS = frozenset({"dining", "lodging", "activities"})
 
 
 def validate_expected_updated_at(value: str | None) -> str | None:
@@ -52,11 +55,34 @@ def validate_expected_updated_at(value: str | None) -> str | None:
     return cleaned
 
 
+def _validate_optional_budget_amount(field_name: str, raw: Any) -> None:
+    if raw is None:
+        return
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ValueError(f"{field_name} phải là số nguyên VNĐ hợp lệ (không dùng số thập phân).")
+    if raw < 0 or raw > MAX_TRIP_BUDGET_VND:
+        raise ValueError(f"{field_name} phải nằm trong khoảng 0 đến {MAX_TRIP_BUDGET_VND:,} VNĐ.")
+
+
 def validate_trip_metadata(value: Any) -> dict[str, Any] | None:
     if value is None:
         return None
     if not isinstance(value, dict):
         raise ValueError("Metadata chuyến đi phải là JSON object.")
+    if "totalBudget" in value:
+        _validate_optional_budget_amount("totalBudget", value["totalBudget"])
+    if "budgetInputAmount" in value:
+        _validate_optional_budget_amount("budgetInputAmount", value["budgetInputAmount"])
+    if "budgetScope" in value and value["budgetScope"] is not None:
+        if value["budgetScope"] not in ("PER_PERSON", "TOTAL_GROUP"):
+            raise ValueError("budgetScope chỉ hỗ trợ 'PER_PERSON' hoặc 'TOTAL_GROUP'.")
+    if "categoryBudgets" in value and value["categoryBudgets"] is not None:
+        categories = value["categoryBudgets"]
+        if not isinstance(categories, dict):
+            raise ValueError("categoryBudgets phải là object.")
+        for key, tier in categories.items():
+            if key not in _ALLOWED_CATEGORY_BUDGET_KEYS or tier not in _ALLOWED_CATEGORY_BUDGET_TIERS:
+                raise ValueError("Nhóm ngân sách không hợp lệ.")
     encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     if len(encoded) > MAX_TRIP_METADATA_BYTES:
         raise ValueError("Metadata chuyến đi vượt quá giới hạn 64KB.")
@@ -417,6 +443,7 @@ class UpdateTripRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     destination: str | None = Field(default=None, min_length=1, max_length=200)
     start_date: str | None = None
+    days_count: int | None = Field(default=None, ge=1, le=31)
     metadata: dict[str, Any] | None = None
     expected_updated_at: str | None = Field(default=None, max_length=64)
 
@@ -442,6 +469,35 @@ class UpdateTripRequest(BaseModel):
         if parsed.isoformat() != value:
             raise ValueError("Ngày bắt đầu cần có định dạng YYYY-MM-DD.")
         return value
+
+    @model_validator(mode="after")
+    def validate_when_contract(self) -> "UpdateTripRequest":
+        if "days_count" in self.model_fields_set and self.days_count is None:
+            raise ValueError("Số ngày chuyến đi không được để trống.")
+        meta = self.metadata if isinstance(self.metadata, dict) else None
+        if meta:
+            date_mode = meta.get("dateMode")
+            has_explicit_when = meta.get("hasExplicitWhen")
+            if date_mode is not None and date_mode not in ("dates", "flex"):
+                raise ValueError("Chế độ thời gian chỉ hỗ trợ 'dates' hoặc 'flex'.")
+            if has_explicit_when is not None and not isinstance(has_explicit_when, bool):
+                raise ValueError("Trạng thái chọn thời gian phải là boolean.")
+            flex_days = meta.get("flexibleDays")
+            if flex_days is not None:
+                if isinstance(flex_days, bool) or not isinstance(flex_days, int) or not 1 <= flex_days <= 31:
+                    raise ValueError("Số ngày linh hoạt phải là số nguyên từ 1 đến 31.")
+                if date_mode == "flex" and self.days_count is not None and flex_days != self.days_count:
+                    raise ValueError("Số ngày linh hoạt phải khớp với số ngày của chuyến đi.")
+            if date_mode == "flex" and "start_date" in self.model_fields_set and self.start_date is not None:
+                raise ValueError("Chế độ linh hoạt không được lưu ngày bắt đầu cụ thể.")
+            if (
+                date_mode == "dates"
+                and has_explicit_when is True
+                and "start_date" in self.model_fields_set
+                and self.start_date is None
+            ):
+                raise ValueError("Chế độ ngày cụ thể cần có ngày bắt đầu hợp lệ.")
+        return self
 
 
 class DeleteTripResponse(BaseModel):

@@ -50,7 +50,7 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 .planner-recommendation-grid.planner-recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); align-items: stretch; gap: 14px; }
 .planner-poi-card.planner-poi-card { border: 1px solid var(--gt-border); border-radius: 16px; box-shadow: none; background: var(--gt-bg); padding: 10px; }
 .planner-poi-card.planner-poi-card:hover { box-shadow: 0 4px 16px rgba(10, 10, 10, 0.05); border-color: #d4d4d4; }
-.planner-poi-photo.planner-poi-photo { border-radius: 12px; min-height: 0; max-height: 164px; aspect-ratio: 1.6; }
+.planner-poi-photo.planner-poi-photo { border-radius: 12px; min-height: 0; max-height: none; aspect-ratio: 1 / 1; }
 .planner-poi-caption.planner-poi-caption { padding: 8px 2px 4px; }
 .planner-poi-title.planner-poi-title { font-size: 13.5px; line-height: 18.5px; font-weight: 600; color: var(--gt-ink); min-height: 37px; }
 .planner-poi-caption.planner-poi-caption p { color: var(--gt-ink-secondary); font-size: 12px; line-height: 17px; }
@@ -523,8 +523,8 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
   }
   .planner-poi-photo.planner-poi-photo {
     border-radius: 12px;
-    aspect-ratio: 16 / 9;
-    max-height: 164px;
+    aspect-ratio: 1 / 1;
+    max-height: none;
     min-height: 112px;
   }
   .planner-poi-caption.planner-poi-caption {

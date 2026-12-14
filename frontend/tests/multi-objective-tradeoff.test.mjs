@@ -358,7 +358,7 @@ test('Guest draft trips merge seamlessly on login, /planner hides duplicate empt
   assert.ok(exploreSrc.includes('userTrips.length > 0 ? ('));
   assert.ok(!exploreSrc.includes('tripsSubTab'));
   assert.ok(exploreSrc.includes('hasSavedForPlanner'));
-  assert.ok(poiMapSrc.includes('Tìm trong khu vực này'));
+  assert.ok(poiMapSrc.includes('onSearchInArea') && !poiMapSrc.includes('Bỏ lọc vùng'));
   assert.ok(poiMapSrc.includes('Chạm để di chuyển bản đồ') && poiMapSrc.includes('Khóa bản đồ để cuộn trang'));
   assert.ok(bannerSrc.includes('onSwapOutdoorForRain') && bannerSrc.includes('Đổi điểm trong nhà'));
 });

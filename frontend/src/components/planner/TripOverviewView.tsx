@@ -57,6 +57,15 @@ import AiThinkingDisclosure from '@/components/planner/AiThinkingDisclosure';
 import AiStreamingShell from '@/components/planner/AiStreamingShell';
 import AiPromptComposer from './AiPromptComposer';
 import PoiMap from '@/components/poi/PoiMap';
+import {
+  calendarDaysInclusive,
+  canonicalIsoDate,
+  currentYearMonthValue,
+  dateAt,
+  dateKey,
+  isValidIsoDate,
+  tripWhenLabel,
+} from '@/utils/tripDates';
 import { AppPillButton } from '@/components/ui';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import ExplanationModal from '@/components/poi/ExplanationModal';
@@ -95,7 +104,9 @@ import {
 } from './chatAttachmentUtils';
 import {
   MODAL_CATEGORY_TABS,
-  parseCategoryBudgets,
+  buildUpdatedTripBudgetFields,
+  normalizeCategoryBudgets,
+  resolveSemanticBudgetTier,
   type CategoryBudgets,
 } from './tripOverviewConstants';
 import { TripWhereModal, TripWhenModal, TripWhoModal } from './TripParameterModals';
@@ -107,7 +118,7 @@ import PoiImage from '@/components/ui/PoiImage';
 import RagSourceList from './RagSourceList';
 
 export { FormattedCopilotMessage, type CopilotAttachmentSummary, type CopilotChatMessageItem };
-export { parseCategoryBudgets, type CategoryBudgets };
+export { parseCategoryBudgets, type CategoryBudgets } from './tripOverviewConstants';
 
 export interface TripOverviewViewProps {
   trip: UserTrip;
@@ -215,11 +226,21 @@ export default function TripOverviewView({
 
   // 2. Popup Khi
   const [showWhenModal, setShowWhenModal] = useState(false);
-  const [whenTab, setWhenTab] = useState<'dates' | 'flex'>('dates');
-  const [rangeStart, setRangeStart] = useState<Date | null>(null);
-  const [rangeEnd, setRangeEnd] = useState<Date | null>(null);
-  const [flexibleDays, setFlexibleDays] = useState(trip.daysCount || 4);
-  const [selectedMonth, setSelectedMonth] = useState(() => `Tháng ${new Date().getMonth() + 1}`);
+  const [whenError, setWhenError] = useState<string | null>(null);
+  const [whenTab, setWhenTab] = useState<'dates' | 'flex'>(() => {
+    const canonical = canonicalIsoDate(trip.startDate);
+    return trip.dateMode === 'flex' ? 'flex' : canonical ? 'dates' : 'flex';
+  });
+  const [rangeStart, setRangeStart] = useState<Date | null>(() => {
+    const canonical = canonicalIsoDate(trip.startDate);
+    return canonical ? new Date(`${canonical}T12:00:00`) : null;
+  });
+  const [rangeEnd, setRangeEnd] = useState<Date | null>(() => {
+    const canonical = canonicalIsoDate(trip.startDate);
+    return canonical ? new Date(`${dateAt(canonical, Math.max(0, (trip.daysCount || 1) - 1))}T12:00:00`) : null;
+  });
+  const [flexibleDays, setFlexibleDays] = useState(trip.daysCount || trip.flexibleDays || 4);
+  const [selectedMonth, setSelectedMonth] = useState(() => trip.flexibleMonth || currentYearMonthValue());
 
   // 3. Popup Ai (Du khách)
   const [showWhoModal, setShowWhoModal] = useState(false);
@@ -231,13 +252,32 @@ export default function TripOverviewView({
   // 4. Popup Ngân sách 3 dòng độc lập (Ăn uống, Lưu trú, Hoạt động)
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCustomSettings, setShowCustomSettings] = useState(false);
-  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudgets>(() => parseCategoryBudgets(trip.budgetTier));
+  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudgets>(() =>
+    normalizeCategoryBudgets(trip.categoryBudgets, trip.budgetTier),
+  );
+  const [totalBudgetDraft, setTotalBudgetDraft] = useState<number | null>(() =>
+    typeof trip.totalBudget === 'number' && Number.isSafeInteger(trip.totalBudget) && trip.totalBudget >= 0
+      ? trip.totalBudget
+      : null,
+  );
 
   // Đồng bộ khi trip prop thay đổi
   useEffect(() => {
+    const canonical = canonicalIsoDate(trip.startDate);
+    const days = trip.daysCount || trip.flexibleDays || 4;
     setWhereTarget(trip.destination);
-    setFlexibleDays(trip.daysCount || 4);
-    setCategoryBudgets(parseCategoryBudgets(trip.budgetTier));
+    setWhenTab(trip.dateMode === 'flex' ? 'flex' : canonical ? 'dates' : 'flex');
+    setRangeStart(canonical ? new Date(`${canonical}T12:00:00`) : null);
+    setRangeEnd(canonical ? new Date(`${dateAt(canonical, Math.max(0, days - 1))}T12:00:00`) : null);
+    setFlexibleDays(days);
+    setSelectedMonth(trip.flexibleMonth || (canonical ? canonical.slice(0, 7) : currentYearMonthValue()));
+    setWhenError(null);
+    setCategoryBudgets(normalizeCategoryBudgets(trip.categoryBudgets, trip.budgetTier));
+    setTotalBudgetDraft(
+      typeof trip.totalBudget === 'number' && Number.isSafeInteger(trip.totalBudget) && trip.totalBudget >= 0
+        ? trip.totalBudget
+        : null,
+    );
     setAdults(trip.peopleCount || 2);
   }, [trip]);
 
@@ -613,11 +653,23 @@ export default function TripOverviewView({
           setItineraryPlan(proposal.plan);
         }
         if (proposal.destination || proposal.daysCount) {
+          const existingIsoStart = canonicalIsoDate(trip.startDate);
+          const preserveDates = trip.dateMode !== 'flex' && Boolean(existingIsoStart);
           const updatedTrip: UserTrip = {
             ...trip,
             destination,
             daysCount,
-            ...(proposal.daysCount ? { startDate: `${proposal.daysCount} ngày • ${selectedMonth}` } : {}),
+            ...(preserveDates
+              ? { startDate: existingIsoStart || undefined, dateMode: 'dates' as const }
+              : proposal.daysCount
+                ? {
+                    startDate: undefined,
+                    dateMode: 'flex' as const,
+                    flexibleDays: daysCount,
+                    flexibleMonth: selectedMonth,
+                    hasExplicitWhen: true,
+                  }
+                : {}),
             title: `Chuyến đi ${destination} (${daysCount} ngày)`,
           };
           setFlexibleDays(daysCount);
@@ -1105,10 +1157,11 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
   // 1. Cập nhật Điểm đến
   const handleSaveWhere = () => {
     const norm = whereTarget.trim() || 'Đà Nẵng';
+    const isAutoTitle = !trip.title?.trim() || /^Chuyến đi\b/i.test(trip.title.trim());
     const updated: UserTrip = {
       ...trip,
       destination: norm,
-      title: trip.startDate ? `Chuyến đi ${norm}, ${trip.startDate}` : `Chuyến đi ${norm}`,
+      title: isAutoTitle ? `Chuyến đi ${norm}` : trip.title,
     };
     onUpdateTrip?.(updated);
     setShowWhereModal(false);
@@ -1116,26 +1169,56 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
   // 2. Cập nhật Thời gian
   const handleSaveWhen = () => {
-    let newStartDate = trip.startDate || `${flexibleDays} ngày • ${selectedMonth}`;
-    let newDays = flexibleDays;
-
-    if (whenTab === 'dates' && rangeStart && rangeEnd) {
-      const sDay = rangeStart.getDate();
-      const eDay = rangeEnd.getDate();
-      const m = rangeStart.getMonth() + 1;
-      const diffMs = Math.abs(rangeEnd.getTime() - rangeStart.getTime());
-      newDays = Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1;
-      newStartDate = `Ngày ${sDay} – ${eDay} tháng ${m}`;
-    } else {
-      newStartDate = `${flexibleDays} ngày • ${selectedMonth}`;
+    setWhenError(null);
+    if (whenTab === 'dates') {
+      if (!rangeStart) {
+        setWhenError('Vui lòng chọn ngày khởi hành.');
+        return;
+      }
+      const effectiveEnd = rangeEnd ?? rangeStart;
+      const diffDays = calendarDaysInclusive(rangeStart, effectiveEnd);
+      if (diffDays < 1) {
+        setWhenError('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.');
+        return;
+      }
+      if (diffDays > 31) {
+        setWhenError('Chuyến đi hỗ trợ tối đa 31 ngày.');
+        return;
+      }
+      const isoStart = dateKey(rangeStart);
+      if (!isValidIsoDate(isoStart)) {
+        setWhenError('Ngày bắt đầu không hợp lệ.');
+        return;
+      }
+      const isAutoTitle = !trip.title?.trim() || /^Chuyến đi\b/i.test(trip.title.trim());
+      const updated: UserTrip = {
+        ...trip,
+        startDate: isoStart,
+        dateMode: 'dates',
+        daysCount: diffDays,
+        flexibleDays: diffDays,
+        hasExplicitWhen: true,
+        title: isAutoTitle ? `Chuyến đi ${trip.destination}` : trip.title,
+      };
+      onUpdateTrip?.(updated);
+      setShowWhenModal(false);
+      return;
     }
 
+    if (!Number.isInteger(flexibleDays) || flexibleDays < 1 || flexibleDays > 31) {
+      setWhenError('Số ngày linh hoạt phải từ 1 đến 31.');
+      return;
+    }
+    const isAutoTitle = !trip.title?.trim() || /^Chuyến đi\b/i.test(trip.title.trim());
     const updated: UserTrip = {
       ...trip,
-      startDate: newStartDate,
-      daysCount: newDays,
+      startDate: undefined,
+      dateMode: 'flex',
+      daysCount: flexibleDays,
+      flexibleDays,
+      flexibleMonth: selectedMonth,
       hasExplicitWhen: true,
-      title: `Chuyến đi ${trip.destination}, ${newStartDate}`,
+      title: isAutoTitle ? `Chuyến đi ${trip.destination}` : trip.title,
     };
     onUpdateTrip?.(updated);
     setShowWhenModal(false);
@@ -1153,12 +1236,12 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     setShowWhoModal(false);
   };
 
-  // 4. Cập nhật Ngân sách 3 dòng
+  // 4. Cập nhật Ngân sách 3 dòng + tổng ngân sách nhóm (B_max)
   const handleSaveBudget = () => {
-    const encoded = `dining:${categoryBudgets.dining};lodging:${categoryBudgets.lodging};activities:${categoryBudgets.activities}`;
+    const budgetFields = buildUpdatedTripBudgetFields(trip, categoryBudgets, totalBudgetDraft);
     const updated: UserTrip = {
       ...trip,
-      budgetTier: encoded,
+      ...budgetFields,
     };
     onUpdateTrip?.(updated);
     setShowBudgetModal(false);
@@ -1324,16 +1407,11 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       )
     ).slice(-30);
 
-    const resolvedBudgetTier: 'budget' | 'standard' | 'luxury' | undefined =
-      trip.budgetTier === 'budget' || trip.budgetTier === 'standard' || trip.budgetTier === 'luxury'
-        ? trip.budgetTier
-        : categoryBudgets.activities === '$$$' || categoryBudgets.dining === '$$$'
-          ? 'luxury'
-          : categoryBudgets.activities === '$' || categoryBudgets.dining === '$'
-            ? 'budget'
-            : categoryBudgets.activities === '$$' || categoryBudgets.dining === '$$'
-              ? 'standard'
-              : undefined;
+    const resolvedBudgetTier = typeof resolveSemanticBudgetTier === 'function'
+      ? resolveSemanticBudgetTier(categoryBudgets, trip.budgetTier)
+      : (trip.budgetTier === 'budget' || trip.budgetTier === 'standard' || trip.budgetTier === 'luxury'
+          ? trip.budgetTier
+          : 'standard');
 
     setChatMessages((prev) => [...prev, newUserMsg]);
     setChatInput('');
@@ -1622,7 +1700,15 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         onOpenWhere={() => setShowWhereModal(true)}
         onOpenWhen={() => setShowWhenModal(true)}
         onOpenWho={() => setShowWhoModal(true)}
-        onOpenBudget={() => setShowBudgetModal(true)}
+        onOpenBudget={() => {
+          setCategoryBudgets(normalizeCategoryBudgets(trip.categoryBudgets, trip.budgetTier));
+          setTotalBudgetDraft(
+            typeof trip.totalBudget === 'number' && Number.isSafeInteger(trip.totalBudget) && trip.totalBudget >= 0
+              ? trip.totalBudget
+              : null,
+          );
+          setShowBudgetModal(true);
+        }}
         rightActions={
           <div className="flex items-center gap-2 shrink-0">
             <AppPillButton
@@ -2449,16 +2535,32 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       {showWhenModal && (
         <TripWhenModal
           whenTab={whenTab}
-          onChangeWhenTab={setWhenTab}
+          onChangeWhenTab={(tab) => {
+            setWhenError(null);
+            setWhenTab(tab);
+          }}
           rangeStart={rangeStart}
           rangeEnd={rangeEnd}
-          onChangeRangeStart={setRangeStart}
-          onChangeRangeEnd={setRangeEnd}
+          onChangeRangeStart={(d) => {
+            setWhenError(null);
+            setRangeStart(d);
+          }}
+          onChangeRangeEnd={(d) => {
+            setWhenError(null);
+            setRangeEnd(d);
+          }}
           flexibleDays={flexibleDays}
-          onChangeFlexibleDays={setFlexibleDays}
+          onChangeFlexibleDays={(d) => {
+            setWhenError(null);
+            setFlexibleDays(d);
+          }}
           selectedMonth={selectedMonth}
           onChangeSelectedMonth={setSelectedMonth}
-          onClose={() => setShowWhenModal(false)}
+          errorMessage={whenError}
+          onClose={() => {
+            setWhenError(null);
+            setShowWhenModal(false);
+          }}
           onSave={handleSaveWhen}
         />
       )}
@@ -2482,6 +2584,8 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         <TripBudgetModal
           categoryBudgets={categoryBudgets}
           onChangeCategoryBudgets={setCategoryBudgets}
+          totalBudget={totalBudgetDraft}
+          onChangeTotalBudget={setTotalBudgetDraft}
           onClose={() => setShowBudgetModal(false)}
           onSave={handleSaveBudget}
         />
@@ -2518,7 +2622,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                   <div className="flex items-center gap-3">
                     <CalendarIcon size={20} className="text-emerald-700" />
                     <div>
-                      <div className="text-[14px] font-bold text-gray-900">{trip.startDate || `${trip.daysCount} ngày`}</div>
+                      <div className="text-[14px] font-bold text-gray-900">{tripWhenLabel(trip)}</div>
                       <div className="text-xs text-gray-500">{trip.destination} • {trip.daysCount} ngày</div>
                     </div>
                   </div>

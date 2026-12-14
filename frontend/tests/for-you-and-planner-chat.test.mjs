@@ -183,3 +183,55 @@ test('Copilot collapses KG explanation variants only beside visual cards and kee
   assert.doesNotMatch(render('Danh sách địa điểm yêu thích:\n- Quán mẫu', true), /<details/);
   assert.match(render('### Danh sách điểm (Đồ thị Tri thức):\n- Quán mẫu', true), /<details/);
 });
+
+test('ExplorePage preserves AI ideation itinerary stops and opens itinerary while keeping normal trips empty', () => {
+  const source = fs.readFileSync(explorePagePath, 'utf8');
+  const ast = ts.createSourceFile(explorePagePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let modalProps;
+  const visit = (node) => {
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(ast) === 'CreateTripCopilotModal') {
+      modalProps = new Map(node.attributes.properties
+        .filter((attr) => ts.isJsxAttribute(attr) && attr.initializer && ts.isJsxExpression(attr.initializer) && attr.initializer.expression)
+        .map((attr) => [attr.name.getText(ast), attr.initializer.expression.getText(ast)]));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ast);
+  assert.ok(modalProps?.has('defaultOpenItinerary') && modalProps?.has('onCreateTrip'));
+
+  const runCase = (ideationDraft) => {
+    const committed = [];
+    const context = {
+      exports: {},
+      pendingPackageLaunch: null,
+      ideationDraft,
+      pendingAddToTripPoiIds: null,
+      allPois: [],
+      resolveTripCoverImage: () => '/cover.jpg',
+      formatTripBudgetLabel: () => 'Tiêu chuẩn',
+      commitCreatedTrip: (trip, openInItinerary) => { committed.push({ trip, openInItinerary }); return true; },
+    };
+    vm.runInNewContext(ts.transpileModule(
+      `export const openByDefault = (${modalProps.get('defaultOpenItinerary')}); export const handleCreate = (${modalProps.get('onCreateTrip')});`,
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } },
+    ).outputText, context);
+    const aiStops = ideationDraft?.itineraryOutline ?? [{ day: 1, focus_city: 'Đà Nẵng', stops: [{ id: 'stop-template', name: 'Template' }] }];
+    context.exports.handleCreate(
+      { id: 'trip-1', title: 'Chuyến Đà Nẵng', destination: 'Đà Nẵng', daysCount: 1, peopleCount: 2, itineraryOutline: aiStops },
+      { openInItinerary: context.exports.openByDefault },
+    );
+    return committed[0];
+  };
+
+  const fromAi = runCase({
+    initialPrompt: 'Đi Đà Nẵng 1 ngày',
+    itineraryOutline: [{ day: 1, focus_city: 'Đà Nẵng', stops: [{ id: 'poi-1', poiId: 'poi-1', name: 'Cầu Rồng', timeSlot: '18:00 - 19:30' }] }],
+  });
+  assert.equal(fromAi.openInItinerary, true);
+  assert.equal(fromAi.trip.itineraryOutline[0].stops.length, 1);
+  assert.equal(fromAi.trip.itineraryOutline[0].stops[0].poiId, 'poi-1');
+
+  const normalTrip = runCase(null);
+  assert.equal(normalTrip.openInItinerary, false);
+  assert.equal(normalTrip.trip.itineraryOutline[0].stops.length, 0);
+});

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Check, MapPin, Plus } from 'lucide-react';
+import { Calendar, Check, MapPin, Plus } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import type { UserTrip } from '@/pages/ExplorePage';
+import { getTripDayOptions } from '@/utils/itineraryCoreUx';
+import { getTripIdeaIds } from './tripIdeaSelection';
 
 export interface AddToTripModalProps {
   isOpen: boolean;
@@ -9,6 +11,8 @@ export interface AddToTripModalProps {
   selectionLabel?: string;
   trips: UserTrip[];
   onToggleTrip: (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => boolean | void;
+  onAddToTripDay?: (tripId: string, dayNumber: number, poiIds: string[]) => Promise<boolean | string | void> | boolean | void;
+  schedulingTripKey?: string | null;
   onCreateTrip: (poiIds: string[]) => void;
   onClose: () => void;
 }
@@ -19,14 +23,23 @@ export default function AddToTripModal({
   selectionLabel,
   trips,
   onToggleTrip,
+  onAddToTripDay,
+  schedulingTripKey,
   onCreateTrip,
   onClose,
 }: AddToTripModalProps) {
   const [announcement, setAnnouncement] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const [addedDayKeys, setAddedDayKeys] = useState<Set<string>>(() => new Set());
+  const selectionKey = poiIds.join(',');
 
   useEffect(() => {
-    if (!isOpen) setAnnouncement('');
-  }, [isOpen]);
+    if (!isOpen) {
+      setAnnouncement('');
+      setErrorMessage('');
+      setAddedDayKeys(new Set());
+    }
+  }, [isOpen, selectionKey]);
 
   if (!isOpen || poiIds.length === 0) return null;
 
@@ -65,8 +78,16 @@ export default function AddToTripModal({
       }
     >
       <p id="add-to-trip-description" className="mb-3 text-sm leading-relaxed text-neutral-700">
-        Chọn chuyến đi để lưu {placeCount === 1 ? 'địa điểm này' : `toàn bộ ${placeCount} địa điểm`} vào danh sách Đã lưu. Bạn có thể thêm vào Ý tưởng sau.
+        {onAddToTripDay
+          ? `Chọn chuyến đi để lưu ${placeCount === 1 ? 'địa điểm này' : `toàn bộ ${placeCount} địa điểm`} vào Ý tưởng (chưa xếp ngày) hoặc bấm trực tiếp Ngày 1, Ngày 2… để đưa thẳng vào lịch trình.`
+          : `Chọn chuyến đi để lưu ${placeCount === 1 ? 'địa điểm này' : `toàn bộ ${placeCount} địa điểm`} vào danh sách Đã lưu. Bạn có thể thêm vào Ý tưởng sau.`}
       </p>
+
+      {errorMessage && (
+        <div role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900">
+          {errorMessage}
+        </div>
+      )}
 
       {trips.length === 0 ? (
         <div className="flex min-h-48 flex-col items-center justify-center rounded-2xl bg-neutral-50 px-5 py-8 text-center">
@@ -77,23 +98,44 @@ export default function AddToTripModal({
       ) : (
         <ul className="divide-y divide-neutral-200">
           {trips.map((trip) => {
-            const savedPlaces = new Set(trip.savedPlaces ?? []);
+            const savedPlaces = new Set(getTripIdeaIds(trip));
             const savedCount = poiIds.filter((id) => savedPlaces.has(id)).length;
             const isAdded = savedCount === placeCount;
             const isPartiallyAdded = savedCount > 0 && !isAdded;
+            const dayOptions = onAddToTripDay ? getTripDayOptions(trip) : [];
+            const handleIdeaToggle = () => {
+              setErrorMessage('');
+              const committed = onToggleTrip(trip.id, poiIds, isAdded);
+              if (committed === false) return;
+              setAnnouncement(isAdded
+                ? `Đã bỏ ${placeCount} địa điểm khỏi danh sách Ý tưởng của ${trip.title}.`
+                : `Đã lưu ${placeCount - savedCount} địa điểm vào Ý tưởng của ${trip.title}.`);
+            };
+            const handleSelectDay = async (dayNumber: number, dayLabel: string) => {
+              if (!onAddToTripDay || schedulingTripKey) return;
+              setErrorMessage('');
+              const outcome = await onAddToTripDay(trip.id, dayNumber, poiIds);
+              if (outcome === false) return;
+              if (typeof outcome === 'string' && outcome.trim()) {
+                setErrorMessage(outcome);
+                setAnnouncement(outcome);
+                return;
+              }
+              const key = `${trip.id}:${dayNumber}`;
+              setAddedDayKeys((prev) => {
+                const next = new Set(prev);
+                next.add(key);
+                return next;
+              });
+              setAnnouncement(`Đã thêm ${selectedItemsLabel} vào ${dayLabel} của ${trip.title}.`);
+            };
             return (
               <li key={trip.id}>
                 <button
                   type="button"
                   aria-pressed={isAdded}
-                  aria-label={`${trip.title}: ${savedCount} trên ${placeCount} địa điểm đã lưu${isAdded ? '' : ', chọn để thêm'}`}
-                  onClick={() => {
-                    const committed = onToggleTrip(trip.id, poiIds, isAdded);
-                    if (committed === false) return;
-                    setAnnouncement(isAdded
-                      ? `Đã bỏ ${placeCount} địa điểm khỏi danh sách Đã lưu của ${trip.title}.`
-                      : `Đã lưu ${placeCount - savedCount} địa điểm vào ${trip.title}.`);
-                  }}
+                  aria-label={`${trip.title}: ${savedCount} trên ${placeCount} địa điểm đã lưu${isAdded ? '' : ', chọn để lưu vào Ý tưởng'}`}
+                  onClick={handleIdeaToggle}
                   className="group flex min-h-[84px] w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition-colors hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 sm:gap-4 sm:px-3"
                 >
                   <img
@@ -122,6 +164,49 @@ export default function AddToTripModal({
                     {isAdded ? <Check size={19} strokeWidth={2.5} /> : isPartiallyAdded ? <span className="text-xs font-semibold">{savedCount}/{placeCount}</span> : <Plus size={19} />}
                   </span>
                 </button>
+                {onAddToTripDay && (
+                  <div className="flex flex-wrap items-center gap-1.5 px-2 pb-3 pt-0.5 sm:px-3" role="group" aria-label={`Chọn nơi lưu trong ${trip.title}`}>
+                    <span className="mr-1 text-xs font-medium text-neutral-600">Xếp vào:</span>
+                    <button
+                      type="button"
+                      aria-pressed={isAdded}
+                      disabled={Boolean(schedulingTripKey)}
+                      onClick={handleIdeaToggle}
+                      className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 ${
+                        isAdded
+                          ? 'border-emerald-800 bg-emerald-800 text-white'
+                          : 'border-neutral-300 bg-white text-neutral-800 hover:border-emerald-800 hover:bg-emerald-50/60'
+                      }`}
+                    >
+                      {isAdded ? <Check size={13} aria-hidden="true" /> : <Plus size={13} aria-hidden="true" />}
+                      <span>Ý tưởng</span>
+                    </button>
+                    {dayOptions.map((day) => {
+                      const dayKey = `${trip.id}:${day.dayNumber}`;
+                      const isThisLoading = schedulingTripKey === dayKey;
+                      const isDayAdded = addedDayKeys.has(dayKey);
+                      return (
+                        <button
+                          key={day.dayNumber}
+                          type="button"
+                          title={day.label}
+                          aria-label={`Thêm vào ${day.label} của ${trip.title}`}
+                          aria-pressed={isDayAdded}
+                          disabled={Boolean(schedulingTripKey)}
+                          onClick={() => { void handleSelectDay(day.dayNumber, day.label); }}
+                          className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 ${
+                            isDayAdded
+                              ? 'border-emerald-800 bg-emerald-50 font-semibold text-emerald-900'
+                              : 'border-neutral-300 bg-white text-neutral-800 hover:border-emerald-800 hover:bg-emerald-50/60'
+                          }`}
+                        >
+                          {isDayAdded ? <Check size={13} className="text-emerald-800" aria-hidden="true" /> : <Calendar size={13} className="text-neutral-600" aria-hidden="true" />}
+                          <span>{isThisLoading ? 'Đang xếp…' : day.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </li>
             );
           })}

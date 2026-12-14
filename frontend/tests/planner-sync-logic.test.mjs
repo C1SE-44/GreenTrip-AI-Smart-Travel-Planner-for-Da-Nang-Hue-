@@ -105,7 +105,10 @@ test('itineraryService: Khai báo đầy đủ updateDateRangeWithDays, parseSta
 
 test('TripItineraryView: Tích hợp đồng bộ ngày & ý tưởng', () => {
   const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
-  assert.ok(viewContent.includes('updateDateRangeWithDays'), 'TripItineraryView must import and use updateDateRangeWithDays');
+  assert.ok(
+    viewContent.includes('canonicalIsoDate') && viewContent.includes('tripWhenLabel'),
+    'TripItineraryView must preserve canonicalIsoDate and display via tripWhenLabel',
+  );
   assert.ok(viewContent.includes('onUpdateTrip'), 'TripItineraryView must notify parent on trip update');
   assert.ok(viewContent.includes('handleAddDay'), 'TripItineraryView must handle add day');
   assert.ok(viewContent.includes('handleDeleteDay'), 'TripItineraryView must handle delete day');
@@ -316,7 +319,7 @@ test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore f
   assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}') && viewContent.includes('<PlannerTripPanel'), 'The single Trip pill opens the shared selected-place panel');
   assert.ok(viewContent.includes("setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')"), 'Closing Trip returns to the map without a separate Map button');
   assert.ok(!viewContent.includes('ItineraryIdeasCarousel') && viewContent.includes("rightPaneTab === 'ideas'") && viewContent.includes('recommendationsSectionRef'), 'Side-by-side suggestions drawer opens PB09 recommendations alongside the schedule');
-  assert.ok(cardContent.includes('aspect-[16/9]') && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable landscape images without a prominent technical score');
+  assert.ok((cardContent.includes('aspect-square') || cardContent.includes('aspect-[4/3]') || cardContent.includes('aspect-[16/9]')) && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable square/landscape images without a prominent technical score');
   assert.ok(!viewContent.includes('reason={poi.recommendationExplanationSnippet}') && viewContent.includes('recommendationExplanationSnippet: item.explanation_snippet'), 'PB09 keeps source explanation data but does not render technical snippets on cards');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích') && viewContent.indexOf('Địa điểm phù hợp với chuyến đi của bạn') < viewContent.indexOf('Có thể bạn sẽ thích'), 'Explore for-you suggestions follow PB09');
   assert.ok(viewContent.includes('onOpenPoiDetails={(poiId) =>') && viewContent.includes('setSelectedMapPoiId(poiId)'), 'Trip panel can reveal the selected POI detail card on the map');

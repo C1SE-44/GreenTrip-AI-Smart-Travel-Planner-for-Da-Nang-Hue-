@@ -15,16 +15,67 @@ export interface OwnedTripSummary {
   metadata?: Record<string, unknown> | null;
 }
 
+const _VALID_CATEGORY_TIERS = new Set(['any', '$', '$$', '$$$']);
+
+function _normalizeCategoryBudgetsObject(raw: unknown): { dining: string; lodging: string; activities: string } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const pick = (value: unknown) => (typeof value === 'string' && _VALID_CATEGORY_TIERS.has(value) ? value : 'any');
+  return {
+    dining: pick(obj.dining),
+    lodging: pick(obj.lodging),
+    activities: pick(obj.activities),
+  };
+}
+
+function _parseCategoryBudgetsFromTier(raw: string): { dining: string; lodging: string; activities: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes('dining:') || trimmed.includes('lodging:') || trimmed.includes('activities:')) {
+    const out = { dining: 'any', lodging: 'any', activities: 'any' };
+    for (const part of trimmed.split(';')) {
+      const [k, v] = part.split(':');
+      const clean = v && _VALID_CATEGORY_TIERS.has(v) ? v : 'any';
+      if (k === 'dining') out.dining = clean;
+      if (k === 'lodging') out.lodging = clean;
+      if (k === 'activities') out.activities = clean;
+    }
+    return out;
+  }
+  if (trimmed === '$' || trimmed === 'budget') return { dining: '$', lodging: '$', activities: '$' };
+  if (trimmed === '$$' || trimmed === 'standard') return { dining: '$$', lodging: '$$', activities: '$$' };
+  if (trimmed === '$$$' || trimmed === 'luxury' || trimmed === 'upgrade') return { dining: '$$$', lodging: '$$$', activities: '$$$' };
+  return null;
+}
+
 export function extractTripMetadata(trip: Partial<UserTrip>): Record<string, unknown> {
   const metadata: Record<string, unknown> = {};
   if (typeof trip.peopleCount === 'number' && Number.isFinite(trip.peopleCount)) {
     metadata.peopleCount = trip.peopleCount;
   }
-  if (typeof trip.totalBudget === 'number' && Number.isFinite(trip.totalBudget)) {
+  if (trip.totalBudget === null) {
+    metadata.totalBudget = null;
+  } else if (typeof trip.totalBudget === 'number' && Number.isFinite(trip.totalBudget) && trip.totalBudget >= 0) {
     metadata.totalBudget = trip.totalBudget;
   }
-  if (trip.budgetScope === 'PER_PERSON' || trip.budgetScope === 'TOTAL_GROUP') {
+  if (trip.budgetInputAmount === null) {
+    metadata.budgetInputAmount = null;
+  } else if (typeof trip.budgetInputAmount === 'number' && Number.isFinite(trip.budgetInputAmount) && trip.budgetInputAmount >= 0) {
+    metadata.budgetInputAmount = trip.budgetInputAmount;
+  }
+  if (trip.budgetScope === null) {
+    metadata.budgetScope = null;
+  } else if (trip.budgetScope === 'PER_PERSON' || trip.budgetScope === 'TOTAL_GROUP') {
     metadata.budgetScope = trip.budgetScope;
+  }
+  const normalizedCategories = _normalizeCategoryBudgetsObject(trip.categoryBudgets);
+  if (normalizedCategories) {
+    metadata.categoryBudgets = normalizedCategories;
+    metadata.budgetTier = `dining:${normalizedCategories.dining};lodging:${normalizedCategories.lodging};activities:${normalizedCategories.activities}`;
+  } else if (typeof trip.budgetTier === 'string' && trip.budgetTier.trim()) {
+    metadata.budgetTier = trip.budgetTier.trim();
+    const parsed = _parseCategoryBudgetsFromTier(trip.budgetTier);
+    if (parsed) metadata.categoryBudgets = parsed;
   }
   if (Array.isArray(trip.ideas)) {
     metadata.ideas = trip.ideas;
@@ -40,6 +91,18 @@ export function extractTripMetadata(trip: Partial<UserTrip>): Record<string, unk
   }
   if (typeof trip.coverImage === 'string' && trip.coverImage.trim()) {
     metadata.coverImage = trip.coverImage;
+  }
+  if (trip.dateMode === 'dates' || trip.dateMode === 'flex') {
+    metadata.dateMode = trip.dateMode;
+  }
+  if (typeof trip.flexibleDays === 'number' && Number.isInteger(trip.flexibleDays) && trip.flexibleDays >= 1 && trip.flexibleDays <= 31) {
+    metadata.flexibleDays = trip.flexibleDays;
+  }
+  if (typeof trip.flexibleMonth === 'string' && trip.flexibleMonth.trim()) {
+    metadata.flexibleMonth = trip.flexibleMonth.trim();
+  }
+  if (typeof trip.hasExplicitWhen === 'boolean') {
+    metadata.hasExplicitWhen = trip.hasExplicitWhen;
   }
   if (typeof trip.notes === 'string') {
     metadata.notes = trip.notes;
@@ -58,11 +121,49 @@ export function applyRemoteTripMetadata(
   if (typeof remoteMetadata.peopleCount === 'number' && Number.isFinite(remoteMetadata.peopleCount)) {
     hydrated.peopleCount = remoteMetadata.peopleCount;
   }
-  if (typeof remoteMetadata.totalBudget === 'number' && Number.isFinite(remoteMetadata.totalBudget)) {
-    hydrated.totalBudget = remoteMetadata.totalBudget;
+  if ('totalBudget' in remoteMetadata) {
+    if (remoteMetadata.totalBudget === null) {
+      hydrated.totalBudget = undefined;
+    } else if (
+      typeof remoteMetadata.totalBudget === 'number' &&
+      Number.isFinite(remoteMetadata.totalBudget) &&
+      remoteMetadata.totalBudget >= 0
+    ) {
+      hydrated.totalBudget = remoteMetadata.totalBudget;
+    }
   }
-  if (remoteMetadata.budgetScope === 'PER_PERSON' || remoteMetadata.budgetScope === 'TOTAL_GROUP') {
-    hydrated.budgetScope = remoteMetadata.budgetScope;
+  if ('budgetInputAmount' in remoteMetadata) {
+    if (remoteMetadata.budgetInputAmount === null) {
+      hydrated.budgetInputAmount = undefined;
+    } else if (
+      typeof remoteMetadata.budgetInputAmount === 'number' &&
+      Number.isFinite(remoteMetadata.budgetInputAmount) &&
+      remoteMetadata.budgetInputAmount >= 0
+    ) {
+      hydrated.budgetInputAmount = remoteMetadata.budgetInputAmount;
+    }
+  }
+  if ('budgetScope' in remoteMetadata) {
+    if (remoteMetadata.budgetScope === null) {
+      hydrated.budgetScope = undefined;
+    } else if (remoteMetadata.budgetScope === 'PER_PERSON' || remoteMetadata.budgetScope === 'TOTAL_GROUP') {
+      hydrated.budgetScope = remoteMetadata.budgetScope;
+    }
+  }
+  if ('categoryBudgets' in remoteMetadata || 'budgetTier' in remoteMetadata) {
+    const categoriesFromObj = _normalizeCategoryBudgetsObject(remoteMetadata.categoryBudgets);
+    const tierRaw = typeof remoteMetadata.budgetTier === 'string' ? remoteMetadata.budgetTier.trim() : '';
+    const categoriesFromTier = tierRaw ? _parseCategoryBudgetsFromTier(tierRaw) : null;
+    const canonicalCategories = categoriesFromObj || categoriesFromTier;
+    if (canonicalCategories) {
+      hydrated.categoryBudgets = canonicalCategories;
+      hydrated.budgetTier = `dining:${canonicalCategories.dining};lodging:${canonicalCategories.lodging};activities:${canonicalCategories.activities}`;
+    } else if (remoteMetadata.categoryBudgets === null || remoteMetadata.budgetTier === null) {
+      hydrated.categoryBudgets = undefined;
+      hydrated.budgetTier = tierRaw || undefined;
+    } else if (tierRaw) {
+      hydrated.budgetTier = tierRaw;
+    }
   }
   if (Array.isArray(remoteMetadata.ideas)) {
     hydrated.ideas = remoteMetadata.ideas.filter((id): id is string => typeof id === 'string');
@@ -82,6 +183,23 @@ export function applyRemoteTripMetadata(
   }
   if (typeof remoteMetadata.coverImage === 'string' && remoteMetadata.coverImage.trim()) {
     hydrated.coverImage = remoteMetadata.coverImage;
+  }
+  if (remoteMetadata.dateMode === 'dates' || remoteMetadata.dateMode === 'flex') {
+    hydrated.dateMode = remoteMetadata.dateMode;
+  }
+  if (
+    typeof remoteMetadata.flexibleDays === 'number' &&
+    Number.isInteger(remoteMetadata.flexibleDays) &&
+    remoteMetadata.flexibleDays >= 1 &&
+    remoteMetadata.flexibleDays <= 31
+  ) {
+    hydrated.flexibleDays = remoteMetadata.flexibleDays;
+  }
+  if (typeof remoteMetadata.flexibleMonth === 'string' && remoteMetadata.flexibleMonth.trim()) {
+    hydrated.flexibleMonth = remoteMetadata.flexibleMonth.trim();
+  }
+  if (typeof remoteMetadata.hasExplicitWhen === 'boolean') {
+    hydrated.hasExplicitWhen = remoteMetadata.hasExplicitWhen;
   }
   if (typeof remoteMetadata.notes === 'string') {
     hydrated.notes = remoteMetadata.notes;
@@ -128,13 +246,16 @@ export function saveGuestTrips(storage: Storage, trips: UserTrip[]): boolean {
     const raw = storage.getItem(GUEST_TRIPS_STORAGE_KEY);
     const existing = readTrips(storage, GUEST_TRIPS_STORAGE_KEY);
     if (raw !== null && !existing) return false;
-    // Updating/deleting the current draft is allowed; silently replacing it is not.
-    if (existing?.length && trips.some((trip) => !trip.id.startsWith('sample-') && !existing.some((draft) => draft.id === trip.id))) return false;
     const reserved = (existing || [])
       .filter((trip) => storage.getItem(guestClaimOwnerKey(trip.id)));
+    const unownedExisting = (existing || [])
+      .filter((trip) => !storage.getItem(guestClaimOwnerKey(trip.id)));
     const ids = new Set(reserved.map((trip) => trip.id));
-    const guestTrips = [...reserved, ...trips.filter((trip) => !trip.id.startsWith('sample-') && !ids.has(trip.id))];
-    if (guestTrips.length > 1) return false;
+    const incomingGuest = trips.filter((trip) => !trip.id.startsWith('sample-') && !ids.has(trip.id));
+    // Updating/deleting the current guest draft is allowed; silently replacing it is not.
+    if (unownedExisting.length && incomingGuest.some((trip) => !unownedExisting.some((draft) => draft.id === trip.id))) return false;
+    if (incomingGuest.length > 1) return false;
+    const guestTrips = [...reserved, ...incomingGuest];
     if (guestTrips.length === 0) storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
     else storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(guestTrips));
     return true;
@@ -316,7 +437,11 @@ export async function loadAccountTrips(
         if (!current) throw new Error('Không đọc được bản sao chuyến khách; chưa dọn dữ liệu cục bộ.');
         const remaining = current
           .filter((trip) => trip.id !== draft.id || JSON.stringify(trip) !== JSON.stringify(draft));
-        storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(remaining));
+        if (remaining.length === 0) storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
+        else storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(remaining));
+        if (!remaining.some((trip) => trip.id === draft.id)) {
+          storage.removeItem(guestClaimOwnerKey(draft.id));
+        }
       }
     }
   }

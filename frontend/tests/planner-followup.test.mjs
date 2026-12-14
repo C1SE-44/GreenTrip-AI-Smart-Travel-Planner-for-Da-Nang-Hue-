@@ -397,3 +397,17 @@ test('handleAddIdeaToDay adds luu-tru and regular POIs into the target day and i
   const flexible = insertStopInDayFlexible(lateDay, { stop_id: 'free', poi_id: 'free-poi', title: 'Free', duration_minutes: 60, sequence: 1 }, 1, { date: '2026-12-10', minutes: 8 * 60 });
   assert.equal(flexible.stops.length, 2);
 });
+
+test('buildSuggestionPacks groups POIs by theme, omits empty packs, and prioritizes preference matches', async () => {
+  const { buildSuggestionPacks } = await server.ssrLoadModule('/src/components/planner/suggestionPacks.ts');
+  const pois = [
+    { id: 'p-spiritual', name: 'Chùa Thiên Mụ', category: 'chua', city: 'Huế', lat: 16.45, lng: 107.54 },
+    { id: 'p-cafe', name: 'Đi Lạc Coffee', category: 'quan-an', sub_category: 'cafe', city: 'Đà Nẵng', lat: 16.06, lng: 108.22 },
+    { id: 'p-food', name: 'Bún Bò Huế', category: 'quan-an', city: 'Huế', lat: 16.46, lng: 107.59 },
+    { id: 'p-scheduled', name: 'Đồi Thiên An', category: 'canh-quan', city: 'Huế', lat: 16.41, lng: 107.58 },
+  ];
+  const packs = buildSuggestionPacks(pois, new Set(['p-scheduled']), ['coffee'], '');
+  assert.deepEqual(packs.map((p) => p.id), ['cafe', 'spiritual', 'food']);
+  assert.equal(packs[0].matchesPreference, true);
+  assert.equal(packs.some((p) => p.id === 'nature' || p.id === 'stay'), false);
+});

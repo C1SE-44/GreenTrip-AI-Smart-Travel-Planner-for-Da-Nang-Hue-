@@ -5,7 +5,6 @@ const VerifyEmailPage = lazy(() => import('@/pages/VerifyEmailPage'));
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'));
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const AdminDashboardPage = lazy(() => import('@/pages/AdminDashboardPage'));
-const DemoQrPage = lazy(() => import('@/pages/DemoQrPage'));
 import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
 import NotFoundPage from '@/pages/NotFoundPage';
 import { SavedPlacesProvider } from '@/context/SavedPlacesContext';
@@ -77,9 +76,6 @@ function App() {
             </AdminRouteGuard>
           }
         />
-
-        {/* Committee Live Demo QR Code Page */}
-        <Route path="/demo-qr" element={<DemoQrPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

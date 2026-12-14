@@ -1,4 +1,4 @@
-import { minutesFromTime, stopFromPoi, type ItineraryDay, type ItineraryStop } from '@/services/itineraryService';
+import { durationBetween, minutesFromTime, stopFromPoi, timeFromMinutes, type ItineraryDay, type ItineraryStop } from '@/services/itineraryService';
 import type { Poi } from '@/data/pois';
 
 export function findPreviewStop(days: ItineraryDay[], stop: ItineraryStop) {
@@ -11,6 +11,65 @@ export function findPreviewStop(days: ItineraryDay[], stop: ItineraryStop) {
     if (index >= 0) return { day, stop: day.stops[index], index };
   }
   return null;
+}
+
+function recalculatePreviewTimes(stops: ItineraryStop[]): ItineraryStop[] {
+  let cursor = stops[0]?.start_time ? minutesFromTime(stops[0].start_time) : 8 * 60 + 30;
+  return stops.map((stop, sequence) => {
+    const duration = Math.max(
+      15,
+      stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60
+    );
+    const start = Math.min(cursor, 23 * 60 + 45 - duration);
+    const end = Math.min(23 * 60 + 59, start + duration);
+    cursor = end + 15;
+    return {
+      ...stop,
+      sequence,
+      duration_minutes: duration,
+      start_time: timeFromMinutes(Math.max(0, start)),
+      end_time: timeFromMinutes(Math.max(15, end)),
+    };
+  });
+}
+
+export function reorderPreviewStop(days: ItineraryDay[], dayNumber: number, fromIndex: number, toIndex: number): ItineraryDay[] {
+  if (fromIndex === toIndex) return days;
+  return days.map((day) => {
+    if (day.day_number !== dayNumber) return day;
+    if (fromIndex < 0 || fromIndex >= day.stops.length || toIndex < 0 || toIndex >= day.stops.length) return day;
+    const nextStops = [...day.stops];
+    const [moved] = nextStops.splice(fromIndex, 1);
+    nextStops.splice(toIndex, 0, { ...moved, source: 'manual' as const });
+    return { ...day, stops: recalculatePreviewTimes(nextStops) };
+  });
+}
+
+export function removePreviewStop(days: ItineraryDay[], dayNumber: number, stopId: string): ItineraryDay[] {
+  return days.map((day) => {
+    if (day.day_number !== dayNumber) return day;
+    const nextStops = day.stops.filter((stop) => stop.stop_id !== stopId);
+    return { ...day, stops: recalculatePreviewTimes(nextStops) };
+  });
+}
+
+export function insertOrMovePreviewStop(days: ItineraryDay[], dayNumber: number, stop: ItineraryStop, insertIndex: number): ItineraryDay[] {
+  return days.map((day) => {
+    if (day.day_number !== dayNumber) return day;
+    const existingIdx = day.stops.findIndex(
+      (item) => item.stop_id === stop.stop_id || (Boolean(stop.poi_id) && item.poi_id === stop.poi_id)
+    );
+    const nextStops = [...day.stops];
+    let targetIdx = Math.max(0, Math.min(nextStops.length, insertIndex));
+    if (existingIdx >= 0) {
+      const [existing] = nextStops.splice(existingIdx, 1);
+      if (existingIdx < targetIdx) targetIdx = Math.max(0, targetIdx - 1);
+      nextStops.splice(targetIdx, 0, { ...existing, source: 'manual' as const });
+    } else {
+      nextStops.splice(targetIdx, 0, { ...stop, source: 'manual' as const });
+    }
+    return { ...day, stops: recalculatePreviewTimes(nextStops) };
+  });
 }
 
 export function editPreviewStop(days: ItineraryDay[], dayNumber: number, stopId: string, change: { start: string; end: string } | { poi: Poi }): ItineraryDay[] {

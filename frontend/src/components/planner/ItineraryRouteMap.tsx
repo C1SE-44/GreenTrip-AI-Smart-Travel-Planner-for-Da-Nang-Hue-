@@ -75,6 +75,7 @@ export interface ItineraryRouteMapProps {
   totalDays?: number;
   selectedStopId?: string | null;
   onSelectStop?: (stop: RouteStop | null) => void;
+  onOpenDetail?: (poiId: string) => void;
   onDayChange?: (day: number) => void;
   className?: string;
   showStopsList?: boolean;
@@ -562,7 +563,9 @@ function calculateModeDuration(baseSec: number, distanceM: number, mode: Transpo
   }
 }
 
-export default function ItineraryRouteMap({
+const ROUTE_SESSION_CACHE_PREFIX = 'greentrip_route_v1:';
+
+const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
   itineraryId = 'sample-danang-hue-3d',
   days,
   pois,
@@ -570,6 +573,7 @@ export default function ItineraryRouteMap({
   totalDays: propTotalDays,
   selectedStopId = null,
   onSelectStop,
+  onOpenDetail,
   onDayChange,
   className = '',
   showStopsList = true,
@@ -691,6 +695,16 @@ export default function ItineraryRouteMap({
         if (k.startsWith(`${activeDay}:`)) routeCacheRef.current.delete(k);
       });
       routeCacheRef.current.set(`${activeDay}:${priorityProfile}:${stopsKey}`, updated);
+      if (typeof sessionStorage !== 'undefined' && !updated.is_fallback) {
+        try {
+          sessionStorage.setItem(
+            `greentrip_route_v1:${priorityProfile}:${stopsKey}`,
+            JSON.stringify({ data: updated, ts: Date.now() })
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       setRouteData(updated);
       if (activeSegmentModal && activeSegmentModal.segment_index === segmentIndex) {
         const refreshedSeg = updated.segments?.find((s) => s.segment_index === segmentIndex);
@@ -708,7 +722,7 @@ export default function ItineraryRouteMap({
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
   const routeCacheRef = useRef<Map<string, DayRouteResponse>>(new Map());
 
-  // Xóa cache khi đổi lịch trình
+  // Xóa cache in-memory khi đổi lịch trình (vẫn giữ cache bền vững trong sessionStorage)
   useEffect(() => {
     routeCacheRef.current.clear();
   }, [itineraryId]);
@@ -730,14 +744,45 @@ export default function ItineraryRouteMap({
     const liveStops = inputs.find(([number]) => number === dayNum)?.[1] || [];
     const stopsKey = JSON.stringify(liveStops);
     const cacheKey = `${dayNum}:${priorityProfile}:${stopsKey}`;
-    if (!force && routeCacheRef.current.has(cacheKey)) {
-      setRouteData(routeCacheRef.current.get(cacheKey)!);
+    const sessionKey = `greentrip_route_v1:${priorityProfile}:${stopsKey}`;
+    let cachedRoute: DayRouteResponse | null = !force ? (routeCacheRef.current.get(cacheKey) || null) : null;
+    if (!cachedRoute && !force && liveStops.length > 0 && typeof sessionStorage !== 'undefined') {
+      try {
+        const raw = sessionStorage.getItem(sessionKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { data?: DayRouteResponse; ts?: number };
+          if (parsed?.data && !parsed.data.is_fallback && typeof parsed.ts === 'number' && Date.now() - parsed.ts < 15 * 60 * 1000) {
+            cachedRoute = { ...parsed.data, day_number: dayNum, itinerary_id: itineraryId };
+            routeCacheRef.current.set(cacheKey, cachedRoute);
+          }
+        }
+      } catch {
+        // ignore storage read error
+      }
+    }
+    if (cachedRoute) {
+      setRouteData(cachedRoute);
       setLoading(false);
       setError(null);
       return;
     }
 
-    setRouteData(null);
+    if (liveStops.length > 0 && typeof estimateFallbackRoute === 'function') {
+      setRouteData({
+        itinerary_id: itineraryId,
+        day_number: dayNum,
+        total_days: routeTotalDays,
+        total_stops: liveStops.length,
+        stops: liveStops,
+        route: { type: 'LineString', coordinates: liveStops.map((s) => [s.longitude, s.latitude]) },
+        ...estimateFallbackRoute(liveStops),
+        is_fallback: true,
+        routing_provider: 'loading_estimate',
+        segments: [],
+      });
+    } else {
+      setRouteData(null);
+    }
     setLoading(true);
     setError(null);
     try {
@@ -764,6 +809,13 @@ export default function ItineraryRouteMap({
       }
       if (signal?.aborted || requestId !== routeRequestRef.current) return;
       routeCacheRef.current.set(cacheKey, data);
+      if (liveStops.length > 0 && !data.is_fallback && typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem(sessionKey, JSON.stringify({ data, ts: Date.now() }));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       setRouteData(data);
     } catch (err: unknown) {
       if (signal?.aborted || requestId !== routeRequestRef.current) return;
@@ -802,6 +854,52 @@ export default function ItineraryRouteMap({
       controller.abort();
     };
   }, [activeDay, loadDayRoute]);
+
+  // Tải trước âm thầm tối đa 2 ngày lân cận sau khi ngày hiện tại đã vẽ xong
+  useEffect(() => {
+    if (loading || !routeData) return;
+    const inputs = JSON.parse(routeInputsKey) as Array<[number, RouteStop[]]>;
+    const adjacentDays = [activeDay + 1, activeDay - 1]
+      .filter((dayNum, idx, arr) => dayNum >= 1 && dayNum <= routeTotalDays && arr.indexOf(dayNum) === idx)
+      .slice(0, 2);
+    if (adjacentDays.length === 0) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        for (const dayNum of adjacentDays) {
+          if (controller.signal.aborted) return;
+          const stops = inputs.find(([num]) => num === dayNum)?.[1] || [];
+          if (stops.length < 2) continue;
+          const stopsKey = JSON.stringify(stops);
+          const cacheKey = `${dayNum}:${priorityProfile}:${stopsKey}`;
+          const sessionKey = `${ROUTE_SESSION_CACHE_PREFIX}${priorityProfile}:${stopsKey}`;
+          if (routeCacheRef.current.has(cacheKey)) continue;
+          if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey)) continue;
+          try {
+            const computed = await computeDynamicRoute(stops, priorityProfile, itineraryId, dayNum, controller.signal);
+            if (controller.signal.aborted) return;
+            const cachedPayload = { ...computed, day_number: dayNum };
+            routeCacheRef.current.set(cacheKey, cachedPayload);
+            if (!cachedPayload.is_fallback && typeof sessionStorage !== 'undefined') {
+              try {
+                sessionStorage.setItem(sessionKey, JSON.stringify({ data: cachedPayload, ts: Date.now() }));
+              } catch {
+                // ignore storage quota errors
+              }
+            }
+          } catch {
+            // ignore background prefetch failure
+          }
+        }
+      })();
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeDay, loading, routeData, routeInputsKey, routeTotalDays, priorityProfile, itineraryId]);
 
   // Chuyển đổi tọa độ GeoJSON [lon, lat] sang Leaflet [lat, lon]
   const polylinePositions = useMemo(() => {
@@ -1454,10 +1552,13 @@ export default function ItineraryRouteMap({
                       </h5>
                       <button
                         type="button"
-                        onClick={() => handleSelectStop(stop)}
-                        className="w-full py-1.5 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold transition"
+                        onClick={() => {
+                          handleSelectStop(stop);
+                          onOpenDetail?.(stop.poi_id);
+                        }}
+                        className="w-full py-1.5 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-full text-xs font-semibold transition cursor-pointer"
                       >
-                        Xem điểm này
+                        Xem chi tiết
                       </button>
                     </div>
                   </Popup>
@@ -1758,4 +1859,6 @@ export default function ItineraryRouteMap({
       )}
     </div>
   );
-}
+});
+
+export default ItineraryRouteMap;

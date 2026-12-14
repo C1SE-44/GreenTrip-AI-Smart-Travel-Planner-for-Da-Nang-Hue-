@@ -1,5 +1,25 @@
 export type TripIdeaSelectionAction = 'toggle' | 'add' | 'remove';
 
+export function getTripIdeaIds(trip: { ideas?: string[]; savedPlaces?: string[] } | null | undefined): string[] {
+  return trip?.ideas ?? trip?.savedPlaces ?? [];
+}
+
+export function computeToggledTripPlaces(
+  trip: { ideas?: string[]; savedPlaces?: string[] },
+  poiIds: string[],
+  remove: boolean,
+  resolvePoiId: (id: string) => string = (id) => id,
+): { ideas: string[]; savedPlaces: string[] } {
+  const next = new Set(getTripIdeaIds(trip).map(resolvePoiId));
+  for (const rawId of poiIds) {
+    const id = resolvePoiId(rawId);
+    if (remove) next.delete(id);
+    else next.add(id);
+  }
+  const ideas = Array.from(next);
+  return { ideas, savedPlaces: ideas };
+}
+
 export function uniqueTripRecommendationPois<T extends { id: string }>(pois: T[]): T[] {
   const seenIds = new Set<string>();
   return pois.filter((poi) => {

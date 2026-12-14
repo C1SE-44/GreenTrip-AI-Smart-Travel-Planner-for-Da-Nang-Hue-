@@ -22,9 +22,14 @@ export interface UserTrip {
   coverImage?: string;
   status?: string;
   prompt?: string;
-  totalBudget?: number;
+  totalBudget?: number | null;
   budgetInputAmount?: number | null;
   budgetScope?: 'PER_PERSON' | 'TOTAL_GROUP' | null;
+  categoryBudgets?: {
+    dining: string;
+    lodging: string;
+    activities: string;
+  };
   tripInputVersion?: 1;
   dateMode?: 'dates' | 'flex';
   endDate?: string | null;

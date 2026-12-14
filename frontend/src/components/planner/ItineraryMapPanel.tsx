@@ -1,8 +1,8 @@
 import { validPlannerPois } from './plannerMapScope';
 import { dayDisplayLabel } from './plannerDayUtils';
 import { PlannerMapControlProvider } from './PlannerMapControls';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation, Route as RouteIcon } from 'lucide-react';
 import PoiMap from '@/components/poi/PoiMap';
 import ItineraryRouteMap, { type FocusedRouteLeg } from './ItineraryRouteMap';
 import type { Poi } from '@/data/pois';
@@ -23,6 +23,7 @@ interface ItineraryMapPanelProps {
   selectedMapPoiId: string | null;
   hoveredStopId: string | null;
   onSelectPoi: (id: string | null) => void;
+  onOpenDetail?: (poiId: string) => void;
   onHoverPoi: (id: string | null) => void;
   savedIds: Set<string>;
   pendingIds: Set<string>;
@@ -39,9 +40,11 @@ interface ItineraryMapPanelProps {
   onDayRouteSegments?: (dayNumber: number, segments: RouteSegment[]) => void;
   focusedLeg?: FocusedRouteLeg | null;
   onClearFocusedLeg?: () => void;
+  routeOptimizeSuggestion?: { dayNumber: number; savedKm: number } | null;
+  onOpenRouteOptimize?: () => void;
 }
 
-export default function ItineraryMapPanel({
+const ItineraryMapPanel = memo(function ItineraryMapPanel({
   mapPurpose = 'itinerary',
   embeddedInRightColumn = false,
   isDetailOpen = false,
@@ -56,6 +59,7 @@ export default function ItineraryMapPanel({
   selectedMapPoiId,
   hoveredStopId,
   onSelectPoi,
+  onOpenDetail,
   onHoverPoi,
   savedIds,
   pendingIds,
@@ -71,6 +75,8 @@ export default function ItineraryMapPanel({
   onDayRouteSegments,
   focusedLeg = null,
   onClearFocusedLeg,
+  routeOptimizeSuggestion = null,
+  onOpenRouteOptimize,
 }: ItineraryMapPanelProps) {
   const validPois = validPlannerPois(pois);
   const [panelViewMode, setPanelViewMode] = useState<'route' | 'pois'>('route');
@@ -191,6 +197,18 @@ export default function ItineraryMapPanel({
           {mapPurpose === 'itinerary' && showPoiMap && (
             <div className="planner-map-overview-summary" role="status">{isOverviewAllDays ? `${days.length} ngày` : `Ngày ${mapDayFilter}`} · {validPois.length} điểm có tọa độ</div>
           )}
+          {mapPurpose === 'itinerary' && routeOptimizeSuggestion && onOpenRouteOptimize && !isDetailOpen && (
+            <div className="pointer-events-none absolute left-3 top-[62px] z-[950]">
+              <button
+                type="button"
+                onClick={onOpenRouteOptimize}
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_22px_rgba(6,78,59,0.32)] ring-1 ring-white/25 transition cursor-pointer active:scale-[0.98]"
+              >
+                <RouteIcon size={14} className="text-emerald-200 shrink-0" aria-hidden="true" />
+                <span>Tối ưu đường đi · Giảm ~{routeOptimizeSuggestion.savedKm.toFixed(1)} km</span>
+              </button>
+            </div>
+          )}
 
           {showPoiMap ? (
             <div className="planner-map-canvas relative min-h-0 flex-1 w-full">
@@ -200,6 +218,7 @@ export default function ItineraryMapPanel({
                   selectedPoiId={selectedMapPoiId}
                   hoveredPoiId={hoveredStopId}
                   onSelectPoi={onSelectPoi}
+                  onOpenDetails={onOpenDetail}
                   onHoverPoi={onHoverPoi}
                   showMapLoader={false}
                   isExpanded={isMapExpanded}
@@ -232,6 +251,7 @@ export default function ItineraryMapPanel({
                 totalDays={days.length > 0 ? days.length : 3}
                 selectedStopId={selectedMapPoiId}
                 onSelectStop={(stop) => onSelectPoi(stop?.poi_id || null)}
+                onOpenDetail={onOpenDetail}
                 onDayChange={(day) => onChangeMapDayFilter(day)}
                 showStopsList={false}
                 hideDayTabs={true}
@@ -252,11 +272,16 @@ export default function ItineraryMapPanel({
         </div>
       </div>
       {isDetailOpen && detailPanel && (
-        <div className="absolute inset-0 z-[1000] bg-white md:rounded-[22px]" data-purpose="planner-poi-detail-overlay">
+        <div
+          className="absolute inset-0 z-[1300] flex flex-col overflow-hidden bg-white md:rounded-[22px]"
+          data-purpose="planner-poi-detail-overlay"
+        >
           {detailPanel}
         </div>
       )}
     </section>
     </PlannerMapControlProvider>
   );
-}
+});
+
+export default ItineraryMapPanel;

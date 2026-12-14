@@ -881,16 +881,90 @@ def get_itinerary_with_ownership(trip_id: str, user_id: str) -> TripItineraryRes
         raise HTTPException(status_code=503, detail="Chưa thể tải chi tiết lịch trình từ cơ sở dữ liệu.") from error
 
 
+def _day_has_preserved_data(
+    day_number: int,
+    title: str | None,
+    note: str | None,
+    custom_modes: Any,
+    stop_count: int,
+) -> bool:
+    if stop_count > 0:
+        return True
+    cleaned_title = title.strip() if isinstance(title, str) else ""
+    if cleaned_title and cleaned_title != f"Ngày {day_number}":
+        return True
+    if isinstance(note, str) and note.strip():
+        return True
+    if isinstance(custom_modes, str) and custom_modes.strip() not in ("", "{}", "[]", "null"):
+        return True
+    return isinstance(custom_modes, dict) and bool(custom_modes)
+
+
+def _reconcile_itinerary_days_count(
+    cursor: Any,
+    trip_id: str,
+    target_days_count: int,
+    effective_start: str | None,
+) -> None:
+    """Keep itinerary_days continuous 1..target_days_count without dropping user stops/notes."""
+    cursor.execute(
+        "SELECT day_id, day_number, title, note, custom_segment_modes FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
+        (trip_id,),
+    )
+    existing_days = cursor.fetchall()
+    cursor.execute(
+        """
+        SELECT d.day_id, COUNT(s.stop_id)
+        FROM public.itinerary_days d
+        LEFT JOIN public.itinerary_stops s ON s.day_id = d.day_id
+        WHERE d.trip_id = %s
+        GROUP BY d.day_id
+        """,
+        (trip_id,),
+    )
+    stop_counts = {row[0]: int(row[1] or 0) for row in cursor.fetchall()}
+
+    trailing_days = [row for row in existing_days if int(row[1]) > target_days_count]
+    for day_id, day_number, title, note, custom_modes in trailing_days:
+        if _day_has_preserved_data(int(day_number), title, note, custom_modes, stop_counts.get(day_id, 0)):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Không thể rút ngắn chuyến đi xuống {target_days_count} ngày vì "
+                    f"Ngày {day_number} đang có hoạt động hoặc ghi chú. Vui lòng dời hoặc xóa trước."
+                ),
+            )
+    if trailing_days:
+        cursor.execute(
+            "DELETE FROM public.itinerary_days WHERE trip_id = %s AND day_number > %s",
+            (trip_id, target_days_count),
+        )
+
+    existing_numbers = {int(row[1]) for row in existing_days if int(row[1]) <= target_days_count}
+    base_date = date.fromisoformat(effective_start) if effective_start else None
+    for day_num in range(1, target_days_count + 1):
+        if day_num in existing_numbers:
+            continue
+        day_id = f"day-{trip_id}-{day_num}-{uuid.uuid4().hex[:6]}"
+        day_date = (base_date + timedelta(days=day_num - 1)).isoformat() if base_date else None
+        cursor.execute(
+            "INSERT INTO public.itinerary_days (day_id, trip_id, day_number, date, title, note, itinerary_id, itinerary_day_id) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (day_id, trip_id, day_num, day_date, "", "", trip_id, day_id),
+        )
+
+
 def update_itinerary_metadata(
     trip_id: str,
     user_id: str,
     title: str | None = None,
     start_date: str | None = None,
+    clear_start_date: bool = False,
+    days_count: int | None = None,
     destination: str | None = None,
     metadata: dict[str, Any] | None = None,
     expected_updated_at: str | datetime | None = None,
 ) -> TripItineraryResponse:
-    """Update high-level metadata (title, start_date, destination, metadata_json) for a user's trip."""
+    """Update high-level metadata (title, start_date, days_count, destination, metadata_json) for a user's trip."""
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
@@ -901,7 +975,7 @@ def update_itinerary_metadata(
                 try:
                     _begin_sqlite_immediate(connection, cursor)
                     cursor.execute(
-                        f"SELECT trip_id, user_id, start_date, updated_at{meta_col} FROM public.itineraries WHERE trip_id = %s FOR UPDATE",
+                        f"SELECT trip_id, user_id, start_date, updated_at, days_count{meta_col} FROM public.itineraries WHERE trip_id = %s FOR UPDATE",
                         (trip_id,),
                     )
                     trip = cursor.fetchone()
@@ -909,6 +983,7 @@ def update_itinerary_metadata(
                         raise HTTPException(status_code=404, detail="Không tìm thấy chuyến đi cần cập nhật.")
                     owner_id = trip[1]
                     existing_updated_at = trip[3]
+                    prev_days_count = int(trip[4] or 1)
                     if not owner_id or str(owner_id) != str(user_id):
                         raise HTTPException(status_code=403, detail="Bạn không có quyền chỉnh sửa chuyến đi này.")
 
@@ -918,28 +993,43 @@ def update_itinerary_metadata(
                         ):
                             raise HTTPException(status_code=409, detail=_STALE_CONFLICT_DETAIL)
 
+                    prev_start = trip[2].isoformat() if hasattr(trip[2], "isoformat") else trip[2]
                     updates = []
                     params: list[Any] = []
                     if title is not None:
                         updates.append("title = %s")
                         params.append(title)
-                    normalized_start: str | None = None
-                    if start_date is not None:
-                        prev_start = trip[2].isoformat() if hasattr(trip[2], "isoformat") else trip[2]
-                        normalized_start = validate_start_date_change(start_date, prev_start)
+                    effective_start: str | None = prev_start
+                    if clear_start_date:
+                        effective_start = None
+                        updates.append("start_date = NULL")
+                    elif start_date is not None:
+                        effective_start = validate_start_date_change(start_date, prev_start)
                         updates.append("start_date = %s")
-                        params.append(normalized_start)
+                        params.append(effective_start)
+                    if days_count is not None:
+                        _reconcile_itinerary_days_count(cursor, trip_id, days_count, effective_start)
+                        if days_count != prev_days_count:
+                            updates.append("days_count = %s")
+                            params.append(days_count)
+                            updates.append("total_days = %s")
+                            params.append(days_count)
                     if destination is not None:
                         updates.append("destination = %s")
                         params.append(destination)
                     if metadata is not None and has_metadata:
-                        existing_meta = _parse_metadata_json(trip[4]) if len(trip) > 4 else None
+                        existing_meta = _parse_metadata_json(trip[5]) if len(trip) > 5 else None
                         merged_meta = {**(existing_meta or {}), **metadata}
                         updates.append("metadata_json = %s" if is_sqlite else "metadata_json = CAST(%s AS JSONB)")
                         params.append(_serialize_metadata_json(merged_meta))
 
-                    if normalized_start is not None:
-                        base_date = date.fromisoformat(normalized_start)
+                    if clear_start_date:
+                        cursor.execute(
+                            "UPDATE public.itinerary_days SET date = NULL WHERE trip_id = %s",
+                            (trip_id,),
+                        )
+                    elif effective_start is not None and (start_date is not None or days_count is not None):
+                        base_date = date.fromisoformat(effective_start)
                         cursor.execute(
                             "SELECT day_id, day_number FROM public.itinerary_days WHERE trip_id = %s ORDER BY day_number",
                             (trip_id,),
@@ -951,7 +1041,7 @@ def update_itinerary_metadata(
                                 (day_date, day_id),
                             )
 
-                    if updates:
+                    if updates or days_count is not None:
                         next_updated_at = _next_updated_at(existing_updated_at, is_sqlite=is_sqlite)
                         updates.append("updated_at = %s")
                         params.append(next_updated_at)

@@ -1,4 +1,4 @@
-import { dateAt, tripStartDate, vietnamNow } from './tripDates';
+import { canonicalIsoDate, dateAt, vietnamNow } from './tripDates';
 import { getPackingItemsForSeason, inferWeatherSeasonFromTrip, loadPackingState, packingStorageKey } from './tripExportAndChecklist';
 
 export const PACKING_REMINDERS = [
@@ -48,5 +48,5 @@ export function packingNotification(trip: { id: string; startDate?: string; flex
   const items = [...getPackingItemsForSeason(state.season), ...extras.items];
   const checked = new Set(state.checkedIds);
   const missing = items.filter(item => !checked.has(item.id)).length;
-  return extras.reminder !== 'none' && missing > 0 && (opened || packingReminderDue(extras.reminder, tripStartDate(trip.startDate), trip.daysCount || 1, now)) ? missing : 0;
+  return extras.reminder !== 'none' && missing > 0 && (opened || packingReminderDue(extras.reminder, canonicalIsoDate(trip.startDate), trip.daysCount || 1, now)) ? missing : 0;
 }

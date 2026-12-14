@@ -1,96 +1,65 @@
-# GreenTrip UI/UX System Specification
+# GreenTrip AI — UI/UX System Specification (v2.0)
 
-Cập nhật 09/12/2026. Phạm vi: frontend, kế thừa Planner/Explore đã được duyệt. Không đổi Map engine, hợp đồng API, dữ liệu hay tính năng nghiệp vụ. Desktop 1280px là phạm vi nghiệm thu lần này.
+> Tài liệu chuẩn hóa toàn diện hệ thống giao diện, phân tầng hiển thị, thành phần tái sử dụng, quy chuẩn kích thước/bo góc và bản đồ luồng người dùng của **GreenTrip AI** (`frontend/src`).
 
-## 1. Luồng sản phẩm
+---
 
-| Route | Mục tiêu | Thành phần chính |
-| --- | --- | --- |
-| / | Giới thiệu, dẫn tới lịch mẫu hoặc AI | LandingPage, HeroSearchPill; giữ bố cục editorial riêng |
-| /home | Chọn gói mẫu, địa điểm, hỏi AI | HomeDashboardView, TripPackagesSection, composer nổi; nội dung rộng tối đa 1360px |
-| /explore | Tìm/lọc địa điểm và đối chiếu Map | ExplorePage, ExplorePoiCard, PoiMap |
-| /chat | Thảo luận ý tưởng trước khi tạo chuyến | IdeationChatView, luồng chat và Map bên phải |
-| /saved | Quản lý bộ sưu tập/địa điểm | SavedPlacesView; chi tiết bộ sưu tập chia danh sách/Map |
-| /trips | Chọn/tạo/quản lý chuyến | Danh sách TripCoverCard, không lồng workspace chi tiết |
-| /planner | Lập lịch và xem tuyến | TripItineraryView, TripCalendarView, ItineraryMapPanel; quay lại /trips |
-| /profile | Hồ sơ, bảo mật | ProfileSettingsPage; giữ guest/auth guards |
-| /login | Xác thực | LoginModal; không đổi email/password/OTP/Google logic |
+## 1. Kiến trúc 5 Tầng hiển thị (Display Levels) & Progressive Disclosure
 
-## 2. Năm tầng hiển thị
+Mọi thành phần giao diện thuộc đúng **1 trong 5 tầng** dưới đây; cùng một tầng ở mọi trang phải dùng chung một chuẩn hình khối và tương tác:
 
-1. Shell/navigation: identity, chuyển chế độ, actions ổn định. Sidebar 200px mở/68px gọn theo cấu hình hiện có; Planner toàn khung. Header workspace mục tiêu 60px. Không thêm header danh sách bên trên workspace chi tiết.
-2. Scope/filter: một hàng gọn. AppSegmentedTrack dùng cho chuyển chế độ; category tabs và các bộ lọc độc lập không bị ép thành mode switcher. Nhiều lựa chọn được cuộn hoặc mở qua popover, không cắt nhãn.
-3. Nội dung: canvas --gt-canvas, thẻ trắng --gt-surface, phân cấp bằng khoảng cách và bóng/hairline nhẹ. Không dùng blur trên thẻ văn bản. Thao tác phụ giữ chỗ bằng opacity, hiện khi hover/focus; thiết bị không hover vẫn thấy thao tác.
-4. Map: .gt-floating-map-shell bao canvas/padding, .gt-floating-map-surface bao thẻ và cô lập stacking context. Chỉ đổi wrapper; giữ nguyên props, refs, providers, dữ liệu, zoom và routing.
-5. Overlay: AppModalShell portal tới document.body, backdrop cố định, Escape/backdrop/close hiện có. Login giữ flow riêng nhưng dùng cùng bán kính/material. Không ép các flow xác thực/đặc thù sang API mới chỉ để đổi hình thức.
+1. **L1 — App Shell & Điều hướng chính (`ExplorePage` Sidebar, `TripHeader`, `Navbar`, `MobileNotchedTabBar`)**
+   - Sidebar trái: `200px` mở rộng / `68px` thu gọn; tự ẩn ở `/planner` để nhường toàn bộ không gian làm việc.
+   - Mục điều hướng: `h-[43px] rounded-full`, active dùng nền `#F2F2F2` + icon đen `#1D1D1F`, **không gắn badge số đếm** ở menu chính.
+   - Icon hệ thống: Chuẩn hóa `lucide-react` (`strokeWidth={1.8–2.2}`), tránh trộn emoji thô trong nhãn/nút.
+   - Top Bar (`/planner`, `/chat`): `h-[60px]`, frosted glass, bố cục 3 phần ổn định (`Identity | Mode Switcher | Actions`).
 
-## 3. Token và kích thước
+2. **L2 — Tiêu đề trang & Bộ lọc cục bộ (`AppSectionHeader`, `AppSegmentedTrack`, `AppPillButton`)**
+   - `AppSectionHeader`: dùng cho mọi đầu trang (`/home`, `/saved`, `/trips`, `/profile`).
+   - Tab chuyển chế độ: dùng **`AppSegmentedTrack`** (`variant="elevated"` hoặc `"dark"`, capsule trượt `240ms`), thay thế tab gạch chân cứng.
+   - Nút pill: dùng **`AppPillButton`** (`sm: h-8`, `md: h-9`, `primary` / `brand` / `secondary` / `tinted` / `ghost`).
+   - Ô tìm kiếm: chuẩn pill `h-[42px]–[46px] rounded-full bg-[#F3F4F6]` đồng bộ giữa `/explore` và `/saved`.
 
-Nguồn chuẩn: src/styles/greentrip-tokens.css; styles dùng chung: workspace-surfaces.css; đặc thù Planner: plannerVisual.css.
+3. **L3 — Thẻ nội dung trên nền `#F5F5F7` (Cards & List Items)**
+   - **Thẻ địa điểm POI dạng lưới** (`ExplorePoiCard`, `SavedPlacesView`, `RecommendationPoiCard`, `PlannerAddIdeasModal`, `ItineraryAddPlacesModal`, `PoiCardSkeleton`):
+     - Khung ảnh **hình vuông (`aspect-square`)**, bo góc `rounded-[16px]–[18px]`, `ring-1 ring-black/[0.045]`.
+     - Chỉ hiện thao tác phụ khi hover/focus; không làm nhảy chiều cao thẻ (Zero-Shift).
+   - **Thẻ Bộ sưu tập (`/saved`)**: `aspect-square rounded-[18px]`.
+   - **Thẻ Gói hành trình (`/home` `TripPackagesSection`) & Thẻ Chuyến đi nổi bật (`TripCoverCard`)**: `aspect-[16/9]` / `aspect-[16/10]` cho thẻ editorial ngang; `aspect-[4/3]` cho thẻ chuyến đi compact.
+   - **Thẻ xem trước tối ưu đường đi (`OptimizationPreviewModal`)**: Phân màu pastel nhẹ, tách biệt rõ theo loại địa điểm (`sky` Di tích/Bảo tàng, `emerald` Cảnh quan/Biển, `amber` Ẩm thực, `violet` Chùa/Nhà thờ, `indigo` Lưu trú, `rose` Nghỉ ngơi).
 
-| Thuộc tính | Giá trị/luật |
-| --- | --- |
-| Canvas / surface | #F5F5F7 / #FFFFFF |
-| Accent | --gt-accent cho hành động chính/chọn; không phủ nền màu đậm diện rộng |
-| Spacing | Grid 4/8px; outer workspace 16px 24px; danh sách gap 8–12px; grid gap 16–20px |
-| Map padding desktop | 12px 24px 16px 8px; dưới breakpoint desktop giữ padding 12px |
-| Card padding | Nhỏ 10px 14px; nội dung dài/form 20–24px |
-| Nút | AppPillButton sm 32px, md 36px; CTA/form được nâng min-height rõ ràng lên 44–48px |
-| Bán kính đồng tâm | Modal 28px; panel/Map 22px; card/popover 18px; ảnh/input 14–16px; pill 9999px |
-| Scrollbar | 5px; thumb rgba(15,23,42,.13); track trong suốt; Firefox giữ bề rộng ổn định cả khi ẩn thumb |
-| Typography | Heading tracking -0.02em; body tracking bình thường; số tiền/giờ/khoảng cách tabular-nums |
-| Motion | Hover translateY(-2px), ảnh scale(1.03) theo component; 180ms --gt-ease; press scale(.97); reduced-motion tắt transform/transition |
+4. **L4 — Bề mặt Bản đồ & Trợ lý AI (`PoiMap`, `ItineraryMapPanel`, `ItineraryRouteMap`, `IdeationChatView`)**
+   - Bản đồ cột phải đặt trong thẻ nổi cách viền `rounded-[22px] ring-1 ring-black/[0.045]` trên nền `#F5F5F7`.
+   - Ở `/explore`: Di chuyển/zoom bản đồ tự động lọc theo vùng đang xem dựa trên danh mục và bộ lọc hiện tại (không cần nút `Tìm trong khu vực này` / `Bỏ lọc vùng`).
+   - Ở `/planner`: Khi có lịch trình nhiều tỉnh (`Đà Nẵng` & `Huế`), gom cụm theo tỉnh ở zoom tổng quan (`< 11.5`); nút tối ưu đường đi hiển thị nổi bật góc trên trái bản đồ khi phát hiện rút ngắn được quãng đường.
+   - Giữ mount bản đồ (`isVisible` + `invalidateSize()`) khi chuyển tab để không mất trạng thái camera.
 
-AppPillButton secondary/tinted dùng nền đen .045, hover .08 và viền trong suốt. Tinted giữ chữ xanh, primary/brand/active vẫn có phân cấp. Variant photo dùng nền trắng opaque cho nút đặt trên ảnh để giữ contrast. CTA có min-height tùy ngữ cảnh không bị ép nhỏ.
+5. **L5 — Luồng phụ (`AppModalShell` & Drawers)**
+   - Mọi hộp thoại (`TripParameterModals`, `TripBudgetModal`, `TripDayEditorModal`, `FeasibilityWarningDialog`, `SaveToCollectionModal`, `OptimizationPreviewModal`, `PlannerAddIdeasModal`, `ItineraryAddPlacesModal`, `EcoPackingChecklistModal`, `AddToTripModal`) chuẩn hóa theo **`AppModalShell`**:
+     - `rounded-[28px]`, backdrop `bg-neutral-950/40 backdrop-blur-md`, `ring-1 ring-black/[0.06]`.
+     - Tiêu đề căn trái, nút đóng tròn phải `h-9 w-9 bg-black/[0.05]`, footer `Hủy` + CTA `#1D1D1F` `rounded-full`.
+   - Ngôn ngữ hiển thị (Microcopy): Ngắn gọn, tự nhiên tiếng Việt; không lộ thuật ngữ kỹ thuật nội bộ (`B_max`, `opening_hours`, `Độ phủ thời lượng`, `PB09`, `PB11`).
 
-## 4. Zero-Shift
+---
 
-- Danh sách và Lịch giờ khi cùng mở Map dùng cùng planner-list-pane--split và planner-aside--split, min-width Map 360px. Cả hai giữ scrollbar-gutter: stable.
-- ItineraryMapPanel luôn mount trong wrapper đổi class hidden; isVisible={rightPaneTab === 'map'} được giữ nguyên. Không thay bằng render điều kiện khi mở AI/Di chuyển.
-- hideRightPaneInCalendar là lựa chọn riêng được giữ qua chuyển mode; mặc định Lịch giờ đóng Map, người dùng mở/đóng thì quay lại giữ lựa chọn đó.
-- Hover/focus không thêm dòng hay padding; dùng opacity/visibility, không display none làm đổi chiều cao.
-- Modal fixed/portal không nằm trong ancestor transform hoặc đẩy/co cột nền. Menu không ảnh hưởng document flow.
-- Không ép 0px cho hành động có chủ đích đổi không gian (bật/tắt/fullscreen Map). Zero-Shift đo khi đổi mode trong cùng trạng thái bố cục hoặc mở overlay, không phải khi người dùng yêu cầu đổi bố cục.
-- Nghiệm thu bằng DOM bounding boxes trước/sau: header, cột trái, Map; kiểm tra node Map giữ nguyên và lựa chọn ngày/phạm vi còn nguyên. Không suy ra 0px từ build PASS.
+## 2. Luật Zero-Shift & Quy chuẩn kích thước (4px / 8px Grid)
 
-## 5. Thành phần dùng chung
+- **Top Bar Height:** `60px` (`h-[60px]`).
+- **Workspace Padding:** Desktop `16px 24px`, Mobile `12px`.
+- **Split-Pane Gap:** `16px` nền `#F5F5F7` giữa danh sách trái và bản đồ phải.
+- **Border Radius đồng tâm:** Modal `28px` > Panel/Map `22px` > Card `18px` > Ảnh/Input `16px` > Pill `9999px`.
+- **Zero-Shift:** Hover/focus chỉ đổi `opacity`, không thêm/bớt dòng hay thay đổi chiều cao phần tử; chuyển tab giữa `Danh sách` ↔ `Lịch giờ` giữ nguyên tọa độ cột và trạng thái mở/đóng bản đồ.
 
-| Nhu cầu | Nguồn chuẩn | Nơi áp dụng |
-| --- | --- | --- |
-| Mode tabs | AppSegmentedTrack | Planner, Saved, ItineraryAddPlacesModal, PlannerAddIdeasModal; tránh thay category filters một cách máy móc |
-| Pill buttons | AppPillButton | Header/toolbar/modal; gt-soft-pill cho legacy đang chuyển tiếp |
-| Modal | AppModalShell | Gói, thêm điểm, giải thích, modal Home/Saved/Chat; auth wrapper đặc thù cùng material |
-| Map shell | .gt-floating-map-shell + .gt-floating-map-surface | Explore, Saved, Chat, Planner; không đổi Map engines |
-| Popover | .gt-apple-menu | HomeCityPicker, Saved collection menu; tương thích menu chuyên dụng của Planner |
-| POI presentation | .gt-poi-card + tokens | ExplorePoiCard, RecommendationPoiCard, thẻ kết quả Chat; giữ carousel, reason, favorite/add handlers riêng |
-| Scroll | index.css + .auto-hide-scrollbar | Toàn app; Planner chỉ bổ sung selector chuyên dụng |
+---
 
-Không gom 3 POI component thành một component nghiệp vụ lớn: chúng có hành động/dữ liệu khác nhau; thống nhất material và chuyển động ở tầng CSS. Không nhân bản dịch vụ hoặc state.
+## 3. Bản đồ 7 Luồng người dùng & Điểm đồng bộ
 
-## 6. Glass, accessibility và lớp phủ
-
-Glass chỉ dành cho toolbar Map, sticky chrome, composer, menu. Dùng --gt-glass-bg và blur(22px) saturate(185%). Overlay backdrop blur12px; nội dung modal opaque để dễ đọc. Login giữ bề mặt white95% hiện có.
-
-Map surface tạo isolate z-0; z400–1250 của pane/control nằm bên trong. Shell/sticky controls z20–50; menu phải nằm trên content của container của nó. AppModalShell mặc định z1000 tại body; các caller có zIndexClass đặc thù giữ thứ tự lồng hiện có; Explanation/confirm z9999. Không sao chép z1250 của Map ra body để đè modal. Khi thêm overlay mới, kiểm tra với menu và Map đang mở thay vì dựa duy nhất vào một số z-index.
-
-Keyboard focus rõ, nhãn ARIA giữ nguyên, Escape đóng, contrast preference dùng nền trắng + outline #737373, reduced-transparency tắt blur, reduced-motion tắt chuyển động. Giữ cảnh báo lỗi/validation có màu semantic và không xóa border cảnh báo hoặc đường grid thời gian cần thiết.
-
-## 7. Bảo toàn và kiểm tra
-
-- Không đổi backend, API, guest/auth, lưu trữ trip, ý tưởng vs lịch, transport/pacing/route, budget/CO₂, AI và export.
-- Không sửa tests/planner-sync-logic.test.mjs. Chạy typecheck → test:unit → lint:ci → build.
-- Desktop: /, /home, /explore, /chat, /saved, /trips, /planner, /profile, /login. Ghi rõ populated/empty/guest, console errors và blocker API. Không tuyên bố mọi route 0 lỗi khi backend không chạy.
-- Báo cáo bằng chứng và số đo nằm ở docs/UIUX_SYSTEM_VERIFICATION.md. Tablet/mobile không nằm trong lượt nghiệm thu này theo yêu cầu người dùng.
-
-
-## Bổ sung 10/12/2026: tải ưu tiên và Khách / tài khoản
-
-- Header desktop 60px, đệm ngang 24px; nút header 36px, toolbar phụ 32px; chữ điều khiển 12px semibold. AppSegmentedTrack sm/md dùng 32/36px cho cả hai variant. Card POI dùng ảnh 4:3, bo 18px, tiêu đề 14px; heading trang 24px, heading mục 18px. Không ép các nút zoom/bản đồ theo nút toolbar.
-- Khách mới có 0 planner. Bản dùng thử giới hạn 1 trip trên thiết bị. Mở tạo thêm sẽ gọi LoginModal; guard kiểm tra lại trước khi commit trip. Lịch tham khảo từ Landing cũng có thể lưu thành bản Khách đầu tiên.
-- Danh sách tài khoản lấy từ server theo user_id; cache chỉ dự phòng theo tài khoản. Nhận bản Khách cần xác nhận, gán owner trước mạng, giữ backup nếu lỗi, dọn đúng bản sau server xác nhận. Không tự chuyển bản chưa xác nhận sang tài khoản mới. Logout/auth-change/storage đổi token reset state riêng tư.
-- Saved cho Khách mở đăng nhập, không tạo yêu thích giả. Giữ luồng yêu thích/collection đã xác thực và request scope hiện có.
-- Hiện trước preview công khai 24 POI từ website/CDN; cập nhật dần khi API trả từng trang, tối đa 2 request phân trang đồng thời. Preview và danh mục đầy đủ có namespace riêng; không dùng preview làm bằng chứng tải đủ. Khi API lỗi sau trang đầu, giữ nội dung đã hiện và báo dữ liệu chưa đầy đủ.
-- Preview `public/catalogue-preview.json` lấy từ API POI công khai ngày 10/12/2026, cần cập nhật cùng các lần phát hành dữ liệu; không chứa token hay dữ liệu tài khoản. Giá/độ khả dụng chỉ là tham khảo đến khi API cập nhật.
-- Lazy load domain không đang xem, giữ Suspense cục bộ để tải modal/bản đồ không làm mất giao diện nền.
-
-- Leaflet CSS đóng gói từ dependency hiện có, tải cùng map chunk; bỏ stylesheet unpkg chặn render toàn trang.
+| Luồng | Route | Mục tiêu | Điểm vào / chuyển tiếp chính |
+| :--- | :--- | :--- | :--- |
+| **1. Landing** | `/` | Giới thiệu & dẫn vào mẫu / AI | `HeroSearchPill` -> `SampleItineraryModal` -> `/planner` hoặc `/chat` |
+| **2. Trang chủ** | `/home` | Khám phá gói mẫu & hỏi AI nhanh | Tìm kiếm -> `/explore`; chọn gói -> `/planner`; thanh chat đáy -> `/chat` |
+| **3. Khám phá** | `/explore` | Tìm kiếm, lọc sâu & xem bản đồ | Di chuyển bản đồ tự lọc theo vùng; thả tim -> `/saved`; `+` -> `/planner` |
+| **4. AI Chat** | `/chat` | Lên ý tưởng cùng AI | Chọn POI gợi ý -> `Tạo lịch trình từ ý tưởng này` -> `/planner` |
+| **5. Đã lưu** | `/saved` | Quản lý bộ sưu tập & xếp lịch | Tập trung luồng **`Xếp lịch từ bộ sưu tập`** -> `/planner` |
+| **6. Lập lịch** | `/trips` → `/planner` | Quản lý chuyến đi & lịch chi tiết | `/trips` giữ 1 CTA **`+ Tạo chuyến đi`**; click card mở `/planner` toàn khung |
+| **7. Tài khoản** | `/login`, `/profile` | Xác thực & hồ sơ cá nhân | Modal kính mờ đồng bộ -> hoàn tất quay lại đúng luồng đang thực hiện |

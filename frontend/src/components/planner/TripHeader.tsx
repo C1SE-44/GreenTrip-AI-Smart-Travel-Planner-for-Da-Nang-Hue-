@@ -1,5 +1,5 @@
 import './plannerVisual.css';
-import { tripRangeLabel } from '@/utils/tripDates';
+import { tripWhenLabel } from '@/utils/tripDates';
 import React from 'react';
 import { CalendarDays, ChevronLeft, MapPin, RefreshCw, Users } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
@@ -47,8 +47,9 @@ function formatTripSummarySubtitle(trip: UserTrip, overrideDaysCount?: number): 
     }
   }
 
+  const whenText = tripWhenLabel({ ...trip, daysCount: days });
   const parts: string[] = [
-    trip.hasExplicitWhen === false ? 'Chưa chọn ngày' : `${tripRangeLabel(trip.startDate, days)} · ${days} ngày`,
+    trip.hasExplicitWhen === false ? 'Chưa chọn ngày' : trip.dateMode === 'flex' ? whenText : `${whenText} · ${days} ngày`,
     trip.hasExplicitWho === false ? 'Chưa chọn khách' : `${trip.peopleCount || 2} khách`,
   ];
   return parts.join(' · ');
@@ -110,7 +111,7 @@ export default function TripHeader({
   const dateRangeText =
     trip.hasExplicitWhen === false
       ? 'Chọn ngày'
-      : tripRangeLabel(trip.startDate, resolvedDaysCount);
+      : tripWhenLabel({ ...trip, daysCount: resolvedDaysCount });
   const guestsText = trip.hasExplicitWho === false ? 'Chọn khách' : `${trip.peopleCount || 2} khách`;
 
   const defaultImage =

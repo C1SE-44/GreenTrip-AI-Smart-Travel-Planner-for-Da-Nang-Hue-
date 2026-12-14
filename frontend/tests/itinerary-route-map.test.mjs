@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Unit tests for Itinerary Numbered Markers & Daily Route Map logic:
@@ -196,4 +199,13 @@ test('Single-stop and empty-stop days viewport and route logic', () => {
   assert.strictEqual(singleStop[0].order, 1);
   // Polyline shouldn't be rendered for 1 stop
   assert.strictEqual(singleStop.length >= 2, false);
+});
+
+test('index.html referrer policy allows OpenStreetMap tile requests', () => {
+  const testDir = dirname(fileURLToPath(import.meta.url));
+  const indexHtmlPath = resolve(testDir, '../index.html');
+  const indexHtml = readFileSync(indexHtmlPath, 'utf8');
+
+  assert.strictEqual(indexHtml.includes('content="no-referrer"'), false);
+  assert.strictEqual(indexHtml.includes('content="strict-origin-when-cross-origin"'), true);
 });

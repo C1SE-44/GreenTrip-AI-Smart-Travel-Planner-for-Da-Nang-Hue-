@@ -321,7 +321,6 @@ test('Planner P1 UX UI components wire day selection, opening hours quick-fix, a
   assert.ok(exploreSource.includes('status === 404') && exploreSource.includes('apiErr.status === 409'), 'ExplorePage handles 404 and 409 safely');
 
   const viewSource = await readFile(path.join(root, 'src/components/planner/TripItineraryView.tsx'), 'utf8');
-  assert.ok(viewSource.includes('Mở cửa: {openingCheck.openRangeLabel}'), 'Stop cards display opening hours when available');
   assert.ok(viewSource.includes('suggestOpeningHoursQuickFix'), 'Stop warning computes 1-click quick fix');
   assert.ok(viewSource.includes('handleApplyOpeningHoursQuickFix'), 'Stop card applies 1-click quick fix');
   assert.ok(viewSource.includes('handleUndoItinerary') && viewSource.includes('handleRedoItinerary'), 'TripItineraryView implements global Undo/Redo');

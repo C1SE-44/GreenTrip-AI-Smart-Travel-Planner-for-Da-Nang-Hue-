@@ -2,11 +2,12 @@ import PlannerSwitch from './PlannerSwitch';
 import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './plannerDayUtils';
 import { buildSuggestionPacks } from './suggestionPacks';
 import { usePlannerIdeaDrag } from './usePlannerIdeaDrag';
-import OptimizationPreviewModal, { type OptimizationPreview } from './OptimizationPreviewModal';
+import { type OptimizationPreview } from './OptimizationPreviewModal';
+const OptimizationPreviewModal = lazy(() => import('./OptimizationPreviewModal'));
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import PlannerModeNavigation from './PlannerModeNavigation';
 import { AppModalShell } from '@/components/ui';
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { buildPlannerHref } from '@/components/explore/exploreNavigation';
@@ -76,7 +77,7 @@ import {
 import { getPoisByIds } from '@/services/poi';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
-import EcoPackingChecklistModal from '@/components/planner/EcoPackingChecklistModal';
+const EcoPackingChecklistModal = lazy(() => import('@/components/planner/EcoPackingChecklistModal'));
 import { downloadTripIcs } from '@/utils/tripExportAndChecklist';
 import TripNotificationsButton from '@/components/planner/TripNotificationsButton';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
@@ -4890,12 +4891,6 @@ export default function TripItineraryView({
                                           {formatShortStopLocation(stop.address, stop.city)}
                                         </p>
 
-                                        {!isRest && openingCheck.openRangeLabel && openingCheck.status !== 'closed' && (
-                                          <p className="mt-0.5 text-xs text-neutral-600 leading-snug">
-                                            Mở cửa: {openingCheck.openRangeLabel}
-                                          </p>
-                                        )}
-
                                         {(openingCheck.status === 'closed' || openingCheck.status === 'outside_hours') &&
                                           openingCheck.warningMessage && (() => {
                                             const quickFix = suggestOpeningHoursQuickFix(stop, matchedPoi, plan.days, day.day_number);
@@ -4978,7 +4973,7 @@ export default function TripItineraryView({
                                       </div>
 
                                       {/* Ghi chú Note */}
-                                      {stop.comment && !isEditingNote && (
+                                      {stop.comment && !/^Giờ tham khảo;\s*cần kiểm tra trước khi đi\.?$/i.test(stop.comment.trim()) && !isEditingNote && (
                                         <div
                                           onClick={() => {
                                             setEditingNoteStopId(stop.stop_id);
@@ -5970,13 +5965,29 @@ export default function TripItineraryView({
         />
       )}
       {draggedIdeaId && dragPoint && createPortal(<div className="pointer-events-none fixed z-[9000] max-w-60 truncate rounded-xl bg-white px-3 py-2 text-xs font-semibold text-emerald-900 shadow-lg ring-1 ring-emerald-700/25" style={{ left: dragPoint.x + 16, top: dragPoint.y + 16 }}>{poiById.get(draggedIdeaId)?.name || plan.days.flatMap(day => day.stops).find(stop => `stop:${stop.stop_id}` === draggedIdeaId)?.title}</div>, document.body)}
-      {optimizationPreview && <OptimizationPreviewModal preview={optimizationPreview} pois={poiById} peopleCount={trip.peopleCount || 2}
-        stale={!sameItineraryContent(plan, optimizationPreview.basePlan)} onClose={() => setOptimizationPreview(null)} onApply={applyOptimizationPreview} preferLocalAuthentic={preferLocalAuthentic} transportMode={transportMode} />}
-      <EcoPackingChecklistModal
-        trip={trip}
-        isOpen={isChecklistModalOpen}
-        onClose={() => setIsChecklistModalOpen(false)}
-      />
+      {optimizationPreview && (
+        <Suspense fallback={null}>
+          <OptimizationPreviewModal
+            preview={optimizationPreview}
+            pois={poiById}
+            peopleCount={trip.peopleCount || 2}
+            stale={!sameItineraryContent(plan, optimizationPreview.basePlan)}
+            onClose={() => setOptimizationPreview(null)}
+            onApply={applyOptimizationPreview}
+            preferLocalAuthentic={preferLocalAuthentic}
+            transportMode={transportMode}
+          />
+        </Suspense>
+      )}
+      {isChecklistModalOpen && (
+        <Suspense fallback={null}>
+          <EcoPackingChecklistModal
+            trip={trip}
+            isOpen={isChecklistModalOpen}
+            onClose={() => setIsChecklistModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
     </TransportWorkspaceProvider>
   );

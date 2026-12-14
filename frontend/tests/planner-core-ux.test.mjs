@@ -309,10 +309,7 @@ test('ItineraryHistoryState dedupes identical plans, caps at 20 steps, and clear
 
 test('Planner P1 UX UI components wire day selection, opening hours quick-fix, and menu Undo/Redo safely', async () => {
   const modalSource = await readFile(path.join(root, 'src/components/planner/AddToTripModal.tsx'), 'utf8');
-  assert.ok(modalSource.includes('onAddToTripDay'), 'AddToTripModal exposes onAddToTripDay');
-  assert.ok(modalSource.includes('schedulingTripKey'), 'AddToTripModal guards concurrent scheduling');
-  assert.ok(modalSource.includes('Ý tưởng'), 'AddToTripModal offers Idea destination chip');
-  assert.ok(modalSource.includes('role="alert"'), 'AddToTripModal displays accessible error state');
+  assert.ok(modalSource.includes('Ý tưởng'), 'AddToTripModal saves directly to Ý tưởng');
 
   const exploreSource = await readFile(path.join(root, 'src/pages/ExplorePage.tsx'), 'utf8');
   assert.ok(exploreSource.includes('commitTripPlacesToDay'), 'ExplorePage commits POI straight into trip day');

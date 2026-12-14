@@ -198,18 +198,6 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
           {mapPurpose === 'itinerary' && showPoiMap && (
             <div className="planner-map-overview-summary" role="status">{isOverviewAllDays ? `${days.length} ngày` : `Ngày ${mapDayFilter}`} · {validPois.length} điểm có tọa độ</div>
           )}
-          {mapPurpose === 'itinerary' && routeOptimizeSuggestion && onOpenRouteOptimize && !isDetailOpen && (
-            <div className="pointer-events-none absolute left-3 top-[62px] z-[950]">
-              <button
-                type="button"
-                onClick={onOpenRouteOptimize}
-                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 px-3.5 py-2 text-xs font-semibold text-white shadow-[0_8px_22px_rgba(6,78,59,0.32)] ring-1 ring-white/25 transition cursor-pointer active:scale-[0.98]"
-              >
-                <RouteIcon size={14} className="text-emerald-200 shrink-0" aria-hidden="true" />
-                <span>Tối ưu đường đi · Giảm ~{routeOptimizeSuggestion.savedKm.toFixed(1)} km</span>
-              </button>
-            </div>
-          )}
 
           {showPoiMap ? (
             <div className="planner-map-canvas relative min-h-0 flex-1 w-full">

@@ -3992,6 +3992,16 @@ export default function TripItineraryView({
                     </div>
                   )}
                 </div>
+                {activeDayRouteOptimization && (
+                  <button
+                    type="button"
+                    onClick={handleOpenActiveRouteOptimize}
+                    className="h-8 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-200/90 transition cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <RouteIcon size={13} className="text-emerald-700 shrink-0" aria-hidden="true" />
+                    <span>Tối ưu đường đi · Giảm ~{activeDayRouteOptimization.savedKm.toFixed(1)} km</span>
+                  </button>
+                )}
               </div>
             )}
 

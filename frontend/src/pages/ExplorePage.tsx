@@ -1502,7 +1502,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       <aside
         className={`${
           isSidebarCollapsed ? "w-[68px]" : "w-[200px]"
-        } px-2.5 shrink-0 h-full border-r border-gray-100/90 hidden md:flex flex-col justify-between pt-3 pb-5 bg-white z-20 select-none transition-[width] duration-300 ease-in-out group/sidebar relative`}
+        } px-2.5 shrink-0 h-full border-r border-gray-100/90 hidden md:flex flex-col justify-between pt-3 pb-5 bg-white z-40 select-none transition-[width] duration-300 ease-in-out group/sidebar relative`}
         data-purpose="sidebar"
       >
         <div className="flex flex-col">
@@ -2454,12 +2454,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
 
         {/* Cards Scrollable Area */}
         <div className="px-4 pt-4 lg:px-7 lg:pt-5 2xl:pl-[36px] 2xl:pr-[44px] 2xl:pt-6">
-          {!isCuratedOverview && !loading && filteredPois.length > 0 && (
-            <p className="text-xs font-medium text-neutral-500 mb-3.5">
-              {filteredPois.length.toLocaleString('vi-VN')} địa điểm tại {currentCityLabel}
-            </p>
-          )}
-
           {/* Active Filter Chips Bar (nếu có lọc kích hoạt) */}
           {(selectedExperienceGroup || filterValues.minRating !== null || filterValues.radiusKm !== null || filterValues.ecoCertifiedOnly || filterValues.greenTransitOnly || filterValues.localAuthenticOnly || filterValues.budget !== 'all' || filterValues.subCategories.length > 0 || (filterValues.features && filterValues.features.length > 0) || filterValues.timeOfDay.length > 0) && (
             <div className="flex items-center gap-2 flex-wrap mb-4 animate-fadeIn">
@@ -2594,7 +2588,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                             isAdded={addedTrips.has(poi.id)}
                             showLocalAuthenticBadge={filterValues.localAuthenticOnly}
                             onClick={() => {
-                              handleSelectPoi(poi.id);
                               handleOpenFullDetail(poi.id);
                             }}
                             onHover={handleDebouncedHover}
@@ -2658,7 +2651,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                       isAdded={addedTrips.has(poi.id)}
                       showLocalAuthenticBadge={filterValues.localAuthenticOnly}
                       onClick={() => {
-                        handleSelectPoi(poi.id);
                         handleOpenFullDetail(poi.id);
                       }}
                       onHover={handleDebouncedHover}
@@ -2798,7 +2790,10 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               poi={fullDetailPoi}
               isFavorite={savedIds.has(fullDetailPoi.id)}
               isFavoritePending={pendingIds.has(fullDetailPoi.id)}
-              onClose={() => setFullDetailPoiId(null)}
+              onClose={() => {
+                setFullDetailPoiId(null);
+                setSelectedMapPoiId(null);
+              }}
               onToggleFavorite={(_id, poi) => { if (poi) openCollectionPicker(poi); }}
               onViewOnMap={() => {
                 setFullDetailPoiId(null);

@@ -78,7 +78,7 @@ export function usePlannerIdeaDrag(options: {
     document.addEventListener('pointerup', finish);
     document.addEventListener('pointercancel', finish);
     document.addEventListener('keydown', escape);
-    document.addEventListener('scroll', afterScroll, true);
+    document.addEventListener('scroll', afterScroll, { capture: true, passive: true });
     if (typeof window !== 'undefined') frame = window.requestAnimationFrame(scroll);
     cleanup.current = () => {
       document.removeEventListener('pointermove', move);

@@ -252,7 +252,10 @@ export default function ItineraryMapPanel({
         </div>
       </div>
       {isDetailOpen && detailPanel && (
-        <div className="absolute inset-0 z-[1000] bg-white md:rounded-[22px]" data-purpose="planner-poi-detail-overlay">
+        <div
+          className="absolute inset-0 z-[1300] flex flex-col overflow-hidden bg-white md:rounded-[22px]"
+          data-purpose="planner-poi-detail-overlay"
+        >
           {detailPanel}
         </div>
       )}

@@ -119,30 +119,7 @@ def _sample_trip_payload(
 def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
     isolated_env: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        "app.itineraries.routing_service.get_settings",
-        lambda: type("S", (), {"GOOGLE_ROUTES_API_KEY": "test-routes-key"})(),
-    )
-    monkeypatch.setattr(
-        "app.itineraries.routing_service.call_google_compute_routes",
-        lambda payload, *_args, **_kwargs: {
-            "routes": [
-                {
-                    "distanceMeters": 1500 * (len(payload.get("intermediates", [])) + 1),
-                    "duration": f"{220 * (len(payload.get('intermediates', [])) + 1)}s",
-                    "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
-                    "legs": [
-                        {
-                            "distanceMeters": 1500,
-                            "duration": "220s",
-                            "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC"},
-                        }
-                        for _ in range(len(payload.get("intermediates", [])) + 1)
-                    ],
-                }
-            ]
-        },
-    )
+    monkeypatch.setattr("app.itineraries.routing_service.fetch_osrm_json", lambda *args, **kwargs: None)
 
     _seed_active_users("owner-user-1", "attacker-user-2")
     owner_token = create_access_token("owner-user-1")
@@ -217,7 +194,7 @@ def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
             == 200
         )
 
-        seg_payload = {"segment_index": 0, "selected_mode": "electric_bus", "priority_profile": "balanced"}
+        seg_payload = {"segment_index": 0, "selected_mode": "taxi_car", "priority_profile": "balanced"}
         assert client.post(f"/itineraries/{trip_id}/days/1/segment-transport", json=seg_payload).status_code == 401
         assert (
             client.post(
@@ -233,7 +210,7 @@ def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
             headers={"Authorization": f"Bearer {owner_token}"},
         )
         assert owner_seg.status_code == 200
-        assert owner_seg.json()["segments"][0]["selected_mode"] == "electric_bus"
+        assert owner_seg.json()["segments"][0]["selected_mode"] == "taxi_car"
 
         # /itineraries/compute must NOT leak owner's custom_segment_modes to guest or attacker
         compute_payload = {
@@ -263,7 +240,7 @@ def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
             headers={"Authorization": f"Bearer {attacker_token}"},
         )
         assert attacker_compute.status_code == 200
-        assert attacker_compute.json()["segments"][0]["selected_mode"] != "electric_bus"
+        assert attacker_compute.json()["segments"][0]["selected_mode"] != "taxi_car"
 
         owner_compute = client.post(
             "/itineraries/compute",
@@ -271,7 +248,7 @@ def test_risk1_ownership_matrix_blocks_idor_and_legacy_unowned_rows(
             headers={"Authorization": f"Bearer {owner_token}"},
         )
         assert owner_compute.status_code == 200
-        assert owner_compute.json()["segments"][0]["selected_mode"] == "electric_bus"
+        assert owner_compute.json()["segments"][0]["selected_mode"] == "taxi_car"
 
         # Legacy unowned row (user_id IS NULL) must NOT be readable or mutable by any user
         with postgres.get_connection() as conn:

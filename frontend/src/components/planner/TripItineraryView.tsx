@@ -1,5 +1,6 @@
 import PlannerSwitch from './PlannerSwitch';
 import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './plannerDayUtils';
+import { buildSuggestionPacks } from './suggestionPacks';
 import { usePlannerIdeaDrag } from './usePlannerIdeaDrag';
 import OptimizationPreviewModal, { type OptimizationPreview } from './OptimizationPreviewModal';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
@@ -653,11 +654,17 @@ export default function TripItineraryView({
   const [hideRightPaneInCalendar, setHideRightPaneInCalendar] = useState(true);
   const [rightPaneTab, setRightPaneTab] = useState<'map' | 'ideas' | 'transport' | 'ai'>('map');
   const [showSuggestionsModal, setShowSuggestionsModal] = useState(() => activeTab === 'ideas');
+  const [selectedSuggestionPackId, setSelectedSuggestionPackId] = useState<string | null>(null);
   const isSuggestionsModalOpen = showSuggestionsModal || rightPaneTab === 'ideas';
   const closeSuggestionsModal = useCallback(() => {
     setShowSuggestionsModal(false);
+    setSelectedSuggestionPackId(null);
     setRightPaneTab((current) => (current === 'ideas' ? 'map' : current));
   }, []);
+  useEffect(() => {
+    setSelectedSuggestionPackId(null);
+    setSelectedDetailPoiId(null);
+  }, [trip.id]);
   const [quickAddTargetDay, setQuickAddTargetDay] = useState<number>(1);
   useEffect(() => {
     if (activeTab === 'ideas') {
@@ -771,9 +778,9 @@ export default function TripItineraryView({
   const recommendationContextKeyRef = useRef(recommendationContextKey);
   recommendationContextKeyRef.current = recommendationContextKey;
 
-  // Bộ lọc xem ngày đồng bộ xuyên suốt 3 chế độ Planner (Gợi ý / Kế hoạch chi tiết / Lịch)
+  // Bộ lọc xem ngày đồng bộ xuyên suốt 3 chế độ Planner (mặc định xem Tất cả ngày)
   const [mapDayFilter, setMapDayFilterState] = useState<number | 'all'>(() =>
-    selectedDay !== undefined ? selectedDay : 1
+    selectedDay !== undefined ? selectedDay : 'all'
   );
   const mapDayFilterRef = useRef(mapDayFilter);
   mapDayFilterRef.current = mapDayFilter;
@@ -999,6 +1006,14 @@ export default function TripItineraryView({
     });
     return ids;
   }, [plan.days]);
+  const suggestionPacks = useMemo(
+    () => buildSuggestionPacks(recommendationCards, scheduledPoiIds, trip.preferences, trip.preferenceText),
+    [recommendationCards, scheduledPoiIds, trip.preferences, trip.preferenceText]
+  );
+  const selectedSuggestionPack = useMemo(
+    () => suggestionPacks.find((pack) => pack.id === selectedSuggestionPackId) ?? null,
+    [suggestionPacks, selectedSuggestionPackId]
+  );
   const matchesTripCityScope = useCallback(
     (city?: string) => {
       if (tripCityScope === 'Đà Nẵng') return isDaNang(city);
@@ -2005,9 +2020,9 @@ export default function TripItineraryView({
 
     for (const day of plan.days) {
       const measuredDayKm = dayRouteMetrics[day.day_number]?.distanceKm;
-      if (measuredDayKm !== undefined && measuredDayKm > 0) {
-        totalRoadKm += measuredDayKm;
-      }
+      totalRoadKm += measuredDayKm !== undefined && measuredDayKm > 0
+        ? measuredDayKm
+        : calculateStopsPathKm(day.stops, poiById, true);
       if (detectSameDayIntercityConflict(day, poiById)) {
         intercityConflictCount += 1;
       }
@@ -4481,7 +4496,11 @@ export default function TripItineraryView({
                                 if (beSeg && beSeg.distance_meters != null && Number.isFinite(beSeg.distance_meters) && beSeg.distance_meters > 0) {
                                   transitDistKm = Math.round((beSeg.distance_meters / 1000) * 10) / 10;
                                 } else {
-                                  transitDistKm = null;
+                                  const straightKm = distanceKm(
+                                    { latitude: originLat, longitude: originLng },
+                                    { latitude: destLat, longitude: destLng }
+                                  );
+                                  transitDistKm = straightKm != null ? Math.round(straightKm * 1.18 * 10) / 10 : null;
                                 }
                               }
 
@@ -5318,27 +5337,11 @@ export default function TripItineraryView({
           headerExtra={
             <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
               <p className="text-xs text-[#6E6E73]">
-                Phù hợp với chuyến đi {trip.destination || 'của bạn'} · bấm + để thêm vào ngày đang chọn
+                {selectedSuggestionPack
+                  ? `${selectedSuggestionPack.title} · bấm + để lưu vào Ý tưởng`
+                  : `Gợi ý theo sở thích chuyến đi ${trip.destination || 'của bạn'} · chọn gói để xem địa điểm`}
               </p>
               <div className="flex items-center gap-1.5">
-                {plan.days.length > 1 && (
-                  <label className="relative inline-flex h-8 items-center gap-1 rounded-full bg-emerald-50 hover:bg-emerald-100/80 pl-2.5 pr-2 text-xs font-semibold text-emerald-800 transition cursor-pointer shrink-0">
-                    <span>Ngày {quickAddTargetDay}</span>
-                    <ChevronDown size={12} aria-hidden="true" />
-                    <select
-                      aria-label="Chọn ngày thêm nhanh"
-                      value={quickAddTargetDay}
-                      onChange={(e) => setQuickAddTargetDay(Number(e.target.value))}
-                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                    >
-                      {plan.days.map((d) => (
-                        <option key={`target-opt-${d.day_number}`} value={d.day_number}>
-                          Ngày {d.day_number}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
                 <button
                   type="button"
                   onClick={() => setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')}
@@ -5364,7 +5367,7 @@ export default function TripItineraryView({
                   type="button"
                   onClick={() => {
                     closeSuggestionsModal();
-                    setActiveDayAddModal(quickAddTargetDay);
+                    setActiveDayAddModal(null);
                     setModalTab('search');
                     setShowAddIdeasModal(true);
                   }}
@@ -5454,29 +5457,98 @@ export default function TripItineraryView({
                   </div>
                 ) : (
                   <>
-                    <div className="planner-recommendation-grid">
-                      {recommendationCards.every((poi) => scheduledPoiIds.has(poi.id)) && (
-                        <p className="col-span-full py-4 text-sm text-neutral-600" role="status">Các gợi ý đã tải đều có trong lịch. Bạn có thể xem thêm địa điểm nếu còn kết quả.</p>
-                      )}
-                      {recommendationCards.map((poi) => (!scheduledPoiIds.has(poi.id) && (
-                        <RecommendationPoiCard
-                          key={poi.id}
-                          poi={poi}
-                          estimatedCost={poi.recommendationEstimatedCost}
-                          isAdded={selectedTripPoiIds.has(poi.id)}
-                          quickAddDayNumber={quickAddTargetDay}
-                          isInSchedule={scheduledPoiIds.has(poi.id)}
-                          onQuickAddToDay={() => handleAddIdeaToDay(quickAddTargetDay, poi)}
-                          onOpenDetail={(poiId, trigger) => openPoiDetail(poiId, trigger)}
-                          onHover={setHoveredStopId}
-                          onExplain={() => {
-                            recordViewedTripPoi(poi.id);
-                            setExplanationPoi(poi);
-                          }}
-                          onAdd={() => handleToggleIdeaInTrip(poi.id, 'add')}
-                        />
-                      )))}
-                    </div>
+                    {!selectedSuggestionPack ? (
+                      suggestionPacks.length === 0 ? (
+                        <p className="py-4 text-sm text-neutral-600" role="status">
+                          Các gợi ý đã tải đều có trong lịch. Bạn có thể xem thêm địa điểm nếu còn kết quả.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                          {suggestionPacks.map((pack) => (
+                            <button
+                              key={pack.id}
+                              type="button"
+                              onClick={() => setSelectedSuggestionPackId(pack.id)}
+                              className="group flex flex-col overflow-hidden rounded-[20px] bg-[#F5F5F7]/75 p-2.5 text-left ring-1 ring-black/[0.05] transition-all duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-md hover:ring-black/[0.1] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                            >
+                              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[14px] bg-neutral-200">
+                                <PoiImage
+                                  src={pack.previewImages[0] || null}
+                                  alt={pack.title}
+                                  poiId={pack.pois[0]?.id}
+                                  poiName={pack.pois[0]?.name}
+                                  category={pack.pois[0]?.category}
+                                  city={pack.pois[0]?.city}
+                                  fallbackMode="neutral"
+                                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                />
+                                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+                                <div className="absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                                  <span className="inline-flex items-center rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-900 shadow-xs">
+                                    {pack.pois.length} địa điểm
+                                  </span>
+                                  {pack.matchesPreference && (
+                                    <span className="inline-flex items-center rounded-full bg-emerald-700/95 px-2 py-0.5 text-[10.5px] font-semibold text-white shadow-xs">
+                                      Hợp sở thích
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex items-start justify-between gap-2 px-1 pt-2.5 pb-1">
+                                <div className="min-w-0">
+                                  <h4 className="text-[15px] font-semibold tracking-tight text-neutral-950 group-hover:text-emerald-800 transition-colors">
+                                    {pack.title}
+                                  </h4>
+                                  <p className="mt-0.5 line-clamp-1 text-xs text-neutral-600">
+                                    {pack.subtitle}
+                                  </p>
+                                </div>
+                                <ChevronRight size={16} className="mt-0.5 shrink-0 text-neutral-400 group-hover:text-emerald-700 transition-colors" aria-hidden="true" />
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )
+                    ) : (
+                      <>
+                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSuggestionPackId(null)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#F5F5F7] hover:bg-black/[0.08] px-3 text-xs font-semibold text-neutral-800 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                          >
+                            <ChevronLeft size={14} aria-hidden="true" />
+                            <span>Tất cả gói gợi ý</span>
+                          </button>
+                          <span className="text-xs font-medium text-[#6E6E73]">
+                            {selectedSuggestionPack.title} · {selectedSuggestionPack.pois.length} địa điểm
+                          </span>
+                        </div>
+                        <div className="planner-recommendation-grid">
+                          {recommendationCards.every((poi) => scheduledPoiIds.has(poi.id)) && (
+                            <p className="col-span-full py-4 text-sm text-neutral-600" role="status">Các gợi ý đã tải đều có trong lịch. Bạn có thể xem thêm địa điểm nếu còn kết quả.</p>
+                          )}
+                          {recommendationCards.map((poi) => (!scheduledPoiIds.has(poi.id) && (
+                            selectedSuggestionPack.poiIds.has(poi.id) ? (
+                              <RecommendationPoiCard
+                                key={poi.id}
+                                poi={poi}
+                                estimatedCost={poi.recommendationEstimatedCost}
+                                isAdded={selectedTripPoiIds.has(poi.id)}
+                                isInSchedule={scheduledPoiIds.has(poi.id)}
+                                onOpenDetail={(poiId, trigger) => openPoiDetail(poiId, trigger)}
+                                onHover={setHoveredStopId}
+                                onExplain={() => {
+                                  recordViewedTripPoi(poi.id);
+                                  setExplanationPoi(poi);
+                                }}
+                                onAdd={() => handleToggleIdeaInTrip(poi.id, 'add')}
+                              />
+                            ) : null
+                          )))}
+                        </div>
+                      </>
+                    )}
                     {recommendationRefreshNotice && (
                       <p className="mt-3 text-center text-sm text-neutral-700" role="status" aria-live="polite">
                         {recommendationRefreshNotice}
@@ -5539,9 +5611,7 @@ export default function TripItineraryView({
                         estimatedCost={poi.estimatedCost}
                         reason={reason}
                         isAdded={selectedTripPoiIds.has(poi.id)}
-                        quickAddDayNumber={quickAddTargetDay}
                         isInSchedule={scheduledPoiIds.has(poi.id)}
-                        onQuickAddToDay={() => handleAddIdeaToDay(quickAddTargetDay, poi)}
                         onOpenDetail={(poiId, trigger) => openPoiDetail(poiId, trigger)}
                         onHover={setHoveredStopId}
                         onExplain={() => setExplanationPoi(poi)}

@@ -14,22 +14,23 @@ before(async () => {
 });
 after(async () => { await server?.close(); });
 
-test('Failed map routing sets error cleanly and allows explicit retry without fake fallback', async () => {
+test('Failed map routing caches the fallback; only an explicit retry recomputes it', async () => {
   const ts = createRequire(import.meta.url)('typescript');
   const source = readFileSync('src/components/planner/ItineraryRouteMap.tsx', 'utf8');
   const ast = ts.createSourceFile('Map.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let callback;
   const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'loadDayRoute') callback = node.initializer.arguments[0].getText(ast); ts.forEachChild(node, visit); };
   visit(ast); assert.ok(callback);
-  let calls = 0, data, loading, errorMsg;
+  let calls = 0, data, loading;
   const stops = [{poi_id:'a',latitude:16,longitude:108},{poi_id:'b',latitude:16.1,longitude:108.1}];
-  const context = {exports:{}, activeGoogleMode:'DRIVE',activeDepartureTime:null,itineraryId:'qa',priorityProfile:'balanced',routeInputsKey:JSON.stringify([[1,stops]]),routeTotalDays:1,hasLiveDays:true,
-    routeRequestRef:{current:0},routeCacheRef:{current:new Map()},setRouteData:value=>data=value,setLoading:value=>loading=value,setError:msg=>errorMsg=msg,
-    computeDynamicRoute:async()=>{calls++;throw new Error('503');},console:{warn(){}}};
+  const context = {exports:{}, itineraryId:'qa',priorityProfile:'balanced',routeInputsKey:JSON.stringify([[1,stops]]),routeTotalDays:1,hasLiveDays:true,
+    routeRequestRef:{current:0},routeCacheRef:{current:new Map()},setRouteData:value=>data=value,setLoading:value=>loading=value,setError(){},
+    computeDynamicRoute:async()=>{calls++;throw new Error('503');},estimateFallbackRoute:()=>({distance_meters:1000,duration_seconds:120}),console:{warn(){}}};
   vm.runInNewContext(ts.transpileModule('export default '+callback,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
   const load = context.exports.default;
-  await load(1);
-  assert.equal(calls,1); assert.equal(data,null); assert.equal(loading,false); assert.ok(typeof errorMsg === 'string' && errorMsg.length > 0);
+  await load(1); const fallback=data;
+  await load(1); assert.equal(calls,1); assert.equal(data,fallback); assert.equal(loading,false);
+  assert.equal(data.routing_provider,'client_estimate');
   await load(1,undefined,true); assert.equal(calls,2);
   const dependencies = source.slice(source.indexOf('const loadDayRoute'),source.indexOf('// Chuyển đổi tọa độ GeoJSON'));
   assert.ok(!dependencies.includes('[itineraryId, priorityProfile, getLiveStopsForDay]'));
@@ -245,6 +246,8 @@ test('Real road geometry stays ordered across per-leg colors and confirmed modes
   assert.equal(routes.legStyle('walking',0).dashArray, '3, 7');
   assert.equal(routes.legStyle('transit',0).dashArray, '10, 6');
   assert.equal(routes.legStyle('driving',0).weight, 5.5);
+  assert.ok(routes.estimateFallbackRoute([a,b]).distance_meters > 1500);
+  assert.equal(routes.estimateFallbackRoute([a,a]).distance_meters, 0);
   for (const mode of ['MOTORCYCLE','BUS','WALKING']) {
     const value = transport.buildConfirmedTransportPlan(undefined, 'confirmed', 'f'.repeat(64), { leg: mode }, '2030-01-01T00:00:00Z');
     assert.equal(transport.currentTransportSelections(value,'confirmed','f'.repeat(64)).leg, mode);
@@ -393,4 +396,18 @@ test('handleAddIdeaToDay adds luu-tru and regular POIs into the target day and i
   const lateDay = { ...plan.days[1], stops: [{ stop_id: 'late', poi_id: 'late-poi', title: 'Late', start_time: '22:30', end_time: '23:30', duration_minutes: 60, sequence: 0 }] };
   const flexible = insertStopInDayFlexible(lateDay, { stop_id: 'free', poi_id: 'free-poi', title: 'Free', duration_minutes: 60, sequence: 1 }, 1, { date: '2026-12-10', minutes: 8 * 60 });
   assert.equal(flexible.stops.length, 2);
+});
+
+test('buildSuggestionPacks groups POIs by theme, omits empty packs, and prioritizes preference matches', async () => {
+  const { buildSuggestionPacks } = await server.ssrLoadModule('/src/components/planner/suggestionPacks.ts');
+  const pois = [
+    { id: 'p-spiritual', name: 'Chùa Thiên Mụ', category: 'chua', city: 'Huế', lat: 16.45, lng: 107.54 },
+    { id: 'p-cafe', name: 'Đi Lạc Coffee', category: 'quan-an', sub_category: 'cafe', city: 'Đà Nẵng', lat: 16.06, lng: 108.22 },
+    { id: 'p-food', name: 'Bún Bò Huế', category: 'quan-an', city: 'Huế', lat: 16.46, lng: 107.59 },
+    { id: 'p-scheduled', name: 'Đồi Thiên An', category: 'canh-quan', city: 'Huế', lat: 16.41, lng: 107.58 },
+  ];
+  const packs = buildSuggestionPacks(pois, new Set(['p-scheduled']), ['coffee'], '');
+  assert.deepEqual(packs.map((p) => p.id), ['cafe', 'spiritual', 'food']);
+  assert.equal(packs[0].matchesPreference, true);
+  assert.equal(packs.some((p) => p.id === 'nature' || p.id === 'stay'), false);
 });

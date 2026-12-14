@@ -94,16 +94,13 @@ export interface RouteSegment {
   segment_index: number;
   from_stop: RouteStop;
   to_stop: RouteStop;
-  distance_meters: number | null;
-  duration_seconds: number | null;
+  distance_meters: number;
+  duration_seconds: number;
   transit_duration_seconds?: number;
   transfer_duration_seconds?: number;
   is_intercity: boolean;
   recommended_mode: string;
   selected_mode: string;
-  coordinates?: [number, number][];
-  status?: 'ok' | 'error';
-  error_message?: string | null;
   options: TransportModeOption[];
 }
 
@@ -116,16 +113,9 @@ export interface DayRouteResponse {
   total_stops: number;
   stops: RouteStop[];
   route: RouteGeometry;
-  distance_meters: number | null;
-  duration_seconds: number | null;
-  distance_km?: number | null;
-  duration_minutes?: number | null;
+  distance_meters: number;
+  duration_seconds: number;
   total_trip_duration_seconds?: number;
-  travel_mode?: string;
-  departure_time_used?: string | null;
-  departure_time_past_adjusted?: boolean;
-  totals_complete?: boolean;
-  error_message?: string | null;
   is_fallback?: boolean;
   routing_provider?: string;
   segments?: RouteSegment[];
@@ -152,16 +142,11 @@ export async function fetchDayRoute(
   itineraryId: string,
   dayNumber: number,
   signal?: AbortSignal,
-  priorityProfile: TransportPriorityProfile = 'balanced',
-  options?: { travelMode?: string; departureTime?: string | null; refresh?: boolean }
+  priorityProfile: TransportPriorityProfile = 'balanced'
 ): Promise<DayRouteResponse> {
   const cleanItinId = encodeURIComponent(itineraryId.trim());
-  const params = new URLSearchParams({ profile: priorityProfile });
-  if (options?.travelMode) params.set('travel_mode', options.travelMode);
-  if (options?.departureTime) params.set('departure_time', options.departureTime);
-  if (options?.refresh) params.set('refresh', 'true');
   return fetchJson<DayRouteResponse>(
-    `/itineraries/${cleanItinId}/days/${dayNumber}/route?${params.toString()}`,
+    `/itineraries/${cleanItinId}/days/${dayNumber}/route?profile=${encodeURIComponent(priorityProfile)}`,
     { signal }
   );
 }
@@ -201,8 +186,7 @@ export async function computeDynamicRoute(
   priorityProfile: TransportPriorityProfile = 'balanced',
   itineraryId?: string,
   dayNumber?: number,
-  signal?: AbortSignal,
-  options?: { travelMode?: string; departureTime?: string | null; refresh?: boolean }
+  signal?: AbortSignal
 ): Promise<DayRouteResponse> {
   return fetchJson<DayRouteResponse>('/itineraries/compute', {
     method: 'POST',
@@ -211,9 +195,6 @@ export async function computeDynamicRoute(
     body: JSON.stringify({
       stops,
       priority_profile: priorityProfile,
-      travel_mode: options?.travelMode || 'DRIVE',
-      ...(options?.departureTime ? { departure_time: options.departureTime } : {}),
-      ...(options?.refresh ? { refresh: true } : {}),
       ...(itineraryId ? { itinerary_id: itineraryId } : {}),
       ...(dayNumber ? { day_number: dayNumber } : {}),
     }),
@@ -222,16 +203,17 @@ export async function computeDynamicRoute(
 
 
 export function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0 phút';
+  if (seconds <= 0) return '0 phút';
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} phút`;
   const hours = Math.floor(minutes / 60);
   const remMinutes = minutes % 60;
-  return remMinutes > 0 ? `${hours} giờ ${remMinutes} phút` : `${hours} giờ`;
+  return remMinutes > 0 ? `${hours} giờ ${remMinutes}p` : `${hours} giờ`;
 }
 
 export function formatDistance(meters: number): string {
-  if (!Number.isFinite(meters) || meters <= 0) return '0.0 km';
+  if (meters <= 0) return '0 m';
+  if (meters < 1000) return `${Math.round(meters)} m`;
   const km = meters / 1000;
   return `${km.toFixed(1)} km`;
 }
@@ -480,54 +462,88 @@ export async function getRoutePositionsForStops(
     };
   }
 
-  // 1. Thử gọi backend /itineraries/{id}/days/{day}/route nếu là chuyến đi có sẵn trong DB
+  // 1. Kiểm tra cache phía Frontend để phản hồi tức thì
+  const cacheKey = `${itineraryId || 'anon'}-${dayNumber || 0}-${validStops.map((s) => `${s.latitude.toFixed(5)},${s.longitude.toFixed(5)}`).join(';')}`;
+  if (routeMemoryCache.has(cacheKey)) {
+    return routeMemoryCache.get(cacheKey)!;
+  }
+
+  // 2. Thử gọi backend /api/itineraries/{id}/days/{day}/route nếu là chuyến đi mẫu có sẵn trong DB
   if (itineraryId && typeof dayNumber === 'number' && dayNumber >= 1 && (itineraryId.startsWith('sample-') || itineraryId.startsWith('trip-danang'))) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
+      const timer = setTimeout(() => controller.abort(), 3500);
       const resp = await fetchDayRoute(itineraryId, dayNumber, controller.signal);
       clearTimeout(timer);
-      if (resp?.route?.coordinates && resp.route.coordinates.length >= 2 && resp.totals_complete !== false) {
+      if (resp?.route?.coordinates && resp.route.coordinates.length >= 2) {
         const coords: [number, number][] = resp.route.coordinates.map(([lng, lat]) => [lat, lng]);
         const dist = resp.distance_meters || 0;
         const dur = resp.duration_seconds || 0;
-        return {
+        const result: ComputedRouteResult = {
           coordinates: coords,
           distanceMeters: dist,
           durationSeconds: dur,
           durationText: `${formatDuration(dur)} (${formatDistance(dist)})`,
         };
+        routeMemoryCache.set(cacheKey, result);
+        return result;
       }
     } catch {
       // Tiếp tục qua compute API
     }
   }
 
-  // 2. Gọi backend /itineraries/compute qua Google Routes API (không dùng cache/fallback ước lượng)
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  // 3. Gọi backend /itineraries/compute với danh sách stops (timeout 9s để OSRM tính toán đầy đủ hàng nghìn điểm GPS)
   try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 9000);
     const computed = await fetchJson<DayRouteResponse>('/itineraries/compute', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ stops: validStops, travel_mode: 'DRIVE' }),
+      body: JSON.stringify({ stops: validStops }),
       signal: controller.signal,
     });
-    if (computed?.route?.coordinates && computed.route.coordinates.length >= 2 && computed.totals_complete !== false) {
+    clearTimeout(timer);
+    if (computed?.route?.coordinates && computed.route.coordinates.length >= 2) {
       const coords: [number, number][] = computed.route.coordinates.map(([lng, lat]) => [lat, lng]);
       const dist = computed.distance_meters || 0;
       const dur = computed.duration_seconds || 0;
-      return {
+      const result: ComputedRouteResult = {
         coordinates: coords,
         distanceMeters: dist,
         durationSeconds: dur,
         durationText: `${formatDuration(dur)} (${formatDistance(dist)})`,
       };
+      routeMemoryCache.set(cacheKey, result);
+      return result;
     }
-    return { coordinates: [], distanceMeters: 0, durationSeconds: 0, durationText: '' };
-  } finally {
-    clearTimeout(timer);
+  } catch {
+    // Tiếp tục qua fallback
   }
+
+  // 4. Nếu là chuyến đi mẫu Ngày 1 và không có tọa độ cá nhân đặc biệt, dùng lộ trình mẫu của Lợi
+  if (typeof dayNumber === 'number' && SAMPLE_DAY_ROUTES[dayNumber]) {
+    const tmpl = SAMPLE_DAY_ROUTES[dayNumber];
+    const isSampleTrip = Boolean(itineraryId && (itineraryId.startsWith('sample-') || itineraryId.startsWith('trip-danang')));
+    if (isSampleTrip && dayNumber === 1 && validStops.length <= 4) {
+      const allInDaNang = validStops.every((s) => s.latitude < 16.2 && s.longitude > 108.0);
+      if (allInDaNang) {
+        const result: ComputedRouteResult = {
+          coordinates: tmpl.coords,
+          distanceMeters: tmpl.dist,
+          durationSeconds: tmpl.dur,
+          durationText: `${formatDuration(tmpl.dur)} (${formatDistance(tmpl.dist)})`,
+        };
+        routeMemoryCache.set(cacheKey, result);
+        return result;
+      }
+    }
+  }
+
+  // 5. Fallback chuẩn: Tạo đường đi thực tế men theo các hành lang QL1A trên đất liền, tuyệt đối không ra biển
+  const fallbackResult = buildFallbackRoadCorridor(validStops);
+  routeMemoryCache.set(cacheKey, fallbackResult);
+  return fallbackResult;
 }
 
 export type ItineraryStopType = 'poi' | 'rest' | 'custom';

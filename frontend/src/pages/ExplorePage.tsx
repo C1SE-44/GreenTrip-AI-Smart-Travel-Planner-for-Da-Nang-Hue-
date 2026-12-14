@@ -150,10 +150,10 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
 
   const [selectedTripForDetails, setSelectedTripForDetails] = useState<UserTrip | null>(null);
   const [activeTripSubTab, setActiveTripSubTab] = useState<'ideas' | 'itinerary' | 'calendar'>('itinerary');
-  const [plannerSelectedDay, setPlannerSelectedDay] = useState<number | 'all'>(1);
+  const [plannerSelectedDay, setPlannerSelectedDay] = useState<number | 'all'>('all');
 
   useEffect(() => {
-    setPlannerSelectedDay(1);
+    setPlannerSelectedDay('all');
   }, [selectedTripForDetails?.id, activeOverviewTrip?.id]);
 
   useEffect(() => {

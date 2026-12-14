@@ -38,7 +38,6 @@ import {
   Route as RouteIcon,
   CloudRain,
   RotateCcw,
-  RotateCw,
   Share2,
   Download,
   Sparkles,
@@ -3551,42 +3550,6 @@ export default function TripItineraryView({
                       <span>{hasPlannedStops ? 'Xếp thêm địa điểm' : ideaPois.length ? 'Sắp xếp thông minh' : 'Gợi ý & xếp lịch'}</span>
                     </button>
                     {smartScheduleUndoPlan && <button type="button" role="menuitem" disabled={isLoading} onClick={() => { setShowTripMenu(false); handleUndoSmartSchedule(); }} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-neutral-800 hover:bg-neutral-100"><RotateCcw size={14} aria-hidden="true" />Hoàn tác xếp lịch</button>}
-                    {!isSchedulePreview && (
-                      <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isLoading || historyState.past.length === 0}
-                          onClick={() => {
-                            setShowTripMenu(false);
-                            handleUndoItinerary();
-                          }}
-                          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <RotateCcw size={13} className="text-neutral-600" aria-hidden="true" />
-                            <span>Hoàn tác{historyState.past.length > 0 ? ` (${historyState.past.length})` : ''}</span>
-                          </span>
-                          <span className="text-xs text-neutral-600">Ctrl+Z</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isLoading || historyState.future.length === 0}
-                          onClick={() => {
-                            setShowTripMenu(false);
-                            handleRedoItinerary();
-                          }}
-                          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <RotateCw size={13} className="text-neutral-600" aria-hidden="true" />
-                            <span>Làm lại{historyState.future.length > 0 ? ` (${historyState.future.length})` : ''}</span>
-                          </span>
-                          <span className="text-xs text-neutral-600">Ctrl+Y</span>
-                        </button>
-                      </>
-                    )}
                     {!hasPlannedStops && (renderCopilotPanel || onOpenCopilot) && (
                       <button
                         type="button"

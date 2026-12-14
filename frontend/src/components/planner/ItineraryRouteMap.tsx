@@ -1005,6 +1005,9 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
     const mode = selectedLeg?.mode || transportMode;
     const gMode = mode === 'transit' ? 'transit' : mode === 'walking' ? 'walking' : 'driving';
     const directionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${originPt[0]},${originPt[1]}&destination=${destPt[0]},${destPt[1]}&travelmode=${gMode}`;
+    const seg = selectedLeg ? routeData?.segments?.[selectedLeg.index] : undefined;
+    const distanceMeters = selectedLeg?.distance ?? seg?.distance_meters ?? null;
+    const durationSeconds = seg?.duration_seconds ?? (distanceMeters != null && distanceMeters > 0 ? calculateModeDuration(0, distanceMeters, mode) : null);
 
     return {
       boundsPoints: [originPt, destPt] as [number, number][],
@@ -1012,9 +1015,12 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
       directionsUrl,
       originName: focusedLeg.originName,
       destinationName: focusedLeg.destinationName,
+      mode,
+      distanceMeters,
+      durationSeconds,
       style: legStyle(mode, selectedLeg?.index || 0),
     };
-  }, [activeDay, focusedLeg, polylinePositions, routeData?.stops, transportMode, dayLegs]);
+  }, [activeDay, focusedLeg, polylinePositions, routeData?.stops, routeData?.segments, transportMode, dayLegs]);
 
   useEffect(() => {
     if (!isVisible || !focusedLegVisual || !mapRef.current) return;
@@ -1343,7 +1349,16 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
                 <span className="h-2 w-2 rounded-full bg-sky-600 shrink-0" aria-hidden="true" />
                 <span className="font-semibold text-[#1D1D1F] truncate">
                   {focusedLegVisual.originName} → {focusedLegVisual.destinationName}
-                  {focusedLeg && <FocusedTransportSummary day={focusedLeg.day} originId={focusedLeg.originStopId || focusedLeg.originId} destinationId={focusedLeg.destinationStopId || focusedLeg.destinationId} />}
+                  {focusedLeg && (
+                    <FocusedTransportSummary
+                      day={focusedLeg.day}
+                      originId={focusedLeg.originStopId || focusedLeg.originId}
+                      destinationId={focusedLeg.destinationStopId || focusedLeg.destinationId}
+                      fallbackMode={focusedLegVisual.mode}
+                      fallbackDistanceMeters={focusedLegVisual.distanceMeters}
+                      fallbackDurationSeconds={focusedLegVisual.durationSeconds}
+                    />
+                  )}
                 </span>
                 <a
                   href={focusedLegVisual.directionsUrl}

@@ -324,20 +324,26 @@ export default function HomeDashboardView({
           <header className="gt-home-hero relative overflow-hidden rounded-[24px] min-h-[156px] lg:min-h-[168px] flex flex-col justify-between p-5 sm:p-6 shadow-[0_12px_36px_rgba(10,10,10,0.08)]">
             <img
               src="/images/landing/hue-hero-1376.webp"
+              srcSet="/images/landing/hue-hero-640.webp 640w, /images/landing/hue-hero-1376.webp 1376w"
+              sizes="(max-width: 640px) 100vw, 1360px"
               alt=""
               aria-hidden="true"
-              loading="eager"
-              decoding="sync"
+              loading={isDaNangHero ? 'lazy' : 'eager'}
+              decoding="async"
+              {...({ fetchpriority: isDaNangHero ? 'low' : 'high' } as Record<string, string>)}
               className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
                 isDaNangHero ? 'opacity-0' : 'opacity-100'
               }`}
             />
             <img
               src="/images/landing/danang-hero-2400.webp"
+              srcSet="/images/landing/danang-hero-640.webp 640w, /images/landing/danang-hero-960.webp 960w, /images/landing/danang-hero-1400.webp 1400w, /images/landing/danang-hero-2400.webp 2400w"
+              sizes="(max-width: 640px) 100vw, 1360px"
               alt=""
               aria-hidden="true"
-              loading="eager"
-              decoding="sync"
+              loading={isDaNangHero ? 'eager' : 'lazy'}
+              decoding="async"
+              {...({ fetchpriority: isDaNangHero ? 'high' : 'low' } as Record<string, string>)}
               className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
                 isDaNangHero ? 'opacity-100' : 'opacity-0'
               }`}

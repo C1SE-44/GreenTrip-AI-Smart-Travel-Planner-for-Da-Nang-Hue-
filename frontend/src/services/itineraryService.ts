@@ -700,7 +700,10 @@ export function buildItineraryFromOutline(trip: UserTrip, allPois: Poi[] = []): 
       const isRest = rawStop.stop_type === 'rest';
       const matched = isRest ? undefined : findPoi(rawPoiId, rawTitle);
 
-      const baseStopId = String(rawStop.stop_id || rawStop.id || `${day.day_id}-stop-${sIdx + 1}`);
+      const candidateStopId = rawStop.stop_id ? String(rawStop.stop_id) : '';
+      const baseStopId = candidateStopId.startsWith(`${trip.id}-`)
+        ? candidateStopId
+        : `${day.day_id}-stop-${sIdx + 1}`;
       let stopId = baseStopId;
       let dupCounter = 1;
       while (seenStopIds.has(stopId)) {
@@ -1170,6 +1173,29 @@ function saveItineraryLocally(
   return { itinerary: localDraft, stored };
 }
 
+export function readCachedTripItinerary(tripId: string): TripItinerary | null {
+  const context = storageContext(tripId);
+  if (readLocalValue(`greentrip_itinerary_deleted_${context.scope}_${tripId}`)) {
+    return null;
+  }
+  const candidates = [
+    readLocalValue(context.pendingKey) || adoptLegacyPendingItinerary(tripId, context),
+    readLocalValue(context.itineraryKey),
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as TripItinerary;
+      if (parsed && parsed.trip_id === tripId && Array.isArray(parsed.days)) {
+        return parsed;
+      }
+    } catch {
+      // ignore malformed cache
+    }
+  }
+  return null;
+}
+
 export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
   const context = storageContext(tripId);
   if (readLocalValue(`greentrip_itinerary_deleted_${context.scope}_${tripId}`)) {
@@ -1199,6 +1225,13 @@ export async function getTripItinerary(tripId: string): Promise<TripItinerary> {
         }
       }
       throw Object.assign(new Error('Chưa có lịch trình được lưu.'), { status: 404 });
+    }
+    if (cacheBeforeRead && tripId.startsWith('trip_') && !getSyncedTripUpdatedAt(tripId)) {
+      try {
+        return JSON.parse(cacheBeforeRead) as TripItinerary;
+      } catch (e) {
+        console.warn('Failed to parse unsynced local trip draft', e);
+      }
     }
     try {
       const remote = await fetchJson<TripItinerary>(`/my-trips/${encodeURIComponent(tripId)}`, {
@@ -1282,7 +1315,14 @@ export function scheduleError(next: TripItinerary, previous?: TripItinerary | nu
       if (isTripShiftForward && before && before.time === stop.start_time && before.end === stop.end_time && date >= now.date) {
         continue;
       }
-      if (prevStart && nextStart === prevStart && nextStart < now.date && before) {
+      if (
+        prevStart &&
+        nextStart === prevStart &&
+        nextStart < now.date &&
+        before &&
+        before.time === stop.start_time &&
+        before.end === stop.end_time
+      ) {
         continue;
       }
       const [hour, minute] = stop.start_time.split(':').map(Number);
@@ -1292,6 +1332,24 @@ export function scheduleError(next: TripItinerary, previous?: TripItinerary | nu
     }
   }
   return '';
+}
+
+function rekeyItineraryIds(itinerary: TripItinerary): TripItinerary {
+  const uniqueSuffix = () =>
+    globalThis.crypto?.randomUUID?.()?.slice(0, 8) ||
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const batch = uniqueSuffix();
+  return {
+    ...itinerary,
+    days: itinerary.days.map((day, dIdx) => ({
+      ...day,
+      day_id: `${itinerary.trip_id}-d${day.day_number ?? dIdx + 1}-${batch}`,
+      stops: day.stops.map((stop, sIdx) => ({
+        ...stop,
+        stop_id: `${itinerary.trip_id}-s${dIdx + 1}-${sIdx + 1}-${uniqueSuffix()}`,
+      })),
+    })),
+  };
 }
 
 export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Promise<ItinerarySaveResult> {
@@ -1405,6 +1463,33 @@ export async function saveTripItineraryWithStatus(itinerary: TripItinerary): Pro
             removeLocalValue(context.pendingKey);
           }
           throw err;
+        }
+        if (
+          status === 422 &&
+          'detail' in err &&
+          typeof err.detail === 'string' &&
+          /Mã ngày hoặc hoạt động/i.test(err.detail)
+        ) {
+          const rekeyed = rekeyItineraryIds(itinerary);
+          const rekeyedPayload = expectedUpdatedAt
+            ? { ...rekeyed, expected_updated_at: expectedUpdatedAt }
+            : rekeyed;
+          const saved = await fetchJson<TripItinerary>('/my-trips', {
+            method: 'POST',
+            signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout(12000) : undefined,
+            headers: {
+              Authorization: `Bearer ${context.token}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(rekeyedPayload),
+          });
+          if (saved?.updated_at) {
+            recordSyncedTripUpdatedAt(itinerary.trip_id, saved.updated_at);
+          }
+          writeLocalValue(context.itineraryKey, JSON.stringify(saved));
+          removeLocalValue(context.pendingKey);
+          removeLocalValue(context.conflictDraftKey);
+          return { itinerary: saved, syncStatus: 'synced' };
         }
         throw err;
       }

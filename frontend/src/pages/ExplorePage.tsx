@@ -1,5 +1,5 @@
 import '@/styles/workspace-surfaces.css';
-import { Leaf } from 'lucide-react';
+import { CalendarPlus, Compass, Heart, Home, Leaf, Plus, ShieldCheck } from 'lucide-react';
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 const TripOverviewView = lazy(() => import('@/components/planner/TripOverviewView'));
@@ -200,6 +200,10 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
   // 2. POI hiển thị bảng chi tiết sâu toàn màn hình (PoiDetailSection)
   const [fullDetailPoiId, setFullDetailPoiId] = useState<string | null>(null);
   const [hoveredPoiId, setHoveredPoiId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFullDetailPoiId(null);
+  }, [viewMode, location.pathname]);
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handleDebouncedHover = useCallback((id: string | null) => {
     if (hoverTimerRef.current) {
@@ -1046,10 +1050,9 @@ const guestTrips = loadGuestTrips(localStorage);
 
   const filteredPois = useMemo(() => selectExplorePois(filterValues), [selectExplorePois, filterValues]);
 
-  // Đếm số lượng filter đang active chuẩn Mindtrip
+  // Đếm số lượng filter đang active chuẩn Mindtrip (không tính vùng bản đồ tự động)
   const activeFilterCount = useMemo(() => {
     let count = 0;
-    if (mapAreaBounds) count++;
     if (selectedExperienceGroup) count++;
     if (filterValues.budget !== 'all') count++;
     if (filterValues.ecoPriority !== 'all') count++;
@@ -1069,7 +1072,7 @@ const guestTrips = loadGuestTrips(localStorage);
     if (filterValues.freeTicketOnly) count++;
     if (filterValues.greenWeight !== 50 || filterValues.budgetWeight !== 50) count++;
     return count;
-  }, [filterValues, mapAreaBounds, selectedExperienceGroup, categoryFilter]);
+  }, [filterValues, selectedExperienceGroup, categoryFilter]);
 
   const EXPLORE_PAGE_SIZE = 16;
   const [currentPage, setCurrentPage] = useState(1);
@@ -1100,9 +1103,10 @@ const guestTrips = loadGuestTrips(localStorage);
       activeTab === 'for-you' &&
       !search.trim() &&
       viewMode !== 'saved' &&
-      activeFilterCount === 0
+      activeFilterCount === 0 &&
+      !mapAreaBounds
     );
-  }, [activeTab, search, viewMode, activeFilterCount]);
+  }, [activeTab, search, viewMode, activeFilterCount, mapAreaBounds]);
 
   // Nhóm các danh mục tuyển chọn Must-Try cho chế độ xem "Dành cho bạn":
   const curatedSections = useMemo(() => {
@@ -1429,14 +1433,14 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               {
                 key: 'home',
                 onClick: () => { setViewMode('home'); navigate('/home'); },
-                icon: viewMode === 'home' ? 'ph-fill ph-house' : 'ph ph-house',
+                Icon: Home,
                 label: 'Trang chủ',
                 active: viewMode === 'home'
               },
               {
                 key: 'explore',
                 onClick: () => { setViewMode('explore'); navigate('/explore'); },
-                icon: viewMode === 'explore' ? 'ph-fill ph-compass' : 'ph ph-compass',
+                Icon: Compass,
                 label: 'Khám phá',
                 active: viewMode === 'explore'
               },
@@ -1446,22 +1450,30 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   setViewMode('saved');
                   navigate('/saved');
                 },
-                icon: viewMode === 'saved' ? 'ph-fill ph-heart text-rose-600' : 'ph ph-heart',
+                Icon: Heart,
                 label: 'Đã lưu',
                 active: viewMode === 'saved',
-                badge: savedIds.size > 0 ? String(savedIds.size) : undefined
               },
-                            {
+              {
                 key: 'trips',
                 onClick: handleOpenTripsView,
-                icon: viewMode === 'trips' ? 'ph-fill ph-calendar-plus' : 'ph ph-calendar-plus',
+                Icon: CalendarPlus,
                 label: 'Lịch trình',
                 active: viewMode === 'trips',
-                badge: userTrips.length > 0 ? String(userTrips.length) : undefined
               },
+              ...(currentUser?.role === 'ADMIN'
+                ? [{
+                    key: 'admin',
+                    onClick: () => navigate('/admin'),
+                    Icon: ShieldCheck,
+                    label: 'Quản trị',
+                    active: false,
+                  }]
+                : []),
             ].map((item) => {
+              const NavIcon = item.Icon;
               const itemContent = (
-                <div className={`flex items-center text-black transition-colors group/item relative ${
+                <div className={`flex items-center text-[#1D1D1F] transition-colors group/item relative ${
                     isSidebarCollapsed
                       ? 'w-11 h-11 mx-auto justify-center px-0'
                       : 'w-full h-[43px] px-3'
@@ -1472,12 +1484,13 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   }`}>
                   {/* Khung icon cố định 32x32px ở tọa độ không đổi */}
                   <div className="w-8 h-8 flex items-center justify-center shrink-0 relative">
-                    <i className={`${item.icon} text-[21px] text-black ${item.active ? '' : 'group-hover/item:opacity-75'} transition-opacity`} aria-hidden="true"></i>
-                    {item.badge && (
-                      <span className="absolute -top-0.5 -right-0.5 bg-neutral-900 text-white text-[10px] font-bold min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center shadow-xs">
-                        {item.badge}
-                      </span>
-                    )}
+                    <NavIcon
+                      size={20}
+                      strokeWidth={item.active ? 2.2 : 1.8}
+                      fill={item.active && item.key === 'saved' ? 'currentColor' : 'none'}
+                      className={`text-[#1D1D1F] ${item.active ? '' : 'group-hover/item:opacity-75'} transition-opacity`}
+                      aria-hidden="true"
+                    />
                   </div>
 
                   <span
@@ -1875,28 +1888,15 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               actions={
                 /* Chỉ hiển thị cặp nút hành động ở header khi đã có chuyến đi (tránh lặp 2 lần với Empty State giữa trang) */
                 userTrips.length > 0 ? (
-                  <>
-                    {hasSavedForPlanner && (
-                      <AppPillButton
-                        variant="tinted"
-                        size="md"
-                        className="min-h-[42px] px-4 text-xs sm:text-sm"
-                        onClick={() => setCollectionPlannerConfig({ collectionId: null })}
-                        icon={<i className="ph ph-sparkle text-sm text-emerald-800" aria-hidden="true"></i>}
-                      >
-                        <span>Xếp lịch từ Kho đã lưu</span>
-                      </AppPillButton>
-                    )}
-                    <AppPillButton
-                      variant="brand"
-                      size="md"
-                      className="min-h-[42px] px-5 text-xs sm:text-sm shadow-xs"
-                      onClick={() => requestCreateTrip()}
-                      icon={<i className="ph ph-plus font-bold text-sm" aria-hidden="true"></i>}
-                    >
-                      <span>Chuyến đi mới</span>
-                    </AppPillButton>
-                  </>
+                  <AppPillButton
+                    variant="brand"
+                    size="md"
+                    className="min-h-[40px] px-5 text-xs sm:text-sm shadow-xs"
+                    onClick={() => requestCreateTrip()}
+                    icon={<Plus size={15} strokeWidth={2.4} aria-hidden="true" />}
+                  >
+                    <span>Tạo chuyến đi</span>
+                  </AppPillButton>
                 ) : undefined
               }
             />
@@ -2098,7 +2098,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                           trip={featuredTrip}
                           variant="featured"
                           priority
-                          onOpenIdeas={() => openTripWorkspace(featuredTrip, 'ideas')}
                           onOpenItinerary={() => openTripWorkspace(featuredTrip)}
                           onDelete={() => setPendingDeleteTrip(featuredTrip)}
                         />
@@ -2115,7 +2114,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                               key={trip.id}
                               trip={trip}
                               variant="compact"
-                              onOpenIdeas={() => openTripWorkspace(trip, 'ideas')}
                               onOpenItinerary={() => openTripWorkspace(trip)}
                               onDelete={() => setPendingDeleteTrip(trip)}
                             />
@@ -2258,29 +2256,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   })}
                 </div>
               )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              {mapAreaBounds && (
-                <button
-                  type="button"
-                  onClick={() => setMapAreaBounds(null)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 hover:text-emerald-950 underline underline-offset-2 cursor-pointer"
-                >
-                  <span>Xóa vùng khoanh</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={reloadPois}
-                disabled={loading}
-                aria-label="Làm mới danh sách địa điểm"
-                title="Làm mới địa điểm"
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 gt-soft-pill rounded-full border border-transparent text-xs font-medium text-neutral-600 hover:text-neutral-950 transition cursor-pointer disabled:opacity-50"
-              >
-                <i className={`ph ph-arrows-clockwise text-sm ${loading ? 'animate-spin' : ''}`} aria-hidden="true"></i>
-                <span className="hidden sm:inline">Làm mới</span>
-              </button>
             </div>
           </div>
 
@@ -2687,7 +2662,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                 onToggleAddTrip={toggleAddTrip}
                 onSearchInArea={(bounds) => setMapAreaBounds(bounds)}
                 activeAreaFilter={Boolean(mapAreaBounds)}
-                onClearAreaFilter={() => setMapAreaBounds(null)}
               /></Suspense>
             )}
           </div>
@@ -2748,9 +2722,8 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           {
             key: 'saved',
             label: 'Đã lưu',
-            icon: viewMode === 'saved' ? 'ph-fill ph-heart text-rose-600' : 'ph ph-heart',
+            icon: viewMode === 'saved' ? 'ph-fill ph-heart text-[#1D1D1F]' : 'ph ph-heart',
             active: viewMode === 'saved',
-            badge: savedIds.size > 0 ? savedIds.size : undefined,
             onClick: () => {
               setViewMode('saved');
               navigate('/saved');

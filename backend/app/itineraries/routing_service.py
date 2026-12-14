@@ -1,9 +1,11 @@
 import logging
 import math
 import hashlib
+import threading
 from typing import Any
 import httpx
 
+from app.config import get_settings
 from app.itineraries.schemas import RouteGeometry, RouteStop
 from app.cache import CacheBackend
 
@@ -11,11 +13,13 @@ logger = logging.getLogger(__name__)
 
 # Default public OSRM router endpoint (can be overridden via environment or configuration)
 OSRM_ROUTE_BASE_URL = "https://router.project-osrm.org/route/v1/driving"
+GEOAPIFY_ROUTE_BASE_URL = "https://api.geoapify.com/v1/routing"
+ORS_ROUTE_BASE_URL = "https://api.openrouteservice.org/v2/directions/driving-car/geojson"
 OSRM_TIMEOUT_SECONDS = 3.5
 
-# In-memory route cache to eliminate repeated OSRM latencies
+# Redis / in-memory route cache (7 days TTL so Da Nang - Hue routes stay warm)
 _ROUTE_CACHE = CacheBackend()
-ROUTE_CACHE_TTL_SECONDS = 1800
+ROUTE_CACHE_TTL_SECONDS = 604800
 FALLBACK_CACHE_TTL_SECONDS = 10
 
 
@@ -151,15 +155,29 @@ def build_fallback_route(
     )
 
 
+# Shared HTTP Keep-Alive client for OSRM to eliminate repeated TCP/TLS handshakes
+_OSRM_CLIENT_LOCK = threading.Lock()
+_SHARED_OSRM_CLIENT: httpx.Client | None = None
+
+
+def _get_shared_osrm_client() -> httpx.Client:
+    global _SHARED_OSRM_CLIENT
+    if _SHARED_OSRM_CLIENT is None or _SHARED_OSRM_CLIENT.is_closed:
+        with _OSRM_CLIENT_LOCK:
+            if _SHARED_OSRM_CLIENT is None or _SHARED_OSRM_CLIENT.is_closed:
+                _SHARED_OSRM_CLIENT = httpx.Client(
+                    timeout=OSRM_TIMEOUT_SECONDS,
+                    limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+                )
+    return _SHARED_OSRM_CLIENT
+
+
 def fetch_osrm_json(request_url: str, client: httpx.Client | None = None) -> dict[str, Any] | None:
-    """Fetch JSON route from OSRM service."""
-    should_close_client = False
-    if client is None:
-        client = httpx.Client(timeout=OSRM_TIMEOUT_SECONDS)
-        should_close_client = True
+    """Fetch JSON route from OSRM service using connection pooling."""
+    active_client = client if client is not None else _get_shared_osrm_client()
 
     try:
-        response = client.get(request_url)
+        response = active_client.get(request_url)
         if response.status_code == 200:
             return response.json()
         logger.warning("OSRM request failed with HTTP %s: %s", response.status_code, response.text[:200])
@@ -170,9 +188,112 @@ def fetch_osrm_json(request_url: str, client: httpx.Client | None = None) -> dic
     except Exception as exc:
         logger.exception("Unexpected error communicating with OSRM (%s). Activating fallback.", exc)
         return None
-    finally:
-        if should_close_client:
-            client.close()
+
+
+def _fetch_geoapify_route(
+    stops: list[RouteStop],
+    api_key: str,
+) -> tuple[RouteGeometry, float, float, bool, str, list[dict[str, float]]] | None:
+    waypoints = "|".join(f"{stop.latitude:.6f},{stop.longitude:.6f}" for stop in stops)
+    url = f"{GEOAPIFY_ROUTE_BASE_URL}?waypoints={waypoints}&mode=drive&apiKey={api_key}"
+    try:
+        resp = _get_shared_osrm_client().get(url)
+        if resp.status_code != 200:
+            logger.warning("Geoapify routing failed HTTP %s: %s", resp.status_code, resp.text[:160])
+            return None
+        data = resp.json()
+        features = data.get("features") or []
+        if not features:
+            return None
+        feat = features[0]
+        geom = feat.get("geometry") or {}
+        geom_type = geom.get("type")
+        raw_coords = geom.get("coordinates") or []
+        flat_coords: list[list[float]] = []
+        if geom_type == "MultiLineString":
+            for segment in raw_coords:
+                if isinstance(segment, list):
+                    for pt in segment:
+                        if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                            flat_coords.append([float(pt[0]), float(pt[1])])
+        elif geom_type == "LineString":
+            for pt in raw_coords:
+                if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                    flat_coords.append([float(pt[0]), float(pt[1])])
+        if len(flat_coords) < 2:
+            return None
+        props = feat.get("properties") or {}
+        distance_m = float(props.get("distance", 0.0))
+        duration_s = float(props.get("time", 0.0))
+        legs_data: list[dict[str, float]] = [
+            {
+                "distance_meters": float(leg.get("distance", 0.0)),
+                "duration_seconds": float(leg.get("time", 0.0)),
+            }
+            for leg in (props.get("legs") or [])
+        ]
+        return (
+            RouteGeometry(type="LineString", coordinates=flat_coords),
+            round(distance_m, 1),
+            round(duration_s, 1),
+            False,
+            "geoapify",
+            legs_data,
+        )
+    except Exception as exc:
+        logger.warning("Geoapify routing exception (%s), falling back.", exc)
+        return None
+
+
+def _fetch_ors_route(
+    stops: list[RouteStop],
+    api_key: str,
+) -> tuple[RouteGeometry, float, float, bool, str, list[dict[str, float]]] | None:
+    coords_body = [[stop.longitude, stop.latitude] for stop in stops]
+    try:
+        resp = _get_shared_osrm_client().post(
+            ORS_ROUTE_BASE_URL,
+            json={"coordinates": coords_body},
+            headers={"Authorization": api_key},
+        )
+        if resp.status_code != 200:
+            logger.warning("ORS routing failed HTTP %s: %s", resp.status_code, resp.text[:160])
+            return None
+        data = resp.json()
+        features = data.get("features") or []
+        if not features:
+            return None
+        feat = features[0]
+        raw_coords = (feat.get("geometry") or {}).get("coordinates") or []
+        clean_coords = [
+            [float(pt[0]), float(pt[1])]
+            for pt in raw_coords
+            if isinstance(pt, (list, tuple)) and len(pt) >= 2
+        ]
+        if len(clean_coords) < 2:
+            return None
+        props = feat.get("properties") or {}
+        summary = props.get("summary") or {}
+        distance_m = float(summary.get("distance", 0.0))
+        duration_s = float(summary.get("duration", 0.0))
+        legs_data: list[dict[str, float]] = [
+            {
+                "distance_meters": float(seg.get("distance", 0.0)),
+                "duration_seconds": float(seg.get("duration", 0.0)),
+            }
+            for seg in (props.get("segments") or [])
+        ]
+        return (
+            RouteGeometry(type="LineString", coordinates=clean_coords),
+            round(distance_m, 1),
+            round(duration_s, 1),
+            False,
+            "openrouteservice",
+            legs_data,
+        )
+    except Exception as exc:
+        logger.warning("ORS routing exception (%s), falling back.", exc)
+        return None
 
 
 def compute_route_geometry(
@@ -199,9 +320,13 @@ def compute_route_geometry(
         coords = [[round(stops[0].longitude, 6), round(stops[0].latitude, 6)]]
         return RouteGeometry(type="LineString", coordinates=coords), 0.0, 0.0, False, "direct"
 
-    # Check in-memory route cache for instantaneous zero-latency responses (bypass if mocked in tests)
+    # Check Redis / in-memory route cache for instantaneous zero-latency responses (bypass if mocked in tests)
     is_mocked = hasattr(fetch_osrm_json, "assert_called") or "mock" in type(fetch_osrm_json).__name__.lower()
-    cache_source = osrm_url + "|" + ";".join(f"{stop.longitude:.6f},{stop.latitude:.6f}" for stop in stops)
+    settings = get_settings()
+    geoapify_key = (settings.GEOAPIFY_API_KEY or "").strip() if not is_mocked and client is None else ""
+    ors_key = (settings.ORS_API_KEY or "").strip() if not is_mocked and client is None else ""
+    provider_tag = "geoapify" if geoapify_key else ("ors" if ors_key else osrm_url)
+    cache_source = provider_tag + "|" + ";".join(f"{stop.longitude:.6f},{stop.latitude:.6f}" for stop in stops)
     cache_key = "greentrip:routes:v2:" + hashlib.sha256(cache_source.encode()).hexdigest()
     cached = _ROUTE_CACHE.get_json(cache_key) if not is_mocked else None
     if cached:
@@ -211,6 +336,18 @@ def compute_route_geometry(
             return result if return_legs else result[:5]
         except (KeyError, ValueError, TypeError):
             logger.warning("Ignoring invalid cached route")
+
+    if geoapify_key:
+        geo_result = _fetch_geoapify_route(stops, geoapify_key)
+        if geo_result is not None:
+            _cache_route(cache_key, geo_result, ROUTE_CACHE_TTL_SECONDS)
+            return geo_result if return_legs else geo_result[:5]
+
+    if ors_key:
+        ors_result = _fetch_ors_route(stops, ors_key)
+        if ors_result is not None:
+            _cache_route(cache_key, ors_result, ROUTE_CACHE_TTL_SECONDS)
+            return ors_result if return_legs else ors_result[:5]
 
     # Format OSRM coordinate string: {lon1},{lat1};{lon2},{lat2};...
     coord_string = ";".join(f"{stop.longitude:.6f},{stop.latitude:.6f}" for stop in stops)

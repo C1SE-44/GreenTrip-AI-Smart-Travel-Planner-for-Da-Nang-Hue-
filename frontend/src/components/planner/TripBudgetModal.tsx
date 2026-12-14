@@ -1,6 +1,8 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { BedDouble, Compass, Utensils } from 'lucide-react';
+import { AppModalShell, AppPillButton } from '@/components/ui';
+import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {
   ACTIVITIES_BUDGET_OPTIONS,
   DINING_BUDGET_OPTIONS,
@@ -58,39 +60,36 @@ export default function TripBudgetModal({
     onSave();
   };
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
-      onClick={onClose}
+    <AppModalShell
+      title="Ngân sách chuyến đi"
+      titleId="trip-budget-modal-title"
+      subtitle="Chọn mức chi tiêu phù hợp cho từng nhóm."
+      maxWidthClass="max-w-[540px]"
+      onClose={onClose}
+      footer={
+        <>
+          <AppPillButton variant="secondary" size="md" onClick={onClose}>
+            Hủy
+          </AppPillButton>
+          <AppPillButton
+            variant="primary"
+            size="md"
+            onClick={handleSaveClick}
+            disabled={Boolean(totalBudgetError)}
+          >
+            Lưu ngân sách
+          </AppPillButton>
+        </>
+      }
     >
-      <div
-        className="w-full max-w-[560px] bg-white rounded-[28px] p-6 sm:p-7 shadow-2xl relative border border-gray-100 flex flex-col max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Nút X đóng góc trên bên phải */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-black hover:bg-gray-100 transition absolute top-5 right-5 cursor-pointer"
-          title="Đóng"
-        >
-          <X size={18} strokeWidth={2.5} />
-        </button>
-
-        {/* Tiêu đề & Phụ đề */}
-        <div className="mb-5 pr-8">
-          <h3 className="text-[19px] font-bold text-gray-950">Phân loại ngân sách chuyến đi</h3>
-          <p className="text-[12.5px] text-gray-500 mt-0.5">
-            Chọn mức chi tiêu riêng theo từng nhóm để nhận gợi ý địa điểm chính xác theo nhu cầu thực tế
-          </p>
-        </div>
-
         {/* 3 dòng lựa chọn độc lập */}
         <div className="space-y-4 mb-5">
-          {/* DÒNG 1: 🍽️ Ăn uống */}
-          <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200/70">
+          {/* DÒNG 1: Ăn uống */}
+          <div className="p-3.5 bg-[#F5F5F7]/85 rounded-2xl border border-black/[0.06]">
             <div className="flex items-center justify-between mb-2.5">
-              <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                <span>🍽️</span> Ăn uống &amp; Ẩm thực
+              <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-2">
+                <Utensils size={15} className="text-amber-700 shrink-0" aria-hidden="true" />
+                <span>Ăn uống &amp; Ẩm thực</span>
               </span>
               <span className="text-[11px] font-medium text-gray-500">
                 {categoryBudgets.dining === 'any'
@@ -126,11 +125,12 @@ export default function TripBudgetModal({
             </div>
           </div>
 
-          {/* DÒNG 2: 🏨 Lưu trú */}
-          <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200/70">
+          {/* DÒNG 2: Lưu trú */}
+          <div className="p-3.5 bg-[#F5F5F7]/85 rounded-2xl border border-black/[0.06]">
             <div className="flex items-center justify-between mb-2.5">
-              <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                <span>🏨</span> Lưu trú &amp; Khách sạn
+              <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-2">
+                <BedDouble size={15} className="text-indigo-700 shrink-0" aria-hidden="true" />
+                <span>Lưu trú &amp; Khách sạn</span>
               </span>
               <span className="text-[11px] font-medium text-gray-500">
                 {categoryBudgets.lodging === 'any'
@@ -166,11 +166,12 @@ export default function TripBudgetModal({
             </div>
           </div>
 
-          {/* DÒNG 3: 🎡 Hoạt động / Tham quan */}
-          <div className="p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200/70">
+          {/* DÒNG 3: Hoạt động / Tham quan */}
+          <div className="p-3.5 bg-[#F5F5F7]/85 rounded-2xl border border-black/[0.06]">
             <div className="flex items-center justify-between mb-2.5">
-              <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-1.5">
-                <span>🎡</span> Hoạt động &amp; Tham quan
+              <span className="text-[13.5px] font-bold text-gray-900 flex items-center gap-2">
+                <Compass size={15} className="text-emerald-700 shrink-0" aria-hidden="true" />
+                <span>Hoạt động &amp; Tham quan</span>
               </span>
               <span className="text-[11px] font-medium text-gray-500">
                 {categoryBudgets.activities === 'any'
@@ -207,21 +208,32 @@ export default function TripBudgetModal({
           </div>
         </div>
 
-        {/* Chú thích thông minh */}
+        {/* Tổng ngân sách tối đa */}
         {onChangeTotalBudget && (
-          <div className="mb-5 rounded-2xl border border-gray-200/70 bg-gray-50/80 p-3.5">
-            <label htmlFor="planner-total-budget" className="mb-2 block text-[13px] font-bold text-gray-900">
-              Tổng ngân sách cả nhóm (B_max, VNĐ - tùy chọn)
-            </label>
-            <input
-              id="planner-total-budget"
-              type="text"
-              inputMode="numeric"
-              placeholder="Ví dụ: 10400000 (hoặc 0 nếu chuyến đi miễn phí)"
-              value={totalBudgetText}
-              onChange={(event) => handleTotalBudgetChange(event.target.value)}
-              className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-[13.5px] text-gray-900 focus:border-black focus:outline-none"
-            />
+          <div className="mb-5 rounded-2xl border border-black/[0.06] bg-[#F5F5F7]/85 p-3.5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label htmlFor="planner-total-budget" className="text-[13px] font-bold text-[#1D1D1F]">
+                Ngân sách tối đa cả nhóm (tùy chọn)
+              </label>
+              <InfoDisclosure label="Cách tính dự trù">
+                <span>Tính theo tổng chi phí cả đoàn (VNĐ).</span>
+                <span className="mt-1.5 block">Dự trù gồm vé tham quan và ăn uống tại các điểm dừng; chưa gồm lưu trú và vé di chuyển nếu chưa nhập.</span>
+              </InfoDisclosure>
+            </div>
+            <div className="relative">
+              <input
+                id="planner-total-budget"
+                type="text"
+                inputMode="numeric"
+                placeholder="Ví dụ: 5000000 (hoặc 0 nếu miễn phí)"
+                value={totalBudgetText}
+                onChange={(event) => handleTotalBudgetChange(event.target.value)}
+                className="w-full rounded-xl border border-black/[0.08] bg-white pl-3.5 pr-12 py-2.5 text-[13.5px] tabular-nums text-neutral-900 placeholder:text-neutral-400 focus:border-[#1D1D1F] focus:outline-none"
+              />
+              <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-neutral-400">
+                VNĐ
+              </span>
+            </div>
             {(totalBudgetError || errorMessage) && (
               <p role="alert" className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700">
                 {totalBudgetError || errorMessage}
@@ -235,23 +247,6 @@ export default function TripBudgetModal({
             {errorMessage}
           </p>
         )}
-
-        <div className="p-3 bg-amber-50/70 border border-amber-200/60 rounded-xl text-xs text-amber-900 leading-relaxed mb-5">
-          <strong>Cơ chế tính minh bạch:</strong> Tổng ngân sách (B_max) tính theo mức trần cả nhóm (VNĐ). Phần dự trù trên thanh lịch trình hiện gồm vé tham quan và ăn uống tại các điểm dừng; chưa gồm lưu trú và vé xe/tàu liên tỉnh nếu chưa nhập. Gợi ý Nhà hàng dùng mức Ăn uống; Di tích &amp; Cảnh quan dùng mức Hoạt động.
-        </div>
-
-        {/* Nút Cập nhật góc dưới bên phải */}
-        <div className="flex justify-end pt-1">
-          <button
-            type="button"
-            onClick={handleSaveClick}
-            disabled={Boolean(totalBudgetError)}
-            className="px-8 py-2.5 bg-black text-white font-bold text-[13.5px] rounded-full hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed transition active:scale-95 cursor-pointer shadow-xs"
-          >
-            Cập nhật ngân sách
-          </button>
-        </div>
-      </div>
-    </div>
+    </AppModalShell>
   );
 }

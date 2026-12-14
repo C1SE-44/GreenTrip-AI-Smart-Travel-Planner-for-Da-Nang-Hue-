@@ -9,6 +9,7 @@ export interface AdminAuditLogItem {
   action: string;
   target_table: string;
   target_id: string;
+  target_name: string | null;
   changes_json: Record<string, unknown>;
   created_at: string;
 }
@@ -29,8 +30,14 @@ export interface AdminPoiItem {
   city: string;
   category: string;
   address: string | null;
+  description: string | null;
   estimated_cost: number | null;
   green_score: number | null;
+  average_visit_minutes: number | null;
+  opening_hours: string | null;
+  phone_number: string | null;
+  website_url: string | null;
+  is_local_business: boolean | null;
   is_active: boolean;
   image_url: string | null;
 }
@@ -44,6 +51,15 @@ export interface AdminPoiListResponse {
 }
 
 export interface AdminPoiPatchPayload {
+  name?: string;
+  address?: string;
+  description?: string;
+  image_url?: string;
+  opening_hours?: string;
+  average_visit_minutes?: number;
+  phone_number?: string;
+  website_url?: string;
+  is_local_business?: boolean;
   is_active?: boolean;
   estimated_cost?: number;
   green_score?: number;
@@ -96,6 +112,12 @@ function readNullableNumber(obj: Record<string, unknown>, key: string): number |
   return val;
 }
 
+function readNullableBoolean(obj: Record<string, unknown>, key: string): boolean | null {
+  const val = obj[key];
+  if (val === undefined || val === null) return null;
+  return typeof val === 'boolean' ? val : null;
+}
+
 function parseAuditLogItem(raw: unknown): AdminAuditLogItem {
   if (!isRecord(raw)) {
     throw new Error('Dữ liệu nhật ký kiểm toán không hợp lệ.');
@@ -108,6 +130,7 @@ function parseAuditLogItem(raw: unknown): AdminAuditLogItem {
     action: readString(raw, 'action'),
     target_table: readString(raw, 'target_table'),
     target_id: readString(raw, 'target_id'),
+    target_name: readNullableString(raw, 'target_name'),
     changes_json: isRecord(rawChanges) ? rawChanges : {},
     created_at: readString(raw, 'created_at'),
   };
@@ -144,8 +167,14 @@ export function parseAdminPoiItem(raw: unknown): AdminPoiItem {
     city: readString(raw, 'city'),
     category: readString(raw, 'category'),
     address: readNullableString(raw, 'address'),
+    description: readNullableString(raw, 'description'),
     estimated_cost: readNullableNumber(raw, 'estimated_cost'),
     green_score: readNullableNumber(raw, 'green_score'),
+    average_visit_minutes: readNullableNumber(raw, 'average_visit_minutes'),
+    opening_hours: readNullableString(raw, 'opening_hours'),
+    phone_number: readNullableString(raw, 'phone_number'),
+    website_url: readNullableString(raw, 'website_url'),
+    is_local_business: readNullableBoolean(raw, 'is_local_business'),
     is_active: rawActive,
     image_url: readNullableString(raw, 'image_url'),
   };

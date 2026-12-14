@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronUp, LogOut, UserRound } from 'lucide-react';
+import { ChevronUp, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import type { UserProfile } from '@/services/auth';
 import './AccountMenu.css';
 
@@ -87,11 +87,24 @@ export default function AccountMenu({ user, collapsed, onOpenProfile, onLogout }
               <p className="truncate text-sm font-bold text-neutral-950">{user.full_name}</p>
               <p className="truncate text-xs text-neutral-600 mt-0.5">{user.email}</p>
             </div>
+            {user.role === 'ADMIN' && (
+              <Link
+                to="/admin"
+                role="menuitem"
+                tabIndex={open ? 0 : -1}
+                style={{ '--item-idx': 1 } as CSSProperties}
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                <ShieldCheck size={17} className="text-emerald-700 shrink-0" aria-hidden="true" />
+                <span>Quay lại Quản trị</span>
+              </Link>
+            )}
             <button
               type="button"
               role="menuitem"
               tabIndex={open ? 0 : -1}
-              style={{ '--item-idx': 1 } as CSSProperties}
+              style={{ '--item-idx': user.role === 'ADMIN' ? 2 : 1 } as CSSProperties}
               onClick={() => closeAnd(onOpenProfile)}
               className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-neutral-800 transition hover:bg-neutral-100/80 hover:text-neutral-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >

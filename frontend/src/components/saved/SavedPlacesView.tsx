@@ -89,7 +89,7 @@ function CollectionCoverCollage({
 
   if (count === 0) {
     return (
-      <span className="flex gt-collection-cover aspect-[4/3] w-full items-center justify-center rounded-2xl bg-neutral-100 border border-neutral-200/80 text-neutral-500 transition group-hover:bg-neutral-200/60">
+      <span className="flex gt-collection-cover aspect-square w-full items-center justify-center rounded-[18px] bg-neutral-100 border border-neutral-200/80 text-neutral-500 transition group-hover:bg-neutral-200/60">
         <Heart size={32} strokeWidth={1.6} aria-hidden="true" />
       </span>
     );
@@ -97,7 +97,7 @@ function CollectionCoverCollage({
 
   if (count === 1) {
     return (
-      <span className="block gt-collection-cover aspect-[4/3] w-full overflow-hidden rounded-2xl bg-neutral-100 ">
+      <span className="block gt-collection-cover aspect-square w-full overflow-hidden rounded-[18px] bg-neutral-100 ">
         <PoiImage
           src={validImages[0]}
           alt=""
@@ -110,7 +110,7 @@ function CollectionCoverCollage({
 
   if (count === 2) {
     return (
-      <span className="grid gt-collection-cover aspect-[4/3] w-full grid-cols-2 gap-0.5 overflow-hidden rounded-2xl bg-white ">
+      <span className="grid gt-collection-cover aspect-square w-full grid-cols-2 gap-0.5 overflow-hidden rounded-[18px] bg-white ">
         {validImages.map((src, index) => (
           <PoiImage
             key={`${src}-${index}`}
@@ -126,7 +126,7 @@ function CollectionCoverCollage({
 
   if (count === 3) {
     return (
-      <span className="grid gt-collection-cover aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-white ">
+      <span className="grid gt-collection-cover aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-[18px] bg-white ">
         {validImages.map((src, index) => (
           <span
             key={`${src}-${index}`}
@@ -145,7 +145,7 @@ function CollectionCoverCollage({
   }
 
   return (
-    <span className="grid gt-collection-cover aspect-[4/3] w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-2xl bg-white ">
+    <span className="grid gt-collection-cover aspect-square w-full grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden rounded-[18px] bg-white ">
       {validImages.map((src, index) => (
         <PoiImage
           key={`${src}-${index}`}
@@ -760,7 +760,7 @@ export default function SavedPlacesView({
                   options={[{ id: 'collections', label: `Bộ sưu tập (${collections.length})` }, { id: 'places', label: `Tất cả địa điểm (${places.length})` }]} />
               </div>
 
-              <label className="flex min-h-[42px] w-full sm:w-80 items-center gap-2.5 rounded-2xl border border-neutral-200 bg-white px-4 focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-700/20">
+              <label className="flex h-[42px] w-full sm:w-80 items-center gap-2.5 rounded-full border border-transparent bg-[#F3F4F6] px-4 transition focus-within:border-neutral-300 focus-within:bg-white">
                 <Search size={16} className="shrink-0 text-neutral-600" aria-hidden="true" />
                 <span className="sr-only">Tìm trong mục đã lưu</span>
                 <input
@@ -1297,7 +1297,7 @@ export default function SavedPlacesView({
 
                     return (
                       <div key={poi.id} className="flex flex-col group text-left select-none">
-                        <div className="relative aspect-[4/3] w-full rounded-[18px] overflow-hidden bg-neutral-100">
+                        <div className="relative aspect-square w-full rounded-[18px] overflow-hidden bg-neutral-100">
                           <PoiImage
                             src={poi.image}
                             alt={poi.name}

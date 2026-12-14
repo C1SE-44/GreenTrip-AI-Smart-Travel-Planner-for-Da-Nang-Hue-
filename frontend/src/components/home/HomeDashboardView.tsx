@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import OnboardingModal from '@/components/auth/OnboardingModal';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
-import { AppModalShell, AppPillButton, AppSectionHeader, SmoothSegmentedTabs } from '@/components/ui';
+import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack } from '@/components/ui';
 import '@/styles/discovery-workspaces.css';
 import '@/styles/home-presentation.css';
 import type { ExploreTabId } from '@/components/explore/exploreUtils';
@@ -418,11 +418,13 @@ export default function HomeDashboardView({
             </div>
           </header>
 
-          <div className="gt-discovery-tabs overflow-x-auto no-scrollbar border-b border-black/[0.05]">
-            <SmoothSegmentedTabs
+          <div className="gt-discovery-tabs overflow-x-auto no-scrollbar py-1">
+            <AppSegmentedTrack
               options={TOP_CATEGORIES}
               value={activeTabFilter}
-              variant="underline"
+              variant="elevated"
+              fullWidth={false}
+              size="md"
               ariaLabel="Nhóm địa điểm trang chủ"
               onChange={(next) => setActiveTabFilter(next)}
             />
@@ -670,7 +672,7 @@ export default function HomeDashboardView({
               {chatPrompt.trim() ? (
                 <Send size={14} />
               ) : (
-                <i className="ph ph-waveform text-white text-[15px]" />
+                <Sparkles size={15} className="text-white" aria-hidden="true" />
               )}
             </button>
           </div>

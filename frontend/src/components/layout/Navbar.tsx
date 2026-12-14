@@ -4,7 +4,7 @@ import { Menu, X, Home, Compass, CalendarCheck, Heart, Sparkles, LogIn, LogOut }
 import Logo from '@/components/ui/Logo';
 import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
-import { clearAuthSession } from '@/services/auth';
+import { clearAuthSession, getMe } from '@/services/auth';
 import { cancelGuestSaveIntent, readGuestSaveIntent } from '@/services/guestSaveIntent';
 import '@/styles/greentrip-tokens.css';
 import '@/styles/home-presentation.css';
@@ -102,10 +102,29 @@ export default function Navbar() {
     }
   };
 
-  const handleLoginSuccess = () => {
+  const handleLoginSuccess = async () => {
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
     localStorage.setItem('greentrip_onboarding_completed', 'true');
-    navigate(getReturnTo());
+    const explicitCandidate = (location.state as { returnTo?: unknown } | null)?.returnTo;
+    if (typeof explicitCandidate === 'string' && explicitCandidate.startsWith('/') && !explicitCandidate.startsWith('//')) {
+      navigate(explicitCandidate);
+      return;
+    }
+    const guestReturnTo = readGuestSaveIntent()?.returnTo;
+    if (guestReturnTo) {
+      navigate(guestReturnTo);
+      return;
+    }
+    try {
+      const me = await getMe();
+      if (me.role === 'ADMIN') {
+        navigate('/admin');
+        return;
+      }
+    } catch {
+      // Fallback to default explore route if profile lookup fails
+    }
+    navigate('/explore');
   };
 
   const handleRegisterSuccess = () => {

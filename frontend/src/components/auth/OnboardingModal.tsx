@@ -833,8 +833,8 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
 
       {/* WHO MODAL POPUP */}
       {showWhoModal && (
-        <div className="absolute inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-[400px] bg-white rounded-3xl p-6 shadow-2xl mx-4">
+        <div className="absolute inset-0 z-[110] flex items-center justify-center bg-neutral-950/40 backdrop-blur-md animate-fadeIn">
+          <div className="w-full max-w-[400px] bg-white rounded-[28px] p-6 ring-1 ring-black/[0.06] shadow-[0_24px_64px_rgba(0,0,0,0.22)] mx-4">
              <div className="flex justify-between items-start mb-6">
                <button onClick={() => setShowWhoModal(false)} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"><X size={18} /></button>
                <div className="text-center">
@@ -903,8 +903,8 @@ export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProp
 
       {/* WHEN MODAL POPUP */}
       {showWhenModal && (
-        <div className="absolute inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fadeIn">
-          <div className="w-full max-w-[620px] bg-white rounded-3xl p-6 shadow-2xl mx-4">
+        <div className="absolute inset-0 z-[110] flex items-center justify-center bg-neutral-950/40 backdrop-blur-md animate-fadeIn">
+          <div className="w-full max-w-[620px] bg-white rounded-[28px] p-6 ring-1 ring-black/[0.06] shadow-[0_24px_64px_rgba(0,0,0,0.22)] mx-4">
              <div className="flex justify-between items-center mb-6">
                <button type="button" onClick={() => setShowWhenModal(false)} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer"><X size={18} /></button>
                <div className="text-[16px] font-bold text-black">Khi</div>

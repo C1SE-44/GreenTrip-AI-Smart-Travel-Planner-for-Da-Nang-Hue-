@@ -29,9 +29,7 @@ export function isPoiInsideBounds(
   );
 }
 
-import { getAvailableTileProviders } from '@/config/mapTiles';
-
-const DEFAULT_POI_TILE_PROVIDER = getAvailableTileProviders()[0];
+const POINT_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
 
 interface PoiMapProps {
   pois: Poi[];
@@ -572,11 +570,22 @@ function MapResizeListener() {
 }
 
 // Tự động căn khung hình (flyToBounds) khi tập tọa độ POI thực sự thay đổi (không ghi đè kéo tay của người dùng)
-function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?: boolean }) {
+function MapAutoFitter({
+  pois,
+  fitAllPois = false,
+  disabled = false,
+  programmaticMoveRef,
+}: {
+  pois: Poi[];
+  fitAllPois?: boolean;
+  disabled?: boolean;
+  programmaticMoveRef?: React.MutableRefObject<boolean>;
+}) {
   const map = useMap();
   const prevKeyRef = useRef<string>('');
 
   useEffect(() => {
+    if (disabled) return;
     const validPois = (pois || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
     if (validPois.length === 0) return;
 
@@ -598,8 +607,10 @@ function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?:
           const only = validPois[0];
           prevKeyRef.current = currentKey;
           if (hadPrevious) {
+            if (programmaticMoveRef) programmaticMoveRef.current = true;
             map.flyTo([only.lat, only.lng], 14, { duration: 0.65 });
           } else {
+            if (programmaticMoveRef) programmaticMoveRef.current = true;
             map.setView([only.lat, only.lng], 14);
           }
           return;
@@ -620,6 +631,7 @@ function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?:
         const bounds = L.latLngBounds(targetPois.map((p) => [p.lat, p.lng] as [number, number]));
         if (bounds.isValid()) {
           prevKeyRef.current = currentKey;
+          if (programmaticMoveRef) programmaticMoveRef.current = true;
           if (hadPrevious) {
             map.flyToBounds(bounds, {
               padding: [48, 48],
@@ -640,7 +652,7 @@ function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?:
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [pois, fitAllPois, map]);
+  }, [pois, fitAllPois, disabled, programmaticMoveRef, map]);
 
   return null;
 }
@@ -755,7 +767,7 @@ function MapControlsLayer({
         </>
       )}
 
-      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={DEFAULT_POI_TILE_PROVIDER.url} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={POINT_TILE_URL} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
       {/* 2. Right Toolbar Layer - cách mép phải +15% khi ẩn top controls */}
       <div className={`absolute ${hideTopControls ? 'right-6' : 'right-4'} bottom-8 flex flex-col space-y-2 z-[1000]`}>
         <button 
@@ -1550,7 +1562,6 @@ export default function PoiMap({
   routeDurationText,
   onSearchInArea,
   activeAreaFilter = false,
-  onClearAreaFilter,
   mobileScrollGuard = true,
   fitAllPois = false,
   plannerControls = false,
@@ -1562,10 +1573,10 @@ export default function PoiMap({
   const clusterCities = plannerOverview || hasBothPlannerCities(pois);
   const fitOverviewPois = fitAllPois || clusterCities;
   const mapRef = useRef<L.Map | null>(null);
+  const programmaticMoveRef = useRef<boolean>(false);
   const [hoveredMapPinId, setHoveredMapPinId] = useState<string | null>(null);
   const [isDistantExpanded, setIsDistantExpanded] = useState<boolean>(false);
   const [isMapLoading, setIsMapLoading] = useState<boolean>(false);
-  const [hasPendingAreaSearch, setHasPendingAreaSearch] = useState<boolean>(false);
   const [isCompactMobile, setIsCompactMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
   );
@@ -1769,21 +1780,38 @@ export default function PoiMap({
       >
         {/* Retain a small tile margin after pans without holding twelve offscreen rows. */}
         <TileLayer
-          url={DEFAULT_POI_TILE_PROVIDER.url}
-          {...(DEFAULT_POI_TILE_PROVIDER.subdomains ? { subdomains: DEFAULT_POI_TILE_PROVIDER.subdomains } : {})}
-          attribution={DEFAULT_POI_TILE_PROVIDER.attribution}
-          keepBuffer={DEFAULT_POI_TILE_PROVIDER.keepBuffer}
-          updateWhenIdle={DEFAULT_POI_TILE_PROVIDER.updateWhenIdle}
-          updateInterval={DEFAULT_POI_TILE_PROVIDER.updateInterval}
+          url={POINT_TILE_URL}
+          subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+          attribution='&copy; Google Maps'
+          keepBuffer={3}
+          updateWhenIdle={false}
+          updateInterval={60}
         />
 
         {!plannerControls && <MapResizeListener />}
-        {!plannerControls && <MapAutoFitter pois={pois} fitAllPois={fitOverviewPois} />}
+        {!plannerControls && (
+          <MapAutoFitter
+            pois={pois}
+            fitAllPois={fitOverviewPois}
+            disabled={activeAreaFilter}
+            programmaticMoveRef={programmaticMoveRef}
+          />
+        )}
         {!plannerControls && <RouteAutoFitter routeCoordinates={routeCoordinates} />}
         <MapInteractionHooks
           touchLocked={isMobileTouchLocked}
+          programmaticMoveRef={programmaticMoveRef}
           onUserMoved={() => {
-            if (onSearchInArea) setHasPendingAreaSearch(true);
+            if (!onSearchInArea) return;
+            const map = mapRef.current;
+            if (!map) return;
+            const b = map.getBounds();
+            onSearchInArea({
+              south: b.getSouth(),
+              west: b.getWest(),
+              north: b.getNorth(),
+              east: b.getEast(),
+            });
           }}
         />
         
@@ -1863,47 +1891,8 @@ export default function PoiMap({
           </div>
         )}
 
-        {/* Nút bấm "Tìm trong khu vực này" đồng bộ bản đồ -> danh sách Explore */}
-        {onSearchInArea && (hasPendingAreaSearch || activeAreaFilter) && !isDistantExpanded && (
-          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-[1001] flex items-center gap-1.5 pointer-events-auto">
-            {hasPendingAreaSearch && (
-              <button
-                type="button"
-                onClick={() => {
-                  const map = mapRef.current;
-                  if (!map) return;
-                  const b = map.getBounds();
-                  onSearchInArea({
-                    south: b.getSouth(),
-                    west: b.getWest(),
-                    north: b.getNorth(),
-                    east: b.getEast(),
-                  });
-                  setHasPendingAreaSearch(false);
-                }}
-                className="map-floating-btn min-h-[40px] px-4 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-full flex items-center gap-1.5 text-xs font-semibold shadow-md cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                <i className="ph ph-magnifying-glass text-sm text-emerald-300" aria-hidden="true"></i>
-                <span>Tìm trong khu vực này</span>
-              </button>
-            )}
-            {activeAreaFilter && onClearAreaFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClearAreaFilter();
-                  setHasPendingAreaSearch(false);
-                }}
-                className="map-floating-btn min-h-[40px] px-3.5 py-1.5 bg-white/95 hover:bg-white text-neutral-800 border border-neutral-300 rounded-full flex items-center gap-1 text-xs font-semibold shadow-md cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              >
-                <span>Bỏ lọc vùng</span>
-              </button>
-            )}
-          </div>
-        )}
-
         {/* 3-Dot Mindtrip Loading Pill: Chỉ hiển thị khi showMapLoader=true và pois.length > 20 (chế độ Khám phá), không hiển thị ở Lịch trình */}
-        {showMapLoader && pois.length > 20 && !hasPendingAreaSearch && !activeAreaFilter && (
+        {showMapLoader && pois.length > 20 && (
           <div
             className={`absolute top-4 left-1/2 -translate-x-1/2 z-[1000] pointer-events-none transition-all duration-300 ease-out ${
               isMapLoading && !isDistantExpanded ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-2 scale-95 pointer-events-none'
@@ -1982,12 +1971,15 @@ export default function PoiMap({
 
 function MapInteractionHooks({
   touchLocked,
+  programmaticMoveRef,
   onUserMoved,
 }: {
   touchLocked: boolean;
+  programmaticMoveRef: React.MutableRefObject<boolean>;
   onUserMoved: () => void;
 }) {
   const map = useMap();
+  const moveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (touchLocked) {
@@ -1999,12 +1991,31 @@ function MapInteractionHooks({
     }
   }, [map, touchLocked]);
 
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current !== null) window.clearTimeout(moveTimerRef.current);
+    };
+  }, []);
+
+  const scheduleUserMoved = () => {
+    if (moveTimerRef.current !== null) window.clearTimeout(moveTimerRef.current);
+    moveTimerRef.current = window.setTimeout(() => {
+      moveTimerRef.current = null;
+      onUserMoved();
+    }, 180);
+  };
+
   useMapEvents({
     dragend: () => {
-      onUserMoved();
+      programmaticMoveRef.current = false;
+      scheduleUserMoved();
     },
     zoomend: () => {
-      onUserMoved();
+      if (programmaticMoveRef.current) {
+        programmaticMoveRef.current = false;
+        return;
+      }
+      scheduleUserMoved();
     },
   });
 

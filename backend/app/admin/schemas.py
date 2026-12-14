@@ -10,6 +10,7 @@ class AdminAuditLogItem(BaseModel):
     action: str
     target_table: str
     target_id: str
+    target_name: str | None = None
     changes_json: dict[str, Any] = Field(default_factory=dict)
     created_at: str
 
@@ -30,8 +31,14 @@ class AdminPoiItem(BaseModel):
     city: str
     category: str
     address: str | None = None
+    description: str | None = None
     estimated_cost: float | None = None
     green_score: float | None = None
+    average_visit_minutes: int | None = None
+    opening_hours: str | None = None
+    phone_number: str | None = None
+    website_url: str | None = None
+    is_local_business: bool | None = None
     is_active: bool
     image_url: str | None = None
 
@@ -47,14 +54,36 @@ class AdminPoiListResponse(BaseModel):
 class AdminPoiPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    address: str | None = Field(default=None, max_length=240)
+    description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)
+    opening_hours: str | None = Field(default=None, max_length=240)
+    average_visit_minutes: int | None = Field(default=None, ge=5, le=1440)
+    phone_number: str | None = Field(default=None, max_length=60)
+    website_url: str | None = Field(default=None, max_length=500)
+    is_local_business: bool | None = None
     is_active: bool | None = None
     estimated_cost: float | None = Field(default=None, ge=0)
     green_score: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
     def validate_non_empty_patch(self) -> "AdminPoiPatchRequest":
-        if self.is_active is None and self.estimated_cost is None and self.green_score is None:
-            raise ValueError("Cần cung cấp ít nhất một trường để cập nhật (is_active, estimated_cost hoặc green_score).")
+        if (
+            self.name is None
+            and self.address is None
+            and self.description is None
+            and self.image_url is None
+            and self.opening_hours is None
+            and self.average_visit_minutes is None
+            and self.phone_number is None
+            and self.website_url is None
+            and self.is_local_business is None
+            and self.is_active is None
+            and self.estimated_cost is None
+            and self.green_score is None
+        ):
+            raise ValueError("Cần cung cấp ít nhất một trường để cập nhật địa điểm.")
         return self
 
 

@@ -1,18 +1,19 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
   ClipboardList,
   Compass,
   Eye,
   EyeOff,
+  LogOut,
   Pencil,
-  QrCode,
   RefreshCw,
   Search,
   ShieldCheck,
 } from 'lucide-react';
 import PoiImage from '@/components/ui/PoiImage';
+import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import { normalizeCategory, normalizeCity } from '@/data/pois';
 import {
   type AdminOverview,
@@ -22,13 +23,9 @@ import {
   getAdminPois,
   patchAdminPoi,
 } from '@/services/adminService';
+import { clearAuthSession } from '@/services/auth';
+import { clearAllPoisCache } from '@/services/poi';
 import type { AuthenticatedAdminUser } from '@/types/auth';
-
-const ADMIN_STATUS_FILTERS = [
-  { value: 'all', label: 'Tất cả trạng thái' },
-  { value: 'active', label: 'Đang hiển thị' },
-  { value: 'inactive', label: 'Đang tạm ẩn' },
-] as const satisfies readonly { value: AdminPoiStatusFilter; label: string }[];
 
 const ADMIN_CITY_FILTERS = [
   { value: 'all', label: 'Đà Nẵng & Huế' },
@@ -42,11 +39,150 @@ interface AdminDashboardPageProps {
 
 interface EditingPoiState {
   poi: AdminPoiItem;
+  nameInput: string;
+  addressInput: string;
+  descriptionInput: string;
+  openingHoursInput: string;
+  visitMinutesInput: string;
+  phoneInput: string;
+  websiteInput: string;
+  imageUrlInput: string;
   costInput: string;
   greenPercentInput: string;
+  isLocalBusiness: boolean;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+interface AuditActionMeta {
+  label: string;
+  badgeClass: string;
+}
+
+function getAuditActionMeta(action: string, changes: Record<string, unknown>): AuditActionMeta {
+  const upper = action.toUpperCase();
+  if (upper === 'ARCHIVE_POI') {
+    return { label: 'Tạm ẩn', badgeClass: 'bg-neutral-200/80 text-neutral-800' };
+  }
+  if (upper === 'RESTORE_POI') {
+    return { label: 'Hiển thị lại', badgeClass: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/70' };
+  }
+  if (upper === 'CREATE_POI') {
+    return { label: 'Thêm mới', badgeClass: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200/70' };
+  }
+  if (upper === 'DELETE_POI') {
+    return { label: 'Xóa', badgeClass: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/70' };
+  }
+  const activeDiff = changes['is_active'];
+  if (isPlainRecord(activeDiff) && Object.keys(changes).length === 1) {
+    return activeDiff['after'] === false
+      ? { label: 'Tạm ẩn', badgeClass: 'bg-neutral-200/80 text-neutral-800' }
+      : { label: 'Hiển thị lại', badgeClass: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/70' };
+  }
+  return { label: 'Chỉnh sửa', badgeClass: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70' };
+}
+
+function formatAuditTimestamp(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  const datePart = parsed.toLocaleDateString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const timePart = parsed.toLocaleTimeString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${datePart} · ${timePart}`;
+}
+
+function formatVndValue(value: unknown): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'Chưa rõ';
+  return value <= 0 ? 'Miễn phí' : `${Math.round(value).toLocaleString('vi-VN')} ₫`;
+}
+
+function formatGreenPercentValue(value: unknown): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  const pct = value <= 1 ? Math.round(value * 100) : Math.round(value);
+  return `${pct}/100`;
+}
+
+function extractAuditChangeTags(changes: Record<string, unknown>): string[] {
+  const parts: string[] = [];
+
+  const activeDiff = changes['is_active'];
+  if (isPlainRecord(activeDiff) && 'after' in activeDiff) {
+    const beforeLabel = activeDiff['before'] === false ? 'Đang ẩn' : 'Đang hiển thị';
+    const afterLabel = activeDiff['after'] === false ? 'Tạm ẩn' : 'Đang hiển thị';
+    parts.push(`Trạng thái: ${beforeLabel} → ${afterLabel}`);
+  }
+
+  const nameVal = changes['name'];
+  if (isPlainRecord(nameVal) && typeof nameVal['after'] === 'string') {
+    parts.push(`Tên: ${typeof nameVal['before'] === 'string' ? nameVal['before'] : '—'} → ${nameVal['after']}`);
+  }
+
+  const addrVal = changes['address'];
+  if (isPlainRecord(addrVal) && typeof addrVal['after'] === 'string') {
+    parts.push(`Địa chỉ: ${addrVal['after'] || '(Trống)'}`);
+  } else if (typeof addrVal === 'string' && addrVal.trim()) {
+    parts.push(`Địa chỉ: ${addrVal.trim()}`);
+  }
+
+  if (isPlainRecord(changes['description']) && 'after' in changes['description']) {
+    parts.push('Đã sửa mô tả chi tiết');
+  }
+
+  const hoursVal = changes['opening_hours'];
+  if (isPlainRecord(hoursVal) && typeof hoursVal['after'] === 'string') {
+    parts.push(`Giờ mở cửa: ${hoursVal['after'] || '(Trống)'}`);
+  }
+
+  const minsVal = changes['average_visit_minutes'];
+  if (isPlainRecord(minsVal) && typeof minsVal['after'] === 'number') {
+    parts.push(`Thời lượng: ${minsVal['after']} phút`);
+  }
+
+  if (isPlainRecord(changes['phone_number']) && typeof changes['phone_number']['after'] === 'string') {
+    parts.push(`SĐT: ${changes['phone_number']['after'] || '(Trống)'}`);
+  }
+
+  if (isPlainRecord(changes['website_url']) && 'after' in changes['website_url']) {
+    parts.push('Đã cập nhật website');
+  }
+
+  if (isPlainRecord(changes['is_local_business']) && 'after' in changes['is_local_business']) {
+    parts.push(changes['is_local_business']['after'] ? 'Đánh dấu cơ sở địa phương' : 'Bỏ dấu cơ sở địa phương');
+  }
+
+  if (isPlainRecord(changes['image_url']) && 'after' in changes['image_url']) {
+    parts.push('Đã đổi ảnh đại diện');
+  }
+
+  const costDiff = changes['estimated_cost'];
+  if (isPlainRecord(costDiff) && 'after' in costDiff) {
+    parts.push(`Chi phí: ${formatVndValue(costDiff['before'])} → ${formatVndValue(costDiff['after'])}`);
+  } else if (typeof costDiff === 'number') {
+    parts.push(`Chi phí: ${formatVndValue(costDiff)}`);
+  }
+
+  const greenDiff = changes['green_score'];
+  if (isPlainRecord(greenDiff) && 'after' in greenDiff) {
+    parts.push(`Điểm xanh: ${formatGreenPercentValue(greenDiff['before'])} → ${formatGreenPercentValue(greenDiff['after'])}`);
+  } else if (typeof greenDiff === 'number') {
+    parts.push(`Điểm xanh: ${formatGreenPercentValue(greenDiff)}`);
+  }
+
+  if (parts.length > 0) return parts;
+  return ['Đã cập nhật dữ liệu địa điểm'];
 }
 
 export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProps) {
+  const navigate = useNavigate();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pois, setPois] = useState<AdminPoiItem[]>([]);
   const [totalPois, setTotalPois] = useState<number>(0);
@@ -112,6 +248,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
     setErrorMessage(null);
     try {
       const updated = await patchAdminPoi(poi.poi_id, { is_active: !poi.is_active });
+      clearAllPoisCache();
       showToast(`${updated.message} (Mã audit: ${updated.audit_id.slice(0, 8)})`);
       await loadDashboard();
     } catch (err) {
@@ -124,11 +261,20 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   const openEditModal = (poi: AdminPoiItem) => {
     setEditing({
       poi,
+      nameInput: poi.name,
+      addressInput: poi.address ?? '',
+      descriptionInput: poi.description ?? '',
+      openingHoursInput: poi.opening_hours ?? '',
+      visitMinutesInput: poi.average_visit_minutes !== null ? String(Math.round(poi.average_visit_minutes)) : '60',
+      phoneInput: poi.phone_number ?? '',
+      websiteInput: poi.website_url ?? '',
+      imageUrlInput: poi.image_url ?? '',
       costInput: poi.estimated_cost !== null ? String(Math.round(poi.estimated_cost)) : '0',
       greenPercentInput:
         poi.green_score !== null
           ? String(Math.round(poi.green_score <= 1 ? poi.green_score * 100 : poi.green_score))
           : '80',
+      isLocalBusiness: Boolean(poi.is_local_business),
     });
   };
 
@@ -136,8 +282,20 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
     e.preventDefault();
     if (!editing) return;
 
+    const cleanName = editing.nameInput.trim();
+    const cleanAddress = editing.addressInput.trim();
+    const cleanDescription = editing.descriptionInput.trim();
+    const cleanOpeningHours = editing.openingHoursInput.trim();
+    const cleanPhone = editing.phoneInput.trim();
+    const cleanWebsite = editing.websiteInput.trim();
+    const cleanImageUrl = editing.imageUrlInput.trim();
     const cost = Number(editing.costInput);
     const greenPercent = Number(editing.greenPercentInput);
+    const visitMinutes = Number(editing.visitMinutesInput);
+    if (cleanName.length < 2) {
+      setErrorMessage('Tên địa điểm phải có ít nhất 2 ký tự.');
+      return;
+    }
     if (!Number.isFinite(cost) || cost < 0) {
       setErrorMessage('Chi phí ước tính phải là số không âm.');
       return;
@@ -146,14 +304,28 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
       setErrorMessage('Điểm xanh phải nằm trong khoảng 0 đến 100%.');
       return;
     }
+    if (!Number.isFinite(visitMinutes) || visitMinutes < 5 || visitMinutes > 1440) {
+      setErrorMessage('Thời lượng tham quan phải từ 5 đến 1440 phút.');
+      return;
+    }
 
     setBusyPoiId(editing.poi.poi_id);
     setErrorMessage(null);
     try {
       const res = await patchAdminPoi(editing.poi.poi_id, {
+        name: cleanName,
+        address: cleanAddress,
+        description: cleanDescription,
+        opening_hours: cleanOpeningHours,
+        average_visit_minutes: Math.round(visitMinutes),
+        phone_number: cleanPhone,
+        website_url: cleanWebsite,
+        image_url: cleanImageUrl,
+        is_local_business: editing.isLocalBusiness,
         estimated_cost: cost,
         green_score: Math.round(greenPercent) / 100,
       });
+      clearAllPoisCache();
       setEditing(null);
       showToast(`${res.message} (Mã audit: ${res.audit_id.slice(0, 8)})`);
       await loadDashboard();
@@ -171,52 +343,56 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   };
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900">
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+    <div className="min-h-screen bg-[#F5F5F7] text-[#1D1D1F]">
+      <header className="sticky top-0 z-20 bg-white/86 backdrop-blur-xl ring-1 ring-black/[0.05]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-700 text-white shadow-xs">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold text-neutral-900">Cổng Quản Trị GreenTrip AI</h1>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                  RBAC: {adminUser.role}
+                <h1 className="text-lg font-bold tracking-tight text-[#1D1D1F]">Quản trị GreenTrip</h1>
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  {adminUser.role}
                 </span>
               </div>
-              <p className="text-xs text-neutral-600">Quản trị viên: {adminUser.email}</p>
+              <p className="text-xs text-neutral-500">{adminUser.email}</p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <AppPillButton
+              variant="secondary"
+              size="md"
               onClick={() => void loadDashboard()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              icon={<RefreshCw size={14} aria-hidden="true" />}
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Làm mới
-            </button>
-            <Link
-              to="/demo-qr"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3.5 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            >
-              <QrCode className="h-4 w-4" aria-hidden="true" />
-              Mã QR Demo
-            </Link>
+            </AppPillButton>
             <Link
               to="/explore"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-neutral-900 px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1D1D1F] px-4 text-xs font-semibold text-white hover:bg-neutral-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
-              <Compass className="h-4 w-4" aria-hidden="true" />
+              <Compass size={14} aria-hidden="true" />
               Trang Khám phá
             </Link>
+            <AppPillButton
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                clearAuthSession();
+                navigate('/login', { replace: true });
+              }}
+              icon={<LogOut size={14} aria-hidden="true" />}
+            >
+              Đăng xuất
+            </AppPillButton>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6 py-6">
         {toastMessage && (
           <div
             role="status"
@@ -224,7 +400,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
             onMouseLeave={() => setIsToastPaused(false)}
             onFocus={() => setIsToastPaused(true)}
             onBlur={() => setIsToastPaused(false)}
-            className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
+            className="flex items-center justify-between gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 ring-1 ring-emerald-200/80"
           >
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
@@ -234,7 +410,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
               type="button"
               onClick={() => setToastMessage(null)}
               aria-label="Đóng thông báo"
-              className="min-h-8 min-w-8 rounded-lg px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              className="h-8 rounded-full px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             >
               Đóng
             </button>
@@ -244,77 +420,92 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
         {errorMessage && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-200/80"
           >
             <span>{errorMessage}</span>
-            <button
-              type="button"
-              onClick={() => void loadDashboard()}
-              className="min-h-[36px] rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800"
-            >
+            <AppPillButton variant="primary" size="sm" onClick={() => void loadDashboard()}>
               Thử lại
-            </button>
+            </AppPillButton>
           </div>
         )}
 
         <section aria-label="Thống kê tổng quan" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <article className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Tổng địa điểm</p>
-            <p className="mt-2 text-2xl font-bold text-neutral-900">
+          <article className="rounded-[22px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Tổng địa điểm</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-[#1D1D1F]">
               {overview ? overview.total_pois : '—'}
             </p>
-            <p className="mt-1 text-xs text-neutral-600">Đà Nẵng &amp; Huế</p>
+            <p className="mt-1 text-xs text-neutral-500">Đà Nẵng &amp; Huế</p>
           </article>
-          <article className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Đang hiển thị</p>
-            <p className="mt-2 text-2xl font-bold text-emerald-700">
+          <article className="rounded-[22px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Đang hiển thị</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-700">
               {overview ? overview.active_pois : '—'}
             </p>
-            <p className="mt-1 text-xs text-neutral-600">Đang tạm ẩn: {overview ? overview.inactive_pois : 0}</p>
+            <p className="mt-1 text-xs text-neutral-500">Đang tạm ẩn: {overview ? overview.inactive_pois : 0}</p>
           </article>
-          <article className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Tài khoản hệ thống</p>
-            <p className="mt-2 text-2xl font-bold text-neutral-900">
+          <article className="rounded-[22px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Tài khoản hệ thống</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-[#1D1D1F]">
               {overview ? overview.total_users : '—'}
             </p>
-            <p className="mt-1 text-xs text-neutral-600">Quản trị viên: {overview ? overview.admin_users : 0}</p>
+            <p className="mt-1 text-xs text-neutral-500">Quản trị viên: {overview ? overview.admin_users : 0}</p>
           </article>
-          <article className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-600">Lịch trình đã lưu</p>
-            <p className="mt-2 text-2xl font-bold text-neutral-900">
+          <article className="rounded-[22px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)]">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">Lịch trình đã lưu</p>
+            <p className="mt-2 text-2xl font-bold tabular-nums text-[#1D1D1F]">
               {overview ? overview.total_itineraries : '—'}
             </p>
-            <p className="mt-1 text-xs text-neutral-600">Đồng bộ bảng itineraries</p>
+            <p className="mt-1 text-xs text-neutral-500">Đồng bộ máy chủ</p>
           </article>
         </section>
 
         <section
           aria-labelledby="admin-poi-heading"
-          className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6"
+          className="rounded-[24px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)] sm:p-6"
         >
-          <div className="flex flex-col gap-4 border-b border-neutral-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h2 id="admin-poi-heading" className="text-base font-bold text-neutral-900">
-                Quản lý Kho Địa điểm ({totalPois})
-              </h2>
-              <p className="text-xs text-neutral-600">
-                Mọi chỉnh sửa đều ghi vết vào bảng kiểm toán `admin_audit_logs` trong cùng một transaction.
-              </p>
+          <div className="flex flex-col gap-4 pb-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 id="admin-poi-heading" className="text-base font-bold text-[#1D1D1F]">
+                  Kho Địa điểm ({totalPois})
+                </h2>
+                <p className="text-xs text-neutral-500">
+                  Lọc riêng điểm đang hiển thị hoặc tạm ẩn, chỉnh sửa thông tin chi tiết đồng bộ trực tiếp.
+                </p>
+              </div>
+
+              <AppSegmentedTrack<AdminPoiStatusFilter>
+                variant="elevated"
+                fullWidth={false}
+                size="sm"
+                ariaLabel="Lọc trạng thái địa điểm"
+                value={statusFilter}
+                onChange={(val) => {
+                  setPage(1);
+                  setStatusFilter(val);
+                }}
+                options={[
+                  { id: 'all', label: overview ? `Tất cả (${overview.total_pois})` : 'Tất cả' },
+                  { id: 'active', label: overview ? `Đang hiển thị (${overview.active_pois})` : 'Đang hiển thị' },
+                  { id: 'inactive', label: overview ? `Đang ẩn (${overview.inactive_pois})` : 'Đang ẩn' },
+                ]}
+              />
             </div>
 
             <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
-              <div className="relative flex-1 sm:min-w-[220px]">
+              <div className="relative flex-1 sm:min-w-[260px]">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-500"
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400"
                   aria-hidden="true"
                 />
                 <input
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Tìm tên địa điểm hoặc địa chỉ..."
+                  placeholder="Tìm tên hoặc địa chỉ..."
                   aria-label="Tìm tên địa điểm hoặc địa chỉ"
-                  className="min-h-[40px] w-full rounded-xl border border-neutral-300 bg-white pl-9 pr-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                  className="h-10 w-full rounded-full border border-transparent bg-[#F3F4F6] pl-10 pr-4 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-300 focus:bg-white focus:outline-none transition"
                 />
               </div>
 
@@ -325,7 +516,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                   setPage(1);
                   setCityFilter(e.target.value);
                 }}
-                className="min-h-[40px] rounded-xl border border-neutral-300 bg-white px-3 text-sm text-neutral-900"
+                className="h-10 rounded-full bg-[#F3F4F6] px-4 text-xs font-semibold text-neutral-800 focus:outline-none focus:ring-2 focus:ring-emerald-700 cursor-pointer"
               >
                 {ADMIN_CITY_FILTERS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -334,31 +525,9 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                 ))}
               </select>
 
-              <select
-                aria-label="Lọc theo trạng thái hiển thị"
-                value={statusFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === 'all' || val === 'active' || val === 'inactive') {
-                    setPage(1);
-                    setStatusFilter(val);
-                  }
-                }}
-                className="min-h-[40px] rounded-xl border border-neutral-300 bg-white px-3 text-sm text-neutral-900"
-              >
-                {ADMIN_STATUS_FILTERS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="submit"
-                className="min-h-[40px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              >
+              <AppPillButton type="submit" variant="brand" size="md" className="h-10 px-5">
                 Tìm
-              </button>
+              </AppPillButton>
             </form>
           </div>
 
@@ -371,8 +540,10 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           ) : pois.length === 0 ? (
             <div className="py-10 text-center">
               <p className="text-sm font-medium text-neutral-700">Không tìm thấy địa điểm nào khớp bộ lọc.</p>
-              <button
-                type="button"
+              <AppPillButton
+                variant="secondary"
+                size="md"
+                className="mt-3"
                 onClick={() => {
                   setSearchInput('');
                   setAppliedSearch('');
@@ -380,13 +551,12 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                   setStatusFilter('all');
                   setPage(1);
                 }}
-                className="mt-3 min-h-[40px] rounded-xl border border-neutral-300 px-4 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
               >
                 Xóa bộ lọc
-              </button>
+              </AppPillButton>
             </div>
           ) : (
-            <div className="divide-y divide-neutral-200">
+            <div className="space-y-2.5">
               {pois.map((poi) => {
                 const greenPct =
                   poi.green_score !== null
@@ -396,7 +566,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                 return (
                   <div
                     key={poi.poi_id}
-                    className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-2xl bg-[#F5F5F7]/70 px-3.5 py-3 transition hover:bg-[#F5F5F7] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <PoiImage
@@ -406,13 +576,13 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                         category={normalizeCategory(poi.category)}
                         city={normalizeCity(poi.city)}
                         alt={poi.name}
-                        className="h-14 w-16 shrink-0 rounded-xl object-cover"
+                        className="h-14 w-14 shrink-0 rounded-[14px] object-cover bg-neutral-100"
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-sm font-semibold text-neutral-900">{poi.name}</h3>
+                          <h3 className="truncate text-sm font-semibold text-[#1D1D1F]">{poi.name}</h3>
                           <span
-                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                               poi.is_active
                                 ? 'bg-emerald-50 text-emerald-800'
                                 : 'bg-neutral-200 text-neutral-700'
@@ -421,8 +591,8 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                             {poi.is_active ? 'Đang hiển thị' : 'Đang ẩn'}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-neutral-600">
-                          {poi.city} • {poi.category} • Giá ~{' '}
+                        <p className="mt-0.5 text-xs text-neutral-500">
+                          {poi.city} • {poi.category} •{' '}
                           {poi.estimated_cost !== null
                             ? `${Math.round(poi.estimated_cost).toLocaleString('vi-VN')} ₫`
                             : 'Miễn phí'}{' '}
@@ -432,36 +602,31 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                     </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <button
-                        type="button"
+                      <AppPillButton
+                        variant="secondary"
+                        size="sm"
                         disabled={isBusy}
                         onClick={() => openEditModal(poi)}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 text-xs font-semibold text-neutral-800 hover:bg-neutral-50 disabled:opacity-50"
+                        icon={<Pencil size={13} aria-hidden="true" />}
                       >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         Chỉnh sửa
-                      </button>
+                      </AppPillButton>
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleToggleActive(poi)}
-                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white disabled:opacity-50 ${
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                           poi.is_active
-                            ? 'bg-neutral-800 hover:bg-neutral-900'
-                            : 'bg-emerald-700 hover:bg-emerald-800'
+                            ? 'bg-white text-neutral-700 ring-1 ring-black/[0.08] hover:bg-neutral-100 hover:text-neutral-950'
+                            : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80 hover:bg-emerald-100'
                         }`}
                       >
                         {poi.is_active ? (
-                          <>
-                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                            Tạm ẩn
-                          </>
+                          <EyeOff size={13} aria-hidden="true" />
                         ) : (
-                          <>
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            Hiển thị lại
-                          </>
+                          <Eye size={13} aria-hidden="true" />
                         )}
+                        <span>{poi.is_active ? 'Tạm ẩn' : 'Hiển thị lại'}</span>
                       </button>
                     </div>
                   </div>
@@ -471,27 +636,27 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           )}
 
           {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between border-t border-neutral-200 pt-4 text-xs text-neutral-600">
+            <div className="mt-4 flex items-center justify-between pt-3 text-xs text-neutral-600">
               <span>
                 Trang {page} / {totalPages}
               </span>
               <div className="flex gap-2">
-                <button
-                  type="button"
+                <AppPillButton
+                  variant="secondary"
+                  size="sm"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="min-h-[36px] rounded-lg border border-neutral-300 px-3 font-medium text-neutral-800 disabled:opacity-40"
                 >
                   Trước
-                </button>
-                <button
-                  type="button"
+                </AppPillButton>
+                <AppPillButton
+                  variant="secondary"
+                  size="sm"
                   disabled={page >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="min-h-[36px] rounded-lg border border-neutral-300 px-3 font-medium text-neutral-800 disabled:opacity-40"
                 >
                   Sau
-                </button>
+                </AppPillButton>
               </div>
             </div>
           )}
@@ -499,54 +664,122 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
 
         <section
           aria-labelledby="admin-audit-heading"
-          className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6"
+          className="rounded-[24px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)] sm:p-6"
         >
           <div className="mb-3 flex items-center gap-2">
             <ClipboardList className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-            <h2 id="admin-audit-heading" className="text-base font-bold text-neutral-900">
+            <h2 id="admin-audit-heading" className="text-base font-bold text-[#1D1D1F]">
               Nhật ký chỉnh sửa gần đây
             </h2>
           </div>
 
           {!overview || overview.recent_audit_logs.length === 0 ? (
-            <p className="text-sm text-neutral-600">Chưa có thao tác chỉnh sửa nào được ghi nhận.</p>
+            <p className="text-sm text-neutral-500">Chưa có thao tác chỉnh sửa nào được ghi nhận.</p>
           ) : (
-            <ul className="divide-y divide-neutral-200 text-xs">
-              {overview.recent_audit_logs.map((log) => (
-                <li key={log.audit_id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <span className="font-semibold text-neutral-900">{log.action}</span>{' '}
-                    <span className="text-neutral-600">
-                      bởi {log.admin_email || log.admin_user_id} • {log.target_table} ({log.target_id.slice(0, 8)}...)
-                    </span>
-                    <p className="mt-0.5 font-mono text-xs text-neutral-600">
-                      {JSON.stringify(log.changes_json)}
-                    </p>
-                  </div>
-                  <time className="shrink-0 text-neutral-600">{log.created_at}</time>
-                </li>
-              ))}
+            <ul className="space-y-2 text-xs">
+              {overview.recent_audit_logs.map((log) => {
+                const actionMeta = getAuditActionMeta(log.action, log.changes_json);
+                const changeTags = extractAuditChangeTags(log.changes_json);
+                const poiTitle = log.target_name || `Địa điểm #${log.target_id.slice(0, 8)}`;
+                return (
+                  <li key={log.audit_id} className="flex flex-col gap-2 rounded-2xl bg-[#F5F5F7]/70 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${actionMeta.badgeClass}`}>
+                          {actionMeta.label}
+                        </span>
+                        <span className="font-semibold text-[#1D1D1F]">{poiTitle}</span>
+                        <span className="text-neutral-400">•</span>
+                        <span className="text-neutral-500">{log.admin_email || log.admin_user_id}</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {changeTags.map((tag, idx) => (
+                          <span
+                            key={`${log.audit_id}-${idx}`}
+                            className="inline-flex items-center rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-neutral-700 ring-1 ring-black/[0.06]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <time className="shrink-0 text-xs tabular-nums text-neutral-500 sm:pt-0.5">
+                      {formatAuditTimestamp(log.created_at)}
+                    </time>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
       </main>
 
       {editing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-poi-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+        <AppModalShell
+          title={`Chỉnh sửa: ${editing.poi.name}`}
+          titleId="edit-poi-title"
+          subtitle={`${editing.poi.city} • ${editing.poi.category}`}
+          maxWidthClass="max-w-2xl"
+          onClose={() => setEditing(null)}
+          footer={
+            <>
+              <AppPillButton variant="secondary" size="md" onClick={() => setEditing(null)}>
+                Hủy
+              </AppPillButton>
+              <AppPillButton
+                type="submit"
+                form="admin-edit-poi-form"
+                variant="brand"
+                size="md"
+                disabled={busyPoiId === editing.poi.poi_id}
+              >
+                Lưu thay đổi
+              </AppPillButton>
+            </>
+          }
         >
-          <form
-            onSubmit={handleSaveEdit}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <h3 id="edit-poi-title" className="text-base font-bold text-neutral-900">
-              Cập nhật địa điểm: {editing.poi.name}
-            </h3>
-            <div className="mt-4 space-y-4">
-              <label className="block text-sm font-medium text-neutral-800">
+          <form id="admin-edit-poi-form" onSubmit={handleSaveEdit} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-neutral-700">
+                Tên địa điểm
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                  value={editing.nameInput}
+                  onChange={(e) => setEditing({ ...editing, nameInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
+
+              <label className="block text-xs font-semibold text-neutral-700">
+                Địa chỉ
+                <input
+                  type="text"
+                  maxLength={240}
+                  placeholder="VD: 123 Bạch Đằng, Hải Châu, Đà Nẵng"
+                  value={editing.addressInput}
+                  onChange={(e) => setEditing({ ...editing, addressInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
+            </div>
+
+            <label className="block text-xs font-semibold text-neutral-700">
+              Mô tả chi tiết
+              <textarea
+                rows={3}
+                maxLength={2000}
+                placeholder="Giới thiệu trải nghiệm, không gian, điểm nổi bật của địa điểm..."
+                value={editing.descriptionInput}
+                onChange={(e) => setEditing({ ...editing, descriptionInput: e.target.value })}
+                className="mt-1.5 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition resize-y"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <label className="block text-xs font-semibold text-neutral-700">
                 Chi phí ước tính (VNĐ)
                 <input
                   type="number"
@@ -554,41 +787,99 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                   step={1000}
                   value={editing.costInput}
                   onChange={(e) => setEditing({ ...editing, costInput: e.target.value })}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-900"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
                 />
               </label>
 
-              <label className="block text-sm font-medium text-neutral-800">
-                Điểm xanh (%) — từ 0 đến 100
+              <label className="block text-xs font-semibold text-neutral-700">
+                Điểm xanh (0 – 100%)
                 <input
                   type="number"
                   min={0}
                   max={100}
                   value={editing.greenPercentInput}
                   onChange={(e) => setEditing({ ...editing, greenPercentInput: e.target.value })}
-                  className="mt-1 min-h-[42px] w-full rounded-xl border border-neutral-300 px-3 text-sm text-neutral-900"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
+
+              <label className="block text-xs font-semibold text-neutral-700">
+                Thời lượng tham quan (phút)
+                <input
+                  type="number"
+                  min={5}
+                  max={1440}
+                  step={5}
+                  value={editing.visitMinutesInput}
+                  onChange={(e) => setEditing({ ...editing, visitMinutesInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
                 />
               </label>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="min-h-[40px] rounded-xl border border-neutral-300 px-4 text-sm font-medium text-neutral-800"
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                disabled={busyPoiId === editing.poi.poi_id}
-                className="min-h-[40px] rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Lưu & Ghi Audit
-              </button>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-neutral-700">
+                Giờ mở cửa
+                <input
+                  type="text"
+                  maxLength={240}
+                  placeholder="VD: 07:00 - 22:00"
+                  value={editing.openingHoursInput}
+                  onChange={(e) => setEditing({ ...editing, openingHoursInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
+
+              <label className="block text-xs font-semibold text-neutral-700">
+                Số điện thoại liên hệ
+                <input
+                  type="text"
+                  maxLength={60}
+                  placeholder="VD: 0236 3888 999"
+                  value={editing.phoneInput}
+                  onChange={(e) => setEditing({ ...editing, phoneInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
             </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-neutral-700">
+                Website / Trang giới thiệu
+                <input
+                  type="url"
+                  maxLength={500}
+                  placeholder="https://..."
+                  value={editing.websiteInput}
+                  onChange={(e) => setEditing({ ...editing, websiteInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
+
+              <label className="block text-xs font-semibold text-neutral-700">
+                Ảnh đại diện (URL)
+                <input
+                  type="url"
+                  maxLength={500}
+                  placeholder="https://..."
+                  value={editing.imageUrlInput}
+                  onChange={(e) => setEditing({ ...editing, imageUrlInput: e.target.value })}
+                  className="mt-1.5 h-10 w-full rounded-xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 text-sm font-normal text-neutral-900 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </label>
+            </div>
+
+            <label className="flex items-center gap-2.5 rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 text-xs font-medium text-neutral-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editing.isLocalBusiness}
+                onChange={(e) => setEditing({ ...editing, isLocalBusiness: e.target.checked })}
+                className="h-4 w-4 rounded border-neutral-300 accent-emerald-700 cursor-pointer"
+              />
+              <span>Cơ sở / hộ kinh doanh địa phương (ưu tiên trong bộ lọc Du lịch xanh &amp; Địa phương)</span>
+            </label>
           </form>
-        </div>
+        </AppModalShell>
       )}
     </div>
   );

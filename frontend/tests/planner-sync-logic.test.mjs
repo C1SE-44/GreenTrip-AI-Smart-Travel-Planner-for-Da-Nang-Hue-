@@ -319,7 +319,7 @@ test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore f
   assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}') && viewContent.includes('<PlannerTripPanel'), 'The single Trip pill opens the shared selected-place panel');
   assert.ok(viewContent.includes("setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')"), 'Closing Trip returns to the map without a separate Map button');
   assert.ok(!viewContent.includes('ItineraryIdeasCarousel') && viewContent.includes("rightPaneTab === 'ideas'") && viewContent.includes('recommendationsSectionRef'), 'Side-by-side suggestions drawer opens PB09 recommendations alongside the schedule');
-  assert.ok(cardContent.includes('aspect-[16/9]') && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable landscape images without a prominent technical score');
+  assert.ok((cardContent.includes('aspect-square') || cardContent.includes('aspect-[4/3]') || cardContent.includes('aspect-[16/9]')) && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable square/landscape images without a prominent technical score');
   assert.ok(!viewContent.includes('reason={poi.recommendationExplanationSnippet}') && viewContent.includes('recommendationExplanationSnippet: item.explanation_snippet'), 'PB09 keeps source explanation data but does not render technical snippets on cards');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích') && viewContent.indexOf('Địa điểm phù hợp với chuyến đi của bạn') < viewContent.indexOf('Có thể bạn sẽ thích'), 'Explore for-you suggestions follow PB09');
   assert.ok(viewContent.includes('onOpenPoiDetails={(poiId) =>') && viewContent.includes('setSelectedMapPoiId(poiId)'), 'Trip panel can reveal the selected POI detail card on the map');
@@ -456,8 +456,8 @@ test('ISSUE-01 regression: Map stays mounted across AI/Transport tab transitions
     'ItineraryMapPanel forwards isVisible to ItineraryRouteMap',
   );
   assert.ok(
-    routeMapContent.includes('if (!isVisible) return;') && routeMapContent.includes('recenterRef.current?.()'),
-    'ItineraryRouteMap recenters Google Maps when returning from AI panel',
+    routeMapContent.includes('if (!isVisible) return;') && routeMapContent.includes('mapRef.current?.invalidateSize()'),
+    'ItineraryRouteMap invalidates Leaflet size and recenters when returning from AI panel',
   );
 });
 

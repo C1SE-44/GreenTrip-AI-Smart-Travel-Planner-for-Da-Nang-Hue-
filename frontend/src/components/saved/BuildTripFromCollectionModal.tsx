@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Check, Coffee, Compass, Loader2, MapPin, Utensils } from 'lucide-react';
+import { Calendar, Check, Coffee, Compass, Leaf, Loader2, MapPin, Scale, Utensils, Zap } from 'lucide-react';
 import { evaluateLocalAuthentic, normalizePoi, type Poi } from '@/data/pois';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
@@ -412,22 +412,23 @@ export default function BuildTripFromCollectionModal({
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Nhịp chuyến đi">
                   {([
-                    ['Relaxed', '🌿 Thong thả'],
-                    ['Balanced', '⚖️ Cân bằng'],
-                    ['Fast', '⚡ Dày đặc'],
-                  ] as const).map(([key, label]) => (
+                    ['Relaxed', 'Thong thả', Leaf],
+                    ['Balanced', 'Cân bằng', Scale],
+                    ['Fast', 'Dày đặc', Zap],
+                  ] as const).map(([key, label, PacingIcon]) => (
                     <button
                       key={key}
                       type="button"
                       aria-pressed={pacing === key}
                       onClick={() => setPacing(key)}
-                      className={`min-h-[40px] px-3.5 rounded-full border text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full border text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                         pacing === key
                           ? 'bg-neutral-900 border-neutral-900 text-white'
                           : 'bg-white border-neutral-300 text-neutral-800 hover:border-neutral-900'
                       }`}
                     >
-                      {label}
+                      <PacingIcon size={13} aria-hidden="true" />
+                      <span>{label}</span>
                     </button>
                   ))}
                 </div>

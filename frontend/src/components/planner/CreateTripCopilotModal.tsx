@@ -467,40 +467,37 @@ export default function CreateTripCopilotModal({
 
   return (
     <div 
-      className="fixed inset-0 z-[600] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fadeIn select-none"
+      className="fixed inset-0 z-[600] flex items-center justify-center bg-neutral-950/40 backdrop-blur-md p-4 animate-fadeIn select-none"
       onClick={onClose}
     >
-      {/* Khung hộp thoại: rộng 917px (max-w-[508px], -5%), bo góc 36px (rounded-[20px], -28%), hạ giữa dọc, padding chuẩn Mindtrip */}
       <div 
-        className="w-full max-h-[calc(100dvh-2rem)] max-w-[508px] overflow-y-auto bg-white rounded-[20px] px-7 sm:px-[30px] pt-[22px] pb-[24px] shadow-2xl relative border border-gray-100"
+        className="w-full max-h-[calc(100dvh-2rem)] max-w-[520px] overflow-y-auto auto-hide-scrollbar bg-white rounded-[28px] px-6 sm:px-7 pt-6 pb-6 shadow-[0_24px_64px_rgba(0,0,0,0.22)] relative ring-1 ring-black/[0.06]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Nút đóng modal chính: cách mép trái/trên 43/42px (top-[17px] left-[17px], -28%), màu đen đậm nét dày */}
         <button
+          type="button"
           onClick={onClose}
-          className="w-7 h-7 rounded-full flex items-center justify-center text-black hover:bg-gray-100 transition absolute top-[17px] left-[17px] cursor-pointer"
+          className="w-9 h-9 rounded-full flex items-center justify-center bg-black/[0.05] text-neutral-700 hover:bg-black/[0.09] transition absolute top-5 right-5 cursor-pointer"
           title="Đóng"
+          aria-label="Đóng"
         >
-          <X size={20} strokeWidth={2.7} className="text-black" />
+          <X size={18} strokeWidth={2.2} />
         </button>
 
-        {/* Top-center Icon Badge: đường kính 73px (w-[40px] h-[40px], -9%), cách trên 43px (pt-[22px]), cách tiêu đề 46px (mb-[14px]) */}
-        <div className="w-[40px] h-[40px] rounded-full bg-[#e6f4ea] text-emerald-700 flex items-center justify-center mx-auto mb-[14px] shadow-2xs">
+        <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-3.5 ring-1 ring-emerald-200/70">
           <Sparkles size={18} className="text-emerald-700" />
         </div>
 
-        {/* Modal Heading: tiêu đề chuẩn chính tả (đã sửa khoảng trắng thừa), cỡ chữ 33px (text-[19px] sm:text-[20.5px], -3%), giãn dòng 50px (leading-[1.3], -7%), cách ô nhập 45px (mb-[22px]) */}
-        <h2 className="text-[19px] sm:text-[20.5px] font-bold text-gray-950 text-center tracking-tight mb-[22px] px-3 leading-[1.3]">
-          Anh ơi, em cần lưu ý điều gì cho chuyến đi này?
+        <h2 className="text-[19px] sm:text-[20px] font-bold text-[#1D1D1F] text-center tracking-tight mb-5 px-8 leading-[1.3]">
+          Bạn muốn chuyến đi như thế nào?
         </h2>
 
-        {/* Prompt Textarea: cao 188px (h-[106px], -18%), viền xám trung bình #c8c8c8, padding trái 23px (px-[13px] py-[12px], -23%), placeholder 1 dòng ngắn gọn */}
-        <div className="mb-[16px]">
+        <div className="mb-4">
           <textarea
             placeholder="Ví dụ: 3 ngày ở Đà Nẵng và Huế, thích ngắm cảnh, ẩm thực..."
             value={tripPrompt}
             onChange={(e) => handlePromptChange(e.target.value)}
-            className="w-full rounded-[16px] border border-[#c8c8c8] px-[13px] py-[12px] text-[14px] text-gray-900 placeholder:text-gray-400 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all resize-none h-[106px] leading-relaxed"
+            className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-3 text-[14px] text-neutral-900 placeholder:text-neutral-400 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition-all resize-none h-[106px] leading-relaxed"
           />
           {/* Bộ đếm ký tự: căn phải gọn gàng dưới ô nhập */}
           <div className="flex items-center justify-end mt-[6px]">

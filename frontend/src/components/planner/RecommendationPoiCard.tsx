@@ -60,7 +60,7 @@ export default function RecommendationPoiCard({
         aria-label={`Xem chi tiết ${poi.name}`}
         className="flex min-w-0 flex-1 flex-col text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded-2xl"
       >
-        <div className="gt-poi-media planner-poi-photo relative aspect-[16/9] max-h-[184px] min-h-[120px] w-full rounded-[14px] overflow-hidden bg-neutral-100 isolate">
+        <div className="gt-poi-media planner-poi-photo relative aspect-square w-full rounded-[16px] overflow-hidden bg-neutral-100 isolate">
           {poi.isGreen && (
             <span
               className="hidden lg:inline-flex absolute top-2 left-2 z-[2] items-center gap-1 px-2 py-0.5 rounded-full bg-white/95 backdrop-blur-sm text-emerald-900 border border-white/70 text-[10.5px] font-semibold tracking-tight shadow-xs pointer-events-none"

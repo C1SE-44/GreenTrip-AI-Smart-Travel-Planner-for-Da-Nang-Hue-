@@ -260,13 +260,24 @@ def _initialize_sqlite_tables_and_reference_data(
         indoor_outdoor TEXT,
         latitude REAL,
         longitude REAL,
-        opening_hours TEXT
+        opening_hours TEXT,
+        average_visit_minutes INTEGER DEFAULT 60,
+        phone_number TEXT,
+        website_url TEXT,
+        is_local_business INTEGER DEFAULT 0
     );
     """)
-    try:
-        conn.execute("ALTER TABLE pois ADD COLUMN opening_hours TEXT;")
-    except sqlite3.OperationalError:
-        pass
+    for alter_sql in (
+        "ALTER TABLE pois ADD COLUMN opening_hours TEXT;",
+        "ALTER TABLE pois ADD COLUMN average_visit_minutes INTEGER DEFAULT 60;",
+        "ALTER TABLE pois ADD COLUMN phone_number TEXT;",
+        "ALTER TABLE pois ADD COLUMN website_url TEXT;",
+        "ALTER TABLE pois ADD COLUMN is_local_business INTEGER DEFAULT 0;",
+    ):
+        try:
+            conn.execute(alter_sql)
+        except sqlite3.OperationalError:
+            pass
     conn.execute("""
     CREATE TABLE IF NOT EXISTS saved_place_collections (
         collection_id TEXT PRIMARY KEY DEFAULT (

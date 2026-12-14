@@ -36,6 +36,53 @@ def _normalize_city_display(raw_city: str | None) -> str:
     return raw_city or "Đà Nẵng"
 
 
+def _extract_opening_hours_display(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        for key in ("display", "summary", "text", "raw", "daily", "monday", "mon"):
+            val = raw.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        for val in raw.values():
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        return None
+    if isinstance(raw, str):
+        stripped = raw.strip()
+        if not stripped or stripped == "{}":
+            return None
+        if stripped.startswith("{"):
+            try:
+                loaded = json.loads(stripped)
+                if isinstance(loaded, dict):
+                    return _extract_opening_hours_display(loaded)
+            except Exception:
+                return stripped
+        return stripped
+    return None
+
+
+def _build_poi_item(row: tuple[Any, ...]) -> AdminPoiItem:
+    return AdminPoiItem(
+        poi_id=str(row[0]),
+        name=str(row[1]),
+        city=_normalize_city_display(row[2]),
+        category=str(row[3]),
+        address=str(row[4]) if row[4] is not None else None,
+        estimated_cost=float(row[5]) if row[5] is not None else None,
+        green_score=float(row[6]) if row[6] is not None else None,
+        is_active=bool(row[7]) if row[7] is not None else True,
+        image_url=str(row[8]) if row[8] else None,
+        description=str(row[9]) if len(row) > 9 and row[9] is not None else None,
+        average_visit_minutes=int(row[10]) if len(row) > 10 and row[10] is not None else None,
+        opening_hours=_extract_opening_hours_display(row[11]) if len(row) > 11 else None,
+        phone_number=str(row[12]) if len(row) > 12 and row[12] is not None else None,
+        website_url=str(row[13]) if len(row) > 13 and row[13] is not None else None,
+        is_local_business=bool(row[14]) if len(row) > 14 and row[14] is not None else None,
+    )
+
+
 def fetch_admin_overview() -> AdminOverviewResponse:
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -80,14 +127,20 @@ def fetch_admin_overview() -> AdminOverviewResponse:
                     l.target_table,
                     l.target_id,
                     l.changes_json,
-                    l.created_at
+                    l.created_at,
+                    p.name
                 FROM public.admin_audit_logs l
                 LEFT JOIN public.users u ON u.user_id = l.admin_user_id
+                LEFT JOIN public.pois p ON l.target_table = 'pois' AND p.poi_id::text = l.target_id
                 ORDER BY l.created_at DESC
                 LIMIT 10
                 """
             )
             for r in cursor.fetchall():
+                changes = _parse_changes_json(r[6])
+                resolved_name = str(r[8]) if len(r) > 8 and r[8] else None
+                if not resolved_name and isinstance(changes.get("name"), str):
+                    resolved_name = str(changes["name"])
                 audit_logs.append(
                     AdminAuditLogItem(
                         audit_id=str(r[0]),
@@ -96,7 +149,8 @@ def fetch_admin_overview() -> AdminOverviewResponse:
                         action=str(r[3]),
                         target_table=str(r[4]),
                         target_id=str(r[5]),
-                        changes_json=_parse_changes_json(r[6]),
+                        target_name=resolved_name,
+                        changes_json=changes,
                         created_at=_format_timestamp(r[7]),
                     )
                 )
@@ -169,7 +223,13 @@ def list_admin_pois(
                     p.estimated_cost::float,
                     p.green_score,
                     COALESCE(p.is_active, TRUE),
-                    p.image_url
+                    p.image_url,
+                    p.description,
+                    p.average_visit_minutes,
+                    p.opening_hours,
+                    p.phone_number,
+                    p.website_url,
+                    p.is_local_business
                 FROM public.pois p
                 LEFT JOIN public.cities ci ON ci.city_id = p.city_id
                 LEFT JOIN public.poi_categories c ON c.category_id = p.category_id
@@ -181,20 +241,7 @@ def list_admin_pois(
             )
             rows = cursor.fetchall()
 
-    items = [
-        AdminPoiItem(
-            poi_id=str(row[0]),
-            name=str(row[1]),
-            city=_normalize_city_display(row[2]),
-            category=str(row[3]),
-            address=str(row[4]) if row[4] is not None else None,
-            estimated_cost=float(row[5]) if row[5] is not None else None,
-            green_score=float(row[6]) if row[6] is not None else None,
-            is_active=bool(row[7]) if row[7] is not None else True,
-            image_url=str(row[8]) if row[8] else None,
-        )
-        for row in rows
-    ]
+    items = [_build_poi_item(row) for row in rows]
     return items, total
 
 
@@ -222,7 +269,13 @@ def update_poi_with_audit(
                     p.estimated_cost::float,
                     p.green_score,
                     COALESCE(p.is_active, TRUE),
-                    p.image_url
+                    p.image_url,
+                    p.description,
+                    p.average_visit_minutes,
+                    p.opening_hours,
+                    p.phone_number,
+                    p.website_url,
+                    p.is_local_business
                 FROM public.pois p
                 LEFT JOIN public.cities ci ON ci.city_id = p.city_id
                 LEFT JOIN public.poi_categories c ON c.category_id = p.category_id
@@ -238,6 +291,84 @@ def update_poi_with_audit(
             set_params: list[Any] = []
             diff_changes: dict[str, dict[str, Any]] = {}
 
+            if "name" in updates and updates["name"] is not None:
+                new_name = str(updates["name"]).strip()
+                old_name = str(before[1]) if before[1] is not None else ""
+                if new_name and new_name != old_name:
+                    set_clauses.append("name = %s")
+                    set_params.append(new_name)
+                    diff_changes["name"] = {"before": old_name, "after": new_name}
+
+            if "address" in updates and updates["address"] is not None:
+                new_address = str(updates["address"]).strip()
+                old_address = str(before[4]) if before[4] is not None else ""
+                if new_address != old_address:
+                    set_clauses.append("address = %s")
+                    set_params.append(new_address or None)
+                    diff_changes["address"] = {"before": old_address, "after": new_address}
+
+            if "description" in updates and updates["description"] is not None:
+                new_desc = str(updates["description"]).strip()
+                old_desc = str(before[9]) if len(before) > 9 and before[9] is not None else ""
+                if new_desc != old_desc:
+                    set_clauses.append("description = %s")
+                    set_params.append(new_desc or None)
+                    diff_changes["description"] = {"before": old_desc[:80], "after": new_desc[:80]}
+
+            if "image_url" in updates and updates["image_url"] is not None:
+                new_image = str(updates["image_url"]).strip()
+                old_image = str(before[8]) if before[8] is not None else ""
+                if new_image != old_image:
+                    set_clauses.append("image_url = %s")
+                    set_params.append(new_image or None)
+                    diff_changes["image_url"] = {"before": old_image, "after": new_image}
+
+            if "average_visit_minutes" in updates and updates["average_visit_minutes"] is not None:
+                new_mins = int(updates["average_visit_minutes"])
+                old_mins = int(before[10]) if len(before) > 10 and before[10] is not None else None
+                if new_mins != old_mins:
+                    set_clauses.append("average_visit_minutes = %s")
+                    set_params.append(new_mins)
+                    diff_changes["average_visit_minutes"] = {"before": old_mins, "after": new_mins}
+
+            if "opening_hours" in updates and updates["opening_hours"] is not None:
+                new_hours = str(updates["opening_hours"]).strip()
+                old_hours_raw = before[11] if len(before) > 11 else None
+                old_hours_display = _extract_opening_hours_display(old_hours_raw) or ""
+                if new_hours != old_hours_display:
+                    if isinstance(old_hours_raw, dict):
+                        updated_hours_obj = {**old_hours_raw, "display": new_hours}
+                        set_clauses.append("opening_hours = %s")
+                        set_params.append(json.dumps(updated_hours_obj, ensure_ascii=False))
+                    else:
+                        set_clauses.append("opening_hours = %s")
+                        set_params.append(json.dumps({"display": new_hours}, ensure_ascii=False) if new_hours else None)
+                    diff_changes["opening_hours"] = {"before": old_hours_display, "after": new_hours}
+
+            if "phone_number" in updates and updates["phone_number"] is not None:
+                new_phone = str(updates["phone_number"]).strip()
+                old_phone = str(before[12]) if len(before) > 12 and before[12] is not None else ""
+                if new_phone != old_phone:
+                    set_clauses.append("phone_number = %s")
+                    set_params.append(new_phone or None)
+                    diff_changes["phone_number"] = {"before": old_phone, "after": new_phone}
+
+            if "website_url" in updates and updates["website_url"] is not None:
+                new_web = str(updates["website_url"]).strip()
+                old_web = str(before[13]) if len(before) > 13 and before[13] is not None else ""
+                if new_web != old_web:
+                    set_clauses.append("website_url = %s")
+                    set_params.append(new_web or None)
+                    diff_changes["website_url"] = {"before": old_web, "after": new_web}
+
+            if "is_local_business" in updates and updates["is_local_business"] is not None:
+                new_local = bool(updates["is_local_business"])
+                old_local = bool(before[14]) if len(before) > 14 and before[14] is not None else False
+                if new_local != old_local:
+                    set_clauses.append("is_local_business = %s")
+                    set_params.append(new_local)
+                    diff_changes["is_local_business"] = {"before": old_local, "after": new_local}
+
             if "is_active" in updates and updates["is_active"] is not None:
                 new_active = bool(updates["is_active"])
                 old_active = bool(before[7]) if before[7] is not None else True
@@ -248,24 +379,30 @@ def update_poi_with_audit(
             if "estimated_cost" in updates and updates["estimated_cost"] is not None:
                 new_cost = float(updates["estimated_cost"])
                 old_cost = float(before[5]) if before[5] is not None else None
-                set_clauses.append("estimated_cost = %s")
-                set_params.append(new_cost)
-                diff_changes["estimated_cost"] = {"before": old_cost, "after": new_cost}
+                if old_cost is None or abs(new_cost - old_cost) > 1e-6:
+                    set_clauses.append("estimated_cost = %s")
+                    set_params.append(new_cost)
+                    diff_changes["estimated_cost"] = {"before": old_cost, "after": new_cost}
 
             if "green_score" in updates and updates["green_score"] is not None:
                 new_green = float(updates["green_score"])
                 old_green = float(before[6]) if before[6] is not None else None
-                set_clauses.append("green_score = %s")
-                set_params.append(new_green)
-                diff_changes["green_score"] = {"before": old_green, "after": new_green}
+                if old_green is None or abs(new_green - old_green) > 1e-6:
+                    set_clauses.append("green_score = %s")
+                    set_params.append(new_green)
+                    diff_changes["green_score"] = {"before": old_green, "after": new_green}
 
             if not set_clauses:
-                return None
+                return _build_poi_item(before), str(uuid.uuid4())
 
             cursor.execute(
                 f"UPDATE public.pois SET {', '.join(set_clauses)} WHERE poi_id = %s",
                 tuple(set_params + [poi_id]),
             )
+
+            audit_action = "UPDATE_POI"
+            if list(diff_changes.keys()) == ["is_active"]:
+                audit_action = "ARCHIVE_POI" if diff_changes["is_active"]["after"] is False else "RESTORE_POI"
 
             audit_id = str(uuid.uuid4())
             cursor.execute(
@@ -277,7 +414,7 @@ def update_poi_with_audit(
                 (
                     audit_id,
                     admin_user_id,
-                    "UPDATE_POI",
+                    audit_action,
                     "pois",
                     poi_id,
                     json.dumps(diff_changes, ensure_ascii=False),
@@ -294,7 +431,13 @@ def update_poi_with_audit(
                     p.estimated_cost::float,
                     p.green_score,
                     COALESCE(p.is_active, TRUE),
-                    p.image_url
+                    p.image_url,
+                    p.description,
+                    p.average_visit_minutes,
+                    p.opening_hours,
+                    p.phone_number,
+                    p.website_url,
+                    p.is_local_business
                 FROM public.pois p
                 LEFT JOIN public.cities ci ON ci.city_id = p.city_id
                 LEFT JOIN public.poi_categories c ON c.category_id = p.category_id
@@ -306,15 +449,4 @@ def update_poi_with_audit(
             # Capture this update's response while its row lock is still held.
             connection.commit()
 
-    poi_item = AdminPoiItem(
-        poi_id=str(after[0]),
-        name=str(after[1]),
-        city=_normalize_city_display(after[2]),
-        category=str(after[3]),
-        address=str(after[4]) if after[4] is not None else None,
-        estimated_cost=float(after[5]) if after[5] is not None else None,
-        green_score=float(after[6]) if after[6] is not None else None,
-        is_active=bool(after[7]) if after[7] is not None else True,
-        image_url=str(after[8]) if after[8] else None,
-    )
-    return poi_item, audit_id
+    return _build_poi_item(after), audit_id

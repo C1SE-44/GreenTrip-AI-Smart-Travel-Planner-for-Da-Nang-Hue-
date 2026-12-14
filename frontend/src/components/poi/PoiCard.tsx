@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Heart } from 'lucide-react';
+import { Heart, MapPin } from 'lucide-react';
 import type { Poi, PoiCategory } from '@/data/pois';
 import { evaluateLocalAuthentic, getGalleryImages, SUB_CATEGORY_LABELS, categoryLabels } from '@/data/pois';
 import ExplanationModal from '@/components/poi/ExplanationModal';
@@ -281,8 +281,9 @@ export default function PoiCard({
               {Math.round(recommendation.matchScore)}% Phù hợp gu
             </span>
             {isEcoLocal && (
-              <span className="rounded-full border border-emerald-100/70 bg-emerald-950/85 px-2.5 py-1 text-xs font-semibold text-emerald-50 shadow-md backdrop-blur-sm">
-                📍 Điểm bản địa
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-100/70 bg-emerald-950/85 px-2.5 py-1 text-xs font-semibold text-emerald-50 shadow-md backdrop-blur-sm">
+                <MapPin size={11} className="text-emerald-300 shrink-0" aria-hidden="true" />
+                <span>Điểm bản địa</span>
               </span>
             )}
           </div>

@@ -195,7 +195,7 @@ export default function PlannerAddIdeasModal({
                     onClick={() => onSelectPoi(poi.id)}
                     className="flex flex-col group cursor-pointer text-left select-none"
                   >
-                    <div className="relative aspect-[1.05/1] w-full rounded-[16px] overflow-hidden bg-neutral-100 shadow-2xs">
+                    <div className="relative aspect-square w-full rounded-[16px] overflow-hidden bg-neutral-100 ring-1 ring-black/[0.045]">
                       <img
                         src={poi.image}
                         alt={poi.name}

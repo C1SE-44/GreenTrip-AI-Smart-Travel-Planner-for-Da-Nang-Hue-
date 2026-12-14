@@ -159,27 +159,26 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
             first.focus();
           }
         }}
-        className="w-full max-w-lg overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-[28px] bg-white ring-1 ring-black/[0.06] shadow-[0_24px_64px_rgba(0,0,0,0.22)]"
       >
-        {/* Airbnb-style Centered Modal Header */}
-        <header className="relative border-b border-neutral-200 px-6 py-4 text-center">
+        <header className="flex items-center justify-between gap-4 px-6 pt-5 pb-3">
+          <h2 id="save-collection-title" className="text-lg font-bold tracking-[-0.02em] text-neutral-950">
+            Lưu vào bộ sưu tập
+          </h2>
           <button
             ref={closeRef}
             type="button"
             aria-label="Đóng"
             onClick={close}
             disabled={Boolean(pendingCollectionId) || creatingCollection}
-            className="absolute left-4 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full text-neutral-800 transition hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50 cursor-pointer"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-neutral-700 transition hover:bg-black/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50 cursor-pointer"
           >
-            <X size={20} aria-hidden="true" />
+            <X size={18} aria-hidden="true" />
           </button>
-          <h2 id="save-collection-title" className="px-10 text-base font-bold tracking-tight text-neutral-950">
-            Lưu vào bộ sưu tập
-          </h2>
         </header>
 
         {/* Context strip for target POI */}
-        <div className="px-6 py-3 bg-neutral-50/80 border-b border-neutral-200/80 flex items-center gap-3">
+        <div className="mx-5 mb-2 rounded-2xl bg-[#F5F5F7] px-3.5 py-2.5 flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl overflow-hidden bg-neutral-200 shrink-0">
             <PoiImage
               src={poi.image}

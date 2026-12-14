@@ -5647,27 +5647,6 @@ export default function TripItineraryView({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')}
-                  aria-pressed={ideasRightPanelMode === 'trip'}
-                  aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                    ideasRightPanelMode === 'trip'
-                      ? 'bg-neutral-950 text-white shadow-xs'
-                      : 'bg-black/[0.04] hover:bg-black/[0.08] text-neutral-800'
-                  }`}
-                >
-                  <Briefcase size={12} aria-hidden="true" />
-                  <span>Đã chọn</span>
-                  {ideaPois.length > 0 && (
-                    <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold tabular-nums ${
-                      ideasRightPanelMode === 'trip' ? 'bg-white/20 text-white' : 'bg-emerald-700 text-white'
-                    }`}>
-                      {ideaPois.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
                   onClick={() => {
                     closeSuggestionsModal();
                     setActiveDayAddModal(null);
@@ -5684,39 +5663,11 @@ export default function TripItineraryView({
             </div>
           }
         >
-          {ideasRightPanelMode === 'trip' ? (
-            <PlannerTripPanel
-              trip={trip}
-              pois={ideaPois}
-              days={plan.days}
-              section={tripPanelSection}
-              onChangeSection={setTripPanelSection}
-              onRemovePoi={handleRemoveIdeaFromTrip}
-              onOpenPoiDetails={(poiId) => {
-                setIdeasRightPanelMode('map');
-                closeSuggestionsModal();
-                setSelectedMapPoiId(poiId);
-                recordViewedTripPoi(poiId);
-                setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
-              }}
-              onCreateSchedule={() => {
-                runSmartSchedule();
-                closeSuggestionsModal();
-                if (activeTab === 'ideas') onNavigateToTab?.('itinerary');
-              }}
-              onOpenItinerary={() => {
-                closeSuggestionsModal();
-                if (activeTab === 'ideas') onNavigateToTab?.('itinerary');
-              }}
-              onReturnToSuggestions={() => setIdeasRightPanelMode('map')}
-              isBusy={isLoading || isSaving}
-            />
-          ) : (
-            <section
-              ref={recommendationsSectionRef}
-              className="planner-ideas-pane planner-ideas-modal-body no-print space-y-5 bg-white"
-              aria-label="Gợi ý địa điểm"
-            >
+          <section
+            ref={recommendationsSectionRef}
+            className="planner-ideas-pane planner-ideas-modal-body no-print space-y-5 bg-white"
+            aria-label="Gợi ý địa điểm"
+          >
               <section aria-label="Địa điểm phù hợp với chuyến đi của bạn" aria-live="polite">
                 {isScheduleRecommendationsLoading ? (
                   <p className="flex min-h-24 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm text-neutral-700" role="status">
@@ -5921,7 +5872,6 @@ export default function TripItineraryView({
                 )}
               </section>
             </section>
-          )}
         </AppModalShell>
       )}
 

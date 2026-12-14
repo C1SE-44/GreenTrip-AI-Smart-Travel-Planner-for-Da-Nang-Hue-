@@ -1,11 +1,14 @@
+import 'leaflet/dist/leaflet.css';
+import PlannerMapControls from './PlannerMapControls';
 import React, { useState, useEffect, useMemo, useRef, useCallback, useContext } from 'react';
 import { TransportContext } from './transportContext';
 import { legStyle, presentRouteLegs } from './routeLegPresentation';
-import GoogleRouteMapCanvas from './GoogleRouteMapCanvas';
 import FocusedTransportSummary from './FocusedTransportSummary';
 import TransportCarbonSummary from './TransportCarbonSummary';
 import { routeMetricsAvailable } from './transportPresentation';
 import { formatRouteDistanceKm, formatRouteDuration } from '@/utils/googleMapsLoader';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
 import { 
   MapPin, 
   Route as RouteIcon, 
@@ -51,6 +54,140 @@ const PRIORITY_PROFILES: { id: TransportPriorityProfile; label: string }[] = [
   { id: 'budget_constrained', label: 'Tiết kiệm' },
   { id: 'fastest', label: 'Nhanh nhất' },
 ];
+
+// ─── 1. GOOGLE MAPS AUTHENTIC MARKER ICONS (LEAFLET) ───
+const ROUTE_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
+
+function createGoogleStartMarkerIcon(isSelected: boolean): L.DivIcon {
+  const size = isSelected ? 34 : 26;
+  const half = Math.round(size / 2);
+  const html = `
+    <div class="gt-google-start-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-115 z-50' : ''
+    }" style="width: ${size}px; height: ${size}px;">
+      <div class="absolute inset-0 rounded-full bg-white shadow-[0_3px_10px_rgba(0,0,0,0.35)] border-[2.5px] border-[#1a73e8] flex items-center justify-center">
+        <div class="w-2.5 h-2.5 rounded-full bg-[#1a73e8] ring-2 ring-blue-200"></div>
+      </div>
+      ${isSelected ? '<div class="absolute -inset-1.5 rounded-full border-2 border-blue-500 animate-ping opacity-60 pointer-events-none"></div>' : ''}
+    </div>
+  `;
+  return L.divIcon({ className: 'gt-google-marker-wrapper', html, iconSize: [size, size], iconAnchor: [half, half], popupAnchor: [0, -half] });
+}
+
+function createGoogleDestinationMarkerIcon(isSelected: boolean): L.DivIcon {
+  const width = isSelected ? 36 : 30;
+  const height = isSelected ? 48 : 40;
+  const html = `
+    <div class="gt-google-dest-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-110 drop-shadow-[0_8px_18px_rgba(234,67,53,0.45)] z-50' : 'drop-shadow-md'
+    }">
+      <svg width="${width}" height="${height}" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M16 0C7.16344 0 0 7.16344 0 16C0 26 13 38 16 42C19 38 32 26 32 16C32 7.16344 24.8366 0 16 0Z" fill="#EA4335"/>
+        <circle cx="16" cy="15" r="5.5" fill="white"/>
+      </svg>
+    </div>
+  `;
+  return L.divIcon({ className: 'gt-google-marker-wrapper', html, iconSize: [width, height], iconAnchor: [Math.round(width / 2), height], popupAnchor: [0, -height] });
+}
+
+function createGoogleWaypointMarkerIcon(order: number, isSelected: boolean): L.DivIcon {
+  const size = isSelected ? 34 : 28;
+  const half = Math.round(size / 2);
+  const html = `
+    <div class="gt-google-waypoint-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-110 z-50' : ''
+    }" style="width: ${size}px; height: ${size}px;">
+      <div class="absolute inset-0 rounded-full flex items-center justify-center font-black ${
+        isSelected
+          ? 'bg-[#1a73e8] text-white shadow-[0_4px_14px_rgba(26,115,232,0.45)] ring-3 ring-blue-300'
+          : 'bg-white text-[#1a73e8] border-2 border-[#1a73e8] shadow-md hover:scale-105'
+      }">
+        <span class="text-[12px] leading-none">${order}</span>
+      </div>
+    </div>
+  `;
+  return L.divIcon({ className: 'gt-google-marker-wrapper', html, iconSize: [size, size], iconAnchor: [half, half], popupAnchor: [0, -half] });
+}
+
+function AutoFitBounds({ stops, polylinePositions }: { stops: RouteStop[]; polylinePositions: [number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const validPolyline = polylinePositions.filter((pt) => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
+    const points: [number, number][] =
+      validPolyline.length > 0
+        ? validPolyline
+        : stops.filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude)).map((s) => [s.latitude, s.longitude]);
+    if (points.length === 0) return;
+    const applyFit = (animate: boolean) => {
+      try {
+        map.invalidateSize();
+        const size = map.getSize();
+        if (size.x === 0 || size.y === 0) return false;
+        if (points.length === 1) {
+          map.setView(points[0], 14, { animate });
+          return true;
+        }
+        const bounds = L.latLngBounds(points);
+        if (!bounds.isValid()) return false;
+        map.fitBounds(bounds, { padding: [60, 60], maxZoom: 16, animate });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const fittedImmediately = applyFit(true);
+    const timer = setTimeout(() => {
+      try {
+        map.invalidateSize();
+        if (!fittedImmediately) applyFit(false);
+      } catch {
+        // safe fallback
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [map, stops, polylinePositions]);
+  return null;
+}
+
+function RouteMapControlsLayer({ onRecenter, plannerControls = false, locations = [], status }: { onRecenter: () => void; plannerControls?: boolean; locations?: [number, number][]; status?: React.ReactNode }) {
+  const map = useMap();
+  return (
+    <>
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={ROUTE_TILE_URL} status={status} /> : <>
+        <div className="absolute right-3.5 bottom-8 flex flex-col space-y-2 z-[1000] pointer-events-auto">
+          <button
+            type="button"
+            onClick={onRecenter}
+            aria-label="Căn giữa toàn bộ lộ trình"
+            title="Căn giữa toàn bộ lộ trình ngày này"
+            className="w-9 h-9 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 transition cursor-pointer shadow-md"
+          >
+            <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="7"></circle>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3" strokeLinecap="round" strokeLinejoin="round"></path>
+            </svg>
+          </button>
+          <div className="flex flex-col bg-white rounded-full overflow-hidden shadow-md">
+            <button type="button" onClick={() => map.zoomIn()} aria-label="Phóng to" className="w-9 h-9 flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 border-b border-zinc-100 transition cursor-pointer">
+              <svg className="w-4.5 h-4.5 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4" strokeLinecap="round" strokeLinejoin="round"></path></svg>
+            </button>
+            <button type="button" onClick={() => map.zoomOut()} aria-label="Thu nhỏ" className="w-9 h-9 flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 transition cursor-pointer">
+              <svg className="w-4.5 h-4.5 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M20 12H4" strokeLinecap="round" strokeLinejoin="round"></path></svg>
+            </button>
+          </div>
+        </div>
+      </>}
+      <footer className="absolute bottom-0 left-0 right-0 h-5.5 bg-white/70 backdrop-blur-[2px] flex items-center justify-between px-3 text-[9.5px] text-zinc-600 z-[1000] pointer-events-none">
+        <div className="pointer-events-auto"><span className="font-medium tracking-tight text-zinc-700">Google</span></div>
+        <div className="flex items-center space-x-2.5 pointer-events-auto select-none">
+          <span>Map Data ©2026 Google</span>
+          <div className="flex items-center space-x-1"><div className="w-10 h-0.5 border-b-2 border-l border-r border-zinc-700"></div><span>500 m</span></div>
+        </div>
+      </footer>
+    </>
+  );
+}
 
 export interface FocusedRouteLeg {
   day: number;
@@ -303,6 +440,8 @@ export default function ItineraryRouteMap({
     }
   };
 
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRefs = useRef<Map<string, L.Marker>>(new Map());
   const recenterRef = useRef<(() => void) | null>(null);
   const routeCacheRef = useRef<Map<string, DayRouteResponse>>(new Map());
 
@@ -553,8 +692,27 @@ export default function ItineraryRouteMap({
 
   // Căn giữa toàn bộ lộ trình ngày hiện tại
   const handleRecenterMap = useCallback(() => {
+    const map = mapRef.current;
+    if (map) {
+      map.invalidateSize();
+      const validPolyline = polylinePositions.filter((pt) => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1]));
+      const pts: [number, number][] = validPolyline.length > 0
+        ? validPolyline
+        : (routeData?.stops || []).filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude)).map((s) => [s.latitude, s.longitude]);
+      if (pts.length === 1) {
+        map.setView(pts[0], 14, { animate: true });
+        return;
+      }
+      if (pts.length > 1) {
+        const bounds = L.latLngBounds(pts);
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [60, 60], maxZoom: 16, animate: true });
+          return;
+        }
+      }
+    }
     recenterRef.current?.();
-  }, []);
+  }, [polylinePositions, routeData?.stops]);
 
   // Hành động "Bắt đầu" dẫn đường
   const handleStartNavigation = () => {
@@ -900,27 +1058,124 @@ export default function ItineraryRouteMap({
             </div>
           )}
 
-          <GoogleRouteMapCanvas
-            stops={routeData?.stops || getLiveStopsForDay(activeDay)}
-            legs={dayLegs.map((leg) => {
-              const style = legStyle(leg.mode, leg.index);
-              return {
-                index: leg.index,
-                geometry: leg.geometry,
-                color: style.color,
-                weight: style.weight,
-                dashed: Boolean(style.dashArray),
-              };
+          <MapContainer
+            fadeAnimation={!plannerControls}
+            zoomAnimation={!plannerControls}
+            center={(() => {
+              const live = getLiveStopsForDay(activeDay);
+              if (live.length > 0 && Number.isFinite(live[0].latitude) && Number.isFinite(live[0].longitude)) {
+                return [live[0].latitude, live[0].longitude] as [number, number];
+              }
+              return [16.0544, 108.2022] as [number, number];
+            })()}
+            zoom={12}
+            scrollWheelZoom={true}
+            zoomControl={false}
+            className="w-full h-full"
+            ref={(map) => { if (map) mapRef.current = map; }}
+          >
+            <TileLayer
+              url={ROUTE_TILE_URL}
+              subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+              attribution='&copy; Google Maps'
+              keepBuffer={3}
+              updateWhenIdle={false}
+              updateInterval={60}
+              maxZoom={20}
+            />
+
+            <RouteMapControlsLayer
+              onRecenter={handleRecenterMap}
+              plannerControls={plannerControls}
+              locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]}
+              status={loading ? `Đang tải tuyến đường Ngày ${activeDay}…` : error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></> : undefined}
+            />
+
+            {routeData && !plannerControls && (
+              <AutoFitBounds stops={routeData.stops} polylinePositions={polylinePositions} />
+            )}
+
+            {/* Tuyến đường từng chặng theo màu & nét đứt phương tiện */}
+            {dayLegs.some((leg) => leg.geometry.length >= 2) ? (
+              <>
+                {dayLegs.map((leg) =>
+                  leg.geometry.length >= 2 ? (
+                    <Polyline
+                      key={`halo-${leg.index}`}
+                      positions={leg.geometry}
+                      pathOptions={{ color: '#FFFFFF', weight: legStyle(leg.mode, leg.index).weight + 4, opacity: 0.95, lineJoin: 'round', lineCap: 'round' }}
+                    />
+                  ) : null
+                )}
+                {dayLegs.map((leg) =>
+                  leg.geometry.length >= 2 ? (
+                    <Polyline
+                      key={`leg-${leg.index}`}
+                      positions={leg.geometry}
+                      pathOptions={{ ...legStyle(leg.mode, leg.index), opacity: focusedLegVisual ? 0.45 : 0.95, lineJoin: 'round', lineCap: 'round' }}
+                    />
+                  ) : null
+                )}
+              </>
+            ) : polylinePositions.length >= 2 ? (
+              <>
+                <Polyline positions={polylinePositions} pathOptions={{ color: '#FFFFFF', weight: 10, opacity: 0.95, lineJoin: 'round', lineCap: 'round' }} />
+                <Polyline positions={polylinePositions} pathOptions={{ ...legStyle(transportMode, 0), opacity: focusedLegVisual ? 0.45 : 0.95, lineJoin: 'round', lineCap: 'round' }} />
+              </>
+            ) : null}
+
+            {/* Highlight chặng đang chọn khi bấm "Xem tuyến" */}
+            {focusedLegVisual && focusedLegVisual.legPositions.length >= 2 && (
+              <>
+                <Polyline positions={focusedLegVisual.legPositions} pathOptions={{ color: '#FFFFFF', weight: 11, opacity: 0.98, lineJoin: 'round', lineCap: 'round' }} />
+                <Polyline positions={focusedLegVisual.legPositions} pathOptions={{ ...focusedLegVisual.style, weight: focusedLegVisual.style.weight + 1, opacity: 1, lineJoin: 'round', lineCap: 'round' }} />
+              </>
+            )}
+
+            {/* Marker đánh số từng điểm dừng */}
+            {(routeData?.stops || getLiveStopsForDay(activeDay)).map((stop, index, arr) => {
+              if (!Number.isFinite(stop.latitude) || !Number.isFinite(stop.longitude)) return null;
+              const isSelected = internalSelectedPoiId === stop.poi_id;
+              const isFirst = index === 0;
+              const isLast = index === arr.length - 1 && arr.length > 1;
+              const icon = isFirst
+                ? createGoogleStartMarkerIcon(isSelected)
+                : isLast
+                  ? createGoogleDestinationMarkerIcon(isSelected)
+                  : createGoogleWaypointMarkerIcon(stop.order, isSelected);
+
+              return (
+                <Marker
+                  key={`stop-${activeDay}-${stop.order}-${stop.poi_id}`}
+                  position={[stop.latitude, stop.longitude]}
+                  icon={icon}
+                  zIndexOffset={isSelected ? 1000 : isLast ? 600 : isFirst ? 500 : stop.order * 10}
+                  ref={(m) => {
+                    if (m) markerRefs.current.set(stop.poi_id, m);
+                    else markerRefs.current.delete(stop.poi_id);
+                  }}
+                  eventHandlers={{ click: () => handleSelectStop(stop) }}
+                >
+                  <Popup>
+                    <div className="p-1 min-w-[170px]">
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <span className={`w-5 h-5 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 ${isLast ? 'bg-[#ea4335]' : 'bg-[#1a73e8]'}`}>
+                          {isFirst ? 'A' : isLast ? 'B' : stop.order}
+                        </span>
+                        <span className="text-[11px] font-bold text-stone-700 uppercase tracking-wider">
+                          {isFirst ? 'Điểm xuất phát' : isLast ? 'Điểm kết thúc' : `Điểm dừng #${stop.order}`}
+                        </span>
+                      </div>
+                      <h5 className="font-heading text-sm font-bold text-stone-900 mb-2 leading-snug">{stop.name}</h5>
+                      <button type="button" onClick={() => handleSelectStop(stop)} className="w-full py-1.5 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-lg text-xs font-semibold transition">
+                        Xem điểm này
+                      </button>
+                    </div>
+                  </Popup>
+                </Marker>
+              );
             })}
-            focusedPositions={focusedLegVisual?.legPositions || null}
-            selectedStopId={internalSelectedPoiId}
-            onSelectStop={(stop) => handleSelectStop(stop)}
-            transportMode={transportMode}
-            plannerControls={plannerControls}
-            onRecenterReady={(fn) => {
-              recenterRef.current = fn;
-            }}
-          />
+          </MapContainer>
         </div>
 
         {/* ─── SIDEBAR: STOPS SEQUENCE LIST ─── */}

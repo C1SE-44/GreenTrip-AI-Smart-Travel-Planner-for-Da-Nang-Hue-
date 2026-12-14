@@ -29,9 +29,7 @@ export function isPoiInsideBounds(
   );
 }
 
-import { getAvailableTileProviders } from '@/config/mapTiles';
-
-const DEFAULT_POI_TILE_PROVIDER = getAvailableTileProviders()[0];
+const POINT_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
 
 interface PoiMapProps {
   pois: Poi[];
@@ -755,7 +753,7 @@ function MapControlsLayer({
         </>
       )}
 
-      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={DEFAULT_POI_TILE_PROVIDER.url} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={POINT_TILE_URL} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
       {/* 2. Right Toolbar Layer - cách mép phải +15% khi ẩn top controls */}
       <div className={`absolute ${hideTopControls ? 'right-6' : 'right-4'} bottom-8 flex flex-col space-y-2 z-[1000]`}>
         <button 
@@ -1769,12 +1767,12 @@ export default function PoiMap({
       >
         {/* Retain a small tile margin after pans without holding twelve offscreen rows. */}
         <TileLayer
-          url={DEFAULT_POI_TILE_PROVIDER.url}
-          {...(DEFAULT_POI_TILE_PROVIDER.subdomains ? { subdomains: DEFAULT_POI_TILE_PROVIDER.subdomains } : {})}
-          attribution={DEFAULT_POI_TILE_PROVIDER.attribution}
-          keepBuffer={DEFAULT_POI_TILE_PROVIDER.keepBuffer}
-          updateWhenIdle={DEFAULT_POI_TILE_PROVIDER.updateWhenIdle}
-          updateInterval={DEFAULT_POI_TILE_PROVIDER.updateInterval}
+          url={POINT_TILE_URL}
+          subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+          attribution='&copy; Google Maps'
+          keepBuffer={3}
+          updateWhenIdle={false}
+          updateInterval={60}
         />
 
         {!plannerControls && <MapResizeListener />}

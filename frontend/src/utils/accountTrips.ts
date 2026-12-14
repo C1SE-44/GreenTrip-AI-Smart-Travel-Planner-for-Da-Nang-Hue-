@@ -246,13 +246,16 @@ export function saveGuestTrips(storage: Storage, trips: UserTrip[]): boolean {
     const raw = storage.getItem(GUEST_TRIPS_STORAGE_KEY);
     const existing = readTrips(storage, GUEST_TRIPS_STORAGE_KEY);
     if (raw !== null && !existing) return false;
-    // Updating/deleting the current draft is allowed; silently replacing it is not.
-    if (existing?.length && trips.some((trip) => !trip.id.startsWith('sample-') && !existing.some((draft) => draft.id === trip.id))) return false;
     const reserved = (existing || [])
       .filter((trip) => storage.getItem(guestClaimOwnerKey(trip.id)));
+    const unownedExisting = (existing || [])
+      .filter((trip) => !storage.getItem(guestClaimOwnerKey(trip.id)));
     const ids = new Set(reserved.map((trip) => trip.id));
-    const guestTrips = [...reserved, ...trips.filter((trip) => !trip.id.startsWith('sample-') && !ids.has(trip.id))];
-    if (guestTrips.length > 1) return false;
+    const incomingGuest = trips.filter((trip) => !trip.id.startsWith('sample-') && !ids.has(trip.id));
+    // Updating/deleting the current guest draft is allowed; silently replacing it is not.
+    if (unownedExisting.length && incomingGuest.some((trip) => !unownedExisting.some((draft) => draft.id === trip.id))) return false;
+    if (incomingGuest.length > 1) return false;
+    const guestTrips = [...reserved, ...incomingGuest];
     if (guestTrips.length === 0) storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
     else storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(guestTrips));
     return true;
@@ -434,7 +437,11 @@ export async function loadAccountTrips(
         if (!current) throw new Error('Không đọc được bản sao chuyến khách; chưa dọn dữ liệu cục bộ.');
         const remaining = current
           .filter((trip) => trip.id !== draft.id || JSON.stringify(trip) !== JSON.stringify(draft));
-        storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(remaining));
+        if (remaining.length === 0) storage.removeItem(GUEST_TRIPS_STORAGE_KEY);
+        else storage.setItem(GUEST_TRIPS_STORAGE_KEY, JSON.stringify(remaining));
+        if (!remaining.some((trip) => trip.id === draft.id)) {
+          storage.removeItem(guestClaimOwnerKey(draft.id));
+        }
       }
     }
   }

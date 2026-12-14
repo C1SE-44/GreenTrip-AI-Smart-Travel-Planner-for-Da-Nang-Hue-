@@ -2800,7 +2800,10 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             setPendingPackageLaunch(null);
             setIdeationDraft(null);
           }}
-          defaultOpenItinerary={Boolean(pendingPackageLaunch)}
+          defaultOpenItinerary={Boolean(
+            pendingPackageLaunch
+            || ideationDraft?.itineraryOutline?.some((day) => Array.isArray(day.stops) && day.stops.length > 0)
+          )}
           onCreateTrip={(newTrip, options) => {
             const rawTitle = (newTrip.title || '').trim();
             const isBadTitle = !rawTitle || rawTitle.length <= 3 || ['ư', 'a', 'ơi', 'alo'].includes(rawTitle.toLowerCase()) || rawTitle.toLowerCase().startsWith('bắt đầu');
@@ -2827,7 +2830,9 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               itineraryOutline: newTrip.itineraryOutline?.map((day) => ({ ...day, stops: [] })),
               ...(pendingPackageLaunch?.itineraryOutline
                 ? { itineraryOutline: pendingPackageLaunch.itineraryOutline }
-                : {}),
+                : ideationDraft?.itineraryOutline?.length
+                  ? { itineraryOutline: ideationDraft.itineraryOutline }
+                  : {}),
               id: newTrip.id || `trip-${Date.now()}`,
               savedPlaces,
               ideas,

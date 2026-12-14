@@ -12,7 +12,7 @@ vm.runInNewContext(
   }).outputText,
   { exports }
 );
-const { GUEST_TRIPS_STORAGE_KEY, applyRemoteTripMetadata, extractTripMetadata, loadAccountTrips, loadCachedAccountTrips, loadGuestTrips, saveGuestTrips, tripStorageKey } = exports;
+const { GUEST_TRIPS_STORAGE_KEY, applyRemoteTripMetadata, extractTripMetadata, guestClaimOwnerKey, loadAccountTrips, loadCachedAccountTrips, loadGuestTrips, readGuestTrips, saveGuestTrips, tripStorageKey } = exports;
 
 const storage = () => {
   const entries = new Map();
@@ -293,4 +293,29 @@ test('Guest starts empty, cannot store two drafts, and an account never claims w
   assert.equal(claims, 1);
   assert.equal(loadGuestTrips(db).length, 0);
   assert.equal((await loadAccountTrips(db, 'bob', async () => [], claim)).length, 0);
+});
+
+test('Guest can save a new trip after account sign-in claims or reserves a prior draft', async () => {
+  const db = storage();
+  assert.equal(saveGuestTrips(db, [{ id: 'guest-one', destination: 'Đà Nẵng' }]), true);
+  await loadAccountTrips(db, 'alice', async () => [], async () => 'saved', () => true, true);
+  assert.equal(db.getItem(guestClaimOwnerKey('guest-one')), null);
+  assert.equal(db.getItem(GUEST_TRIPS_STORAGE_KEY), null);
+  assert.equal(saveGuestTrips(db, [{ id: 'guest-after-login', destination: 'Huế' }]), true);
+  assert.deepEqual([...loadGuestTrips(db).map((t) => t.id)], ['guest-after-login']);
+
+  // Even if an account claim stayed reserved ('owned' or transient error), a new Guest is not blocked.
+  const partialDb = storage();
+  assert.equal(saveGuestTrips(partialDb, [{ id: 'alice-reserved', destination: 'Đà Nẵng' }]), true);
+  await loadAccountTrips(partialDb, 'alice', async () => [], async () => 'owned', () => true, true);
+  assert.equal(partialDb.getItem(guestClaimOwnerKey('alice-reserved')), 'alice');
+  assert.equal(loadGuestTrips(partialDb).length, 0);
+  assert.equal(saveGuestTrips(partialDb, [{ id: 'new-guest', destination: 'Huế' }]), true);
+  assert.deepEqual([...loadGuestTrips(partialDb).map((t) => t.id)], ['new-guest']);
+  assert.equal(saveGuestTrips(partialDb, [{ id: 'new-guest' }, { id: 'second-guest' }]), false);
+  assert.equal(saveGuestTrips(partialDb, [{ id: 'second-guest' }]), false);
+  assert.equal(saveGuestTrips(partialDb, []), true, 'Guest deleting own draft must keep alice reserved copy');
+  assert.equal(loadGuestTrips(partialDb).length, 0);
+  assert.deepEqual([...readGuestTrips(partialDb, 'alice').map((t) => t.id)], ['alice-reserved']);
+  assert.equal(readGuestTrips(partialDb, 'bob').length, 0);
 });

@@ -716,9 +716,13 @@ export default function IdeationChatView({
       nextSuggestedPrompts: m.nextSuggestedPrompts,
     }));
 
+    const activeItineraryState = currentItineraryState.length > 0
+      ? currentItineraryState
+      : ([...messages].reverse().find((m) => Array.isArray(m.updatedItineraryState) && m.updatedItineraryState.length > 0)?.updatedItineraryState ?? []);
+
     const mappedOutline: CopilotDayOutline[] | undefined =
-      currentItineraryState.length > 0
-        ? currentItineraryState.map((d, dIdx) => ({
+      activeItineraryState.length > 0
+        ? activeItineraryState.map((d, dIdx) => ({
             day: d.day_number || d.day || dIdx + 1,
             theme: d.theme || `Khám phá ${d.focus_city || 'Đà Nẵng & Huế'}`,
             focus_city: d.focus_city || liveIntent?.destination || 'Đà Nẵng',

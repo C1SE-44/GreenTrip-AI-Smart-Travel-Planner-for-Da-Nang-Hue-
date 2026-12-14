@@ -1,3 +1,4 @@
+import '@phosphor-icons/web/fill';
 import '@/styles/workspace-surfaces.css';
 import { Leaf } from 'lucide-react';
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';

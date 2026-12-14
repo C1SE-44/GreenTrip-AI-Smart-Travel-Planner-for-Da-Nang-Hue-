@@ -1,3 +1,4 @@
+import '@phosphor-icons/web/bold';
 export type PoiCategory = 'chua' | 'quan-an' | 'canh-quan' | 'di-tich' | 'luu-tru';
 export type CoreCategory = 'food' | 'cafe' | 'nature' | 'culture' | 'spiritual';
 export type PoiCity = 'Đà Nẵng' | 'Huế';

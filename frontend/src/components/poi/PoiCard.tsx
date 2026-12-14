@@ -1,3 +1,4 @@
+import '@phosphor-icons/web/fill';
 import { useState, useMemo } from 'react';
 import { Heart } from 'lucide-react';
 import type { Poi, PoiCategory } from '@/data/pois';

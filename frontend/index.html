@@ -30,10 +30,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script>
+      // Landing hero is the LCP image but React only renders it after JS runs; request it early on "/" only.
+      if (location.pathname === '/') {
+        var hero = document.createElement('link');
+        hero.rel = 'preload';
+        hero.as = 'image';
+        hero.fetchPriority = 'high';
+        hero.imageSrcset =
+          '/images/landing/danang-hero-640.webp 640w, /images/landing/danang-hero-1400.webp 1400w, /images/landing/danang-hero-2400.webp 2400w';
+        hero.imageSizes = '100vw';
+        document.head.appendChild(hero);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

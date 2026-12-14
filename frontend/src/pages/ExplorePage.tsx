@@ -69,6 +69,7 @@ const ProfileSettingsPage = lazy(() => import('@/components/account/ProfileSetti
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import Logo from '@/components/ui/Logo';
+import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
 import LoginModal from '@/components/auth/LoginModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import MobileNotchedTabBar from '@/components/layout/MobileNotchedTabBar';
@@ -1867,7 +1868,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         (activeOverviewTrip || selectedTripForDetails) ? (
           plannerTrip ? (
             <>
-              <Suspense fallback={<div role="status" className="flex h-full items-center justify-center text-sm text-neutral-700">Đang mở lịch trình…</div>}>
+              <Suspense fallback={<WorkspaceLoadingState label="Đang mở lịch trình…" />}>
               <TripItineraryView
                 key={`${currentUser?.user_id || 'guest'}:${plannerTrip.id}`}
                 trip={plannerTrip}
@@ -1884,7 +1885,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                   setIsTripCopilotOpen(true);
                 }}
                 renderCopilotPanel={(currentPlan, closeInlineCopilot) => (
-                  <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><TripOverviewView
+                  <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><TripOverviewView
                     key={`inline-${plannerTrip.id}`}
                     trip={plannerTrip}
                     allPois={allPois}
@@ -1945,7 +1946,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                       </button>
                     </div>
                     <div className="min-h-0 flex-1 overflow-hidden">
-                    <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><TripOverviewView
+                    <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><TripOverviewView
                       key={plannerTrip.id}
                       trip={plannerTrip}
                       allPois={allPois}
@@ -1966,7 +1967,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               )}
             </>
           ) : activeOverviewTrip ? (
-            <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><TripOverviewView
+            <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><TripOverviewView
               trip={activeOverviewTrip}
               allPois={allPois}
               currentUser={currentUser}
@@ -2254,7 +2255,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         </main>
         )
       ) : viewMode === 'profile' ? (
-        <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><ProfileSettingsPage
+        <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><ProfileSettingsPage
           user={currentUser}
           loading={profileLoading}
           onBack={() => {
@@ -2266,7 +2267,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           onProfileUpdated={setCurrentUser}
         /></Suspense>
       ) : viewMode === 'saved' ? (
-        <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><SavedPlacesView
+        <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><SavedPlacesView
           addedTrips={addedTrips}
           onToggleAddTrip={toggleAddTrip}
           onAddAlbumToTrip={addAlbumToTrip}
@@ -2275,7 +2276,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           }
         /></Suspense>
       ) : viewMode === 'chat' ? (
-        <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><IdeationChatView
+        <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><IdeationChatView
           allPois={allPois}
           currentUserName={currentUser?.full_name}
           initialPrompt={pendingChatPrompt}
@@ -2754,7 +2755,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               </button>
             )}
             {(isDesktopViewport || mobileExplorePane === 'map') && (
-              <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><PoiMap
+              <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><PoiMap
                 clipByParent
                 pois={displayedMapPois}
                 selectedPoiId={selectedMapPoiId}
@@ -2786,7 +2787,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           <div
             className="absolute inset-0 w-full z-40 bg-white flex flex-col overflow-hidden animate-fadeIn"
           >
-            <Suspense fallback={<div role="status">Đang mở địa điểm…</div>}><PoiDetailSection
+            <Suspense fallback={<WorkspaceLoadingState label="Đang mở chi tiết địa điểm…" />}><PoiDetailSection
               poi={fullDetailPoi}
               isFavorite={savedIds.has(fullDetailPoi.id)}
               isFavoritePending={pendingIds.has(fullDetailPoi.id)}
@@ -2879,7 +2880,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       {catalogueNotice && <button onClick={reloadPois} className="fixed bottom-24 right-4 z-40 max-w-xs rounded-xl bg-white px-3 py-2 text-xs text-neutral-600 shadow" aria-live="polite">{catalogueNotice}</button>}
       {/* 5. Create Trip Modal */}
       {isCreateTripModalOpen && (
-        <Suspense fallback={<div role="status" className="p-4 text-xs text-neutral-600">Đang mở…</div>}><CreateTripCopilotModal
+        <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><CreateTripCopilotModal
           isOpen={isCreateTripModalOpen}
           initialPrompt={ideationDraft?.initialPrompt}
           initialChatHistory={ideationDraft?.chatHistory}
@@ -3047,7 +3048,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             isSidebarCollapsed ? 'md:left-[68px]' : 'md:left-[218px]'
           } bg-white md:border-l md:border-neutral-200/80 flex flex-col overflow-hidden animate-fadeIn`}
         >
-          <Suspense fallback={<div role="status">Đang mở địa điểm…</div>}><PoiDetailSection
+          <Suspense fallback={<WorkspaceLoadingState label="Đang mở chi tiết địa điểm…" />}><PoiDetailSection
             poi={fullDetailPoi}
             isFavorite={savedIds.has(fullDetailPoi.id)}
             isFavoritePending={pendingIds.has(fullDetailPoi.id)}

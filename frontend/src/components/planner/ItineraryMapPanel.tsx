@@ -4,6 +4,7 @@ import { PlannerMapControlProvider } from './PlannerMapControls';
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation, Route as RouteIcon } from 'lucide-react';
 import PoiMap from '@/components/poi/PoiMap';
+import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
 import type { FocusedRouteLeg } from './ItineraryRouteMap';
 const ItineraryRouteMap = lazy(() => import('./ItineraryRouteMap'));
 import type { Poi } from '@/data/pois';
@@ -232,13 +233,7 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
             </div>
           ) : (
             <div className="planner-map-canvas planner-route-canvas flex min-h-0 flex-1 flex-col w-full">
-              <Suspense
-                fallback={
-                  <div className="flex h-full w-full items-center justify-center bg-[#F5F5F7] text-xs font-medium text-neutral-500">
-                    Đang tải bản đồ lộ trình…
-                  </div>
-                }
-              >
+              <Suspense fallback={<WorkspaceLoadingState label="Đang tải bản đồ lộ trình…" />}>
                 <ItineraryRouteMap
                   itineraryId={tripId}
                   days={days}

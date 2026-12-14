@@ -833,6 +833,8 @@ export default function TripItineraryView({
   // Ref cuộn cột chính: tự reset về top=0 khi đổi tab hoặc đổi ngày để không bị cắt thanh điều hướng
   const mainScrollRef = useRef<HTMLDivElement>(null);
   const ideasScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollIdeasLeft, setCanScrollIdeasLeft] = useState(false);
+  const [canScrollIdeasRight, setCanScrollIdeasRight] = useState(false);
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
   }, [activeTab, mapDayFilter]);
@@ -4400,9 +4402,26 @@ export default function TripItineraryView({
                       <span className="text-[11.5px] font-medium">Gợi ý</span>
                     </button></div>
                 {isIdeasStripExpanded && (
-                  <div className="relative">
-                  {unscheduledIdeaPois.length > 3 && <button type="button" aria-label="Xem ý tưởng trước" onClick={() => ideasScrollRef.current?.scrollBy({left:-320,behavior:'smooth'})} className="absolute left-0 top-1/2 z-10 rounded-full bg-white p-2 shadow-md"><ChevronLeft size={16}/></button>}
-                  <div ref={ideasScrollRef} className="flex items-stretch gap-2.5 overflow-x-auto pt-1.5 pb-2 auto-hide-scrollbar">
+                  <div className="group/ideas relative">
+                  {canScrollIdeasLeft && (
+                    <button
+                      type="button"
+                      aria-label="Xem ý tưởng trước"
+                      onClick={() => ideasScrollRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
+                      className="absolute left-1 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/95 hover:bg-white p-2 shadow-md ring-1 ring-black/[0.06] opacity-0 pointer-events-none transition-opacity duration-200 group-hover/ideas:opacity-100 group-hover/ideas:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto cursor-pointer"
+                    >
+                      <ChevronLeft size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                  <div
+                    ref={ideasScrollRef}
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      setCanScrollIdeasLeft(el.scrollLeft > 4);
+                      setCanScrollIdeasRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+                    }}
+                    className="flex items-stretch gap-2.5 overflow-x-auto pt-1.5 pb-2 auto-hide-scrollbar"
+                  >
                     {unscheduledIdeaPois.map((poi) => {
                       const targetDay = typeof mapDayFilter === 'number' ? mapDayFilter : quickAddTargetDay;
                       return (
@@ -4469,7 +4488,16 @@ export default function TripItineraryView({
                       );
                     })}
                   </div>
-                  {unscheduledIdeaPois.length > 3 && <button type="button" aria-label="Xem thêm ý tưởng bên phải" onClick={() => ideasScrollRef.current?.scrollBy({left:320,behavior:'smooth'})} className="absolute right-0 top-1/2 z-10 rounded-full bg-white p-2 shadow-md"><ChevronRight size={16}/></button>}
+                  {(canScrollIdeasRight || (!canScrollIdeasLeft && unscheduledIdeaPois.length > 3)) && (
+                    <button
+                      type="button"
+                      aria-label="Xem thêm ý tưởng bên phải"
+                      onClick={() => ideasScrollRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/95 hover:bg-white p-2 shadow-md ring-1 ring-black/[0.06] opacity-0 pointer-events-none transition-opacity duration-200 group-hover/ideas:opacity-100 group-hover/ideas:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto cursor-pointer"
+                    >
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  )}
                   </div>
                 )}
               </section>

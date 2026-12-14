@@ -1,4 +1,5 @@
 import '@phosphor-icons/web/fill';
+import '@phosphor-icons/web/bold';
 import 'leaflet/dist/leaflet.css';
 import { groupPlannerMapPoints, hasBothPlannerCities } from '@/components/planner/plannerMapScope';
 import PlannerMapControls from '@/components/planner/PlannerMapControls';

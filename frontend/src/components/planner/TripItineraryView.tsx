@@ -36,6 +36,7 @@ import {
   Route as RouteIcon,
   CloudRain,
   RotateCcw,
+  RotateCw,
   Share2,
   Download,
   Sparkles,
@@ -78,6 +79,15 @@ import EcoPackingChecklistModal from '@/components/planner/EcoPackingChecklistMo
 import { downloadTripIcs } from '@/utils/tripExportAndChecklist';
 import TripNotificationsButton from '@/components/planner/TripNotificationsButton';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
+import {
+  createItineraryHistory,
+  pushItineraryHistory,
+  redoItineraryHistory,
+  suggestOpeningHoursQuickFix,
+  undoItineraryHistory,
+  type ItineraryHistoryState,
+  type OpeningHoursQuickFix,
+} from '@/utils/itineraryCoreUx';
 import { extractTripMetadata } from '@/utils/accountTrips';
 import {
   createEmptyItinerary,
@@ -447,6 +457,14 @@ export default function TripItineraryView({
   const [pacingOverride, setPacingOverride] = useState<'Relaxed' | 'Balanced' | 'Fast' | null>(null);
   const setAssistantInsight = (message: string) => setSyncFeedback(message || null);
   const [smartScheduleUndoPlan, setSmartScheduleUndoPlan] = useState<TripItinerary | null>(null);
+  const [historyState, setHistoryState] = useState<ItineraryHistoryState>(() => createItineraryHistory());
+  const historyRef = useRef<ItineraryHistoryState>(historyState);
+
+  const resetHistory = useCallback(() => {
+    const empty = createItineraryHistory();
+    historyRef.current = empty;
+    setHistoryState(empty);
+  }, []);
   const [dismissedRecommendationIds, setDismissedRecommendationIds] = useState<string[]>(() => {
     try {
       const stored = localStorage.getItem(`greentrip_dismissed_recommendations_${trip.id}`);
@@ -1131,7 +1149,16 @@ export default function TripItineraryView({
     return lastResult;
   }, [saveSnapshot]);
 
-  const persistPlan = useCallback((nextPlan: TripItinerary, saveDuringSchedulePreview = false) => {
+  const persistPlan = useCallback((nextPlan: TripItinerary, saveDuringSchedulePreview = false, skipHistory = false) => {
+    const previousSnapshot = latestPlan.current;
+    if (!skipHistory && !(isSchedulePreviewRef.current && !saveDuringSchedulePreview)) {
+      const nextHistory = pushItineraryHistory(historyRef.current, previousSnapshot, nextPlan);
+      if (nextHistory !== historyRef.current) {
+        historyRef.current = nextHistory;
+        setHistoryState(nextHistory);
+      }
+    }
+
     latestPlan.current = nextPlan;
     setPlan(nextPlan);
     if (isSchedulePreviewRef.current && !saveDuringSchedulePreview) return;
@@ -1151,6 +1178,51 @@ export default function TripItineraryView({
       void flushPendingSave();
     }, 350);
   }, [flushPendingSave]);
+
+  const handleUndoItinerary = useCallback(() => {
+    if (isLoading || isSchedulePreviewRef.current) return;
+    const undone = undoItineraryHistory(historyRef.current, latestPlan.current);
+    if (!undone) return;
+    historyRef.current = undone.nextState;
+    setHistoryState(undone.nextState);
+    persistPlan(undone.targetPlan, false, true);
+    setAssistantInsight('Đã hoàn tác thao tác gần nhất.');
+  }, [isLoading, persistPlan]);
+
+  const handleRedoItinerary = useCallback(() => {
+    if (isLoading || isSchedulePreviewRef.current) return;
+    const redone = redoItineraryHistory(historyRef.current, latestPlan.current);
+    if (!redone) return;
+    historyRef.current = redone.nextState;
+    setHistoryState(redone.nextState);
+    persistPlan(redone.targetPlan, false, true);
+    setAssistantInsight('Đã làm lại thao tác vừa hoàn tác.');
+  }, [isLoading, persistPlan]);
+
+  useEffect(() => {
+    const handleHistoryShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) {
+        if (historyRef.current.past.length === 0) return;
+        event.preventDefault();
+        handleUndoItinerary();
+      } else if ((key === 'z' && event.shiftKey) || (key === 'y' && !event.shiftKey)) {
+        if (historyRef.current.future.length === 0) return;
+        event.preventDefault();
+        handleRedoItinerary();
+      }
+    };
+    window.addEventListener('keydown', handleHistoryShortcut);
+    return () => window.removeEventListener('keydown', handleHistoryShortcut);
+  }, [handleUndoItinerary, handleRedoItinerary]);
 
   const persistTripMetadata = async (
     updatedTrip: UserTrip,
@@ -1443,6 +1515,7 @@ export default function TripItineraryView({
         savedPlan.current = aligned.itinerary;
         latestPlan.current = aligned.itinerary;
         setPlan(aligned.itinerary);
+        resetHistory();
         const hasPendingDraft = hasPendingItinerarySync(trip.id);
         hasUnsyncedDraft.current = hasPendingDraft;
         localDraftAvailable.current = hasPendingDraft;
@@ -1450,7 +1523,7 @@ export default function TripItineraryView({
         setHasUnsavedChanges(hasPendingDraft);
         if (hasPendingDraft) {
           if (hasItineraryAccountSession()) {
-            persistPlan(aligned.itinerary);
+            persistPlan(aligned.itinerary, false, true);
             setErrorMessage('Đã khôi phục bản nháp. GreenTrip đang thử đồng bộ lịch lên tài khoản…');
             setSaveErrorAction(null);
           } else {
@@ -1468,6 +1541,7 @@ export default function TripItineraryView({
         savedPlan.current = aligned.itinerary;
         latestPlan.current = aligned.itinerary;
         setPlan(aligned.itinerary);
+        resetHistory();
       } finally {
         if (!isCancelled) setIsLoading(false);
       }
@@ -1481,7 +1555,7 @@ export default function TripItineraryView({
       }
       void flushPendingSave();
     };
-  }, [trip.id, flushPendingSave, persistPlan]);
+  }, [trip.id, flushPendingSave, persistPlan, resetHistory]);
 
   useEffect(() => {
     const incomingIdeas = getTripIdeaIds(trip);
@@ -1748,7 +1822,8 @@ export default function TripItineraryView({
   const handleMoveStopBetweenDays = (
     stopId: string,
     fromDayNumber: number,
-    toDayNumber: number
+    toDayNumber: number,
+    explicitSlot?: { startTime?: string; endTime?: string; durationMinutes?: number }
   ) => {
     let movingStop: ItineraryStop | undefined;
 
@@ -1766,27 +1841,33 @@ export default function TripItineraryView({
 
     const targetDay = plan.days.find((d) => d.day_number === toDayNumber);
     const targetDate = targetDay?.date || (plan.start_date ? dateAt(plan.start_date, toDayNumber - 1) : null);
-    const dur = movingStop.duration_minutes || 90;
+    const dur = explicitSlot?.durationMinutes || movingStop.duration_minutes || 90;
     const targetExistingStops = targetDay?.stops || [];
     const prevStop = targetExistingStops.length > 0 ? targetExistingStops[targetExistingStops.length - 1] : null;
 
-    let startMinutes = 8 * 60;
-    if (prevStop && prevStop.end_time) {
-      const [h, m] = prevStop.end_time.split(':').map(Number);
-      startMinutes = (h || 8) * 60 + (m || 0) + 15;
-    }
-    const now = vietnamNow();
-    if (targetDate === now.date && startMinutes < now.minutes + 15) {
-      startMinutes = Math.min(22 * 60, now.minutes + 15);
-    }
-    const startH = Math.min(22, Math.floor(startMinutes / 60));
-    const startM = startMinutes % 60;
-    const endTotalM = startMinutes + dur;
-    const endH = Math.min(23, Math.floor(endTotalM / 60));
-    const endM = endTotalM % 60;
+    if (explicitSlot?.startTime && explicitSlot?.endTime) {
+      movingStop.start_time = explicitSlot.startTime;
+      movingStop.end_time = explicitSlot.endTime;
+      movingStop.duration_minutes = dur;
+    } else {
+      let startMinutes = 8 * 60;
+      if (prevStop && prevStop.end_time) {
+        const [h, m] = prevStop.end_time.split(':').map(Number);
+        startMinutes = (h || 8) * 60 + (m || 0) + 15;
+      }
+      const now = vietnamNow();
+      if (targetDate === now.date && startMinutes < now.minutes + 15) {
+        startMinutes = Math.min(22 * 60, now.minutes + 15);
+      }
+      const startH = Math.min(22, Math.floor(startMinutes / 60));
+      const startM = startMinutes % 60;
+      const endTotalM = startMinutes + dur;
+      const endH = Math.min(23, Math.floor(endTotalM / 60));
+      const endM = endTotalM % 60;
 
-    movingStop.start_time = `${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}`;
-    movingStop.end_time = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+      movingStop.start_time = `${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}`;
+      movingStop.end_time = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+    }
 
     const nextDays = cleanedDays.map((day) => {
       if (day.day_number !== toDayNumber) return day;
@@ -1796,6 +1877,42 @@ export default function TripItineraryView({
 
     persistPlan({ ...plan, days: nextDays });
     setActiveMenuStopId(null);
+  };
+
+  const handleApplyOpeningHoursQuickFix = (dayNumber: number, stopId: string, fix: OpeningHoursQuickFix) => {
+    if (fix.kind === 'change_time') {
+      const nextDays = plan.days.map((day) => {
+        if (day.day_number !== dayNumber) return day;
+        return {
+          ...day,
+          stops: day.stops.map((s) =>
+            s.stop_id === stopId
+              ? {
+                  ...s,
+                  source: s.source === 'assistant' ? 'manual' : s.source,
+                  start_time: fix.startTime,
+                  end_time: fix.endTime,
+                  duration_minutes: fix.durationMinutes,
+                }
+              : s
+          ),
+        };
+      });
+      persistPlan({ ...plan, days: nextDays });
+      setAssistantInsight(`Đã đổi khung giờ sang ${fix.startTime}–${fix.endTime} theo giờ mở cửa.`);
+      return;
+    }
+
+    handleMoveStopBetweenDays(stopId, dayNumber, fix.targetDayNumber, {
+      startTime: fix.startTime,
+      endTime: fix.endTime,
+      durationMinutes: fix.durationMinutes,
+    });
+    setAssistantInsight(
+      fix.startTime
+        ? `Đã chuyển điểm dừng sang Ngày ${fix.targetDayNumber} (${fix.startTime}–${fix.endTime}).`
+        : `Đã chuyển điểm dừng sang Ngày ${fix.targetDayNumber}.`
+    );
   };
 
   // Bỏ địa điểm khỏi ngày (vẫn giữ trong kho Ideas)
@@ -3307,6 +3424,42 @@ export default function TripItineraryView({
                       <span>{hasPlannedStops ? 'Xếp thêm địa điểm' : ideaPois.length ? 'Sắp xếp thông minh' : 'Gợi ý & xếp lịch'}</span>
                     </button>
                     {smartScheduleUndoPlan && <button type="button" role="menuitem" disabled={isLoading} onClick={() => { setShowTripMenu(false); handleUndoSmartSchedule(); }} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-neutral-800 hover:bg-neutral-100"><RotateCcw size={14} aria-hidden="true" />Hoàn tác xếp lịch</button>}
+                    {!isSchedulePreview && (
+                      <>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={isLoading || historyState.past.length === 0}
+                          onClick={() => {
+                            setShowTripMenu(false);
+                            handleUndoItinerary();
+                          }}
+                          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <RotateCcw size={13} className="text-neutral-600" aria-hidden="true" />
+                            <span>Hoàn tác{historyState.past.length > 0 ? ` (${historyState.past.length})` : ''}</span>
+                          </span>
+                          <span className="text-xs text-neutral-600">Ctrl+Z</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={isLoading || historyState.future.length === 0}
+                          onClick={() => {
+                            setShowTripMenu(false);
+                            handleRedoItinerary();
+                          }}
+                          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <RotateCw size={13} className="text-neutral-600" aria-hidden="true" />
+                            <span>Làm lại{historyState.future.length > 0 ? ` (${historyState.future.length})` : ''}</span>
+                          </span>
+                          <span className="text-xs text-neutral-600">Ctrl+Y</span>
+                        </button>
+                      </>
+                    )}
                     {!hasPlannedStops && (renderCopilotPanel || onOpenCopilot) && (
                       <button
                         type="button"
@@ -4608,16 +4761,40 @@ export default function TripItineraryView({
                                           {formatShortStopLocation(stop.address, stop.city)}
                                         </p>
 
+                                        {!isRest && openingCheck.openRangeLabel && openingCheck.status !== 'closed' && (
+                                          <p className="mt-0.5 text-xs text-neutral-600 leading-snug">
+                                            Mở cửa: {openingCheck.openRangeLabel}
+                                          </p>
+                                        )}
+
                                         {(openingCheck.status === 'closed' || openingCheck.status === 'outside_hours') &&
-                                          openingCheck.warningMessage && (
-                                            <div
-                                              role="status" title={openingCheck.warningMessage}
-                                              className="mt-1.5 inline-flex items-start gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-950"
-                                            >
-                                              <AlertTriangle size={13} className="text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
-                                              <span className="leading-snug">{openingCheck.warningMessage}</span>
-                                            </div>
-                                          )}
+                                          openingCheck.warningMessage && (() => {
+                                            const quickFix = suggestOpeningHoursQuickFix(stop, matchedPoi, plan.days, day.day_number);
+                                            return (
+                                              <div
+                                                role="status"
+                                                title={openingCheck.warningMessage}
+                                                className="mt-1.5 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-950"
+                                              >
+                                                <span className="inline-flex min-w-0 items-start gap-1.5">
+                                                  <AlertTriangle size={13} className="text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                                                  <span className="leading-snug">{openingCheck.warningMessage}</span>
+                                                </span>
+                                                {quickFix && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      handleApplyOpeningHoursQuickFix(day.day_number, stop.stop_id, quickFix);
+                                                    }}
+                                                    className="inline-flex min-h-10 shrink-0 items-center rounded-full bg-amber-900 px-3 text-xs font-semibold text-white hover:bg-amber-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-900 transition"
+                                                  >
+                                                    {quickFix.label}
+                                                  </button>
+                                                )}
+                                              </div>
+                                            );
+                                          })()}
 
                                         {!isRest && matchedPoi && (() => {
                                           const crowd = evaluateCrowdProfile(matchedPoi);

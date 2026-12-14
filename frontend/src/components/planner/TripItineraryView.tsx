@@ -1,13 +1,13 @@
+import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import PlannerSwitch from './PlannerSwitch';
 import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './plannerDayUtils';
 import { buildSuggestionPacks } from './suggestionPacks';
 import { usePlannerIdeaDrag } from './usePlannerIdeaDrag';
 import { type OptimizationPreview } from './OptimizationPreviewModal';
-const OptimizationPreviewModal = lazy(() => import('./OptimizationPreviewModal'));
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import PlannerModeNavigation from './PlannerModeNavigation';
 import { AppModalShell } from '@/components/ui';
-import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
+const OptimizationPreviewModal = lazy(() => import('./OptimizationPreviewModal'));
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { buildPlannerHref } from '@/components/explore/exploreNavigation';

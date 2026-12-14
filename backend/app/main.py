@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 
 from app.config import Settings, get_settings
@@ -106,6 +107,7 @@ def configure_security_and_error_hygiene(target: FastAPI) -> None:
 
 configure_cors(app, get_settings())
 configure_security_and_error_hygiene(app)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 app.include_router(auth_router)
 app.include_router(admin_router)

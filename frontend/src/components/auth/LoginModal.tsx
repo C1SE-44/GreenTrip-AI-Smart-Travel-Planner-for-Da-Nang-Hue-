@@ -21,6 +21,7 @@ import {
   saveAuthSession,
   ApiError,
 } from '@/services/auth';
+import { loadGoogleIdentity } from '@/utils/googleIdentityLoader';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -107,6 +108,10 @@ export default function LoginModal({
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (isOpen) loadGoogleIdentity().catch(() => undefined);
+  }, [isOpen]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -224,6 +229,7 @@ export default function LoginModal({
 
   const handleGoogleClick = async () => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    await loadGoogleIdentity().catch(() => undefined);
     if (!clientId || !window.google?.accounts?.id) {
       setError('Xác thực Google chưa sẵn sàng. Bạn có thể dùng email ở trên.');
       return;

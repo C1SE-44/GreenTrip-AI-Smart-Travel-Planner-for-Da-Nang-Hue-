@@ -9,13 +9,13 @@ interface BurstDotSpec {
 }
 
 const BURST_DOTS: readonly BurstDotSpec[] = [
-  { a: '0deg', c: '#FF4D6D', c2: '#FFB26B' },
-  { a: '51deg', c: '#10B981', c2: '#FF7A93' },
-  { a: '103deg', c: '#FFB547', c2: '#22C3A6' },
-  { a: '154deg', c: '#FF4D6D', c2: '#059669' },
-  { a: '206deg', c: '#22C3A6', c2: '#FFB547' },
-  { a: '257deg', c: '#FF7A93', c2: '#34D399' },
-  { a: '309deg', c: '#059669', c2: '#FF4D6D' },
+  { a: '0deg', c: '#1D1D1F', c2: '#71717A' },
+  { a: '51deg', c: '#047857', c2: '#52525B' },
+  { a: '103deg', c: '#71717A', c2: '#1D1D1F' },
+  { a: '154deg', c: '#1D1D1F', c2: '#047857' },
+  { a: '206deg', c: '#52525B', c2: '#1D1D1F' },
+  { a: '257deg', c: '#1D1D1F', c2: '#10B981' },
+  { a: '309deg', c: '#047857', c2: '#52525B' },
 ];
 
 export interface FavoriteHeartButtonProps {
@@ -109,8 +109,8 @@ export default function FavoriteHeartButton({
             <svg viewBox="0 0 52 52">
               <defs>
                 <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#FF7A93" />
-                  <stop offset="1" stopColor="#E11D48" />
+                  <stop offset="0" stopColor="#27272A" />
+                  <stop offset="1" stopColor="#1D1D1F" />
                 </linearGradient>
               </defs>
               <path

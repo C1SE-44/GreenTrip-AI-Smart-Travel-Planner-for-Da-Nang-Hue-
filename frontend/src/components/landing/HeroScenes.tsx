@@ -21,7 +21,7 @@ const HERO_SLIDES: ReadonlyArray<HeroSlide> = [
     id: 'danang-day',
     cityKey: 'danang',
     image: '/images/landing/danang-hero-2400.webp',
-    srcSet: '/images/landing/danang-hero-640.webp 640w, /images/landing/danang-hero-1400.webp 1400w, /images/landing/danang-hero-2400.webp 2400w',
+    srcSet: '/images/landing/danang-hero-640.webp 640w, /images/landing/danang-hero-960.webp 960w, /images/landing/danang-hero-1400.webp 1400w, /images/landing/danang-hero-2400.webp 2400w',
     label: 'ĐÀ NẴNG · CẦU RỒNG',
     tagline: 'Một khởi đầu bên dòng sông Hàn.',
     positionClass: 'image-danang',

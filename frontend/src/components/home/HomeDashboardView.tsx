@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import HomeCityPicker from './HomeCityPicker';
 import '@/styles/workspace-surfaces.css';
@@ -127,6 +127,24 @@ function HomeCarouselSection({
   onViewAll,
 }: HomeCarouselSectionProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const syncScrollEdges = () => {
+      setCanScrollLeft(el.scrollLeft > 4);
+      setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    };
+    syncScrollEdges();
+    el.addEventListener('scroll', syncScrollEdges, { passive: true });
+    window.addEventListener('resize', syncScrollEdges);
+    return () => {
+      el.removeEventListener('scroll', syncScrollEdges);
+      window.removeEventListener('resize', syncScrollEdges);
+    };
+  }, [items.length]);
 
   if (items.length === 0) return null;
 
@@ -138,14 +156,20 @@ function HomeCarouselSection({
   };
 
   return (
-    <section className="space-y-3.5">
+    <section className="group/row space-y-3.5">
       <AppSectionHeader title={title} subtitle={subtitle} actions={
         <>
           <AppPillButton variant="ghost" onClick={onViewAll}>Xem tất cả <ArrowRight size={14} /></AppPillButton>
-          <div className="hidden sm:flex gap-1">
-            <AppPillButton variant="secondary" onClick={() => scrollByAmount(-1)} aria-label={`Cuộn trái ${title}`}><ChevronLeft size={16} /></AppPillButton>
-            <AppPillButton variant="secondary" onClick={() => scrollByAmount(1)} aria-label={`Cuộn phải ${title}`}><ChevronRight size={16} /></AppPillButton>
-          </div>
+          {(canScrollLeft || canScrollRight) && (
+            <div className="hidden sm:flex items-center gap-1 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
+              {canScrollLeft && (
+                <AppPillButton variant="secondary" onClick={() => scrollByAmount(-1)} aria-label={`Cuộn trái ${title}`}><ChevronLeft size={16} /></AppPillButton>
+              )}
+              {canScrollRight && (
+                <AppPillButton variant="secondary" onClick={() => scrollByAmount(1)} aria-label={`Cuộn phải ${title}`}><ChevronRight size={16} /></AppPillButton>
+              )}
+            </div>
+          )}
         </>
       } />
 
@@ -324,20 +348,26 @@ export default function HomeDashboardView({
           <header className="gt-home-hero relative overflow-hidden rounded-[24px] min-h-[156px] lg:min-h-[168px] flex flex-col justify-between p-5 sm:p-6 shadow-[0_12px_36px_rgba(10,10,10,0.08)]">
             <img
               src="/images/landing/hue-hero-1376.webp"
+              srcSet="/images/landing/hue-hero-640.webp 640w, /images/landing/hue-hero-1376.webp 1376w"
+              sizes="(max-width: 640px) 100vw, 1360px"
               alt=""
               aria-hidden="true"
-              loading="eager"
-              decoding="sync"
+              loading={isDaNangHero ? 'lazy' : 'eager'}
+              decoding="async"
+              {...({ fetchpriority: isDaNangHero ? 'low' : 'high' } as Record<string, string>)}
               className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
                 isDaNangHero ? 'opacity-0' : 'opacity-100'
               }`}
             />
             <img
               src="/images/landing/danang-hero-2400.webp"
+              srcSet="/images/landing/danang-hero-640.webp 640w, /images/landing/danang-hero-960.webp 960w, /images/landing/danang-hero-1400.webp 1400w, /images/landing/danang-hero-2400.webp 2400w"
+              sizes="(max-width: 640px) 100vw, 1360px"
               alt=""
               aria-hidden="true"
-              loading="eager"
-              decoding="sync"
+              loading={isDaNangHero ? 'eager' : 'lazy'}
+              decoding="async"
+              {...({ fetchpriority: isDaNangHero ? 'high' : 'low' } as Record<string, string>)}
               className={`absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300 ${
                 isDaNangHero ? 'opacity-100' : 'opacity-0'
               }`}

@@ -1,3 +1,4 @@
+import '@phosphor-icons/web/fill';
 import { useState, useMemo } from 'react';
 import { Heart, MapPin } from 'lucide-react';
 import type { Poi, PoiCategory } from '@/data/pois';
@@ -55,22 +56,6 @@ function getPriceTierDisplay(poi: Poi): string {
   if (display.includes('$$$')) return '$$$';
   if (display.includes('$$')) return '$$';
   return '$$';
-}
-
-function formatCompactPrice(poi: Poi): string {
-  const display = poi.ai_metadata?.price_range_display?.trim();
-  if (display) {
-    if (/^miễn phí/i.test(display)) return 'Miễn phí';
-    const shortMatch = display.match(/^([^(]+)/);
-    return (shortMatch ? shortMatch[1] : display).trim();
-  }
-  if (poi.estimatedCost == null) return 'Chưa cập nhật giá';
-  if (poi.estimatedCost === 0) return 'Miễn phí';
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
-    maximumFractionDigits: 0,
-  }).format(poi.estimatedCost);
 }
 
 export interface PoiCardProps {
@@ -142,10 +127,6 @@ export default function PoiCard({
   const reviewCount = typeof poi.ai_metadata?.review_count === 'number' && poi.ai_metadata.review_count > 0
     ? poi.ai_metadata.review_count
     : null;
-
-  const areaText = poi.ai_metadata?.area?.trim();
-  const locationLabel = areaText ? `${areaText}, ${poi.city}` : poi.city;
-  const formattedCost = formatCompactPrice(poi);
 
   return (
     <article

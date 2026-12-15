@@ -71,7 +71,7 @@ export default function ItineraryCarbonBudgetPanel({
   onUndoOptimize,
   researchMetrics = null,
   budgetSummary,
-  budgetBreakdown,
+  budgetBreakdown: _budgetBreakdown,
   onOpenBudget,
   peopleCount,
   formatVnd,

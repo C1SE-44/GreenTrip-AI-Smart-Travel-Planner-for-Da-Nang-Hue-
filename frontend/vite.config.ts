@@ -12,13 +12,28 @@ const phosphorIconsRoot = fs.realpathSync(
   fileURLToPath(new URL('./node_modules/@phosphor-icons/web', import.meta.url)),
 );
 
+function phosphorWoff2OnlyPlugin() {
+  return {
+    name: 'phosphor-woff2-only',
+    enforce: 'pre' as const,
+    transform(code: string, id: string) {
+      if (!/[\\/]@phosphor-icons[\\/]web[\\/]src[\\/].+\.css(?:\?.*)?$/.test(id)) return null;
+      const updated = code.replace(
+        /url\(["']?\.\/([^)"']+\.woff2)["']?\)\s*format\(["']?woff2["']?\)\s*,[\s\S]*?;/g,
+        'url("./$1") format("woff2");',
+      );
+      return updated === code ? null : { code: updated, map: null };
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, envDir, 'VITE_');
   if (command === 'build') validateBuildApiBase(env.VITE_API_URL || env.VITE_API_BASE_URL || '/api');
   return {
     envDir,
-    plugins: [react()],
+    plugins: [phosphorWoff2OnlyPlugin(), react()],
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

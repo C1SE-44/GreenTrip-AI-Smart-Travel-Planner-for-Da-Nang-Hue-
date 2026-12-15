@@ -1,3 +1,5 @@
+import '@phosphor-icons/web/fill';
+import '@phosphor-icons/web/bold';
 import 'leaflet/dist/leaflet.css';
 import { groupPlannerMapPoints, hasBothPlannerCities } from '@/components/planner/plannerMapScope';
 import PlannerMapControls from '@/components/planner/PlannerMapControls';
@@ -174,9 +176,9 @@ function createMindtripMarkerIcon(
       </div>
     `;
 
-    // Tên chỉ hiện khi chọn hoặc hover để bản đồ không bị đè nhãn
-    if (isHovered) {
-      let labelClass = 'map-marker-label absolute pointer-events-auto max-w-[170px] ';
+    // Hiện tên địa điểm khi thuật toán chống va chạm cho phép (showLabel) hoặc khi đang hover/chọn
+    if (showLabel) {
+      let labelClass = 'map-marker-label absolute pointer-events-auto max-w-[160px] ';
       if (offset.position === 'top') {
         labelClass += 'bottom-[20px] left-1/2 -translate-x-1/2 text-center';
       } else if (offset.position === 'left') {
@@ -185,14 +187,16 @@ function createMindtripMarkerIcon(
         labelClass += 'left-[28px] top-1/2 -translate-y-1/2 text-left';
       }
 
+      const labelSurface = isHighlighted
+        ? isEcoHigh
+          ? 'bg-emerald-600 text-white border-emerald-500 shadow-[0_4px_16px_rgba(5,150,105,0.35)] font-semibold z-50'
+          : 'bg-black text-white border-black shadow-lg font-semibold z-50'
+        : 'bg-white/95 text-zinc-900 border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.12)] font-medium z-30';
+
       labelHtml = `
-        <div class="${labelClass} ${
-          isEcoHigh
-            ? 'bg-emerald-600 text-white border-emerald-500 shadow-[0_4px_16px_rgba(5,150,105,0.35)] font-medium z-50'
-            : 'bg-black text-white border-black shadow-lg font-medium z-50'
-        } backdrop-blur-[2px] px-2.5 py-1 rounded-full shadow-lg border transition-all duration-150">
-          <span class="text-[11.5px] leading-tight whitespace-nowrap truncate inline-flex items-center text-white font-medium">
-            <span>${displayName}</span>
+        <div class="${labelClass} ${labelSurface} backdrop-blur-[2px] px-2.5 py-1 rounded-full border transition-all duration-150">
+          <span class="text-[11px] leading-tight whitespace-nowrap truncate block ${isHighlighted ? 'text-white' : 'text-zinc-900'}">
+            ${displayName}
           </span>
         </div>
       `;
@@ -251,7 +255,7 @@ function FloatingDetailCard({
   onPointerEnter,
   onPointerLeave,
   isFavorite = false,
-  isFavoritePending = false,
+  isFavoritePending: _isFavoritePending = false,
   onToggleFavorite,
   isAdded = false,
   onToggleAddTrip,
@@ -989,8 +993,8 @@ function DynamicMarkersLayer({
   onMarkerHover,
   isDistantExpanded,
   setIsDistantExpanded,
-  coreCluster,
-  coreBounds,
+  coreCluster: _coreCluster,
+  coreBounds: _coreBounds,
   setIsMapLoading,
 }: {
   pois: Poi[];
@@ -1559,7 +1563,7 @@ export default function PoiMap({
   hideFloatingPreview = false,
   routeCoordinates,
   numberedOrderMap,
-  routeDurationText,
+  routeDurationText: _routeDurationText,
   onSearchInArea,
   activeAreaFilter = false,
   mobileScrollGuard = true,
@@ -1650,13 +1654,36 @@ export default function PoiMap({
   const handleReturnToCenter = useCallback(() => {
     if (mapRef.current) {
       mapRef.current.stop();
-      mapRef.current.flyTo([16.0680, 108.2220], 13.5, {
-        duration: 0.85,
-        easeLinearity: 0.25,
-      });
+      const valid = pois.filter(
+        (p) => typeof p.lat === 'number' && typeof p.lng === 'number' && Number.isFinite(p.lat) && Number.isFinite(p.lng),
+      );
+      const hasHue = valid.some((p) => p.city === 'Huế' || p.lat >= 16.3);
+      const hasDaNang = valid.some((p) => p.city !== 'Huế' && p.lat < 16.3);
+      if (hasHue && hasDaNang) {
+        const overviewBounds = L.latLngBounds([
+          [15.98, 107.48],
+          [16.54, 108.32],
+        ]);
+        mapRef.current.flyToBounds(overviewBounds, {
+          padding: [40, 40],
+          maxZoom: 10.5,
+          duration: 0.85,
+        });
+      } else if (coreBounds && coreBounds.isValid()) {
+        mapRef.current.flyToBounds(coreBounds, {
+          padding: [48, 48],
+          maxZoom: 13.5,
+          duration: 0.85,
+        });
+      } else {
+        mapRef.current.flyTo([16.28, 107.9], 10, {
+          duration: 0.85,
+          easeLinearity: 0.25,
+        });
+      }
       setIsDistantExpanded(false);
     }
-  }, []);
+  }, [pois, coreBounds]);
 
   // Ô cơ bản trên map: CHỈ HIỆN KHI BẤM VÀO (selectedPoiId), KHÔNG hiện khi hover để bản đồ luôn rõ ràng, thoáng mắt
   const selectedPoi = pois.find((p) => p.id === selectedPoiId) || null;
@@ -1886,7 +1913,7 @@ export default function PoiMap({
               className="map-floating-btn px-4 py-2 bg-white/95 backdrop-blur-md rounded-full flex items-center gap-1.5 text-xs font-semibold text-neutral-800 hover:text-black hover:bg-white shadow-md border border-neutral-200/80 transition-all cursor-pointer active:scale-95"
             >
               <i className="ph ph-arrow-counter-clockwise text-sm font-bold text-emerald-700"></i>
-              <span>Về Đà Nẵng</span>
+              <span>Về trung tâm</span>
             </button>
           </div>
         )}

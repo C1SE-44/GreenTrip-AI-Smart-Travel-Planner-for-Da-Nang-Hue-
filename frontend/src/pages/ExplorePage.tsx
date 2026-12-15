@@ -1426,9 +1426,12 @@ const guestTrips = loadGuestTrips(localStorage);
 
 const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilter;
   const plannerTrip = selectedTripForDetails || activeOverviewTrip;
+  const plannerMetadataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const plannerMetadataVersionRef = useRef(0);
+  const plannerMetadataBaseTripRef = useRef<UserTrip | null>(null);
   const persistPlannerTripMetadata = useCallback(async (
     updatedTrip: UserTrip,
-    options?: { itineraryAlreadySaved?: boolean; previousTripOverride?: UserTrip },
+    options?: { itineraryAlreadySaved?: boolean; previousTripOverride?: UserTrip; version?: number },
   ) => {
     const previousTrip = options?.previousTripOverride ?? (
       selectedTripForDetails?.id === updatedTrip.id
@@ -1473,6 +1476,9 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       }
     }
 
+    if (options?.version !== undefined && options.version !== plannerMetadataVersionRef.current) {
+      return;
+    }
     setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? updatedTrip : item));
@@ -1483,18 +1489,31 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       : activeOverviewTrip?.id === updatedTrip.id
         ? activeOverviewTrip
         : userTrips.find((item) => item.id === updatedTrip.id);
+    if (!plannerMetadataBaseTripRef.current || plannerMetadataBaseTripRef.current.id !== updatedTrip.id) {
+      plannerMetadataBaseTripRef.current = previousTrip ?? null;
+    }
     setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? updatedTrip : item));
-    void persistPlannerTripMetadata(updatedTrip, { previousTripOverride: previousTrip }).catch((err) => {
-      if (previousTrip) {
-        setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? previousTrip : current);
-        setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? previousTrip : current);
-        setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? previousTrip : item));
-      }
-      const apiErr = err as { detail?: string; message?: string };
-      setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được thay đổi chuyến đi lên tài khoản. Vui lòng thử lại.');
-    });
+
+    const version = ++plannerMetadataVersionRef.current;
+    if (plannerMetadataTimerRef.current) clearTimeout(plannerMetadataTimerRef.current);
+    plannerMetadataTimerRef.current = setTimeout(() => {
+      const baseTrip = plannerMetadataBaseTripRef.current ?? previousTrip;
+      plannerMetadataBaseTripRef.current = null;
+      void persistPlannerTripMetadata(updatedTrip, { previousTripOverride: baseTrip ?? undefined, version }).catch((err) => {
+        if (version !== plannerMetadataVersionRef.current) return;
+        const apiErr = err as { status?: number; detail?: string; message?: string };
+        // New local draft trips may not exist on /my-trips until the itinerary first saves.
+        if (apiErr.status === 404 || apiErr.status === 410) return;
+        if (baseTrip) {
+          setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? baseTrip : current);
+          setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? baseTrip : current);
+          setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? baseTrip : item));
+        }
+        setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được thay đổi chuyến đi lên tài khoản. Vui lòng thử lại.');
+      });
+    }, 350);
   }, [activeOverviewTrip, persistPlannerTripMetadata, selectedTripForDetails, userTrips]);
   const handlePlannerPlanChange = useCallback((nextPlan: TripItinerary) => {
     setTripCopilotPlan((current) => {

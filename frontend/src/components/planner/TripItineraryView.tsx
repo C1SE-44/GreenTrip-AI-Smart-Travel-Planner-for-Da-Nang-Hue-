@@ -4111,76 +4111,17 @@ export default function TripItineraryView({
                 </div>
 
                 <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (ideaPois.length > 0) {
-                        openIdeasScheduler(pacingLevel);
-                      } else {
-                        handleConfirmSmartSuggestions();
-                      }
-                    }}
-                    disabled={isSaving || (isScheduleRecommendationsLoading && !ideaPois.length)}
-                    aria-busy={isScheduleRecommendationsLoading && !ideaPois.length}
-                    className="w-full h-11 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(0,0,0,0.12)] transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                  >
-                    {isScheduleRecommendationsLoading && !ideaPois.length ? (
-                      <>
-                        <RefreshCw size={14} className="animate-spin" aria-hidden="true" />
-                        <span>Đang chuẩn bị gợi ý phù hợp…</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={14} aria-hidden="true" />
-                        <span>
-                          {ideaPois.length > 0
-                            ? `Tự động xếp ${ideaPois.length} điểm đã chọn`
-                            : 'Tự động xếp lịch theo sở thích'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-
-                  {!isScheduleRecommendationsLoading && recommendationFetchError && !ideaPois.length && (
-                    <div className="flex items-center justify-between gap-2 rounded-2xl bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950">
-                      <span>Chưa tải được gợi ý tự động.</span>
-                      <button
-                        type="button"
-                        onClick={() => setRecommendationRetryKey((value) => value + 1)}
-                        className="shrink-0 font-semibold underline underline-offset-2 hover:text-amber-900 cursor-pointer"
-                      >
-                        Thử tải lại gợi ý
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3 text-[11px] font-medium text-[#86868B]">
-                  <span className="h-px flex-1 bg-black/[0.06]" aria-hidden="true" />
-                  <span>hoặc tự chọn từng địa điểm</span>
-                  <span className="h-px flex-1 bg-black/[0.06]" aria-hidden="true" />
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowSuggestionsModal(true);
-                    }}
-                    className="w-full rounded-2xl bg-[#F5F5F7]/85 hover:bg-[#F5F5F7] px-4 py-3 text-left transition flex items-center justify-between gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-[#1D1D1F]">
-                        Xem gợi ý địa điểm phù hợp
-                      </p>
-                      <p className="text-xs text-[#6E6E73] mt-0.5">
-                        Mở bảng gợi ý theo sở thích và bấm &quot;+ Ngày 1&quot; để thêm vào lịch.
-                      </p>
-                    </div>
-                    <ChevronRight size={16} className="text-[#86868B] shrink-0" aria-hidden="true" />
-                  </button>
-
-                  <div className="flex justify-center pt-1">
+                  {ideaPois.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => openIdeasScheduler(pacingLevel)}
+                      disabled={isSaving}
+                      className="w-full h-11 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(0,0,0,0.12)] transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    >
+                      <Sparkles size={14} aria-hidden="true" />
+                      <span>Tự động xếp {ideaPois.length} điểm đã chọn</span>
+                    </button>
+                  ) : (
                     <button
                       type="button"
                       onClick={() => {
@@ -4188,12 +4129,13 @@ export default function TripItineraryView({
                         setModalTab('search');
                         setShowAddIdeasModal(true);
                       }}
-                      className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[#6E6E73] hover:text-[#1D1D1F] hover:bg-black/[0.04] transition cursor-pointer"
+                      disabled={isSaving}
+                      className="w-full h-11 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(0,0,0,0.12)] transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     >
-                      <Search size={12} aria-hidden="true" />
-                      <span>Tìm địa điểm cụ thể theo tên</span>
+                      <Plus size={14} aria-hidden="true" />
+                      <span>Xếp lịch thủ công</span>
                     </button>
-                  </div>
+                  )}
                 </div>
               </section>
             )}

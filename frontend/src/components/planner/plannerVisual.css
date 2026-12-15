@@ -218,7 +218,6 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 
 .planner-workspace .text-\[\#86868B\], [data-planner-surface] .text-\[\#86868B\] { color: #607067; }
 
-[data-planner-surface='parameters'] { background: transparent; backdrop-filter: none; }
 [data-planner-surface='parameters'] button { min-height: 36px; border-radius: 9999px; }
 [data-planner-surface='parameters'] button[aria-label^='Đóng'] { min-height: 40px; min-width: 40px; }
 [data-planner-surface='parameters'] .font-light { font-weight: 400; color: var(--gt-ink-secondary); }

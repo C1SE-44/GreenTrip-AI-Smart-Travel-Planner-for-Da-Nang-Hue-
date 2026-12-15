@@ -4810,7 +4810,7 @@ export default function TripItineraryView({
                                         )}
 
                                         <p
-                                          className="text-xs text-[#6E6E73] mt-0.5 truncate"
+                                          className="text-xs text-[#6E6E73] mt-0.5 truncate sm:pr-28"
                                           title={stop.address || stop.city || trip.destination}
                                         >
                                           {formatShortStopLocation(stop.address, stop.city)}
@@ -4943,8 +4943,8 @@ export default function TripItineraryView({
                                       )}
                                     </div>
 
-                                    {/* Menu thao tác góc phải (ẩn hoàn toàn tới khi hover hoặc mở menu) */}
-                                    <div className="planner-stop-actions relative shrink-0 flex items-center gap-0.5 self-center">
+                                    {/* Menu thao tác góc dưới phải (nổi khi hover/focus/mở menu, không đẩy lệch giờ) */}
+                                    <div className="planner-stop-actions relative sm:absolute sm:right-3 sm:bottom-2 z-20 shrink-0 flex items-center gap-0.5">
                                       {sIdx > 0 && (
                                         <button
                                           type="button"

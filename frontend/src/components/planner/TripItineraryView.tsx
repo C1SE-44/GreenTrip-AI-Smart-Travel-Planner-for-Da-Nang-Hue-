@@ -1009,17 +1009,18 @@ export default function TripItineraryView({
       }
       if (version === saveVersion.current) {
         savedPlan.current = result.itinerary;
-        latestPlan.current = result.itinerary;
         setPlan((prev) => {
           const idsChanged =
             result.itinerary.days.length === prev.days.length &&
             result.itinerary.days.some((d, i) => d.day_id !== prev.days[i]?.day_id);
-          return {
+          const next = {
             ...prev,
             ...(idsChanged ? { days: result.itinerary.days } : {}),
             updated_at: result.itinerary.updated_at,
             expected_updated_at: result.syncStatus === 'synced' ? undefined : prev.expected_updated_at,
           };
+          latestPlan.current = next;
+          return next;
         });
         if (result.syncStatus === 'synced') {
           hasUnsyncedDraft.current = false;
@@ -2197,7 +2198,7 @@ export default function TripItineraryView({
     const res = optimizeItineraryRouteOrder(plan.days, poiById, transportMode);
     if (res.reorderedDaysCount > 0) {
       setOptimizationPreview({ title: 'Xem trước tuyến gọn hơn', description: 'Sắp xếp lại trong từng ngày, giữ các địa điểm và khoảng nghỉ.', before: plan.days, after: res.days,
-        basePlan: plan, mode: tradeoffMode, feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.` });
+        basePlan: latestPlan.current, mode: tradeoffMode, feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.` });
     } else {
       setOptimizeFeedback('Chưa tìm thấy thứ tự ngắn hơn phù hợp với giờ và tọa độ hiện có. Lịch được giữ nguyên.');
     }
@@ -2214,7 +2215,7 @@ export default function TripItineraryView({
     );
     setOptimizationPreview({ title: mode === 'fast' ? 'Phương án gọn tuyến' : mode === 'budget' ? 'Phương án giảm chi phí' : 'Phương án bản địa ít đông',
       description: mode === 'fast' ? 'Ưu tiên giảm đi vòng. Chưa sử dụng giao thông thời gian thực.' : mode === 'budget' ? 'Có thể thay điểm bằng địa điểm cùng loại có giá tham khảo thấp hơn.' : 'Có thể thay điểm đông bằng địa điểm bản địa dựa trên hồ sơ hiện có.',
-      before: plan.days, after: res.days, basePlan: plan, mode, feedback: res.summaryText });
+      before: plan.days, after: res.days, basePlan: latestPlan.current, mode, feedback: res.summaryText });
   };
 
   const applyOptimizationPreview = (editedDays?: ItineraryDay[]) => {
@@ -2340,7 +2341,7 @@ export default function TripItineraryView({
     if (chosen) {
       const nextDays = plan.days.map((d) => (d.day_number === dayNumber ? chosen.day : d));
       setOptimizationPreview({ title: `Xem trước Ngày ${dayNumber}`, description: 'Chỉ sắp xếp lại ngày này; giữ các địa điểm và khoảng nghỉ.', before: plan.days, after: nextDays,
-        basePlan: plan, mode: tradeoffMode, feedback: `Đã sắp xếp Ngày ${dayNumber}: quãng đường tham khảo ${chosen.beforeKm.toFixed(1)} → ${chosen.afterKm.toFixed(1)} km.` });
+        basePlan: latestPlan.current, mode: tradeoffMode, feedback: `Đã sắp xếp Ngày ${dayNumber}: quãng đường tham khảo ${chosen.beforeKm.toFixed(1)} → ${chosen.afterKm.toFixed(1)} km.` });
     } else {
       setOptimizeFeedback(`Ngày ${dayNumber} đã được sắp xếp theo thứ tự gần nhất.`);
     }
@@ -2803,7 +2804,7 @@ export default function TripItineraryView({
           : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.',
       before: plan.days,
       after: result.days,
-      basePlan: plan,
+      basePlan: latestPlan.current,
       mode: tradeoffMode,
       pacing: requestedPacing,
       scheduledIdeas: nextIdeas,

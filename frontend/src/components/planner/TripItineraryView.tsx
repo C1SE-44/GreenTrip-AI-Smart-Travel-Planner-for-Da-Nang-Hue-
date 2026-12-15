@@ -38,6 +38,7 @@ import {
   Route as RouteIcon,
   CloudRain,
   RotateCcw,
+  Wand2,
   Share2,
   Download,
   Sparkles,
@@ -2169,6 +2170,7 @@ export default function TripItineraryView({
     feedback: string;
     pacing?: 'Relaxed' | 'Balanced' | 'Fast';
     scheduledIdeas?: string[];
+    ideasOnlyMode?: boolean;
   }) | null>(null);
   const [lastOptimizeUndo, setLastOptimizeUndo] = useState<{
     days: ItineraryDay[];
@@ -2744,6 +2746,71 @@ export default function TripItineraryView({
       before: plan.days, after: result.days, basePlan: plan, mode: tradeoffMode,
       pacing: requestedPacing, scheduledIdeas: nextIdeas,
       feedback: `Đã xếp ${placedCount} địa điểm${restCount ? ` và giữ ${restCount} khoảng nghỉ` : ''}.${pickedMessage} GreenTrip ưu tiên khung giờ phù hợp, gom các điểm gần nhau và giữ giờ bạn đã tự đặt. ${paceMessage}${result.unassignedCount ? ` Còn ${result.unassignedCount} địa điểm chưa xếp do giới hạn số điểm/ngày, giờ tham quan hoặc số quán cà phê.` : ''}${limitingReasons ? ` ${limitingReasons}` : ''} Khoảng cách gần nhau là đường chim bay; thời gian di chuyển thực tế có thể lâu hơn.`,
+    });
+  };
+
+  const openIdeasScheduler = (requestedPacing: 'Relaxed' | 'Balanced' | 'Fast' = pacingLevel) => {
+    if (isLoading) return;
+    setPacingOverride(requestedPacing);
+    const capacity = dailyVisitCapacity(requestedPacing);
+    const baseDays = plan.days.map((day) => ({
+      ...day,
+      stops: day.stops.map((stop) => ({ ...stop })),
+    }));
+    const dismissed = new Set(dismissedRecommendationIds);
+    const availableIdeas = excludeDismissedPois(ideaPois, dismissed);
+    const tripWithValidBudget = hasUserEnteredBudget(trip.totalBudget)
+      ? trip
+      : { ...trip, totalBudget: undefined };
+    const selection = selectAutomaticPois(
+      baseDays,
+      availableIdeas,
+      [],
+      tripWithValidBudget,
+      requestedPacing,
+      capacity,
+    );
+    const previousStopIds = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.stop_id)));
+    const result = optimizeDays(
+      baseDays,
+      selection.selected,
+      capacity,
+      trip.itineraryOutline || [],
+      dailyVisitStopTarget(requestedPacing),
+      trip.destination,
+    );
+    const scheduledAfterPoiIds = new Set(
+      result.days.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
+    );
+    const overflowIdeas = availableIdeas.filter((poi) => !scheduledAfterPoiIds.has(poi.id));
+    const newVisitStops = result.days
+      .flatMap((day) => day.stops)
+      .filter((stop) => stop.stop_type !== 'rest' && !previousStopIds.has(stop.stop_id));
+    const nextIdeas = mergeAssistantStopsIntoIdeas(
+      tripIdeas,
+      result.days.flatMap((day) => day.stops),
+    );
+    const pacingText = requestedPacing === 'Relaxed' ? 'Thong thả' : requestedPacing === 'Fast' ? 'Dày đặc' : 'Cân bằng';
+    setOptimizationPreview({
+      title: hasPlannedStops ? 'Xếp thêm địa điểm từ Ý tưởng' : 'Xếp lịch từ Ý tưởng',
+      description: hasPlannedStops
+        ? `Giữ nguyên lịch hiện tại và tự động xếp thêm điểm từ Ý tưởng theo chế độ ${pacingText}.`
+        : `Tự động xếp các địa điểm từ Ý tưởng theo chế độ ${pacingText}. Bạn có thể kéo thả để chỉnh sửa trước khi lưu.`,
+      reviewNotes: newVisitStops.length > 0
+        ? `Dự kiến xếp thêm ${newVisitStops.length} địa điểm từ Ý tưởng.${overflowIdeas.length ? ` Còn ${overflowIdeas.length} điểm trong Ý tưởng chưa xếp do giới hạn mật độ.` : ''}`
+        : overflowIdeas.length > 0
+          ? `Lịch hiện tại đã đạt mật độ chế độ ${pacingText}. Bạn có thể kéo thả từ danh sách Ý tưởng còn dư hoặc đổi chế độ.`
+          : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.',
+      before: plan.days,
+      after: result.days,
+      basePlan: plan,
+      mode: tradeoffMode,
+      pacing: requestedPacing,
+      scheduledIdeas: nextIdeas,
+      singleColumnProposal: !hasPlannedStops,
+      overflowIdeas,
+      ideasOnlyMode: true,
+      feedback: `Đã xếp ${newVisitStops.length} địa điểm từ Ý tưởng theo chế độ ${pacingText}.`,
     });
   };
 
@@ -3934,7 +4001,7 @@ export default function TripItineraryView({
                     type="button"
                     onClick={() => {
                       if (ideaPois.length > 0) {
-                        runSmartSchedule(pacingLevel);
+                        openIdeasScheduler(pacingLevel);
                       } else {
                         handleConfirmSmartSuggestions();
                       }
@@ -4300,7 +4367,18 @@ export default function TripItineraryView({
                     >
                       <Sparkles size={17} strokeWidth={1.7} aria-hidden="true" />
                       <span className="text-[11.5px] font-medium">Gợi ý</span>
-                    </button></div>
+                    </button>
+                    {hasPlannedStops && unscheduledIdeaPois.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openIdeasScheduler(pacingLevel)}
+                        className="h-8 px-3 shrink-0 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 text-white flex flex-row items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                        title="Xếp thêm địa điểm từ Ý tưởng vào lịch theo 3 chế độ"
+                      >
+                        <Wand2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                        <span className="text-[11.5px] font-medium">Xếp thêm địa điểm</span>
+                      </button>
+                    )}</div>
                 {isIdeasStripExpanded && (
                   <div className="group/ideas relative">
                   {canScrollIdeasLeft && (
@@ -5860,6 +5938,11 @@ export default function TripItineraryView({
             stale={!sameItineraryContent(plan, optimizationPreview.basePlan)}
             onClose={() => setOptimizationPreview(null)}
             onApply={applyOptimizationPreview}
+            onChangePacing={
+              optimizationPreview.pacing
+                ? (level) => (optimizationPreview.ideasOnlyMode ? openIdeasScheduler(level) : runSmartSchedule(level))
+                : undefined
+            }
             preferLocalAuthentic={preferLocalAuthentic}
             transportMode={transportMode}
           />

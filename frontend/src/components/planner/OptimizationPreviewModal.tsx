@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Sparkles, Trash2, Utensils } from 'lucide-react';
+import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Plus, Sparkles, Trash2, Utensils } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {
@@ -8,6 +8,7 @@ import {
   computeTripBudgetSummary,
   estimateCarbonFootprint,
   formatCarbonAmount,
+  stopFromPoi,
   suggestNearbyAlternativesForStop,
   type ItineraryDay,
   type ItineraryStop,
@@ -28,22 +29,36 @@ export interface OptimizationPreview {
   reviewNotes?: string;
   before: ItineraryDay[];
   after: ItineraryDay[];
+  pacing?: 'Relaxed' | 'Balanced' | 'Fast';
+  singleColumnProposal?: boolean;
+  overflowIdeas?: Poi[];
 }
 
-export default function OptimizationPreviewModal({ preview, pois, peopleCount, stale, onClose, onApply, preferLocalAuthentic = false, transportMode = 'driving' }: {
+export default function OptimizationPreviewModal({
+  preview,
+  pois,
+  peopleCount,
+  stale,
+  onClose,
+  onApply,
+  onChangePacing,
+  preferLocalAuthentic = false,
+  transportMode = 'driving',
+}: {
   preview: OptimizationPreview;
   pois: Map<string, Poi>;
   peopleCount: number;
   stale: boolean;
   onClose: () => void;
   onApply: (days: ItineraryDay[]) => void;
+  onChangePacing?: (level: 'Relaxed' | 'Balanced' | 'Fast') => void;
   preferLocalAuthentic?: boolean;
   transportMode?: RouteTransportMode;
 }) {
   const [draftCurrent, setDraftCurrent] = useState(preview.before);
   const [hasCustomCurrent, setHasCustomCurrent] = useState(false);
   const [draftAfter, setDraftAfter] = useState(preview.after);
-  const [dragItem, setDragItem] = useState<{ column: 'current' | 'proposal'; dayNumber: number; index: number; stop: ItineraryStop } | null>(null);
+  const [dragItem, setDragItem] = useState<{ column: 'current' | 'proposal' | 'overflow'; dayNumber: number; index: number; stop: ItineraryStop } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ column: 'current' | 'proposal'; dayNumber: number; index: number } | null>(null);
   const [editor, setEditor] = useState<{ day: number; stopId: string; action: 'time' | 'place' } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -52,6 +67,15 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
   const [end, setEnd] = useState('');
   const [search, setSearch] = useState('');
   const [editError, setEditError] = useState('');
+  useEffect(() => {
+    setDraftCurrent(preview.before);
+    setHasCustomCurrent(false);
+    setDraftAfter(preview.after);
+    setEditor(null);
+    setEditError('');
+    setDragItem(null);
+    setDropTarget(null);
+  }, [preview]);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = document.getElementById('optimization-preview-title')?.closest('section');
@@ -180,10 +204,54 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
       <button type="button" onClick={() => setEditor(null)} className="mt-2 min-h-8 rounded-lg text-xs text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Hủy chỉnh điểm</button>
     </div>;
   };
-  return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle="Kéo thả sắp xếp, kéo từ Đề xuất sang Hiện tại hoặc bấm thùng rác để bỏ điểm."
+  const isSingleColumn = Boolean(preview.singleColumnProposal);
+  const effectivePoiIds = new Set(
+    effectiveResultDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
+  );
+  const remainingOverflow = (preview.overflowIdeas ?? []).filter((poi) => !effectivePoiIds.has(poi.id));
+  const addOverflowPoiToDay = (poi: Poi, dayNumber: number) => {
+    if (stale) return;
+    const stop = stopFromPoi(poi, 'manual');
+    if (hasCustomCurrent && !isSingleColumn) {
+      setDraftCurrent((prev) => insertOrMovePreviewStop(prev, dayNumber, stop, prev.find((d) => d.day_number === dayNumber)?.stops.length ?? 0));
+    } else {
+      setDraftAfter((prev) => insertOrMovePreviewStop(prev, dayNumber, stop, prev.find((d) => d.day_number === dayNumber)?.stops.length ?? 0));
+    }
+  };
+  const pacingOptions: Array<{ id: 'Relaxed' | 'Balanced' | 'Fast'; label: string; hint: string }> = [
+    { id: 'Relaxed', label: 'Thong thả', hint: '2 điểm/ngày' },
+    { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày' },
+    { id: 'Fast', label: 'Dày đặc', hint: '5 điểm/ngày' },
+  ];
+  return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle={isSingleColumn ? 'Chọn chế độ bên trên, kéo thả sắp xếp hoặc xóa bớt điểm trước khi lưu.' : 'Kéo thả sắp xếp, kéo từ Đề xuất sang Hiện tại hoặc bấm thùng rác để bỏ điểm.'}
     maxWidthClass="max-w-3xl" onClose={onClose}
-    footer={<><AppPillButton onClick={onClose}>Giữ lịch hiện tại</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length || Boolean(editor)} onClick={() => (hasCustomCurrent ? onApply(draftCurrent) : onApply(draftAfter))}>Áp dụng và lưu</AppPillButton></>}>
+    footer={<><AppPillButton onClick={onClose}>{isSingleColumn ? 'Đóng' : 'Giữ lịch hiện tại'}</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length || Boolean(editor)} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Áp dụng và lưu</AppPillButton></>}>
     <div className="space-y-4 text-sm text-neutral-800">
+      {onChangePacing && preview.pacing && (
+        <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
+          {pacingOptions.map((opt) => {
+            const active = preview.pacing === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={stale}
+                onClick={() => onChangePacing(opt.id)}
+                className={`rounded-xl px-3 py-2 text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                  active
+                    ? 'bg-white text-neutral-950 shadow-xs ring-1 ring-black/[0.06]'
+                    : 'text-neutral-600 hover:text-neutral-900'
+                }`}
+              >
+                <span className="block text-xs font-semibold">{opt.label}</span>
+                <span className="block text-[11px] text-neutral-500">{opt.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="flex items-start gap-3 rounded-2xl bg-[#F5F5F7] p-4">
         <div className="flex flex-1 flex-wrap gap-x-6 gap-y-3 tabular-nums">
           <p>
@@ -207,21 +275,92 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
       </div>}
       {stale && <p role="alert" className="text-rose-800">Lịch đã thay đổi trong lúc xem. Đóng và tạo lại phương án từ lịch mới.</p>}
       {!changedDays.length && <p role="status" className="text-xs text-neutral-600">Chưa có thay đổi. Bạn có thể chỉnh từng điểm bên dưới.</p>}
+      {remainingOverflow.length > 0 && (
+        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-amber-950">
+                Ý tưởng còn dư chưa xếp ({remainingOverflow.length} địa điểm)
+              </p>
+              <p className="text-[11px] text-amber-900/80 mt-0.5">
+                Lịch đã đạt mật độ chế độ đang chọn. Kéo thả vào ngày bên dưới hoặc bấm thêm nhanh.
+              </p>
+            </div>
+            {onChangePacing && preview.pacing !== 'Fast' && (
+              <button
+                type="button"
+                onClick={() => onChangePacing('Fast')}
+                className="rounded-full bg-amber-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-950 transition cursor-pointer"
+              >
+                Thử chế độ Dày đặc
+              </button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {remainingOverflow.map((poi, idx) => {
+              const theme = cardTheme(poi.category, 'visit', poi.name);
+              const OverflowIcon = theme.Icon;
+              const overflowStop = stopFromPoi(poi, 'manual');
+              return (
+                <div
+                  key={poi.id}
+                  draggable={!stale}
+                  onDragStart={(event) => {
+                    if (stale) return;
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', poi.id);
+                    setDragItem({ column: 'overflow', dayNumber: 0, index: idx, stop: overflowStop });
+                  }}
+                  onDragEnd={() => {
+                    setDragItem(null);
+                    setDropTarget(null);
+                  }}
+                  className={`rounded-xl border px-3 py-2 flex flex-col gap-1.5 cursor-grab active:cursor-grabbing ${theme.box}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold min-w-0 ${theme.accent}`}>
+                      <GripVertical size={12} className="shrink-0 opacity-60" aria-hidden="true" />
+                      <OverflowIcon size={12} className="shrink-0 opacity-85" aria-hidden="true" />
+                      <span className="truncate text-neutral-900">{poi.name}</span>
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {draftAfter.map((d) => (
+                      <button
+                        key={d.day_number}
+                        type="button"
+                        disabled={stale}
+                        onClick={() => addOverflowPoiToDay(poi, d.day_number)}
+                        className="inline-flex items-center gap-0.5 rounded-full bg-white/90 hover:bg-white px-2 py-0.5 text-[10.5px] font-semibold text-neutral-800 ring-1 ring-black/[0.08] transition cursor-pointer"
+                      >
+                        <Plus size={10} aria-hidden="true" />
+                        Ngày {d.day_number}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-700 ring-1 ring-black/[0.05]">
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-          <ArrowLeftRight size={11} className="text-emerald-700" aria-hidden="true" />
-          Kéo từ Đề xuất sang Hiện tại để chọn
-        </span>
+        {!isSingleColumn && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
+            <ArrowLeftRight size={11} className="text-emerald-700" aria-hidden="true" />
+            Kéo từ Đề xuất sang Hiện tại để chọn
+          </span>
+        )}
         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
           <GripVertical size={11} className="text-neutral-500" aria-hidden="true" />
           Kéo lên / xuống giữa 2 thẻ để đổi vị trí
         </span>
         <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
           <Trash2 size={11} className="text-rose-600" aria-hidden="true" />
-          Trỏ vào thẻ Hiện tại để xóa
+          {isSingleColumn ? 'Trỏ vào thẻ để xóa' : 'Trỏ vào thẻ Hiện tại để xóa'}
         </span>
       </div>
-      {(changedDays.length > 0
+      {(changedDays.length > 0 && !remainingOverflow.length && !isSingleColumn
         ? draftAfter.filter((day) => {
             const beforeDay = preview.before.find((old) => old.day_number === day.day_number);
             const currentDay = draftCurrent.find((cur) => cur.day_number === day.day_number);
@@ -234,11 +373,14 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
       ).map(day => {
         const currentDay = draftCurrent.find(old => old.day_number === day.day_number);
         const handleDropOnColumn = (column: 'current' | 'proposal', insertIndex: number) => {
-          if (!dragItem || stale || dragItem.dayNumber !== day.day_number) return;
+          if (!dragItem || stale) return;
+          if (dragItem.column !== 'overflow' && dragItem.dayNumber !== day.day_number) return;
           if (column === 'current') {
             if (dragItem.column === 'current') {
               const targetIdx = dragItem.index < insertIndex ? Math.max(0, insertIndex - 1) : insertIndex;
               setDraftCurrent((prev) => reorderPreviewStop(prev, day.day_number, dragItem.index, Math.min(targetIdx, (currentDay?.stops.length || 1) - 1)));
+            } else if (dragItem.column === 'overflow') {
+              setDraftCurrent((prev) => insertOrMovePreviewStop(prev, day.day_number, dragItem.stop, insertIndex));
             } else {
               setDraftCurrent((prev) => insertOrMovePreviewStop(prev, day.day_number, dragItem.stop, insertIndex));
               setDraftAfter((prev) => removePreviewStop(prev, day.day_number, dragItem.stop.stop_id));
@@ -247,14 +389,19 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
           } else if (dragItem.column === 'proposal') {
             const targetIdx = dragItem.index < insertIndex ? Math.max(0, insertIndex - 1) : insertIndex;
             setDraftAfter((prev) => reorderPreviewStop(prev, day.day_number, dragItem.index, Math.min(targetIdx, Math.max(0, day.stops.length - 1))));
+          } else if (dragItem.column === 'overflow') {
+            setDraftAfter((prev) => insertOrMovePreviewStop(prev, day.day_number, dragItem.stop, insertIndex));
           }
           setDragItem(null);
           setDropTarget(null);
         };
+        const columns = isSingleColumn
+          ? [{ column: 'proposal' as const, label: 'Đề xuất', day }]
+          : [{ column: 'current' as const, label: 'Hiện tại', day: currentDay }, { column: 'proposal' as const, label: 'Đề xuất', day }];
         return <section key={day.day_id} className="space-y-3">
           <h4 className="font-semibold text-neutral-950">{day.title?.startsWith(`Ngày ${day.day_number}`) ? day.title : `Ngày ${day.day_number}${day.title ? ` · ${day.title}` : ''}`}</h4>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[{ column: 'current' as const, label: 'Hiện tại', day: currentDay }, { column: 'proposal' as const, label: 'Đề xuất', day }].map(({ column, label, day: version }) => {
+          <div className={isSingleColumn ? 'grid gap-4 grid-cols-1' : 'grid gap-4 sm:grid-cols-2'}>
+            {columns.map(({ column, label, day: version }) => {
               const stops = version?.stops || [];
               const activeDropIndex =
                 dropTarget?.column === column && dropTarget?.dayNumber === day.day_number
@@ -267,13 +414,17 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
                 (activeDropIndex === dragItem.index || activeDropIndex === dragItem.index + 1);
               const showSlotAt = (slotIdx: number) =>
                 activeDropIndex === slotIdx && !isSameColumnNoOp;
+              const canAcceptDrag = Boolean(
+                dragItem &&
+                (dragItem.column === 'overflow' || dragItem.dayNumber === day.day_number) &&
+                (column === 'current' || dragItem.column === 'proposal' || dragItem.column === 'overflow')
+              );
               const dropSlot = (slotIdx: number) => (
                 <li
                   key={`drop-slot-${column}-${slotIdx}`}
                   aria-hidden="true"
                   onDragOver={(event) => {
-                    if (!dragItem || dragItem.dayNumber !== day.day_number) return;
-                    if (column === 'proposal' && dragItem.column !== 'proposal') return;
+                    if (!canAcceptDrag) return;
                     event.preventDefault();
                     event.stopPropagation();
                   }}
@@ -290,13 +441,12 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
               return <div
                 key={label}
                 className={`rounded-2xl p-2 transition-colors duration-150 ${
-                  dragItem && dragItem.dayNumber === day.day_number && (column === 'current' || dragItem.column === 'proposal') && activeDropIndex !== null
+                  canAcceptDrag && activeDropIndex !== null
                     ? 'bg-emerald-50/35 ring-1 ring-emerald-300/80'
                     : ''
                 }`}
                 onDragOver={(event) => {
-                  if (!dragItem || dragItem.dayNumber !== day.day_number) return;
-                  if (column === 'proposal' && dragItem.column !== 'proposal') return;
+                  if (!canAcceptDrag) return;
                   event.preventDefault();
                   setDropTarget({ column, dayNumber: day.day_number, index: stops.length });
                 }}
@@ -330,8 +480,7 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
                           onDragStart={() => setDragItem({ column, dayNumber: day.day_number, index, stop })}
                           onDragEnd={() => { setDragItem(null); setDropTarget(null); }}
                           onDragOver={(event) => {
-                            if (!dragItem || dragItem.dayNumber !== day.day_number) return;
-                            if (column === 'proposal' && dragItem.column !== 'proposal') return;
+                            if (!canAcceptDrag) return;
                             event.preventDefault();
                             event.stopPropagation();
                             setDropTarget({ column, dayNumber: day.day_number, index: computeInsertIndex(event) });
@@ -358,13 +507,17 @@ export default function OptimizationPreviewModal({ preview, pois, peopleCount, s
                             </span>
                             <div className="flex items-center gap-1">
                               {moved && <span className="rounded-full bg-white/85 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">{original.day.day_number !== target.day.day_number ? `Ngày ${original.day.day_number} → ${target.day.day_number} · ` : ''}#{original.index + 1} → #{target.index + 1}</span>}
-                              {column === 'current' && !stale && (
+                              {(column === 'current' || isSingleColumn) && !stale && (
                                 <button
                                   type="button"
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    setDraftCurrent((prev) => removePreviewStop(prev, day.day_number, stop.stop_id));
-                                    setHasCustomCurrent(true);
+                                    if (column === 'current') {
+                                      setDraftCurrent((prev) => removePreviewStop(prev, day.day_number, stop.stop_id));
+                                      setHasCustomCurrent(true);
+                                    } else {
+                                      setDraftAfter((prev) => removePreviewStop(prev, day.day_number, stop.stop_id));
+                                    }
                                   }}
                                   aria-label={`Xóa ${stop.title} khỏi ngày ${day.day_number}`}
                                   title="Xóa khỏi danh sách"

@@ -2855,24 +2855,42 @@ export default function TripItineraryView({
       nextDays = baseDays.map((day, idx) => scheduleStopsWithTimes(day, buckets[idx]));
     } else {
       const remaining = [...unscheduledPool];
-      nextDays = baseDays.map((day) => {
-        const nonRestCount = day.stops.filter((stop) => stop.stop_type !== 'rest').length;
-        const slotsLeft = Math.max(0, targetPerDay - nonRestCount);
-        if (slotsLeft === 0 || remaining.length === 0) return day;
+      const dayBuckets: Poi[][] = baseDays.map(() => []);
+      const dayCounts = baseDays.map((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length);
+      const dayCities = baseDays.map(
+        (day) => new Set(day.stops.map((stop) => (stop.city || '').toLowerCase()).filter(Boolean))
+      );
 
-        const dayCities = new Set(
-          day.stops.map((stop) => (stop.city || '').toLowerCase()).filter(Boolean)
-        );
-        const picked: Poi[] = [];
-        while (picked.length < slotsLeft && remaining.length > 0) {
-          const sameCityIdx = dayCities.size > 0
-            ? remaining.findIndex((poi) => dayCities.has((poi.city || '').toLowerCase()))
+      // Water-fill: always add the next idea to the least-loaded day below targetPerDay,
+      // preferring same-city days when tied.
+      while (remaining.length > 0) {
+        let bestDayIdx = -1;
+        let bestScore = Infinity;
+        let bestPoiIdx = 0;
+
+        for (let dIdx = 0; dIdx < baseDays.length; dIdx += 1) {
+          if (dayCounts[dIdx] >= targetPerDay) continue;
+          const cities = dayCities[dIdx];
+          const sameCityPoiIdx = cities.size > 0
+            ? remaining.findIndex((poi) => cities.has((poi.city || '').toLowerCase()))
             : -1;
-          const pickIdx = sameCityIdx >= 0 ? sameCityIdx : 0;
-          picked.push(remaining.splice(pickIdx, 1)[0]);
+          // Prefer least-loaded day first; small -0.4 bonus if a remaining idea matches the day's city.
+          const score = dayCounts[dIdx] - (sameCityPoiIdx >= 0 ? 0.4 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestDayIdx = dIdx;
+            bestPoiIdx = sameCityPoiIdx >= 0 ? sameCityPoiIdx : 0;
+          }
         }
-        return scheduleStopsWithTimes(day, picked);
-      });
+
+        if (bestDayIdx < 0) break;
+        const [picked] = remaining.splice(bestPoiIdx, 1);
+        dayBuckets[bestDayIdx].push(picked);
+        dayCounts[bestDayIdx] += 1;
+        if (picked.city) dayCities[bestDayIdx].add(picked.city.toLowerCase());
+      }
+
+      nextDays = baseDays.map((day, idx) => scheduleStopsWithTimes(day, dayBuckets[idx]));
       overflowIdeas = remaining;
     }
 

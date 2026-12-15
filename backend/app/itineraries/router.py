@@ -390,11 +390,44 @@ def schedule_ideas_into_itinerary(
     }
     remaining = [poi for poi in payload.idea_pois if poi.id not in existing_poi_ids]
     added_ids: list[str] = []
-    updated_days: list[ScheduleIdeasDay] = []
+    day_buckets: list[list[ScheduleIdeaPoi]] = [[] for _ in payload.days]
+    day_counts = [
+        sum(1 for stop in day.stops if stop.get("stop_type") != "rest")
+        for day in payload.days
+    ]
+    day_cities = [
+        {str(stop.get("city") or "").lower() for stop in day.stops if stop.get("city")}
+        for day in payload.days
+    ]
 
-    for day in payload.days:
+    while remaining:
+        best_day_idx = -1
+        best_score = float("inf")
+        best_poi_idx = 0
+        for d_idx in range(len(payload.days)):
+            if day_counts[d_idx] >= target_per_day:
+                continue
+            cities = day_cities[d_idx]
+            same_city_idx = next(
+                (i for i, p in enumerate(remaining) if cities and (p.city or "").lower() in cities),
+                -1,
+            )
+            score = day_counts[d_idx] - (0.4 if same_city_idx >= 0 else 0.0)
+            if score < best_score:
+                best_score = score
+                best_day_idx = d_idx
+                best_poi_idx = same_city_idx if same_city_idx >= 0 else 0
+        if best_day_idx < 0:
+            break
+        picked = remaining.pop(best_poi_idx)
+        day_buckets[best_day_idx].append(picked)
+        day_counts[best_day_idx] += 1
+        if picked.city:
+            day_cities[best_day_idx].add(picked.city.lower())
+
+    updated_days: list[ScheduleIdeasDay] = []
+    for d_idx, day in enumerate(payload.days):
         stops = [dict(stop) for stop in day.stops]
-        non_rest_count = sum(1 for stop in stops if stop.get("stop_type") != "rest")
         rest_windows = sorted(
             (
                 _minutes_from_hhmm(stop.get("start_time"), 12 * 60),
@@ -410,17 +443,13 @@ def schedule_ideas_into_itinerary(
         ]
         cursor = (max(end_times) + 15) if end_times else (8 * 60 + 30)
 
-        while remaining and non_rest_count < target_per_day:
-            poi = remaining[0]
+        for poi in day_buckets[d_idx]:
             dur = max(30, min(240, poi.duration_minutes or 90))
             for rw_start, rw_end in rest_windows:
                 if cursor < rw_end and cursor + dur > rw_start:
                     cursor = rw_end + 10
-            if cursor + dur > 22 * 60 + 30:
-                break
-            remaining.pop(0)
-            start_min = cursor
-            end_min = start_min + dur
+            start_min = min(cursor, 23 * 60 + 45 - dur)
+            end_min = min(23 * 60 + 59, start_min + dur)
             cursor = end_min + 15
             stops.append(
                 {
@@ -440,7 +469,6 @@ def schedule_ideas_into_itinerary(
                 }
             )
             added_ids.append(poi.id)
-            non_rest_count += 1
 
         stops.sort(key=lambda item: _minutes_from_hhmm(item.get("start_time"), 24 * 60))
         for idx, stop in enumerate(stops):

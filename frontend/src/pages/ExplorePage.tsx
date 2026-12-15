@@ -170,13 +170,14 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     if (initialView !== 'saved') return;
     const checkSavedPageAccess = () => {
       if (!(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
-        navigate('/login', { state: { returnTo: '/saved' }, replace: true });
+        setGuestLoginMode('register');
+        setGuestLoginMessage('Đăng ký hoặc đăng nhập để dùng Yêu thích và Bộ sưu tập.');
       }
     };
     checkSavedPageAccess();
     window.addEventListener('auth-change', checkSavedPageAccess);
     return () => window.removeEventListener('auth-change', checkSavedPageAccess);
-  }, [initialView, navigate]);
+  }, [initialView]);
 
   const [userTrips, setUserTrips] = useState<UserTrip[]>([]);
   const [pendingDeleteTrip, setPendingDeleteTrip] = useState<UserTrip | null>(null);
@@ -522,8 +523,20 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     requestCreateTrip();
   };
   const [guestLoginMessage, setGuestLoginMessage] = useState<string | null>(null);
+  const [guestLoginMode, setGuestLoginMode] = useState<'login' | 'register'>('login');
+  const handleOpenSavedView = () => {
+    const hasToken = Boolean(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'));
+    if (!currentUser && !hasToken) {
+      setGuestLoginMode('register');
+      setGuestLoginMessage('Đăng ký hoặc đăng nhập để dùng Yêu thích và Bộ sưu tập.');
+      return;
+    }
+    setViewMode('saved');
+    navigate('/saved');
+  };
   const requestCreateTrip = () => {
     if (!currentUser && loadGuestTrips(localStorage).length) {
+      setGuestLoginMode('login');
       setGuestLoginMessage('Tài khoản Khách chỉ tạo tối đa 1 lịch trình dùng thử. Đăng nhập để tạo thêm nhiều chuyến đi.');
       return;
     }
@@ -903,7 +916,8 @@ const guestTrips = loadGuestTrips(localStorage);
 
   useEffect(() => {
     if (viewMode === 'saved' && !profileLoading && !currentUser) {
-      setGuestLoginMessage('Đăng nhập để dùng Yêu thích và Bộ sưu tập.');
+      setGuestLoginMode('register');
+      setGuestLoginMessage('Đăng ký hoặc đăng nhập để dùng Yêu thích và Bộ sưu tập.');
     }
   }, [viewMode, profileLoading, currentUser]);
 
@@ -1562,10 +1576,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               },
               {
                 key: 'saved',
-                onClick: () => {
-                  setViewMode('saved');
-                  navigate('/saved');
-                },
+                onClick: handleOpenSavedView,
                 Icon: Heart,
                 label: 'Đã lưu',
                 active: viewMode === 'saved',
@@ -1811,10 +1822,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             setSelectedTripForDetails(null);
             navigate('/planner');
           }}
-          onNavigateToSaved={() => {
-            setViewMode('saved');
-            navigate('/saved');
-          }}
+          onNavigateToSaved={handleOpenSavedView}
           onCreateTrip={(defaultDest, defaultTitle, packageLaunch) => {
             setPendingPackageLaunch(packageLaunch ?? null);
             setPendingAddToTripPoiIds(packageLaunch?.poiIds ?? null);
@@ -2835,10 +2843,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             label: 'Đã lưu',
             icon: viewMode === 'saved' ? 'ph-fill ph-heart text-[#1D1D1F]' : 'ph ph-heart',
             active: viewMode === 'saved',
-            onClick: () => {
-              setViewMode('saved');
-              navigate('/saved');
-            },
+            onClick: handleOpenSavedView,
           },
           {
             key: 'profile',
@@ -2869,7 +2874,13 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       />
 
       {guestLoginMessage && <div role="status" className="fixed bottom-6 left-1/2 z-[150] max-w-md -translate-x-1/2 rounded-2xl bg-white p-4 text-sm shadow-xl">{guestLoginMessage}</div>}
-      <LoginModal isOpen={Boolean(guestLoginMessage)} onClose={() => setGuestLoginMessage(null)} onLoginSuccess={() => setGuestLoginMessage(null)} />
+      <LoginModal
+        isOpen={Boolean(guestLoginMessage)}
+        initialMode={guestLoginMode}
+        onClose={() => setGuestLoginMessage(null)}
+        onLoginSuccess={() => setGuestLoginMessage(null)}
+        onRegisterSuccess={() => setGuestLoginMessage(null)}
+      />
       {catalogueNotice && <button onClick={reloadPois} className="fixed bottom-24 right-4 z-40 max-w-xs rounded-xl bg-white px-3 py-2 text-xs text-neutral-600 shadow" aria-live="polite">{catalogueNotice}</button>}
       {/* 5. Create Trip Modal */}
       {isCreateTripModalOpen && (

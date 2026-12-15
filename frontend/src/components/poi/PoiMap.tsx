@@ -31,9 +31,7 @@ export function isPoiInsideBounds(
   );
 }
 
-import { getAvailableTileProviders } from '@/config/mapTiles';
-
-const DEFAULT_POI_TILE_PROVIDER = getAvailableTileProviders()[0];
+const POINT_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:poi|p.v:off,s.t:transit|p.v:off,s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
 
 interface PoiMapProps {
   pois: Poi[];
@@ -178,9 +176,9 @@ function createMindtripMarkerIcon(
       </div>
     `;
 
-    // Tên chỉ hiện khi chọn hoặc hover để bản đồ không bị đè nhãn
-    if (isHovered) {
-      let labelClass = 'map-marker-label absolute pointer-events-auto max-w-[170px] ';
+    // Hiện tên địa điểm khi thuật toán chống va chạm cho phép (showLabel) hoặc khi đang hover/chọn
+    if (showLabel) {
+      let labelClass = 'map-marker-label absolute pointer-events-auto max-w-[160px] ';
       if (offset.position === 'top') {
         labelClass += 'bottom-[20px] left-1/2 -translate-x-1/2 text-center';
       } else if (offset.position === 'left') {
@@ -189,14 +187,16 @@ function createMindtripMarkerIcon(
         labelClass += 'left-[28px] top-1/2 -translate-y-1/2 text-left';
       }
 
+      const labelSurface = isHighlighted
+        ? isEcoHigh
+          ? 'bg-emerald-600 text-white border-emerald-500 shadow-[0_4px_16px_rgba(5,150,105,0.35)] font-semibold z-50'
+          : 'bg-black text-white border-black shadow-lg font-semibold z-50'
+        : 'bg-white/95 text-zinc-900 border-zinc-200/90 shadow-[0_2px_8px_rgba(0,0,0,0.12)] font-medium z-30';
+
       labelHtml = `
-        <div class="${labelClass} ${
-          isEcoHigh
-            ? 'bg-emerald-600 text-white border-emerald-500 shadow-[0_4px_16px_rgba(5,150,105,0.35)] font-medium z-50'
-            : 'bg-black text-white border-black shadow-lg font-medium z-50'
-        } backdrop-blur-[2px] px-2.5 py-1 rounded-full shadow-lg border transition-all duration-150">
-          <span class="text-[11.5px] leading-tight whitespace-nowrap truncate inline-flex items-center text-white font-medium">
-            <span>${displayName}</span>
+        <div class="${labelClass} ${labelSurface} backdrop-blur-[2px] px-2.5 py-1 rounded-full border transition-all duration-150">
+          <span class="text-[11px] leading-tight whitespace-nowrap truncate block ${isHighlighted ? 'text-white' : 'text-zinc-900'}">
+            ${displayName}
           </span>
         </div>
       `;
@@ -255,7 +255,7 @@ function FloatingDetailCard({
   onPointerEnter,
   onPointerLeave,
   isFavorite = false,
-  isFavoritePending = false,
+  isFavoritePending: _isFavoritePending = false,
   onToggleFavorite,
   isAdded = false,
   onToggleAddTrip,
@@ -574,11 +574,22 @@ function MapResizeListener() {
 }
 
 // Tự động căn khung hình (flyToBounds) khi tập tọa độ POI thực sự thay đổi (không ghi đè kéo tay của người dùng)
-function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?: boolean }) {
+function MapAutoFitter({
+  pois,
+  fitAllPois = false,
+  disabled = false,
+  programmaticMoveRef,
+}: {
+  pois: Poi[];
+  fitAllPois?: boolean;
+  disabled?: boolean;
+  programmaticMoveRef?: React.MutableRefObject<boolean>;
+}) {
   const map = useMap();
   const prevKeyRef = useRef<string>('');
 
   useEffect(() => {
+    if (disabled) return;
     const validPois = (pois || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
     if (validPois.length === 0) return;
 
@@ -600,8 +611,10 @@ function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?:
           const only = validPois[0];
           prevKeyRef.current = currentKey;
           if (hadPrevious) {
+            if (programmaticMoveRef) programmaticMoveRef.current = true;
             map.flyTo([only.lat, only.lng], 14, { duration: 0.65 });
           } else {
+            if (programmaticMoveRef) programmaticMoveRef.current = true;
             map.setView([only.lat, only.lng], 14);
           }
           return;
@@ -622,6 +635,7 @@ function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?:
         const bounds = L.latLngBounds(targetPois.map((p) => [p.lat, p.lng] as [number, number]));
         if (bounds.isValid()) {
           prevKeyRef.current = currentKey;
+          if (programmaticMoveRef) programmaticMoveRef.current = true;
           if (hadPrevious) {
             map.flyToBounds(bounds, {
               padding: [48, 48],
@@ -642,7 +656,7 @@ function MapAutoFitter({ pois, fitAllPois = false }: { pois: Poi[]; fitAllPois?:
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [pois, fitAllPois, map]);
+  }, [pois, fitAllPois, disabled, programmaticMoveRef, map]);
 
   return null;
 }
@@ -757,7 +771,7 @@ function MapControlsLayer({
         </>
       )}
 
-      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={DEFAULT_POI_TILE_PROVIDER.url} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={POINT_TILE_URL} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
       {/* 2. Right Toolbar Layer - cách mép phải +15% khi ẩn top controls */}
       <div className={`absolute ${hideTopControls ? 'right-6' : 'right-4'} bottom-8 flex flex-col space-y-2 z-[1000]`}>
         <button 
@@ -979,8 +993,8 @@ function DynamicMarkersLayer({
   onMarkerHover,
   isDistantExpanded,
   setIsDistantExpanded,
-  coreCluster,
-  coreBounds,
+  coreCluster: _coreCluster,
+  coreBounds: _coreBounds,
   setIsMapLoading,
 }: {
   pois: Poi[];
@@ -1549,10 +1563,9 @@ export default function PoiMap({
   hideFloatingPreview = false,
   routeCoordinates,
   numberedOrderMap,
-  routeDurationText,
+  routeDurationText: _routeDurationText,
   onSearchInArea,
   activeAreaFilter = false,
-  onClearAreaFilter,
   mobileScrollGuard = true,
   fitAllPois = false,
   plannerControls = false,
@@ -1564,10 +1577,10 @@ export default function PoiMap({
   const clusterCities = plannerOverview || hasBothPlannerCities(pois);
   const fitOverviewPois = fitAllPois || clusterCities;
   const mapRef = useRef<L.Map | null>(null);
+  const programmaticMoveRef = useRef<boolean>(false);
   const [hoveredMapPinId, setHoveredMapPinId] = useState<string | null>(null);
   const [isDistantExpanded, setIsDistantExpanded] = useState<boolean>(false);
   const [isMapLoading, setIsMapLoading] = useState<boolean>(false);
-  const [hasPendingAreaSearch, setHasPendingAreaSearch] = useState<boolean>(false);
   const [isCompactMobile, setIsCompactMobile] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
   );
@@ -1641,13 +1654,36 @@ export default function PoiMap({
   const handleReturnToCenter = useCallback(() => {
     if (mapRef.current) {
       mapRef.current.stop();
-      mapRef.current.flyTo([16.0680, 108.2220], 13.5, {
-        duration: 0.85,
-        easeLinearity: 0.25,
-      });
+      const valid = pois.filter(
+        (p) => typeof p.lat === 'number' && typeof p.lng === 'number' && Number.isFinite(p.lat) && Number.isFinite(p.lng),
+      );
+      const hasHue = valid.some((p) => p.city === 'Huế' || p.lat >= 16.3);
+      const hasDaNang = valid.some((p) => p.city !== 'Huế' && p.lat < 16.3);
+      if (hasHue && hasDaNang) {
+        const overviewBounds = L.latLngBounds([
+          [15.98, 107.48],
+          [16.54, 108.32],
+        ]);
+        mapRef.current.flyToBounds(overviewBounds, {
+          padding: [40, 40],
+          maxZoom: 10.5,
+          duration: 0.85,
+        });
+      } else if (coreBounds && coreBounds.isValid()) {
+        mapRef.current.flyToBounds(coreBounds, {
+          padding: [48, 48],
+          maxZoom: 13.5,
+          duration: 0.85,
+        });
+      } else {
+        mapRef.current.flyTo([16.28, 107.9], 10, {
+          duration: 0.85,
+          easeLinearity: 0.25,
+        });
+      }
       setIsDistantExpanded(false);
     }
-  }, []);
+  }, [pois, coreBounds]);
 
   // Ô cơ bản trên map: CHỈ HIỆN KHI BẤM VÀO (selectedPoiId), KHÔNG hiện khi hover để bản đồ luôn rõ ràng, thoáng mắt
   const selectedPoi = pois.find((p) => p.id === selectedPoiId) || null;
@@ -1771,21 +1807,38 @@ export default function PoiMap({
       >
         {/* Retain a small tile margin after pans without holding twelve offscreen rows. */}
         <TileLayer
-          url={DEFAULT_POI_TILE_PROVIDER.url}
-          {...(DEFAULT_POI_TILE_PROVIDER.subdomains ? { subdomains: DEFAULT_POI_TILE_PROVIDER.subdomains } : {})}
-          attribution={DEFAULT_POI_TILE_PROVIDER.attribution}
-          keepBuffer={DEFAULT_POI_TILE_PROVIDER.keepBuffer}
-          updateWhenIdle={DEFAULT_POI_TILE_PROVIDER.updateWhenIdle}
-          updateInterval={DEFAULT_POI_TILE_PROVIDER.updateInterval}
+          url={POINT_TILE_URL}
+          subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+          attribution='&copy; Google Maps'
+          keepBuffer={3}
+          updateWhenIdle={false}
+          updateInterval={60}
         />
 
         {!plannerControls && <MapResizeListener />}
-        {!plannerControls && <MapAutoFitter pois={pois} fitAllPois={fitOverviewPois} />}
+        {!plannerControls && (
+          <MapAutoFitter
+            pois={pois}
+            fitAllPois={fitOverviewPois}
+            disabled={activeAreaFilter}
+            programmaticMoveRef={programmaticMoveRef}
+          />
+        )}
         {!plannerControls && <RouteAutoFitter routeCoordinates={routeCoordinates} />}
         <MapInteractionHooks
           touchLocked={isMobileTouchLocked}
+          programmaticMoveRef={programmaticMoveRef}
           onUserMoved={() => {
-            if (onSearchInArea) setHasPendingAreaSearch(true);
+            if (!onSearchInArea) return;
+            const map = mapRef.current;
+            if (!map) return;
+            const b = map.getBounds();
+            onSearchInArea({
+              south: b.getSouth(),
+              west: b.getWest(),
+              north: b.getNorth(),
+              east: b.getEast(),
+            });
           }}
         />
         
@@ -1860,52 +1913,13 @@ export default function PoiMap({
               className="map-floating-btn px-4 py-2 bg-white/95 backdrop-blur-md rounded-full flex items-center gap-1.5 text-xs font-semibold text-neutral-800 hover:text-black hover:bg-white shadow-md border border-neutral-200/80 transition-all cursor-pointer active:scale-95"
             >
               <i className="ph ph-arrow-counter-clockwise text-sm font-bold text-emerald-700"></i>
-              <span>Về Đà Nẵng</span>
+              <span>Về trung tâm</span>
             </button>
           </div>
         )}
 
-        {/* Nút bấm "Tìm trong khu vực này" đồng bộ bản đồ -> danh sách Explore */}
-        {onSearchInArea && (hasPendingAreaSearch || activeAreaFilter) && !isDistantExpanded && (
-          <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-[1001] flex items-center gap-1.5 pointer-events-auto">
-            {hasPendingAreaSearch && (
-              <button
-                type="button"
-                onClick={() => {
-                  const map = mapRef.current;
-                  if (!map) return;
-                  const b = map.getBounds();
-                  onSearchInArea({
-                    south: b.getSouth(),
-                    west: b.getWest(),
-                    north: b.getNorth(),
-                    east: b.getEast(),
-                  });
-                  setHasPendingAreaSearch(false);
-                }}
-                className="map-floating-btn min-h-[40px] px-4 py-1.5 bg-neutral-900 hover:bg-black text-white rounded-full flex items-center gap-1.5 text-xs font-semibold shadow-md cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                <i className="ph ph-magnifying-glass text-sm text-emerald-300" aria-hidden="true"></i>
-                <span>Tìm trong khu vực này</span>
-              </button>
-            )}
-            {activeAreaFilter && onClearAreaFilter && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClearAreaFilter();
-                  setHasPendingAreaSearch(false);
-                }}
-                className="map-floating-btn min-h-[40px] px-3.5 py-1.5 bg-white/95 hover:bg-white text-neutral-800 border border-neutral-300 rounded-full flex items-center gap-1 text-xs font-semibold shadow-md cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              >
-                <span>Bỏ lọc vùng</span>
-              </button>
-            )}
-          </div>
-        )}
-
         {/* 3-Dot Mindtrip Loading Pill: Chỉ hiển thị khi showMapLoader=true và pois.length > 20 (chế độ Khám phá), không hiển thị ở Lịch trình */}
-        {showMapLoader && pois.length > 20 && !hasPendingAreaSearch && !activeAreaFilter && (
+        {showMapLoader && pois.length > 20 && (
           <div
             className={`absolute top-4 left-1/2 -translate-x-1/2 z-[1000] pointer-events-none transition-all duration-300 ease-out ${
               isMapLoading && !isDistantExpanded ? 'opacity-100 translate-y-0 scale-100' : 'opacity-0 -translate-y-2 scale-95 pointer-events-none'
@@ -1984,12 +1998,15 @@ export default function PoiMap({
 
 function MapInteractionHooks({
   touchLocked,
+  programmaticMoveRef,
   onUserMoved,
 }: {
   touchLocked: boolean;
+  programmaticMoveRef: React.MutableRefObject<boolean>;
   onUserMoved: () => void;
 }) {
   const map = useMap();
+  const moveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (touchLocked) {
@@ -2001,12 +2018,31 @@ function MapInteractionHooks({
     }
   }, [map, touchLocked]);
 
+  useEffect(() => {
+    return () => {
+      if (moveTimerRef.current !== null) window.clearTimeout(moveTimerRef.current);
+    };
+  }, []);
+
+  const scheduleUserMoved = () => {
+    if (moveTimerRef.current !== null) window.clearTimeout(moveTimerRef.current);
+    moveTimerRef.current = window.setTimeout(() => {
+      moveTimerRef.current = null;
+      onUserMoved();
+    }, 180);
+  };
+
   useMapEvents({
     dragend: () => {
-      onUserMoved();
+      programmaticMoveRef.current = false;
+      scheduleUserMoved();
     },
     zoomend: () => {
-      onUserMoved();
+      if (programmaticMoveRef.current) {
+        programmaticMoveRef.current = false;
+        return;
+      }
+      scheduleUserMoved();
     },
   });
 

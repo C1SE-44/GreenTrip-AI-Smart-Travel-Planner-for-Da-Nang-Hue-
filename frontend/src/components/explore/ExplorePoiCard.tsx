@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Leaf, Plus, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Leaf, Plus, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   computeGreenScoreBreakdown,
@@ -86,7 +86,7 @@ export default function ExplorePoiCard({
   active = false,
   favorite = false,
   favoritePending = false,
-  isAdded = false,
+  isAdded: _isAdded = false,
   onClick,
   onHover,
   onToggleFavorite,
@@ -152,7 +152,7 @@ export default function ExplorePoiCard({
     >
       {/* 1:1 Airbnb-style Image Frame */}
       <div
-        className={`gt-poi-media relative w-full aspect-[4/3] rounded-[18px] overflow-hidden bg-neutral-100 shadow-sm transition-shadow duration-200 isolate ${
+        className={`gt-poi-media relative w-full aspect-square rounded-[18px] overflow-hidden bg-neutral-100 shadow-sm transition-shadow duration-200 isolate ${
           active ? 'ring-2 ring-neutral-950 ring-offset-2' : ''
         }`}
       >
@@ -238,22 +238,15 @@ export default function ExplorePoiCard({
           {showTripAction && (
             <button
               type="button"
-              aria-label={isAdded ? `Đã thêm ${poi.name} vào chuyến đi` : `Thêm ${poi.name} vào chuyến đi`}
-              aria-pressed={isAdded}
+              aria-label={`Thêm ${poi.name} vào chuyến đi`}
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleAddTrip?.(poi.id);
               }}
-              className={`w-10 h-10 rounded-full backdrop-blur-sm flex items-center justify-center transition cursor-pointer shadow-xs active:scale-95 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                isAdded ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-black/30 hover:bg-black/50'
-              }`}
-              title={isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}
+              className="w-10 h-10 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-sm flex items-center justify-center transition cursor-pointer shadow-xs active:scale-95 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title="Thêm vào chuyến đi"
             >
-              {isAdded ? (
-                <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-              ) : (
-                <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-              )}
+              <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
             </button>
           )}
         </div>

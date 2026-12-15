@@ -7,6 +7,7 @@ export interface UserTrip {
   id: string;
   title: string;
   destination: string;
+  byCar?: boolean;
   startDate?: string;
   peopleCount: number;
   hasExplicitWhen?: boolean;

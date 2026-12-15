@@ -61,20 +61,9 @@ test('demoQr utils normalize public domains, localhost, private LAN IPs, and rej
   assert.equal(utils.buildDemoQrUrl('https://greentrip.vn', 'admin'), 'https://greentrip.vn/admin');
 });
 
-test('DemoQrPage and App.tsx wire /demo-qr with strict zero-any TypeScript', () => {
-  const utilSrc = fs.readFileSync(path.resolve('src/utils/demoQr.ts'), 'utf8');
-  const pageSrc = fs.readFileSync(path.resolve('src/pages/DemoQrPage.tsx'), 'utf8');
+test('App.tsx does not expose /demo-qr presentation route in production navigation', () => {
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
-
-  for (const [name, src] of [
-    ['demoQr.ts', utilSrc],
-    ['DemoQrPage.tsx', pageSrc],
-  ]) {
-    assert.ok(!/\bany\b/.test(src), `${name} must never use 'any'`);
-  }
-
-  assert.ok(appSrc.includes('path="/demo-qr"') && appSrc.includes('<DemoQrPage />'), '/demo-qr route must be wired in App.tsx');
-  assert.ok(pageSrc.includes('DEMO_QR_PRESETS'), 'DemoQrPage must render committee presets');
+  assert.ok(!appSrc.includes('path="/demo-qr"'), '/demo-qr route should remain disabled');
 });
 
 test('VPS production Docker/Caddy files enforce multi-stage, non-root, healthcheck, and HTTPS isolation', () => {

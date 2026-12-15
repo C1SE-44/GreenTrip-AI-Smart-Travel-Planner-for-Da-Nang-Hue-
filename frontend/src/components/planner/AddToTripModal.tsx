@@ -10,6 +10,8 @@ export interface AddToTripModalProps {
   selectionLabel?: string;
   trips: UserTrip[];
   onToggleTrip: (tripId: string, poiIds: string[], allPlacesAlreadySaved: boolean) => boolean | void;
+  onAddToTripDay?: (tripId: string, dayNumber: number, poiIds: string[]) => Promise<boolean | string | void> | boolean | void;
+  schedulingTripKey?: string | null;
   onCreateTrip: (poiIds: string[]) => void;
   onClose: () => void;
 }
@@ -20,14 +22,19 @@ export default function AddToTripModal({
   selectionLabel,
   trips,
   onToggleTrip,
+  onAddToTripDay: _onAddToTripDay,
+  schedulingTripKey: _schedulingTripKey,
   onCreateTrip,
   onClose,
 }: AddToTripModalProps) {
   const [announcement, setAnnouncement] = useState('');
+  const selectionKey = poiIds.join(',');
 
   useEffect(() => {
-    if (!isOpen) setAnnouncement('');
-  }, [isOpen]);
+    if (!isOpen) {
+      setAnnouncement('');
+    }
+  }, [isOpen, selectionKey]);
 
   if (!isOpen || poiIds.length === 0) return null;
 
@@ -66,7 +73,7 @@ export default function AddToTripModal({
       }
     >
       <p id="add-to-trip-description" className="mb-3 text-sm leading-relaxed text-neutral-700">
-        Chọn chuyến đi để lưu {placeCount === 1 ? 'địa điểm này' : `toàn bộ ${placeCount} địa điểm`} vào danh sách Đã lưu. Bạn có thể thêm vào Ý tưởng sau.
+        {`Chọn chuyến đi để lưu ${placeCount === 1 ? 'địa điểm này' : `toàn bộ ${placeCount} địa điểm`} vào danh sách Ý tưởng.`}
       </p>
 
       {trips.length === 0 ? (
@@ -82,25 +89,31 @@ export default function AddToTripModal({
             const savedCount = poiIds.filter((id) => savedPlaces.has(id)).length;
             const isAdded = savedCount === placeCount;
             const isPartiallyAdded = savedCount > 0 && !isAdded;
+            const fallbackCover = 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp';
+            const handleIdeaToggle = () => {
+              const committed = onToggleTrip(trip.id, poiIds, isAdded);
+              if (committed === false) return;
+              setAnnouncement(isAdded
+                ? `Đã bỏ ${placeCount} địa điểm khỏi danh sách Ý tưởng của ${trip.title}.`
+                : `Đã lưu ${placeCount - savedCount} địa điểm vào Ý tưởng của ${trip.title}.`);
+            };
             return (
               <li key={trip.id}>
                 <button
                   type="button"
                   aria-pressed={isAdded}
-                  aria-label={`${trip.title}: ${savedCount} trên ${placeCount} địa điểm đã lưu${isAdded ? '' : ', chọn để thêm'}`}
-                  onClick={() => {
-                    const committed = onToggleTrip(trip.id, poiIds, isAdded);
-                    if (committed === false) return;
-                    setAnnouncement(isAdded
-                      ? `Đã bỏ ${placeCount} địa điểm khỏi danh sách Đã lưu của ${trip.title}.`
-                      : `Đã lưu ${placeCount - savedCount} địa điểm vào ${trip.title}.`);
-                  }}
-                  className="group flex min-h-[84px] w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition-colors hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 sm:gap-4 sm:px-3"
+                  aria-label={`${trip.title}: ${savedCount} trên ${placeCount} địa điểm đã lưu${isAdded ? '' : ', chọn để lưu vào Ý tưởng'}`}
+                  onClick={handleIdeaToggle}
+                  className="group flex min-h-[76px] w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800 sm:gap-4 sm:px-3"
                 >
                   <img
-                    src={trip.coverImage || trip.image || 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp'}
+                    src={trip.coverImage || trip.image || fallbackCover}
                     alt=""
                     loading="lazy"
+                    onError={(e) => {
+                      const img = e.currentTarget;
+                      if (img.src !== fallbackCover) img.src = fallbackCover;
+                    }}
                     className="h-14 w-14 shrink-0 rounded-xl bg-neutral-100 object-cover sm:h-16 sm:w-16"
                   />
                   <span className="min-w-0 flex-1">

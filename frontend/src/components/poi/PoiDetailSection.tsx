@@ -38,7 +38,7 @@ import {
 } from '@/data/pois';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import PoiMap from '@/components/poi/PoiMap';
-import { AppModalShell, AppPillButton, SmoothSegmentedTabs } from '@/components/ui';
+import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import PoiImage from '@/components/ui/PoiImage';
 import FavoriteHeartButton from '@/components/ui/FavoriteHeartButton';
 
@@ -428,6 +428,7 @@ export default function PoiDetailSection({
           ? 'fixed inset-0 z-50 w-full h-full bg-white flex flex-col overflow-hidden animate-fadeIn'
           : `flex-1 bg-white flex flex-col h-full relative overflow-hidden animate-fadeIn${plannerEvidenceMode ? ' poi-detail-planner-container' : ''}`
       }
+      style={plannerEvidenceMode ? { containerType: 'inline-size', containerName: 'poi-detail' } : undefined}
       data-purpose="RightDetailSection"
     >
       <style>{`
@@ -453,13 +454,13 @@ export default function PoiDetailSection({
           .poi-planner-facts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
         }
         @container poi-detail (min-width: 48rem) {
-          .poi-planner-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+          .poi-planner-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 380px; }
           .poi-planner-gallery > :first-child { grid-column: span 2; grid-row: span 2; aspect-ratio: auto; }
         }
       `}</style>
 
-      {/* 1. Sticky Airbnb-style Action Header */}
-      <header className="px-4 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0 bg-white/95 backdrop-blur-md z-10 border-b border-neutral-200/80">
+      {/* 1. Sticky Apple-style Action Header */}
+      <header className="h-[60px] px-4 sm:px-6 flex items-center justify-between gap-2 shrink-0 bg-white/95 backdrop-blur-md z-10 border-b border-black/[0.06]">
         <AppPillButton
           variant="ghost"
           size="md"
@@ -467,7 +468,7 @@ export default function PoiDetailSection({
           onClick={onClose}
           title="Đóng chi tiết"
           icon={<X className="w-4 h-4" aria-hidden="true" />}
-          className="min-h-[40px] px-2.5"
+          className="h-9 min-h-0 px-3"
         >
           <span className="hidden sm:inline">Đóng</span>
         </AppPillButton>
@@ -479,7 +480,7 @@ export default function PoiDetailSection({
               size="md"
               onClick={onExplain}
               aria-haspopup="dialog"
-              className="min-h-[40px]"
+              className="h-9 min-h-0"
             >
               Vì sao gợi ý?
             </AppPillButton>
@@ -491,7 +492,7 @@ export default function PoiDetailSection({
             onClick={handleShare}
             title={copiedLink ? 'Đã sao chép liên kết!' : 'Chia sẻ'}
             icon={<Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />}
-            className="min-h-[40px] px-3"
+            className="h-9 min-h-0 px-3"
           >
             <span className="hidden sm:inline underline underline-offset-2">
               {copiedLink ? 'Đã chép link' : 'Chia sẻ'}
@@ -516,7 +517,7 @@ export default function PoiDetailSection({
             disabled={!hasDetailCoordinates}
             title={hasDetailCoordinates ? 'Xem vị trí bản đồ' : 'Chưa có tọa độ chính xác'}
             icon={<MapPin className="w-4 h-4" aria-hidden="true" />}
-            className="min-w-[40px] min-h-[40px] px-0"
+            className="w-9 h-9 min-h-0 px-0"
           >
             <span className="sr-only">Xem vị trí bản đồ</span>
           </AppPillButton>
@@ -533,7 +534,7 @@ export default function PoiDetailSection({
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
               )
             }
-            className={`${showAddToTrip ? '' : 'hidden'} min-h-[40px] px-4`}
+            className={`${showAddToTrip ? '' : 'hidden'} h-9 min-h-0 px-4`}
           >
             {isAdded ? 'Đã thêm' : 'Thêm vào chuyến đi'}
           </AppPillButton>
@@ -574,12 +575,12 @@ export default function PoiDetailSection({
               <span className="text-neutral-700">{categoryName}</span>
               {plannerEvidenceMode && poi.detailEvidence?.greenScore && (
                 <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                  Green Score {poi.ecoScore}/100
+                  Điểm xanh {poi.ecoScore}/100
                 </span>
               )}
               {poi.isGreen && (!plannerEvidenceMode || poi.detailEvidence?.greenStatus) && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                  <span>{plannerEvidenceMode ? 'Nhãn xanh theo dữ liệu địa điểm' : 'Địa điểm xanh'}</span>
+                  <span>Địa điểm xanh</span>
                 </span>
               )}
             </div>
@@ -760,10 +761,12 @@ export default function PoiDetailSection({
             </div>
           </div>
 
-          {/* 4. Tabs Navigation (Shared SmoothSegmentedTabs underline system) */}
-          <div className="border-b border-neutral-200 mb-6">
-            <SmoothSegmentedTabs<'overview' | 'menu' | 'guides' | 'location'>
-              variant="underline"
+          {/* 4. Tabs Navigation (Shared AppSegmentedTrack pill system) */}
+          <div className="mb-6 overflow-x-auto no-scrollbar">
+            <AppSegmentedTrack<'overview' | 'menu' | 'guides' | 'location'>
+              variant="elevated"
+              fullWidth={false}
+              size="md"
               ariaLabel="Thông tin chi tiết địa điểm"
               options={detailTabs}
               value={activeTab}
@@ -1111,7 +1114,7 @@ export default function PoiDetailSection({
                       href={poi.website_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs font-semibold hover:bg-neutral-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#F5F5F7] hover:bg-black/[0.08] text-neutral-900 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     >
                       <Globe className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Website chính thức</span>
@@ -1123,7 +1126,7 @@ export default function PoiDetailSection({
                       href={facebookUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs font-semibold hover:bg-neutral-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#F5F5F7] hover:bg-black/[0.08] text-neutral-900 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                     >
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Trang Facebook</span>
@@ -1134,7 +1137,7 @@ export default function PoiDetailSection({
                     href={googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-xl border border-neutral-300 bg-white text-neutral-900 text-xs font-semibold hover:bg-neutral-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[#F5F5F7] hover:bg-black/[0.08] text-neutral-900 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
                     <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Mở trên Google Maps</span>
@@ -1371,7 +1374,7 @@ export default function PoiDetailSection({
               aria-label="Tóm tắt địa điểm và hành động nhanh"
               className="lg:sticky lg:top-6 self-start space-y-4"
             >
-              <div className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-[0_8px_28px_rgba(15,23,42,0.08)] space-y-4">
+              <div className="rounded-[22px] bg-[#F5F5F7]/70 ring-1 ring-black/[0.05] p-5 space-y-4">
                 {/* Green Score + Rating Header */}
                 <div className="flex items-start justify-between gap-3 pb-4 border-b border-neutral-100">
                   <div className="flex items-start gap-2.5 min-w-0">
@@ -1434,56 +1437,7 @@ export default function PoiDetailSection({
                   </div>
                 </dl>
 
-                {/* Primary Actions */}
-                <div className="space-y-2.5 pt-1">
-                  {showAddToTrip && (
-                    <AppPillButton
-                      variant={isAdded ? 'tinted' : 'brand'}
-                      aria-pressed={isAdded}
-                      onClick={handleToggleAddTrip}
-                      icon={
-                        isAdded ? (
-                          <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                        ) : (
-                          <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                        )
-                      }
-                      className="w-full min-h-[44px] px-4 text-sm"
-                    >
-                      {isAdded ? 'Đã thêm vào chuyến đi' : 'Thêm vào chuyến đi'}
-                    </AppPillButton>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <AppPillButton
-                      variant="secondary"
-                      disabled={isFavoritePending}
-                      onClick={() => onToggleFavorite(poi.id, poi)}
-                      icon={
-                        <Heart
-                          className={`w-4 h-4 shrink-0 ${isFavorite ? 'fill-rose-600 text-rose-600' : ''}`}
-                          aria-hidden="true"
-                        />
-                      }
-                      className={`min-h-[44px] w-full ${
-                        isFavorite ? 'border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100 hover:border-rose-300' : ''
-                      }`}
-                    >
-                      {isFavorite ? 'Đã lưu' : 'Lưu địa điểm'}
-                    </AppPillButton>
-
-                    <AppPillButton
-                      variant="secondary"
-                      onClick={handleShare}
-                      icon={<Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                      className="min-h-[44px] w-full"
-                    >
-                      {copiedLink ? 'Đã chép link' : 'Chia sẻ'}
-                    </AppPillButton>
-                  </div>
-                </div>
-
-                {/* Mini-Map Card */}
+                {/* Mini-Map Card (các nút Thêm / Lưu / Chia sẻ đã nằm gọn trên Top Bar) */}
                 <div className="pt-2 border-t border-neutral-100 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-neutral-950 inline-flex items-center gap-1.5">

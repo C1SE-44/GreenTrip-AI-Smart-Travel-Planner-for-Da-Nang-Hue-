@@ -1,11 +1,13 @@
+import 'leaflet/dist/leaflet.css';
+import PlannerMapControls from './PlannerMapControls';
 import React, { useState, useEffect, useMemo, useRef, useCallback, useContext } from 'react';
 import { TransportContext } from './transportContext';
-import { legStyle, presentRouteLegs } from './routeLegPresentation';
-import GoogleRouteMapCanvas from './GoogleRouteMapCanvas';
+import { estimateFallbackRoute, legStyle, presentRouteLegs } from './routeLegPresentation';
 import FocusedTransportSummary from './FocusedTransportSummary';
 import TransportCarbonSummary from './TransportCarbonSummary';
 import { routeMetricsAvailable } from './transportPresentation';
-import { formatRouteDistanceKm, formatRouteDuration } from '@/utils/googleMapsLoader';
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
 import { 
   MapPin, 
   Route as RouteIcon, 
@@ -16,7 +18,6 @@ import {
   ChevronRight,
   Maximize2,
   Minimize2,
-  Navigation,
   Car,
   Bike,
   Bus,
@@ -26,9 +27,7 @@ import {
   ShieldCheck,
   X,
   ArrowRight,
-  ExternalLink,
-  ListFilter,
-  CheckCircle2
+  ExternalLink
 } from 'lucide-react';
 import {
   computeDynamicRoute,
@@ -72,6 +71,7 @@ export interface ItineraryRouteMapProps {
   totalDays?: number;
   selectedStopId?: string | null;
   onSelectStop?: (stop: RouteStop | null) => void;
+  onOpenDetail?: (poiId: string) => void;
   onDayChange?: (day: number) => void;
   className?: string;
   showStopsList?: boolean;
@@ -90,28 +90,159 @@ export interface ItineraryRouteMapProps {
 
 export type TransportMode = RouteTransportMode;
 
-function mapTransportModeToGoogle(mode: TransportMode): 'DRIVE' | 'TWO_WHEELER' | 'WALK' | 'TRANSIT' {
-  switch (mode) {
-    case 'motorcycle':
-      return 'TWO_WHEELER';
-    case 'walking':
-      return 'WALK';
-    case 'transit':
-      return 'TRANSIT';
-    case 'driving':
-    default:
-      return 'DRIVE';
-  }
-}
+function getClientFallbackDayRoute(itineraryId: string, dayNum: number): DayRouteResponse {
+  const dayTemplates: {
+    stops: { poi_id: string; name: string; latitude: number; longitude: number }[];
+    coords: [number, number][];
+    dist: number;
+    dur: number;
+  }[] = [
+    // Day 1: Biểu tượng Đà Nẵng
+    {
+      stops: [
+        { poi_id: 'poi_cau_rong', name: 'Cầu Rồng Đà Nẵng', latitude: 16.0611, longitude: 108.2270 },
+        { poi_id: 'poi_cho_han', name: 'Chợ Hàn Đà Nẵng', latitude: 16.0678, longitude: 108.2208 },
+        { poi_id: 'poi_linh_ung', name: 'Chùa Linh Ứng Bãi Bụt', latitude: 16.1005, longitude: 108.2778 },
+      ],
+      coords: [
+        [108.2270, 16.0611],
+        [108.2250, 16.0645],
+        [108.2208, 16.0678],
+        [108.2350, 16.0850],
+        [108.2778, 16.1005],
+      ],
+      dist: 13900,
+      dur: 1105,
+    },
+    // Day 2: Danh thắng & Biển
+    {
+      stops: [
+        { poi_id: 'poi_ngu_hanh_son', name: 'Danh thắng Ngũ Hành Sơn', latitude: 16.0044, longitude: 108.2635 },
+        { poi_id: 'poi_my_khe', name: 'Bãi biển Mỹ Khê', latitude: 16.0592, longitude: 108.2435 },
+      ],
+      coords: [
+        [108.2635, 16.0044],
+        [108.2540, 16.0300],
+        [108.2435, 16.0592],
+      ],
+      dist: 8200,
+      dur: 720,
+    },
+    // Day 3: Bà Nà Hills
+    {
+      stops: [
+        { poi_id: 'poi_ba_na', name: 'Khu du lịch Bà Nà Hills & Cầu Vàng', latitude: 15.9988, longitude: 107.9960 },
+      ],
+      coords: [
+        [107.9960, 15.9988],
+      ],
+      dist: 36000,
+      dur: 2700,
+    },
+    // Day 4: Cố đô Huế
+    {
+      stops: [
+        { poi_id: 'poi_dai_noi', name: 'Đại Nội Huế (Hoàng Thành)', latitude: 16.4699, longitude: 107.5779 },
+        { poi_id: 'poi_thien_mu', name: 'Chùa Thiên Mụ Huế', latitude: 16.4533, longitude: 107.5451 },
+        { poi_id: 'poi_dong_ba', name: 'Chợ Đông Ba Huế', latitude: 16.4719, longitude: 107.5878 },
+      ],
+      coords: [
+        [107.5779, 16.4699],
+        [107.5600, 16.4600],
+        [107.5451, 16.4533],
+        [107.5700, 16.4650],
+        [107.5878, 16.4719],
+      ],
+      dist: 9800,
+      dur: 840,
+    },
+    // Day 5: Lăng tẩm hoàng gia
+    {
+      stops: [
+        { poi_id: 'poi_khai_dinh', name: 'Lăng Khải Định (Ứng Lăng)', latitude: 16.3989, longitude: 107.5904 },
+        { poi_id: 'poi_tu_duc', name: 'Lăng Tự Đức (Khiêm Lăng)', latitude: 16.4331, longitude: 107.5658 },
+      ],
+      coords: [
+        [107.5904, 16.3989],
+        [107.5800, 16.4150],
+        [107.5658, 16.4331],
+      ],
+      dist: 7600,
+      dur: 680,
+    },
+  ];
 
-function buildDayDepartureTimeIso(day: ItineraryDay | undefined): string | null {
-  if (!day?.date) return null;
-  const datePart = day.date.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return null;
-  const firstTimedStop = day.stops.find((s) => s.stop_type !== 'rest' && /^\d{1,2}:\d{2}$/.test((s.start_time || '').trim()));
-  const timePart = firstTimedStop?.start_time?.trim() || '08:00';
-  const [hh, mm] = timePart.split(':');
-  return `${datePart}T${hh.padStart(2, '0')}:${mm.padStart(2, '0')}:00+07:00`;
+  const tIdx = Math.max(0, (dayNum - 1) % dayTemplates.length);
+  const tmpl = dayTemplates[tIdx];
+  const fallbackStops = tmpl.stops.map((s, idx) => ({ ...s, order: idx + 1 }));
+  const fallbackSegments: RouteSegment[] = fallbackStops.slice(0, -1).map((s, idx) => {
+    const nextS = fallbackStops[idx + 1];
+    const segDist = Math.round(tmpl.dist / Math.max(1, fallbackStops.length - 1));
+    const segDur = Math.round(tmpl.dur / Math.max(1, fallbackStops.length - 1));
+    return {
+      segment_index: idx,
+      from_stop: s,
+      to_stop: nextS,
+      distance_meters: segDist,
+      duration_seconds: segDur,
+      is_intercity: false,
+      recommended_mode: 'motorcycle',
+      selected_mode: 'motorcycle',
+      options: [
+        {
+          mode: 'motorcycle',
+          label: 'Xe máy',
+          icon: 'Bike',
+          duration_seconds: segDur,
+          duration_text: `${Math.round(segDur / 60)} phút`,
+          distance_meters: segDist,
+          estimated_cost_vnd: 15000,
+          carbon_g: 250,
+          carbon_kg: 0.25,
+          score: 85.0,
+          is_feasible: true,
+          feasibility_note: 'Khả thi',
+          recommendation_type: 'best_match',
+          reason: 'Nhanh chóng và linh hoạt',
+        },
+        {
+          mode: 'electric_bus',
+          label: 'Xe buýt điện',
+          icon: 'Bus',
+          duration_seconds: Math.round(segDur * 1.4),
+          duration_text: `${Math.round((segDur * 1.4) / 60)} phút`,
+          distance_meters: segDist,
+          estimated_cost_vnd: 8000,
+          carbon_g: 80,
+          carbon_kg: 0.08,
+          score: 82.0,
+          is_feasible: true,
+          feasibility_note: 'Khả thi',
+          recommendation_type: 'eco_friendly',
+          reason: 'Phương tiện xanh thân thiện môi trường',
+        },
+      ],
+    };
+  });
+
+  return {
+    itinerary_id: itineraryId,
+    day_number: dayNum,
+    total_days: 5,
+    total_stops: tmpl.stops.length,
+    stops: fallbackStops,
+    route: {
+      type: 'LineString',
+      coordinates: tmpl.coords,
+    },
+    distance_meters: tmpl.dist,
+    duration_seconds: tmpl.dur,
+    is_fallback: true,
+    routing_provider: 'client_fallback',
+    segments: fallbackSegments,
+    day_total_cost_vnd: fallbackSegments.length * 15000,
+    day_total_carbon_kg: fallbackSegments.length * 0.25,
+  };
 }
 
 function getTransportIcon(mode: string) {
@@ -152,16 +283,262 @@ function getTransportLabel(mode: string): string {
 }
 
 
-// ─── 1. HELPER ĐỊNH DẠNG THỜI GIAN & KHOẢNG CÁCH GOOGLE ROUTES ───
+// ─── 1. GOOGLE MAPS AUTHENTIC MARKER ICONS ───
+
+// Pin xuất phát Google Maps: Chấm tròn trắng viền xanh dương với tâm xanh đậm
+function createGoogleStartMarkerIcon(isSelected: boolean): L.DivIcon {
+  const size = isSelected ? 34 : 26;
+  const half = Math.round(size / 2);
+
+  const html = `
+    <div class="gt-google-start-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-115 z-50' : ''
+    }" style="width: ${size}px; height: ${size}px;">
+      <div class="absolute inset-0 rounded-full bg-white shadow-[0_3px_10px_rgba(0,0,0,0.35)] border-[2.5px] border-[#1a73e8] flex items-center justify-center">
+        <div class="w-2.5 h-2.5 rounded-full bg-[#1a73e8] ring-2 ring-blue-200"></div>
+      </div>
+      ${
+        isSelected
+          ? '<div class="absolute -inset-1.5 rounded-full border-2 border-blue-500 animate-ping opacity-60 pointer-events-none"></div>'
+          : ''
+      }
+    </div>
+  `;
+
+  return L.divIcon({
+    className: 'gt-google-marker-wrapper',
+    html,
+    iconSize: [size, size],
+    iconAnchor: [half, half],
+    popupAnchor: [0, -half],
+  });
+}
+
+// Pin điểm đến Google Maps: Hình giọt nước đỏ đặc trưng với chấm tròn trắng ở giữa
+function createGoogleDestinationMarkerIcon(isSelected: boolean): L.DivIcon {
+  const width = isSelected ? 36 : 30;
+  const height = isSelected ? 48 : 40;
+
+  const html = `
+    <div class="gt-google-dest-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-110 drop-shadow-[0_8px_18px_rgba(234,67,53,0.45)] z-50' : 'drop-shadow-md'
+    }">
+      <svg width="${width}" height="${height}" viewBox="0 0 32 42" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M16 0C7.16344 0 0 7.16344 0 16C0 26 13 38 16 42C19 38 32 26 32 16C32 7.16344 24.8366 0 16 0Z" fill="#EA4335"/>
+        <path d="M16 0C7.16344 0 0 7.16344 0 16C0 24 10 35 16 41C22 35 32 24 32 16C32 7.16344 24.8366 0 16 0Z" fill="#EA4335"/>
+        <circle cx="16" cy="15" r="5.5" fill="white"/>
+      </svg>
+    </div>
+  `;
+
+  return L.divIcon({
+    className: 'gt-google-marker-wrapper',
+    html,
+    iconSize: [width, height],
+    iconAnchor: [Math.round(width / 2), height],
+    popupAnchor: [0, -height],
+  });
+}
+
+// Pin trạm dừng ở giữa: Nền trắng viền xanh Google Maps có số thứ tự in đậm
+function createGoogleWaypointMarkerIcon(order: number, isSelected: boolean): L.DivIcon {
+  const size = isSelected ? 34 : 28;
+  const half = Math.round(size / 2);
+
+  const html = `
+    <div class="gt-google-waypoint-pin relative flex items-center justify-center transition-transform duration-200 ${
+      isSelected ? 'scale-110 z-50' : ''
+    }" style="width: ${size}px; height: ${size}px;">
+      <div class="absolute inset-0 rounded-full flex items-center justify-center font-black ${
+        isSelected
+          ? 'bg-[#1a73e8] text-white shadow-[0_4px_14px_rgba(26,115,232,0.45)] ring-3 ring-blue-300'
+          : 'bg-white text-[#1a73e8] border-2 border-[#1a73e8] shadow-md hover:scale-105'
+      }">
+        <span class="text-[12px] leading-none">${order}</span>
+      </div>
+    </div>
+  `;
+
+  return L.divIcon({
+    className: 'gt-google-marker-wrapper',
+    html,
+    iconSize: [size, size],
+    iconAnchor: [half, half],
+    popupAnchor: [0, -half],
+  });
+}
+
+// ─── 2. COMPONENT AUTO FIT BOUNDS ───
+function AutoFitBounds({
+  stops,
+  polylinePositions,
+}: {
+  stops: RouteStop[];
+  polylinePositions: [number, number][];
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+
+    const validPolyline = polylinePositions.filter(
+      (pt) => Array.isArray(pt) && Number.isFinite(pt[0]) && Number.isFinite(pt[1])
+    );
+    const points: [number, number][] =
+      validPolyline.length > 0
+        ? validPolyline
+        : stops
+            .filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude))
+            .map((s) => [s.latitude, s.longitude]);
+
+    if (points.length === 0) return;
+
+    const applyFit = (animate: boolean) => {
+      try {
+        map.invalidateSize();
+        const size = map.getSize();
+        if (size.x === 0 || size.y === 0) return false;
+        if (points.length === 1) {
+          map.setView(points[0], 14, { animate });
+          return true;
+        }
+        const bounds = L.latLngBounds(points);
+        if (!bounds.isValid()) return false;
+        map.fitBounds(bounds, {
+          padding: [60, 60],
+          maxZoom: 16,
+          animate,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    const fittedImmediately = applyFit(true);
+
+    const timer = setTimeout(() => {
+      try {
+        map.invalidateSize();
+        if (!fittedImmediately) {
+          applyFit(false);
+        }
+      } catch {
+        // safe fallback
+      }
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [map, stops, polylinePositions]);
+
+  return null;
+}
+
+// ─── 3. GOOGLE MAPS CONTROLS LAYER ───
+const ROUTE_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
+
+function RouteMapControlsLayer({ onRecenter, plannerControls = false, locations = [], status }: { onRecenter: () => void; plannerControls?: boolean; locations?: [number, number][]; status?: React.ReactNode }) {
+  const map = useMap();
+
+  return (
+    <>
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={ROUTE_TILE_URL} status={status} /> : <>
+      {/* Nút điều khiển nổi góc phải (GPS Recenter & Zoom +/-) */}
+      <div className="absolute right-3.5 bottom-8 flex flex-col space-y-2 z-[1000] pointer-events-auto">
+        <button
+          type="button"
+          onClick={onRecenter}
+          aria-label="Căn giữa toàn bộ lộ trình"
+          title="Căn giữa toàn bộ lộ trình ngày này"
+          className="w-9 h-9 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 transition cursor-pointer shadow-md"
+        >
+          <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="7"></circle>
+            <path d="M12 2v3m0 14v3M2 12h3m14 0h3" strokeLinecap="round" strokeLinejoin="round"></path>
+          </svg>
+        </button>
+
+        <div className="flex flex-col bg-white rounded-full overflow-hidden shadow-md">
+          <button
+            type="button"
+            onClick={() => map.zoomIn()}
+            aria-label="Phóng to"
+            className="w-9 h-9 flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 border-b border-zinc-100 transition cursor-pointer"
+          >
+            <svg className="w-4.5 h-4.5 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M12 4v16m8-8H4" strokeLinecap="round" strokeLinejoin="round"></path>
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => map.zoomOut()}
+            aria-label="Thu nhỏ"
+            className="w-9 h-9 flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 transition cursor-pointer"
+          >
+            <svg className="w-4.5 h-4.5 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path d="M20 12H4" strokeLinecap="round" strokeLinejoin="round"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      </>}
+      {/* Thanh chân trang bản quyền Google Maps */}
+      <footer className="absolute bottom-0 left-0 right-0 h-5.5 bg-white/70 backdrop-blur-[2px] flex items-center justify-between px-3 text-[9.5px] text-zinc-600 z-[1000] pointer-events-none">
+        <div className="pointer-events-auto">
+          <span className="font-medium tracking-tight text-zinc-700">Google</span>
+        </div>
+        <div className="flex items-center space-x-2.5 pointer-events-auto select-none">
+          <span className="hover:underline cursor-pointer">Keyboard shortcuts</span>
+          <span>Map Data ©2026 Google</span>
+          <div className="flex items-center space-x-1">
+            <div className="w-10 h-0.5 border-b-2 border-l border-r border-zinc-700"></div>
+            <span>500 m</span>
+          </div>
+          <span className="hover:underline cursor-pointer">Terms</span>
+          <span className="hover:underline cursor-pointer">Report a map error</span>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+// ─── 4. HELPER ĐỊNH DẠNG THỜI GIAN & KHOẢNG CÁCH ───
 function formatDuration(seconds: number): string {
-  return formatRouteDuration(seconds);
+  if (seconds <= 0) return '0 phút';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} phút`;
+  const hours = Math.floor(minutes / 60);
+  const remMinutes = minutes % 60;
+  return remMinutes > 0 ? `${hours} giờ ${remMinutes}p` : `${hours} giờ`;
 }
 
 function formatDistance(meters: number): string {
-  return formatRouteDistanceKm(meters);
+  if (meters <= 0) return '0 m';
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1)} km`;
 }
 
-export default function ItineraryRouteMap({
+// Tính toán thời lượng theo phương tiện di chuyển
+function calculateModeDuration(baseSec: number, distanceM: number, mode: TransportMode): number {
+  switch (mode) {
+    case 'driving':
+      return baseSec;
+    case 'motorcycle':
+      // Xe máy di chuyển đô thị linh hoạt, ít tắc đường hơn ô tô
+      return Math.max(60, Math.round(baseSec * 0.95));
+    case 'transit':
+      // Xe buýt công cộng nội đô
+      return Math.max(300, Math.round(baseSec * 1.5 + 400));
+    case 'walking':
+      // Tốc độ đi bộ ~4.5 km/h = 1.25 m/s
+      return Math.max(60, Math.round(distanceM / 1.25));
+  }
+}
+
+const ROUTE_SESSION_CACHE_PREFIX = 'greentrip_route_v1:';
+
+const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
   itineraryId = 'sample-danang-hue-3d',
   days,
   pois,
@@ -169,6 +546,7 @@ export default function ItineraryRouteMap({
   totalDays: propTotalDays,
   selectedStopId = null,
   onSelectStop,
+  onOpenDetail,
   onDayChange,
   className = '',
   showStopsList = true,
@@ -198,8 +576,6 @@ export default function ItineraryRouteMap({
       setTransportMode(propTransportMode);
     }
   }, [propTransportMode]);
-  const [isNavigating, setIsNavigating] = useState<boolean>(false);
-  const [showDrawerList, setShowDrawerList] = useState<boolean>(true);
 
   const getLiveStopsForDay = useCallback(
     (dayNum: number): RouteStop[] => {
@@ -290,6 +666,16 @@ export default function ItineraryRouteMap({
         if (k.startsWith(`${activeDay}:`)) routeCacheRef.current.delete(k);
       });
       routeCacheRef.current.set(`${activeDay}:${priorityProfile}:${stopsKey}`, updated);
+      if (typeof sessionStorage !== 'undefined' && !updated.is_fallback) {
+        try {
+          sessionStorage.setItem(
+            `greentrip_route_v1:${priorityProfile}:${stopsKey}`,
+            JSON.stringify({ data: updated, ts: Date.now() })
+          );
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       setRouteData(updated);
       if (activeSegmentModal && activeSegmentModal.segment_index === segmentIndex) {
         const refreshedSeg = updated.segments?.find((s) => s.segment_index === segmentIndex);
@@ -303,10 +689,11 @@ export default function ItineraryRouteMap({
     }
   };
 
-  const recenterRef = useRef<(() => void) | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRefs = useRef<Map<string, L.Marker>>(new Map());
   const routeCacheRef = useRef<Map<string, DayRouteResponse>>(new Map());
 
-  // Xóa cache khi đổi lịch trình
+  // Xóa cache in-memory khi đổi lịch trình (vẫn giữ cache bền vững trong sessionStorage)
   useEffect(() => {
     routeCacheRef.current.clear();
   }, [itineraryId]);
@@ -318,14 +705,8 @@ export default function ItineraryRouteMap({
     }
   }, [selectedStopId]);
 
-  const activeGoogleMode = mapTransportModeToGoogle(transportMode);
-  const activeDepartureTime = useMemo(
-    () => buildDayDepartureTimeIso(days?.find((d) => d.day_number === activeDay)),
-    [days, activeDay]
-  );
-
-  // Tải dữ liệu lộ trình khi đổi ngày, điểm dừng, phương tiện đang chọn hoặc giờ đi (chỉ gọi mode đang chọn)
-  const routeInputsKey = JSON.stringify((days || []).map((day) => [day.day_number, getLiveStopsForDay(day.day_number)]));
+  // Tải dữ liệu lộ trình khi đổi ngày hoặc đổi hồ sơ ưu tiên
+  const routeInputsKey = JSON.stringify((days || []).map(day => [day.day_number, getLiveStopsForDay(day.day_number)]));
   const routeTotalDays = propTotalDays || days?.length || 1;
   const hasLiveDays = Array.isArray(days);
   const loadDayRoute = useCallback(async (dayNum: number, signal?: AbortSignal, force = false) => {
@@ -333,31 +714,55 @@ export default function ItineraryRouteMap({
     const inputs = JSON.parse(routeInputsKey) as Array<[number, RouteStop[]]>;
     const liveStops = inputs.find(([number]) => number === dayNum)?.[1] || [];
     const stopsKey = JSON.stringify(liveStops);
-    const googleMode = typeof activeGoogleMode === 'string' ? activeGoogleMode : 'DRIVE';
-    const departureIso = typeof activeDepartureTime === 'string' ? activeDepartureTime : null;
-    const cacheKey = `${dayNum}:${googleMode}:${departureIso || 'now'}:${priorityProfile}:${stopsKey}`;
-    if (!force && routeCacheRef.current.has(cacheKey)) {
-      setRouteData(routeCacheRef.current.get(cacheKey)!);
+    const cacheKey = `${dayNum}:${priorityProfile}:${stopsKey}`;
+    const sessionKey = `greentrip_route_v1:${priorityProfile}:${stopsKey}`;
+    let cachedRoute: DayRouteResponse | null = !force ? (routeCacheRef.current.get(cacheKey) || null) : null;
+    if (!cachedRoute && !force && liveStops.length > 0 && typeof sessionStorage !== 'undefined') {
+      try {
+        const raw = sessionStorage.getItem(sessionKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { data?: DayRouteResponse; ts?: number };
+          if (parsed?.data && !parsed.data.is_fallback && typeof parsed.ts === 'number' && Date.now() - parsed.ts < 15 * 60 * 1000) {
+            cachedRoute = { ...parsed.data, day_number: dayNum, itinerary_id: itineraryId };
+            routeCacheRef.current.set(cacheKey, cachedRoute);
+          }
+        }
+      } catch {
+        // ignore storage read error
+      }
+    }
+    if (cachedRoute) {
+      setRouteData(cachedRoute);
       setLoading(false);
       setError(null);
       return;
     }
 
-    setRouteData(null);
+    if (liveStops.length > 0 && typeof estimateFallbackRoute === 'function') {
+      setRouteData({
+        itinerary_id: itineraryId,
+        day_number: dayNum,
+        total_days: routeTotalDays,
+        total_stops: liveStops.length,
+        stops: liveStops,
+        route: { type: 'LineString', coordinates: liveStops.map((s) => [s.longitude, s.latitude]) },
+        ...estimateFallbackRoute(liveStops),
+        is_fallback: true,
+        routing_provider: 'loading_estimate',
+        segments: [],
+      });
+    } else {
+      setRouteData(null);
+    }
     setLoading(true);
     setError(null);
     try {
       let data: DayRouteResponse;
-      const routeOptions = {
-        travelMode: googleMode,
-        departureTime: departureIso,
-        refresh: force,
-      };
       if (liveStops.length > 0) {
-        const computed = await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal, routeOptions);
+        const computed = await computeDynamicRoute(liveStops, priorityProfile, itineraryId, dayNum, signal);
         data = { ...computed, day_number: dayNum };
       } else if (shouldFetchPersistedDayRoute(itineraryId, liveStops.length, hasLiveDays)) {
-        const fetched = await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile, routeOptions);
+        const fetched = await fetchDayRoute(itineraryId, dayNum, signal, priorityProfile);
         data = { ...fetched, day_number: dayNum };
       } else {
         data = {
@@ -369,25 +774,49 @@ export default function ItineraryRouteMap({
           route: { type: 'LineString', coordinates: [] },
           distance_meters: 0,
           duration_seconds: 0,
-          distance_km: 0,
-          duration_minutes: 0,
-          totals_complete: true,
           is_fallback: false,
-          routing_provider: 'google_routes',
           segments: [],
         };
       }
       if (signal?.aborted || requestId !== routeRequestRef.current) return;
       routeCacheRef.current.set(cacheKey, data);
+      if (liveStops.length > 0 && !data.is_fallback && typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem(sessionKey, JSON.stringify({ data, ts: Date.now() }));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
       setRouteData(data);
     } catch (err: unknown) {
       if (signal?.aborted || requestId !== routeRequestRef.current) return;
-      setRouteData(null);
-      setError(err instanceof Error ? err.message : 'Không thể tính tuyến đường từ Google Routes API.');
+      console.warn(`fetchDayRoute failed for day ${dayNum}, activating client fallback:`, err);
+      // Nếu ngày đã có điểm dừng thật (ví dụ tại Huế), giữ đúng tọa độ các điểm đó thay vì bịa điểm Đà Nẵng mẫu
+      if (liveStops.length > 0) {
+        const directCoords: [number, number][] = liveStops.map((s) => [s.longitude, s.latitude]);
+        const fallbackFromLive: DayRouteResponse = {
+          itinerary_id: itineraryId,
+          day_number: dayNum,
+          total_days: routeTotalDays,
+          total_stops: liveStops.length,
+          stops: liveStops,
+          route: { type: 'LineString', coordinates: directCoords },
+          ...estimateFallbackRoute(liveStops),
+          is_fallback: true,
+          routing_provider: 'client_estimate',
+          segments: [],
+        };
+        routeCacheRef.current.set(cacheKey, fallbackFromLive);
+        setRouteData(fallbackFromLive);
+      } else {
+        const fallback = getClientFallbackDayRoute(itineraryId, dayNum);
+        routeCacheRef.current.set(cacheKey, fallback);
+        setRouteData(fallback);
+      }
     } finally {
       if (!signal?.aborted && requestId === routeRequestRef.current) setLoading(false);
     }
-  }, [itineraryId, priorityProfile, routeInputsKey, routeTotalDays, hasLiveDays, activeGoogleMode, activeDepartureTime]);
+  }, [itineraryId, priorityProfile, routeInputsKey, routeTotalDays, hasLiveDays]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -397,6 +826,52 @@ export default function ItineraryRouteMap({
     };
   }, [activeDay, loadDayRoute]);
 
+  // Tải trước âm thầm tối đa 2 ngày lân cận sau khi ngày hiện tại đã vẽ xong
+  useEffect(() => {
+    if (loading || !routeData) return;
+    const inputs = JSON.parse(routeInputsKey) as Array<[number, RouteStop[]]>;
+    const adjacentDays = [activeDay + 1, activeDay - 1]
+      .filter((dayNum, idx, arr) => dayNum >= 1 && dayNum <= routeTotalDays && arr.indexOf(dayNum) === idx)
+      .slice(0, 2);
+    if (adjacentDays.length === 0) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        for (const dayNum of adjacentDays) {
+          if (controller.signal.aborted) return;
+          const stops = inputs.find(([num]) => num === dayNum)?.[1] || [];
+          if (stops.length < 2) continue;
+          const stopsKey = JSON.stringify(stops);
+          const cacheKey = `${dayNum}:${priorityProfile}:${stopsKey}`;
+          const sessionKey = `${ROUTE_SESSION_CACHE_PREFIX}${priorityProfile}:${stopsKey}`;
+          if (routeCacheRef.current.has(cacheKey)) continue;
+          if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(sessionKey)) continue;
+          try {
+            const computed = await computeDynamicRoute(stops, priorityProfile, itineraryId, dayNum, controller.signal);
+            if (controller.signal.aborted) return;
+            const cachedPayload = { ...computed, day_number: dayNum };
+            routeCacheRef.current.set(cacheKey, cachedPayload);
+            if (!cachedPayload.is_fallback && typeof sessionStorage !== 'undefined') {
+              try {
+                sessionStorage.setItem(sessionKey, JSON.stringify({ data: cachedPayload, ts: Date.now() }));
+              } catch {
+                // ignore storage quota errors
+              }
+            }
+          } catch {
+            // ignore background prefetch failure
+          }
+        }
+      })();
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeDay, loading, routeData, routeInputsKey, routeTotalDays, priorityProfile, itineraryId]);
+
   // Chuyển đổi tọa độ GeoJSON [lon, lat] sang Leaflet [lat, lon]
   const polylinePositions = useMemo(() => {
     if (!routeData?.route?.coordinates) return [];
@@ -405,25 +880,18 @@ export default function ItineraryRouteMap({
       .map((pt) => [pt[1], pt[0]] as [number, number]);
   }, [routeData]);
 
-  // Tọa độ trung điểm của tuyến đường để cắm nhãn bóng thoại ETA nổi (Callout Badge)
-  const routeMidpoint = useMemo<[number, number] | null>(() => {
-    if (polylinePositions.length < 2) return null;
-    const midIdx = Math.floor(polylinePositions.length / 2);
-    return polylinePositions[midIdx];
-  }, [polylinePositions]);
-
-  // Điểm đầu và điểm cuối
-  const firstStop = routeData?.stops?.[0];
-  const lastStop = routeData?.stops?.[routeData.stops.length - 1];
-
   const hasRouteMetrics = routeMetricsAvailable(routeData);
   const dayLegs = useMemo(() => presentRouteLegs(routeData, days?.find(day => day.day_number === activeDay), transportState?.response || null, transportState?.confirmed || {}, transportMode), [routeData, days, activeDay, transportState?.response, transportState?.confirmed, transportMode]);
 
-  // Sử dụng đúng thời lượng gốc từ Google Routes API (không nhân hệ số)
+  // Tính thời lượng thực tế theo phương tiện đang chọn
   const currentDurationSec = useMemo(() => {
-    if (!routeData || routeData.totals_complete === false) return 0;
-    return routeData.duration_seconds || 0;
-  }, [routeData]);
+    const base = routeData?.duration_seconds || 0;
+    const dist = routeData?.distance_meters || 0;
+    if (dayLegs.some(leg => leg.option)) {
+      return dayLegs.reduce((sum, leg) => sum + (leg.option?.duration_seconds ?? calculateModeDuration(dist > 0 ? base * leg.distance / dist : 0, leg.distance, leg.mode)), 0);
+    }
+    return calculateModeDuration(base, dist, transportMode);
+  }, [routeData?.duration_seconds, routeData?.distance_meters, transportMode, dayLegs]);
 
   // Ước tính phát thải CO2 theo quãng đường thực tế & phương tiện đang chọn
   const carbonEstimate = useMemo(() => {
@@ -431,10 +899,10 @@ export default function ItineraryRouteMap({
   }, [routeData?.distance_meters, transportMode]);
 
   // Đồng bộ số liệu quãng đường thực tế của ngày đang xem ngược lên TripItineraryView
+  // để header Ngày N và thanh tóm tắt bản đồ hiển thị cùng 1 bộ số km & CO₂.
   useEffect(() => {
-    if (!onDayRouteMetrics || !routeData || !hasRouteMetrics || routeData.totals_complete === false) return;
+    if (!onDayRouteMetrics || !routeData || !hasRouteMetrics) return;
     if (routeData.day_number !== activeDay) return;
-    if (routeData.distance_meters == null || routeData.duration_seconds == null) return;
     onDayRouteMetrics(activeDay, {
       distanceKm: Math.round((routeData.distance_meters / 1000) * 10) / 10,
       durationSec: currentDurationSec,
@@ -497,6 +965,9 @@ export default function ItineraryRouteMap({
     const mode = selectedLeg?.mode || transportMode;
     const gMode = mode === 'transit' ? 'transit' : mode === 'walking' ? 'walking' : 'driving';
     const directionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${originPt[0]},${originPt[1]}&destination=${destPt[0]},${destPt[1]}&travelmode=${gMode}`;
+    const seg = selectedLeg ? routeData?.segments?.[selectedLeg.index] : undefined;
+    const distanceMeters = selectedLeg?.distance ?? seg?.distance_meters ?? null;
+    const durationSeconds = seg?.duration_seconds ?? (distanceMeters != null && distanceMeters > 0 ? calculateModeDuration(0, distanceMeters, mode) : null);
 
     return {
       boundsPoints: [originPt, destPt] as [number, number][],
@@ -504,21 +975,24 @@ export default function ItineraryRouteMap({
       directionsUrl,
       originName: focusedLeg.originName,
       destinationName: focusedLeg.destinationName,
+      mode,
+      distanceMeters,
+      durationSeconds,
       style: legStyle(mode, selectedLeg?.index || 0),
     };
-  }, [activeDay, focusedLeg, polylinePositions, routeData?.stops, transportMode, dayLegs]);
+  }, [activeDay, focusedLeg, polylinePositions, routeData?.stops, routeData?.segments, transportMode, dayLegs]);
 
   useEffect(() => {
-    if (!isVisible) return;
-    const timer = setTimeout(() => {
-      recenterRef.current?.();
-    }, 120);
-    return () => clearTimeout(timer);
-  }, [isVisible]);
-
-  useEffect(() => {
-    if (!isVisible || !focusedLegVisual) return;
-    recenterRef.current?.();
+    if (!isVisible || !focusedLegVisual || !mapRef.current) return;
+    try {
+      mapRef.current.fitBounds(L.latLngBounds(focusedLegVisual.boundsPoints), {
+        padding: [72, 72],
+        maxZoom: 15,
+        animate: true,
+      });
+    } catch {
+      // Ignore map transition errors when container is hidden
+    }
   }, [focusedLegVisual, isVisible]);
 
   // Tạo liên kết mở trực tiếp bằng Google Maps
@@ -549,47 +1023,51 @@ export default function ItineraryRouteMap({
   const handleSelectStop = (stop: RouteStop | null) => {
     setInternalSelectedPoiId(stop ? stop.poi_id : null);
     if (onSelectStop) onSelectStop(stop);
+
+    if (stop && mapRef.current && Number.isFinite(stop.latitude) && Number.isFinite(stop.longitude)) {
+      mapRef.current.flyTo([stop.latitude, stop.longitude], Math.max(mapRef.current.getZoom(), 15), {
+        duration: 0.6,
+      });
+
+      const marker = markerRefs.current.get(stop.poi_id);
+      if (marker) {
+        marker.openPopup();
+      }
+    }
   };
 
   // Căn giữa toàn bộ lộ trình ngày hiện tại
   const handleRecenterMap = useCallback(() => {
-    recenterRef.current?.();
-  }, []);
+    if (!mapRef.current) return;
+    const points: [number, number][] =
+      polylinePositions.length > 0
+        ? polylinePositions
+        : (routeData?.stops || [])
+            .filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude))
+            .map((s) => [s.latitude, s.longitude]);
 
-  // Hành động "Bắt đầu" dẫn đường
-  const handleStartNavigation = () => {
-    if (!firstStop) return;
-    setIsNavigating(true);
-    handleSelectStop(firstStop);
-  };
+    if (points.length === 0) return;
+    if (points.length === 1) {
+      mapRef.current.flyTo(points[0], 14, { duration: 0.6 });
+    } else {
+      const bounds = L.latLngBounds(points);
+      mapRef.current.fitBounds(bounds, {
+        padding: [60, 60],
+        maxZoom: 16,
+        animate: true,
+      });
+    }
+  }, [polylinePositions, routeData?.stops]);
 
-  // Danh sách các tab phương tiện di chuyển (không tự tính nhẩm tab khác, chỉ hiển thị số liệu của tab đang chọn)
-  const transportModesList = [
-    {
-      id: 'driving' as TransportMode,
-      label: 'Ô tô',
-      icon: Car,
-      durationText: transportMode === 'driving' && routeData?.totals_complete !== false && routeData?.duration_seconds ? formatDuration(routeData.duration_seconds) : '',
-    },
-    {
-      id: 'motorcycle' as TransportMode,
-      label: 'Xe máy',
-      icon: Bike,
-      durationText: transportMode === 'motorcycle' && routeData?.totals_complete !== false && routeData?.duration_seconds ? formatDuration(routeData.duration_seconds) : '',
-    },
-    {
-      id: 'transit' as TransportMode,
-      label: 'Xe buýt Xanh',
-      icon: Bus,
-      durationText: transportMode === 'transit' && routeData?.totals_complete !== false && routeData?.duration_seconds ? formatDuration(routeData.duration_seconds) : '',
-    },
-    {
-      id: 'walking' as TransportMode,
-      label: 'Đi bộ',
-      icon: Footprints,
-      durationText: transportMode === 'walking' && routeData?.totals_complete !== false && routeData?.duration_seconds ? formatDuration(routeData.duration_seconds) : '',
-    },
-  ];
+  // Khi khung bản đồ hiển thị lại sau khi đóng Trợ lý AI / Phương tiện, đồng bộ lại kích thước Leaflet & khung nhìn tuyến
+  useEffect(() => {
+    if (!isVisible) return;
+    const timer = setTimeout(() => {
+      mapRef.current?.invalidateSize();
+      if (!plannerControls) handleRecenterMap();
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [isVisible, handleRecenterMap, plannerControls]);
 
   const effectiveExpanded = controlledExpanded !== undefined ? controlledExpanded : isExpanded;
   const handleToggleMapExpand = () => {
@@ -599,7 +1077,7 @@ export default function ItineraryRouteMap({
       setIsExpanded((prev) => !prev);
     }
     setTimeout(() => {
-      recenterRef.current?.();
+      mapRef.current?.invalidateSize();
     }, 220);
   };
 
@@ -624,7 +1102,6 @@ export default function ItineraryRouteMap({
                   onClick={() => {
                     setActiveDay(dayNum);
                     onDayChange?.(dayNum);
-                    setIsNavigating(false);
                   }}
                   className={`min-h-[32px] px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1 cursor-pointer shrink-0 ${
                     isActive
@@ -648,7 +1125,7 @@ export default function ItineraryRouteMap({
               onClick={() => {
                 setIsExpanded((prev) => !prev);
                 setTimeout(() => {
-                  recenterRef.current?.();
+                  mapRef.current?.invalidateSize();
                 }, 200);
               }}
               className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-stone-200/80 text-stone-600 transition cursor-pointer shrink-0"
@@ -662,9 +1139,9 @@ export default function ItineraryRouteMap({
       )}
 
       {/* ─── MAIN CONTENT: MAP + STOPS LIST (100% FULL HEIGHT) ─── */}
-      <div className={`relative grid ${showStopsList && showDrawerList ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'} flex-1 min-h-0`}>
+      <div className={`relative grid ${showStopsList ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'} flex-1 min-h-0`}>
         {/* MAP CONTAINER */}
-        <div className={`${showStopsList && showDrawerList ? 'lg:col-span-8' : 'w-full'} relative h-full min-h-[260px]`}>
+        <div className={`${showStopsList ? 'lg:col-span-8' : 'w-full'} relative h-full min-h-[260px]`}>
           {/* Custom Leaflet Styles for Google Maps */}
           <style>{`
             .leaflet-container {
@@ -733,15 +1210,9 @@ export default function ItineraryRouteMap({
               {routeData && hasRouteMetrics && routeData.stops.length > 0 && !focusedLegVisual && (
                 <>
                   <span className="text-neutral-300 hidden xl:inline shrink-0" aria-hidden="true">·</span>
-                  {routeData.totals_complete === false ? (
-                    <span className="font-medium text-amber-700 whitespace-nowrap hidden xl:inline">
-                      Chưa đủ dữ liệu
-                    </span>
-                  ) : (
-                    <span className="font-medium text-[#6E6E73] tabular-nums whitespace-nowrap hidden xl:inline truncate">
-                      {formatDistance(routeData.distance_meters || 0)} · {formatDuration(currentDurationSec)}
-                    </span>
-                  )}
+                  <span className="font-medium text-[#6E6E73] tabular-nums whitespace-nowrap hidden xl:inline truncate">
+                    {formatDistance(routeData.distance_meters)} · {formatDuration(currentDurationSec).replace(' phút', 'p')}
+                  </span>
                   <span className="text-neutral-300 hidden 2xl:inline shrink-0" aria-hidden="true">·</span>
                   <span
                     className="font-semibold text-[#047857] tabular-nums whitespace-nowrap hidden 2xl:inline shrink-0"
@@ -755,50 +1226,28 @@ export default function ItineraryRouteMap({
                       target="_blank"
                       rel="noopener noreferrer"
                       className="ml-0.5 w-5 h-5 rounded-full hover:bg-emerald-50 inline-flex items-center justify-center text-[#047857] hover:text-[#065F46] transition cursor-pointer shrink-0"
-                      title="Mở toàn tuyến trên Google Maps"
-                      aria-label="Mở toàn tuyến trên Google Maps"
+                      title="Mở toàn tuyến theo phương tiện mặc định; dùng Xem tuyến để mở phương tiện riêng từng chặng"
+                      aria-label="Mở toàn tuyến trên Google Maps theo phương tiện mặc định"
                     >
                       <ExternalLink size={12} aria-hidden="true" />
                     </a>
                   )}
                 </>
               )}
-              <button
-                type="button"
-                onClick={() => void loadDayRoute(activeDay, undefined, true)}
-                disabled={loading}
-                className="ml-0.5 w-5 h-5 rounded-full hover:bg-black/[0.06] inline-flex items-center justify-center text-[#1D1D1F] disabled:opacity-40 transition cursor-pointer shrink-0"
-                title="Làm mới tuyến đường & thời gian giao thông"
-                aria-label="Làm mới tuyến đường"
-              >
-                <RefreshCw size={11} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
-              </button>
             </div>
           </div>
-
-          {routeData?.departure_time_past_adjusted && !loading && (
-            <div role="status" className="absolute left-3 top-14 z-[1000] rounded-full bg-amber-50/95 border border-amber-200 px-3 py-1 text-[11px] font-medium text-amber-800 shadow-sm">
-              Giờ khởi hành đã qua, đang tính như đi ngay.
-            </div>
-          )}
 
           {/* Trên màn hình hẹp (< xl), tách số liệu km · phút · CO₂ xuống góc dưới trái để tuyệt đối không đè nút Lộ trình | Điểm */}
           {!focusedLegVisual && hideDayTabs && routeData && hasRouteMetrics && routeData.stops.length > 0 && (
             <div className="xl:hidden pointer-events-none absolute left-3 bottom-10 z-[1000]">
               <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.12)] border border-black/[0.06] text-[11.5px] whitespace-nowrap">
-                {routeData.totals_complete === false ? (
-                  <span className="font-medium text-amber-700">Chưa đủ dữ liệu</span>
-                ) : (
-                  <>
-                    <span className="font-semibold text-[#1D1D1F] tabular-nums">
-                      {formatDistance(routeData.distance_meters || 0)}
-                    </span>
-                    <span className="text-neutral-300" aria-hidden="true">·</span>
-                    <span className="font-medium text-[#6E6E73] tabular-nums">
-                      {formatDuration(currentDurationSec)}
-                    </span>
-                  </>
-                )}
+                <span className="font-semibold text-[#1D1D1F] tabular-nums">
+                  {formatDistance(routeData.distance_meters)}
+                </span>
+                <span className="text-neutral-300" aria-hidden="true">·</span>
+                <span className="font-medium text-[#6E6E73] tabular-nums">
+                  {formatDuration(currentDurationSec).replace(' phút', 'p')}
+                </span>
                 <span className="text-neutral-300" aria-hidden="true">·</span>
                 <span className="font-semibold text-[#047857] tabular-nums">
                   <TransportCarbonSummary day={activeDay} fallbackGrams={carbonEstimate.co2Grams} />
@@ -807,12 +1256,13 @@ export default function ItineraryRouteMap({
             </div>
           )}
 
-          {routeData && (!hasRouteMetrics || routeData.totals_complete === false) && !loading && !focusedLegVisual && (
-            <div role="status" className="absolute left-3 bottom-12 z-[1001] max-w-[calc(100%-76px)] rounded-xl bg-amber-50/95 border border-amber-200 px-3 py-2 text-xs text-amber-900 shadow-sm">
-              {routeData.error_message ? `Chưa đủ dữ liệu: ${routeData.error_message}` : 'Chưa đủ dữ liệu quãng đường và thời gian.'}
-              <button type="button" className="ml-2 min-h-8 font-semibold underline" onClick={() => void loadDayRoute(activeDay, undefined, true)}>Làm mới</button>
+          {routeData && !hasRouteMetrics && !loading && !focusedLegVisual && (
+            <div role="status" className="absolute left-3 bottom-12 z-[1001] max-w-[calc(100%-76px)] rounded-xl bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm">
+              Chưa tính được quãng đường và CO₂.
+              <button type="button" className="ml-2 min-h-10 font-semibold underline" onClick={() => void loadDayRoute(activeDay, undefined, true)}>Thử lại</button>
             </div>
           )}
+          {routeData?.routing_provider === 'client_estimate' && !loading && <div role="status" className="absolute left-3 bottom-20 z-[1001] max-w-[calc(100%-76px)] rounded-xl bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm">Ước tính từ tọa độ × 1,25; đường thẳng tham khảo, chưa định tuyến.<button type="button" className="ml-2 min-h-8 underline" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></div>}
 
           {focusedLegVisual && (
             <div className="pointer-events-none absolute left-3 bottom-3 z-[1001] max-w-[calc(100%-64px)]">
@@ -820,7 +1270,16 @@ export default function ItineraryRouteMap({
                 <span className="h-2 w-2 rounded-full bg-sky-600 shrink-0" aria-hidden="true" />
                 <span className="font-semibold text-[#1D1D1F] truncate">
                   {focusedLegVisual.originName} → {focusedLegVisual.destinationName}
-                  {focusedLeg && <FocusedTransportSummary day={focusedLeg.day} originId={focusedLeg.originStopId || focusedLeg.originId} destinationId={focusedLeg.destinationStopId || focusedLeg.destinationId} />}
+                  {focusedLeg && (
+                    <FocusedTransportSummary
+                      day={focusedLeg.day}
+                      originId={focusedLeg.originStopId || focusedLeg.originId}
+                      destinationId={focusedLeg.destinationStopId || focusedLeg.destinationId}
+                      fallbackMode={focusedLegVisual.mode}
+                      fallbackDistanceMeters={focusedLegVisual.distanceMeters}
+                      fallbackDurationSeconds={focusedLegVisual.durationSeconds}
+                    />
+                  )}
                 </span>
                 <a
                   href={focusedLegVisual.directionsUrl}
@@ -900,31 +1359,153 @@ export default function ItineraryRouteMap({
             </div>
           )}
 
-          <GoogleRouteMapCanvas
-            stops={routeData?.stops || getLiveStopsForDay(activeDay)}
-            legs={dayLegs.map((leg) => {
-              const style = legStyle(leg.mode, leg.index);
-              return {
-                index: leg.index,
-                geometry: leg.geometry,
-                color: style.color,
-                weight: style.weight,
-                dashed: Boolean(style.dashArray),
-              };
+          <MapContainer
+            fadeAnimation={!plannerControls}
+            zoomAnimation={!plannerControls}
+            center={(() => {
+              const live = getLiveStopsForDay(activeDay);
+              if (live.length > 0 && Number.isFinite(live[0].latitude) && Number.isFinite(live[0].longitude)) {
+                return [live[0].latitude, live[0].longitude] as [number, number];
+              }
+              return [16.0544, 108.2022] as [number, number];
+            })()}
+            zoom={12}
+            scrollWheelZoom={true}
+            zoomControl={false}
+            className="w-full h-full"
+            ref={(map) => { if (map) mapRef.current = map; }}
+          >
+            {/* Lớp bản đồ Google Maps vector tiles tiếng Việt */}
+            <TileLayer
+              url={ROUTE_TILE_URL}
+              subdomains={['mt0', 'mt1', 'mt2', 'mt3']}
+              attribution='&copy; Google Maps'
+              keepBuffer={3}
+              updateWhenIdle={false}
+              updateInterval={60}
+              maxZoom={20}
+            />
+
+            {/* Các tiện ích nổi: Phóng to/Thu nhỏ, Căn giữa, Google Footer */}
+            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={loading ? `Đang tải tuyến đường Ngày ${activeDay}…` : error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></> : undefined} />
+
+            {/* Auto fit bounds when stops or polyline change */}
+            {routeData && !plannerControls && (
+              <AutoFitBounds
+                stops={routeData.stops}
+                polylinePositions={polylinePositions}
+              />
+            )}
+
+            {/* 1. Tuyến đường Polyline chuẩn phong cách Google Maps Navigation (Xanh dương đậm viền trắng halo) */}
+            {polylinePositions.length >= 2 && (
+              <>
+                {/* Lớp viền sáng tương phản bảo vệ (Halo casing) */}
+                <Polyline
+                  positions={polylinePositions}
+                  pathOptions={{
+                    color: '#FFFFFF',
+                    weight: 10,
+                    opacity: 0.95,
+                    lineJoin: 'round',
+                    lineCap: 'round',
+                  }}
+                />
+                {/* Tuyến đường chính màu xanh ngọc đồng bộ hệ màu Apple + GreenTrip */}
+                {dayLegs.map(leg => <Polyline key={leg.index} positions={leg.geometry} pathOptions={{ ...legStyle(leg.mode, leg.index), opacity: focusedLegVisual ? 0.45 : 0.95, lineJoin: 'round', lineCap: 'round' }} />)}
+              </>
+            )}
+
+            {/* 2. Highlight chặng đang chọn khi người dùng bấm "Xem tuyến" */}
+            {focusedLegVisual && focusedLegVisual.legPositions.length >= 2 && (
+              <>
+                <Polyline
+                  positions={focusedLegVisual.legPositions}
+                  pathOptions={{
+                    color: '#FFFFFF',
+                    weight: 11,
+                    opacity: 0.98,
+                    lineJoin: 'round',
+                    lineCap: 'round',
+                  }}
+                />
+                <Polyline
+                  positions={focusedLegVisual.legPositions}
+                  pathOptions={{
+                    ...focusedLegVisual.style,
+                    weight: focusedLegVisual.style.weight + 1,
+                    opacity: 1,
+                    lineJoin: 'round',
+                    lineCap: 'round',
+                  }}
+                />
+              </>
+            )}
+
+            {/* 3. Các Marker chuẩn Google Maps (Điểm đi xanh, Điểm đến đỏ, Điểm giữa đánh số) */}
+            {routeData?.stops.map((stop, index) => {
+              const isSelected = internalSelectedPoiId === stop.poi_id;
+              const isFirst = index === 0;
+              const isLast = index === (routeData.stops.length - 1) && routeData.stops.length > 1;
+
+              let icon: L.DivIcon;
+              if (isFirst) {
+                icon = createGoogleStartMarkerIcon(isSelected);
+              } else if (isLast) {
+                icon = createGoogleDestinationMarkerIcon(isSelected);
+              } else {
+                icon = createGoogleWaypointMarkerIcon(stop.order, isSelected);
+              }
+
+              return (
+                <Marker
+                  key={`stop-${activeDay}-${stop.order}-${stop.poi_id}`}
+                  position={[stop.latitude, stop.longitude]}
+                  icon={icon}
+                  zIndexOffset={isSelected ? 1000 : (isLast ? 600 : (isFirst ? 500 : stop.order * 10))}
+                  ref={(m) => {
+                    if (m) markerRefs.current.set(stop.poi_id, m);
+                    else markerRefs.current.delete(stop.poi_id);
+                  }}
+                  eventHandlers={{
+                    click: () => handleSelectStop(stop),
+                  }}
+                >
+                  <Popup>
+                    <div className="p-1 min-w-[170px]">
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <span className={`w-5 h-5 rounded-full text-white text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
+                          isFirst ? 'bg-[#1a73e8]' : (isLast ? 'bg-[#ea4335]' : 'bg-[#1a73e8]')
+                        }`}>
+                          {isFirst ? 'A' : (isLast ? 'B' : stop.order)}
+                        </span>
+                        <span className="text-[11px] font-bold text-stone-700 uppercase tracking-wider">
+                          {isFirst ? 'Điểm xuất phát' : (isLast ? 'Điểm kết thúc' : `Điểm dừng #${stop.order}`)}
+                        </span>
+                      </div>
+                      <h5 className="font-heading text-sm font-bold text-stone-900 mb-2 leading-snug">
+                        {stop.name}
+                      </h5>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectStop(stop);
+                          onOpenDetail?.(stop.poi_id);
+                        }}
+                        className="w-full py-1.5 px-3 bg-[#1a73e8] hover:bg-[#1557b0] text-white rounded-full text-xs font-semibold transition cursor-pointer"
+                      >
+                        Xem chi tiết
+                      </button>
+                    </div>
+                  </Popup>
+                </Marker>
+              );
             })}
-            focusedPositions={focusedLegVisual?.legPositions || null}
-            selectedStopId={internalSelectedPoiId}
-            onSelectStop={(stop) => handleSelectStop(stop)}
-            transportMode={transportMode}
-            plannerControls={plannerControls}
-            onRecenterReady={(fn) => {
-              recenterRef.current = fn;
-            }}
-          />
+          </MapContainer>
         </div>
 
         {/* ─── SIDEBAR: STOPS SEQUENCE LIST ─── */}
-        {showStopsList && showDrawerList && (
+        {showStopsList && (
           <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-stone-200 bg-[#FCFAF5] p-4 flex flex-col justify-between overflow-y-auto max-h-[580px]">
             <div>
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-stone-200/60">
@@ -1062,9 +1643,7 @@ export default function ItineraryRouteMap({
                                 )}
                               </span>
                               <span className="text-[10px] text-stone-500 truncate">
-                                {seg.status === 'error' || seg.distance_meters == null || seg.duration_seconds == null
-                                  ? (seg.error_message || 'Chưa đủ dữ liệu cho chặng này')
-                                  : `${formatDistance(seg.distance_meters)} · ${formatDuration(seg.duration_seconds)} · ${seg.options?.find(o => o.mode === seg.selected_mode)?.estimated_cost_vnd === 0 ? '0 đ' : `~${seg.options?.find(o => o.mode === seg.selected_mode)?.estimated_cost_vnd?.toLocaleString('vi-VN')} đ`}`}
+                                {(seg.distance_meters / 1000).toFixed(1)} km · {Math.round(seg.duration_seconds / 60)} phút · {seg.options?.find(o => o.mode === seg.selected_mode)?.estimated_cost_vnd === 0 ? '0 đ' : `~${seg.options?.find(o => o.mode === seg.selected_mode)?.estimated_cost_vnd?.toLocaleString('vi-VN')} đ`}
                               </span>
                             </div>
                           </div>
@@ -1132,7 +1711,7 @@ export default function ItineraryRouteMap({
             <div className="p-4 sm:p-5 max-h-[60vh] overflow-y-auto space-y-3">
               {error && <p role="alert" className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-xl p-3">{error}</p>}
               <div className="text-xs text-stone-500 flex items-center justify-between pb-2 border-b border-stone-100">
-                <span>Khoảng cách: {activeSegmentModal.distance_meters != null ? formatDistance(activeSegmentModal.distance_meters) : 'Chưa đủ dữ liệu'}</span>
+                <span>Khoảng cách: {(activeSegmentModal.distance_meters / 1000).toFixed(1)} km</span>
                 <span className="font-medium text-stone-700">
                   {activeSegmentModal.is_intercity ? 'Tuyến liên tỉnh ĐN - Huế' : 'Tuyến nội thành'}
                 </span>
@@ -1216,4 +1795,6 @@ export default function ItineraryRouteMap({
       )}
     </div>
   );
-}
+});
+
+export default ItineraryRouteMap;

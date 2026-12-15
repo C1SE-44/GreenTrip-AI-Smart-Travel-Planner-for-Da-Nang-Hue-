@@ -5,16 +5,16 @@ const VerifyEmailPage = lazy(() => import('@/pages/VerifyEmailPage'));
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'));
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const AdminDashboardPage = lazy(() => import('@/pages/AdminDashboardPage'));
-const DemoQrPage = lazy(() => import('@/pages/DemoQrPage'));
 import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
 import NotFoundPage from '@/pages/NotFoundPage';
 import { SavedPlacesProvider } from '@/context/SavedPlacesContext';
+import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
 
 function App() {
   return (
     <BrowserRouter>
       <SavedPlacesProvider>
-      <Suspense fallback={<div role="status" className="flex min-h-screen items-center justify-center bg-white text-sm text-neutral-700">Đang mở GreenTrip…</div>}>
+      <Suspense fallback={<WorkspaceLoadingState label="Đang mở GreenTrip…" fullScreen />}>
       <Routes>
         {/* Landing Page & Auth Modal Overlay Routes */}
         <Route
@@ -77,9 +77,6 @@ function App() {
             </AdminRouteGuard>
           }
         />
-
-        {/* Committee Live Demo QR Code Page */}
-        <Route path="/demo-qr" element={<DemoQrPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

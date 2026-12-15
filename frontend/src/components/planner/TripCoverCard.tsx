@@ -1,3 +1,4 @@
+import { ArrowRight, Trash2 } from 'lucide-react';
 import { AppPillButton } from '@/components/ui';
 import PoiImage from '@/components/ui/PoiImage';
 import { formatTripBudgetLabel, type UserTrip } from '@/components/explore/exploreUtils';
@@ -9,7 +10,6 @@ export interface TripCoverCardProps {
   trip: UserTrip;
   variant?: 'featured' | 'compact';
   priority?: boolean;
-  onOpenIdeas: () => void;
   onOpenItinerary: () => void;
   onDelete: () => void;
 }
@@ -54,7 +54,6 @@ export default function TripCoverCard({
   trip,
   variant = 'compact',
   priority = false,
-  onOpenIdeas,
   onOpenItinerary,
   onDelete,
 }: TripCoverCardProps) {
@@ -109,18 +108,8 @@ export default function TripCoverCard({
                   onOpenItinerary();
                 }}
               >
-                <span>Mở lịch trình theo ngày</span>
-                <i className="ph ph-arrow-right text-xs" aria-hidden="true"></i>
-              </AppPillButton>
-              <AppPillButton
-                variant="secondary"
-                size="md"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenIdeas();
-                }}
-              >
-                <span>Trợ lý AI &amp; Ý tưởng</span>
+                <span>Mở lịch trình</span>
+                <ArrowRight size={13} aria-hidden="true" />
               </AppPillButton>
             </div>
 
@@ -133,7 +122,7 @@ export default function TripCoverCard({
                 e.stopPropagation();
                 onDelete();
               }}
-              icon={<i className="ph ph-trash text-sm" aria-hidden="true"></i>}
+              icon={<Trash2 size={14} aria-hidden="true" />}
             >
               <span>Xóa</span>
             </AppPillButton>
@@ -148,7 +137,7 @@ export default function TripCoverCard({
       onClick={onOpenItinerary}
       className="gt-trip-cover gt-workspace-card group overflow-hidden hover:shadow-[0_6px_20px_rgba(10,10,10,0.07)] transition-[border-color,box-shadow] cursor-pointer flex flex-col"
     >
-      <div className="relative aspect-[16/10] w-full bg-neutral-100 overflow-hidden">
+      <div className="relative aspect-[4/3] w-full bg-neutral-100 overflow-hidden">
         <PoiImage
           src={coverSrc}
           alt={trip.title}
@@ -181,12 +170,12 @@ export default function TripCoverCard({
             className="gt-trip-delete-action min-h-[40px] px-2.5 -ml-2 rounded-full text-xs font-medium text-neutral-600 hover:text-rose-700 hover:bg-rose-50 flex items-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
             title="Xóa chuyến đi"
           >
-            <i className="ph ph-trash" aria-hidden="true"></i>
+            <Trash2 size={13} aria-hidden="true" />
             <span>Xóa</span>
           </button>
           <span className="text-xs font-semibold text-neutral-950 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-            <span>Xem lịch trình</span>
-            <i className="ph ph-arrow-right text-xs" aria-hidden="true"></i>
+            <span>Mở lịch trình</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </span>
         </div>
       </div>

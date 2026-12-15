@@ -3,8 +3,6 @@ import { Bell, X } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
 import type { TripItinerary } from '@/services/itineraryService';
 import type { CentralVietnamAdvisory } from '@/utils/centralVietnamAdvisories';
-import { tripStartDate, vietnamNow } from '@/utils/tripDates';
-import ExpiredTripBanner from './ExpiredTripBanner';
 import CentralVietnamAdvisoryBanner from './CentralVietnamAdvisoryBanner';
 import { packingNotification } from '@/utils/packingReminders';
 
@@ -22,10 +20,6 @@ export interface TripNotificationsButtonProps {
 
 export default function TripNotificationsButton({
   trip,
-  plan,
-  onUpdateTrip,
-  onPlanUpdated,
-  onOpenWhen,
   advisories = [],
   onOpenChecklist,
   onAddHueDay,
@@ -54,9 +48,7 @@ export default function TripNotificationsButton({
   }, []);
   const packingMissing = packingNotification(trip, isOpen);
 
-  const start = tripStartDate(trip.startDate);
-  const isExpired = Boolean(start && start < vietnamNow().date);
-  const totalCount = (isExpired ? 1 : 0) + advisories.length + (packingMissing ? 1 : 0);
+  const totalCount = advisories.length + (packingMissing ? 1 : 0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -89,9 +81,7 @@ export default function TripNotificationsButton({
         className={`relative min-h-9 h-9 px-2 rounded-full border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
           isOpen
             ? 'border-neutral-950 bg-neutral-950 text-white'
-            : isExpired
-              ? 'border-transparent bg-amber-50/90 text-amber-900 hover:bg-amber-100/80'
-              : 'border-transparent bg-transparent text-neutral-700 hover:bg-black/[0.05] hover:text-neutral-950'
+            : 'border-transparent bg-transparent text-neutral-700 hover:bg-black/[0.05] hover:text-neutral-950'
         }`}
       >
         <Bell size={15} aria-hidden="true" />
@@ -126,20 +116,6 @@ export default function TripNotificationsButton({
           <div className="max-h-[min(70vh,480px)] overflow-y-auto p-3 space-y-2.5">
             {packingMissing > 0 && <div className="rounded-xl bg-neutral-50 p-3"><p className="text-sm font-semibold">Hành trang còn thiếu {packingMissing} món</p><button type="button" className="mt-2 min-h-10 rounded-full px-3 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" onClick={() => { setIsOpen(false); onOpenChecklist?.(); }}>Chuẩn bị hành trang</button></div>}
             {totalCount === 0 && <p className="p-3 text-sm text-neutral-600">Chưa có thông báo mới.</p>}
-            {isExpired && (
-              <div className="overflow-hidden rounded-xl border border-amber-200">
-                <ExpiredTripBanner
-                  trip={trip}
-                  plan={plan}
-                  onUpdateTrip={onUpdateTrip}
-                  onPlanUpdated={(next) => {
-                    onPlanUpdated?.(next);
-                    setIsOpen(false);
-                  }}
-                  onOpenWhen={onOpenWhen}
-                />
-              </div>
-            )}
 
             {advisories.length > 0 && (
               <CentralVietnamAdvisoryBanner

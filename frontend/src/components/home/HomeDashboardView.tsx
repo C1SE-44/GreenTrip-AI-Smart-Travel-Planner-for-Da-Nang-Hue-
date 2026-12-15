@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import HomeCityPicker from './HomeCityPicker';
 import '@/styles/workspace-surfaces.css';
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import OnboardingModal from '@/components/auth/OnboardingModal';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
-import { AppModalShell, AppPillButton, AppSectionHeader, SmoothSegmentedTabs } from '@/components/ui';
+import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack } from '@/components/ui';
 import '@/styles/discovery-workspaces.css';
 import '@/styles/home-presentation.css';
 import type { ExploreTabId } from '@/components/explore/exploreUtils';
@@ -127,6 +127,24 @@ function HomeCarouselSection({
   onViewAll,
 }: HomeCarouselSectionProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const syncScrollEdges = () => {
+      setCanScrollLeft(el.scrollLeft > 4);
+      setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    };
+    syncScrollEdges();
+    el.addEventListener('scroll', syncScrollEdges, { passive: true });
+    window.addEventListener('resize', syncScrollEdges);
+    return () => {
+      el.removeEventListener('scroll', syncScrollEdges);
+      window.removeEventListener('resize', syncScrollEdges);
+    };
+  }, [items.length]);
 
   if (items.length === 0) return null;
 
@@ -138,14 +156,20 @@ function HomeCarouselSection({
   };
 
   return (
-    <section className="space-y-3.5">
+    <section className="group/row space-y-3.5">
       <AppSectionHeader title={title} subtitle={subtitle} actions={
         <>
           <AppPillButton variant="ghost" onClick={onViewAll}>Xem tất cả <ArrowRight size={14} /></AppPillButton>
-          <div className="hidden sm:flex gap-1">
-            <AppPillButton variant="secondary" onClick={() => scrollByAmount(-1)} aria-label={`Cuộn trái ${title}`}><ChevronLeft size={16} /></AppPillButton>
-            <AppPillButton variant="secondary" onClick={() => scrollByAmount(1)} aria-label={`Cuộn phải ${title}`}><ChevronRight size={16} /></AppPillButton>
-          </div>
+          {(canScrollLeft || canScrollRight) && (
+            <div className="hidden sm:flex items-center gap-1 opacity-0 pointer-events-none transition-opacity duration-200 group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto">
+              {canScrollLeft && (
+                <AppPillButton variant="secondary" onClick={() => scrollByAmount(-1)} aria-label={`Cuộn trái ${title}`}><ChevronLeft size={16} /></AppPillButton>
+              )}
+              {canScrollRight && (
+                <AppPillButton variant="secondary" onClick={() => scrollByAmount(1)} aria-label={`Cuộn phải ${title}`}><ChevronRight size={16} /></AppPillButton>
+              )}
+            </div>
+          )}
         </>
       } />
 
@@ -424,11 +448,13 @@ export default function HomeDashboardView({
             </div>
           </header>
 
-          <div className="gt-discovery-tabs overflow-x-auto no-scrollbar border-b border-black/[0.05]">
-            <SmoothSegmentedTabs
+          <div className="gt-discovery-tabs overflow-x-auto no-scrollbar py-1">
+            <AppSegmentedTrack
               options={TOP_CATEGORIES}
               value={activeTabFilter}
-              variant="underline"
+              variant="elevated"
+              fullWidth={false}
+              size="md"
               ariaLabel="Nhóm địa điểm trang chủ"
               onChange={(next) => setActiveTabFilter(next)}
             />
@@ -676,7 +702,7 @@ export default function HomeDashboardView({
               {chatPrompt.trim() ? (
                 <Send size={14} />
               ) : (
-                <i className="ph ph-waveform text-white text-[15px]" />
+                <Sparkles size={15} className="text-white" aria-hidden="true" />
               )}
             </button>
           </div>

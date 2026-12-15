@@ -4,9 +4,6 @@ import React, { useState, useMemo, useEffect, useRef, useCallback, lazy, Suspens
 import {
   ChevronLeft, 
   ChevronRight,
-  Clock,
-  Utensils,
-  Landmark, 
   Sparkles, 
   Lightbulb, 
   Calendar as CalendarIcon, 
@@ -20,11 +17,7 @@ import {
   X,
   Compass,
   Check,
-  Search,
-  SlidersHorizontal,
-  Trash2,
   Star,
-  MessageSquare,
   ReceiptText,
 } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
@@ -40,7 +33,7 @@ import {
   type PoiCity,
   type PoiCategory
 } from '@/data/pois';
-import { getPois, getAllPois } from '@/services/poi';
+import { getAllPois } from '@/services/poi';
 import { findInvalidProposalStops, proposalRejectionMessage } from '@/utils/copilotPoiGuard';
 import { applyCopilotProposalSafely } from '@/utils/copilotApplyGuard';
 import {
@@ -398,11 +391,8 @@ export default function TripOverviewView({
   const [showActionCards, setShowActionCards] = useState<boolean>(false);
   const [showLearnDrawer, setShowLearnDrawer] = useState<boolean>(false);
 
-  // ─── TAB ĐIỀU HƯỚNG CỘT GIỮA CHUẨN EXPLORE (CHAT / LỊCH TRÌNH / Ý TƯỞNG) ───
-  const [activeMainTab, setActiveMainTab] = useState<'chat' | 'itinerary' | 'ideas'>('chat');
   const [itineraryPlan, setItineraryPlan] = useState<TripItinerary>(() => initialItineraryPlan || createEmptyItinerary(trip));
-  const [selectedItineraryDay, setSelectedItineraryDay] = useState<number | 'all'>('all');
-  const [dayTargetForAdd, setDayTargetForAdd] = useState<number>(1);
+  const dayTargetForAdd = 1;
 
   // Tải lịch trình chi tiết của chuyến đi
   useEffect(() => {
@@ -445,23 +435,6 @@ export default function TripOverviewView({
       summary: [`Thêm ${poi.name} vào Ngày ${dayNum}.`],
     });
     setToastMessage('Đã tạo đề xuất; lịch chỉ thay đổi sau khi bạn xác nhận.');
-  };
-
-  const handleRemoveStopFromDay = (stopId: string, dayNum: number) => {
-    const updatedDays = itineraryPlan.days.map((d) => {
-      if (d.day_number === dayNum) {
-        return {
-          ...d,
-          stops: d.stops.filter((s) => s.stop_id !== stopId),
-        };
-      }
-      return d;
-    });
-    const nextPlan = { ...itineraryPlan, days: updatedDays };
-    setPendingCopilotProposal({
-      plan: nextPlan,
-      summary: [`Xóa một điểm dừng khỏi Ngày ${dayNum}.`],
-    });
   };
 
   const recordCopilotProposalStatus = (text: string) => {
@@ -707,11 +680,8 @@ export default function TripOverviewView({
   // tripIdeas state is hoisted above feasibility hooks so evaluateIdeas/useMemo can reference it safely.
 
   // ─── STATE CHO GỢI Ý ĐỊA ĐIỂM (TOP 10 TỐI ƯU THEO BACKEND PB09) ───
-const [recommendedPois, setRecommendedPois] = useState<RecommendedPoi[]>([]);
-  const [recCategoryFilter, setRecCategoryFilter] = useState<'all' | 'quan-an' | 'di-tich' | 'canh-quan'>('all');
+  const [recommendedPois, setRecommendedPois] = useState<RecommendedPoi[]>([]);
   const [isLoadingRecommendations, setIsLoadingRecommendations] = useState(false);
-  const [recommendationTitle, setRecommendationTitle] = useState('Gợi ý cho bạn');
-  const [recommendationSubtitle, setRecommendationSubtitle] = useState('Theo gu và hành trình của bạn.');
   const [explanationPoi, setExplanationPoi] = useState<{ id: string; name: string; snippet?: string } | null>(null);
 
   // State điều khiển Drawer Ý tưởng đã lưu (giữ nguyên gốc)
@@ -771,11 +741,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
   // Lọc POIs trên bản đồ Planner: Đồng bộ theo Copilot AI, Ý tưởng đã lưu & Lộ trình
   
-  // 3 địa điểm khởi đầu tiêu biểu cho điểm đến
-  const starterPois = useMemo(() => {
-    const destCity = isHue(trip.destination) ? 'Huế' : 'Đà Nẵng';
-    return allPois.filter((p) => normalizeCity(p.city) === destCity).slice(0, 3);
-  }, [allPois, trip.destination]);
   const singleDestinationCity = useMemo<PoiCity | null>(() => {
     const lower = (trip.destination || '').toLowerCase();
     const hasHue = lower.includes('huế') || lower.includes('hue');
@@ -831,12 +796,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
     return Array.from(map.values());
   }, [allPois, tripIdeas, recommendedPois, itineraryPlan, trip.destination, singleDestinationCity]);
-
-  // Bộ lọc danh mục địa điểm gợi ý hiển thị ở cột giữa
-  const displayedRecommendedPois = useMemo(() => {
-    if (recCategoryFilter === 'all') return recommendedPois;
-    return recommendedPois.filter((p) => p.category === recCategoryFilter);
-  }, [recommendedPois, recCategoryFilter]);
 
   // Danh sách các địa điểm trong Ý tưởng chuyến đi (tripIdeas)
   const ideaPois = useMemo(() => {
@@ -981,8 +940,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           });
 
           setRecommendedPois(mapped.slice(0, 10));
-          setRecommendationTitle('Gợi ý cho bạn');
-          setRecommendationSubtitle('Theo gu và hành trình của bạn.');
           setIsLoadingRecommendations(false);
           return;
         }
@@ -1023,8 +980,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
       ranked.sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
       setRecommendedPois(ranked.slice(0, 10));
-      setRecommendationTitle(`Top 10 địa điểm gợi ý cho ${trip.destination}`);
-      setRecommendationSubtitle(`Được tối ưu tự động dựa trên mức ngân sách & điểm đến của bạn.`);
       setIsLoadingRecommendations(false);
     }
 
@@ -1044,27 +999,6 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
     categoryBudgets.activities,
     tripIdeas,
   ]);
-
-  const getRecommendationReason = (poi: Poi) => {
-    let text = poi.description || 'Địa điểm hấp dẫn cho hành trình của bạn.';
-    text = text.replace(/📍\s*/g, '');
-    // Làm sạch từ khóa phụ trong ngoặc đơn rườm rà từ scraper/Google Maps
-    text = text.replace(/\s*\([^)]*(?:Cây Cầu|Phun Lửa|Độc Nhất|Vô Nhị|check-in|view đẹp|nổi tiếng|Công Viên Biển)[^)]*\)/gi, '');
-    text = text.replace(/Cùng khu vực với ['"]?([^'",(]+)['"]?\s*\(trong bán kính ~?([0-9.]+)km\):?(?:\s*[^:]+:)?\s*/gi, 'Cách $1 ~$2km. ');
-    text = text.replace(/Thuận tiện kết hợp cùng cụm di chuyển với ['"]?([^'",]+)['"]?:?(?:\s*[^:]+:)?\s*/gi, 'Gần $1. ');
-    text = text.replace(/Cùng trung tâm thành phố, rất tiện ghé thăm sau ['"]?([^'",]+)['"]?:?(?:\s*[^:]+:)?\s*/gi, 'Tiện ghé sau $1. ');
-    text = text.replace(/Ngay gần\s+([^–-]+)[–-][^.]+\.\s*/gi, 'Ngay gần $1. ');
-    text = text.replace(/Cách\s+([^–-]+)[–-][^.]+\s+~([0-9.]+km)/gi, 'Cách $1 ~$2');
-    text = text.replace(/Trải nghiệm nổi bật tại\s+[^:]+:\s*/gi, '');
-    text = text.replace(/tại\s+Da\s*Nang\s*:\s*/gi, '');
-    text = text.replace(/tại\s+Đà\s*Nẵng\s*:\s*/gi, '');
-    text = text.replace(/tại\s+Huế\s*:\s*/gi, '');
-    text = text.replace(/\(phân khúc[^)]*\):\s*/gi, '');
-    text = text.replace(/\(phân khúc[^)]*\)/gi, '');
-    text = text.replace(/\(\d+(\.\d+)?\s*[★⭐]?\)/gi, '');
-    text = text.replace(/\s{2,}/g, ' ').trim();
-    return text;
-  };
 
   // ─── LỌC POIS CHO MODAL "THÊM VÀO CHUYẾN ĐI" (ADD TO TRIP MODAL) ───
   const modalFilteredPois = useMemo(() => {

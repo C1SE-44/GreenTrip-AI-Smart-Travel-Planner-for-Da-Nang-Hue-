@@ -105,6 +105,7 @@ def configure_security_and_error_hygiene(target: FastAPI) -> None:
         )
 
 
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 configure_cors(app, get_settings())
 configure_security_and_error_hygiene(app)
 app.add_middleware(GZipMiddleware, minimum_size=1000)

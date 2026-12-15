@@ -1,10 +1,12 @@
 import { validPlannerPois } from './plannerMapScope';
 import { dayDisplayLabel } from './plannerDayUtils';
 import { PlannerMapControlProvider } from './PlannerMapControls';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation } from 'lucide-react';
 import PoiMap from '@/components/poi/PoiMap';
-import ItineraryRouteMap, { type FocusedRouteLeg } from './ItineraryRouteMap';
+import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
+import type { FocusedRouteLeg } from './ItineraryRouteMap';
+const ItineraryRouteMap = lazy(() => import('./ItineraryRouteMap'));
 import type { Poi } from '@/data/pois';
 import type { ItineraryDay, RouteSegment, RouteTransportMode, TransportPriorityProfile } from '@/services/itineraryService';
 
@@ -23,6 +25,7 @@ interface ItineraryMapPanelProps {
   selectedMapPoiId: string | null;
   hoveredStopId: string | null;
   onSelectPoi: (id: string | null) => void;
+  onOpenDetail?: (poiId: string) => void;
   onHoverPoi: (id: string | null) => void;
   savedIds: Set<string>;
   pendingIds: Set<string>;
@@ -39,9 +42,11 @@ interface ItineraryMapPanelProps {
   onDayRouteSegments?: (dayNumber: number, segments: RouteSegment[]) => void;
   focusedLeg?: FocusedRouteLeg | null;
   onClearFocusedLeg?: () => void;
+  routeOptimizeSuggestion?: { dayNumber: number; savedKm: number } | null;
+  onOpenRouteOptimize?: () => void;
 }
 
-export default function ItineraryMapPanel({
+const ItineraryMapPanel = memo(function ItineraryMapPanel({
   mapPurpose = 'itinerary',
   embeddedInRightColumn = false,
   isDetailOpen = false,
@@ -56,6 +61,7 @@ export default function ItineraryMapPanel({
   selectedMapPoiId,
   hoveredStopId,
   onSelectPoi,
+  onOpenDetail,
   onHoverPoi,
   savedIds,
   pendingIds,
@@ -71,6 +77,8 @@ export default function ItineraryMapPanel({
   onDayRouteSegments,
   focusedLeg = null,
   onClearFocusedLeg,
+  routeOptimizeSuggestion: _routeOptimizeSuggestion = null,
+  onOpenRouteOptimize: _onOpenRouteOptimize,
 }: ItineraryMapPanelProps) {
   const validPois = validPlannerPois(pois);
   const [panelViewMode, setPanelViewMode] = useState<'route' | 'pois'>('route');
@@ -200,6 +208,7 @@ export default function ItineraryMapPanel({
                   selectedPoiId={selectedMapPoiId}
                   hoveredPoiId={hoveredStopId}
                   onSelectPoi={onSelectPoi}
+                  onOpenDetails={onOpenDetail}
                   onHoverPoi={onHoverPoi}
                   showMapLoader={false}
                   isExpanded={isMapExpanded}
@@ -224,39 +233,47 @@ export default function ItineraryMapPanel({
             </div>
           ) : (
             <div className="planner-map-canvas planner-route-canvas flex min-h-0 flex-1 flex-col w-full">
-              <ItineraryRouteMap
-                itineraryId={tripId}
-                days={days}
-                pois={validPois}
-                initialDay={mapDayFilter === 'all' ? 1 : mapDayFilter}
-                totalDays={days.length > 0 ? days.length : 3}
-                selectedStopId={selectedMapPoiId}
-                onSelectStop={(stop) => onSelectPoi(stop?.poi_id || null)}
-                onDayChange={(day) => onChangeMapDayFilter(day)}
-                showStopsList={false}
-                hideDayTabs={true}
-                plannerControls
-                isExpanded={isMapExpanded}
-                onToggleExpand={onToggleExpand}
-                isVisible={isVisible}
-                transportMode={transportMode}
-                priorityProfile={priorityProfile}
-                onDayRouteMetrics={onDayRouteMetrics}
-                onDayRouteSegments={onDayRouteSegments}
-                focusedLeg={focusedLeg}
-                onClearFocusedLeg={onClearFocusedLeg}
-                className="h-full w-full rounded-none border-0 shadow-none"
-              />
+              <Suspense fallback={<WorkspaceLoadingState label="Đang tải bản đồ lộ trình…" />}>
+                <ItineraryRouteMap
+                  itineraryId={tripId}
+                  days={days}
+                  pois={validPois}
+                  initialDay={mapDayFilter === 'all' ? 1 : mapDayFilter}
+                  totalDays={days.length > 0 ? days.length : 3}
+                  selectedStopId={selectedMapPoiId}
+                  onSelectStop={(stop) => onSelectPoi(stop?.poi_id || null)}
+                  onOpenDetail={onOpenDetail}
+                  onDayChange={(day) => onChangeMapDayFilter(day)}
+                  showStopsList={false}
+                  hideDayTabs={true}
+                  plannerControls
+                  isExpanded={isMapExpanded}
+                  onToggleExpand={onToggleExpand}
+                  isVisible={isVisible}
+                  transportMode={transportMode}
+                  priorityProfile={priorityProfile}
+                  onDayRouteMetrics={onDayRouteMetrics}
+                  onDayRouteSegments={onDayRouteSegments}
+                  focusedLeg={focusedLeg}
+                  onClearFocusedLeg={onClearFocusedLeg}
+                  className="h-full w-full rounded-none border-0 shadow-none"
+                />
+              </Suspense>
             </div>
           )}
         </div>
       </div>
       {isDetailOpen && detailPanel && (
-        <div className="absolute inset-0 z-[1000] bg-white md:rounded-[22px]" data-purpose="planner-poi-detail-overlay">
+        <div
+          className="absolute inset-0 z-[1300] flex flex-col overflow-hidden bg-white md:rounded-[22px]"
+          data-purpose="planner-poi-detail-overlay"
+        >
           {detailPanel}
         </div>
       )}
     </section>
     </PlannerMapControlProvider>
   );
-}
+});
+
+export default ItineraryMapPanel;

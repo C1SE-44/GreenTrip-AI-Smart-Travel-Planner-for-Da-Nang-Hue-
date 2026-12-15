@@ -58,5 +58,5 @@ Write-Host "  - Planner:  http://localhost:$fePort/planner" -ForegroundColor Whi
 Write-Host "  - Backend:  http://localhost:$bePort/docs" -ForegroundColor White
 Write-Host "========================================================" -ForegroundColor Cyan
 
-Start-Process "http://localhost:$fePort/planner"
+Start-Process "http://localhost:$fePort"
 Start-Sleep -Seconds 2

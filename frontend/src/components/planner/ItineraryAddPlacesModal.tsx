@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Check, MapPin, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import type { Poi } from '@/data/pois';
@@ -59,6 +60,30 @@ export default function ItineraryAddPlacesModal({
   onSubmitCustomIdea,
   onResetFilters,
 }: ItineraryAddPlacesModalProps) {
+  const excludedOnOpenRef = useRef<Set<string> | null>(null);
+  if (excludedOnOpenRef.current === null) {
+    const initial = new Set<string>();
+    if (activeDayAddModal !== null) {
+      const targetDay = days.find((d) => d.day_number === activeDayAddModal);
+      targetDay?.stops.forEach((s) => {
+        if (s.poi_id) initial.add(s.poi_id);
+      });
+    } else {
+      tripIdeas.forEach((id) => initial.add(id));
+      days.forEach((d) =>
+        d.stops.forEach((s) => {
+          if (s.poi_id) initial.add(s.poi_id);
+        }),
+      );
+    }
+    excludedOnOpenRef.current = initial;
+  }
+
+  const visiblePois =
+    modalTab === 'ideas'
+      ? filteredPois
+      : filteredPois.filter((poi) => !excludedOnOpenRef.current!.has(poi.id));
+
   const modalTabOptions: Array<{ id: 'search' | 'ideas' | 'saved' | 'custom'; label: string }> = [
     { id: 'search', label: 'Tìm kiếm' },
     ...(activeDayAddModal !== null
@@ -74,7 +99,7 @@ export default function ItineraryAddPlacesModal({
       titleId="itinerary-add-places-title"
       closeLabel="Đóng"
       onClose={onClose}
-      maxWidthClass="max-w-[750px]"
+      maxWidthClass="max-w-[820px] h-[min(680px,calc(100dvh-2rem))]"
       zIndexClass="z-[1000]"
       bodyClassName="pb-8"
       headerExtra={
@@ -194,18 +219,18 @@ export default function ItineraryAddPlacesModal({
 
           {/* Lưới thẻ 3 cột chuẩn 1:1 TripOverviewView */}
           <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-x-3.5 gap-y-5">
-            {filteredPois.length === 0 ? (
+            {visiblePois.length === 0 ? (
               <div className="col-span-full py-16 text-center text-neutral-500 text-sm">
                 {modalTab === 'ideas'
                   ? 'Kho Ý tưởng hiện chưa có địa điểm nào phù hợp với bộ lọc.'
                   : modalTab === 'saved'
                   ? savedCount === 0
                     ? 'Bạn chưa thích địa điểm nào ở trang Khám phá. Hãy bấm thả tim ❤️ tại trang Explore để chọn nhanh vào Ý tưởng tại đây!'
-                    : 'Không tìm thấy địa điểm đã thích nào phù hợp với bộ lọc hiện tại.'
-                  : 'Không tìm thấy địa điểm phù hợp với bộ lọc hiện tại.'}
+                    : 'Không còn địa điểm đã thích mới phù hợp với bộ lọc hiện tại.'
+                  : 'Không còn địa điểm mới phù hợp với bộ lọc hiện tại.'}
               </div>
             ) : (
-              filteredPois.map((poi) => {
+              visiblePois.map((poi) => {
                 const isAddedToCurrentDay =
                   activeDayAddModal !== null
                     ? days.find((d) => d.day_number === activeDayAddModal)?.stops.some((s) => s.poi_id === poi.id)
@@ -223,7 +248,7 @@ export default function ItineraryAddPlacesModal({
                     }}
                     className="flex flex-col group cursor-pointer text-left select-none"
                   >
-                    <div className="relative aspect-[1.05/1] w-full rounded-[16px] overflow-hidden bg-neutral-100 shadow-2xs">
+                    <div className="relative aspect-square w-full rounded-[16px] overflow-hidden bg-neutral-100 ring-1 ring-black/[0.045]">
                       <img
                         src={getPoiImage(poi)}
                         alt={poi.name}

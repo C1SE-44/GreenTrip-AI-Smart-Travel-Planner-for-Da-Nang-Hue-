@@ -326,8 +326,15 @@ export default function TripItineraryView({
   }, [savedIds]);
 
   // ─── 1. Quản lý trạng thái Lịch trình (TripItinerary Plan) ───
-  const [plan, setPlan] = useState<TripItinerary>(() => createEmptyItinerary(trip));
-  const [isLoading, setIsLoading] = useState(true);
+  const [plan, setPlan] = useState<TripItinerary>(() => {
+    const cached = readCachedTripItinerary(trip.id);
+    if (cached) return alignItineraryToTrip(cached, trip).itinerary;
+    if (trip.itineraryOutline?.length && allPois.length > 0) {
+      return alignItineraryToTrip(buildItineraryFromOutline(trip, allPois), trip).itinerary;
+    }
+    return createEmptyItinerary(trip);
+  });
+  const [isLoading, setIsLoading] = useState(() => !readCachedTripItinerary(trip.id) && !(trip.itineraryOutline?.length && allPois.length > 0));
   const [isSaving, setIsSaving] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);

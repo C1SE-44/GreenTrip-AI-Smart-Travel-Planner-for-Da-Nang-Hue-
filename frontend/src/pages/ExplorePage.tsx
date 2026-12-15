@@ -50,6 +50,7 @@ import { computeToggledTripPlaces, getTripIdeaIds } from '@/components/planner/t
 import {
   alignItineraryToTrip,
   buildItineraryFromOutline,
+  cachePendingItinerary,
   clearLocalTripCaches,
   getTripItinerary,
   recordSyncedTripUpdatedAt,
@@ -481,7 +482,9 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
       return false;
     }
     setUserTrips((prev) => currentUser ? [trip, ...prev] : [trip]);
-    void persistTripItinerary(buildItineraryFromOutline(trip, allPois));
+    const initialItinerary = buildItineraryFromOutline(trip, allPois);
+    cachePendingItinerary(initialItinerary);
+    void persistTripItinerary(initialItinerary);
     setActiveOverviewTrip(trip);
     setSelectedTripForDetails(trip);
     setActiveTripSubTab(openInItinerary ? 'itinerary' : 'ideas');

@@ -146,11 +146,16 @@ function deleteWorkspaceScope(id: string, path: '/my-trips' | '/trip-workspaces'
   const pending = (async () => {
     await writes.get(key)?.catch(() => undefined);
     if(token!==tokenNow())throw new Error('Tài khoản đã thay đổi.');
-    const result = await fetchJson<{success?: boolean; trip_id?: string; deleted?: boolean}>(`${path}/${encodeURIComponent(id)}`, {
-      method:'DELETE', headers:{Authorization:`Bearer ${token}`}, signal: AbortSignal.timeout(12000),
-    });
-    if (path === '/my-trips' ? result?.success !== true || result.trip_id !== id : result?.deleted !== true) {
-      throw new Error('Máy chủ chưa xác nhận xóa xong chuyến đi và bản lưu riêng.');
+    try {
+      const result = await fetchJson<{success?: boolean; trip_id?: string; deleted?: boolean}>(`${path}/${encodeURIComponent(id)}`, {
+        method:'DELETE', headers:{Authorization:`Bearer ${token}`}, signal: AbortSignal.timeout(12000),
+      });
+      if (path === '/my-trips' ? result?.success !== true || result.trip_id !== id : result?.deleted !== true) {
+        throw new Error('Máy chủ chưa xác nhận xóa xong chuyến đi và bản lưu riêng.');
+      }
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (status !== 404 && status !== 410) throw error;
     }
     deleted.add(key);
     invalidate(key);

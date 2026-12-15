@@ -3084,20 +3084,20 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           confirmLabel="Xóa chuyến đi"
           cancelLabel="Hủy"
           onCancel={() => setPendingDeleteTrip(null)}
-          onConfirm={async () => {
+          onConfirm={() => {
             const target = pendingDeleteTrip;
-            try {
-              if (currentUser && !target.id.startsWith('sample-')) await deleteMyTrip(target.id);
-              clearLocalTripCaches(target.id, currentUser?.user_id);
-              setUserTrips((prev) => prev.filter((t) => t.id !== target.id));
-              setActiveOverviewTrip((current) => (current?.id === target.id ? null : current));
-              setSelectedTripForDetails((current) => (current?.id === target.id ? null : current));
-              if (location.pathname === '/planner' && readPlannerLocation(location.search)?.tripId === target.id) {
-                navigate('/planner', { replace: true });
-              }
-              setPendingDeleteTrip(null);
-            } catch (error) {
-              window.alert(error instanceof Error ? error.message : 'Chưa xóa được chuyến đi. Vui lòng thử lại.');
+            clearLocalTripCaches(target.id, currentUser?.user_id);
+            setUserTrips((prev) => prev.filter((t) => t.id !== target.id));
+            setActiveOverviewTrip((current) => (current?.id === target.id ? null : current));
+            setSelectedTripForDetails((current) => (current?.id === target.id ? null : current));
+            if (location.pathname === '/planner' && readPlannerLocation(location.search)?.tripId === target.id) {
+              navigate('/planner', { replace: true });
+            }
+            setPendingDeleteTrip(null);
+            if (currentUser && !target.id.startsWith('sample-')) {
+              void deleteMyTrip(target.id).catch((error) => {
+                console.warn('Xóa chuyến đi ở nền chưa hoàn tất:', error);
+              });
             }
           }}
         />

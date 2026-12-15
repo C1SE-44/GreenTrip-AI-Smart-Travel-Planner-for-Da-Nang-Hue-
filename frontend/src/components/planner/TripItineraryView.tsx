@@ -55,6 +55,7 @@ import {
 } from '@/services/recommendations';
 import {
   getTripIdeaIds,
+  computeToggledTripPlaces,
   uniqueTripRecommendationPois,
   updateTripIdeaIds,
   type TripIdeaSelectionAction,
@@ -107,6 +108,7 @@ import {
   sameItineraryContent,
   stopFromPoi,
   alignItineraryToTrip,
+  reconcileDaysReduction,
   normalizeLegacyLunchBreaks,
   distanceKm,
   durationBetween,
@@ -1181,6 +1183,8 @@ export default function TripItineraryView({
       if (resolved.openingConflicts.length > 0) {
         const names = resolved.openingConflicts.slice(0, 2).map((c) => c.title).join(', ');
         setSyncFeedback(`Đã tự dời ${resolved.adjustedCount} điểm tránh trùng giờ. ${names} lệch giờ mở cửa — bấm "Dời sang..." trên thẻ để chỉnh.`);
+      } else if (resolved.overflowUnscheduledCount > 0) {
+        setSyncFeedback(`Ngày đã kín giờ đến tối; ${resolved.overflowUnscheduledCount} điểm thêm sau được giữ cuối ngày chưa gán giờ để tránh trùng lịch.`);
       } else {
         setSyncFeedback(`Đã tự sắp xếp lại ${resolved.adjustedCount} khung giờ để không bị trùng lịch.`);
       }
@@ -1383,16 +1387,40 @@ export default function TripItineraryView({
       title: syncedTitle,
       localMetadataOverrides: overrides,
     }, categories);
+    let finalUpdatedTrip = updatedTrip;
     if (scheduleInputsChanged) {
       const aligned = alignItineraryToTrip(latestPlan.current, updatedTrip);
-      if (aligned.changed) {
+      if (aligned.warning && updatedTrip.daysCount && updatedTrip.daysCount < aligned.itinerary.days.length) {
+        const reconciled = reconcileDaysReduction(aligned.itinerary, updatedTrip.daysCount, poiById);
+        const reAligned = alignItineraryToTrip(reconciled.itinerary, updatedTrip);
+        if (reconciled.overflowPoiIds.length > 0) {
+          finalUpdatedTrip = {
+            ...updatedTrip,
+            ...computeToggledTripPlaces(updatedTrip, reconciled.overflowPoiIds, false),
+          };
+        }
+        persistPlan(reAligned.itinerary, false, true);
+        setSyncFeedback(
+          `Đã rút xuống ${updatedTrip.daysCount} ngày: tự động dồn ${reconciled.movedCount} điểm về các ngày còn lại${
+            reconciled.overflowPoiIds.length > 0 ? ` và giữ ${reconciled.overflowPoiIds.length} điểm ở Ý tưởng` : ''
+          }.`
+        );
+      } else if (aligned.changed) {
         persistPlan(aligned.itinerary, false, true);
+        if (
+          updatedTrip.daysCount &&
+          trip.daysCount &&
+          updatedTrip.daysCount > trip.daysCount &&
+          latestPlan.current.days.some((d) => d.stops.filter((s) => s.stop_type !== 'rest').length >= 4)
+        ) {
+          setSyncFeedback(`Đã mở rộng thành ${updatedTrip.daysCount} ngày. Bạn có thể kéo thả hoặc bấm "Gợi ý" để san bớt điểm sang ngày mới.`);
+        }
       }
     }
     if (onUpdateTrip) {
-      onUpdateTrip(updatedTrip);
+      onUpdateTrip(finalUpdatedTrip);
     } else if (onPersistTripMetadata) {
-      void onPersistTripMetadata(updatedTrip, { itineraryAlreadySaved: false }).catch((cause) => {
+      void onPersistTripMetadata(finalUpdatedTrip, { itineraryAlreadySaved: false }).catch((cause) => {
         const error = cause as { status?: number; detail?: string; message?: string };
         if (error.status === 404 || error.status === 410) return;
         console.warn('Đồng bộ thông tin chuyến đi ở nền chưa hoàn tất:', cause);
@@ -2124,6 +2152,34 @@ export default function TripItineraryView({
       return { ...day, stops: stops.map((s, idx) => ({ ...s, sequence: idx })) };
     });
     persistPlan({ ...plan, days: nextDays });
+  };
+
+  // San bớt 1 điểm cuối ngày bị quá tải sang ngày ít điểm nhất để giữ nhịp thoải mái
+  const handleRebalanceOverloadedDay = (dayNumber: number) => {
+    const sourceDay = plan.days.find((d) => d.day_number === dayNumber);
+    if (!sourceDay) return;
+    const sourcePlaces = sourceDay.stops.filter((s) => s.stop_type !== 'rest');
+    if (sourcePlaces.length < 3) return;
+    const targetDay = [...plan.days]
+      .filter((d) => d.day_number !== dayNumber)
+      .sort((a, b) => a.stops.filter((s) => s.stop_type !== 'rest').length - b.stops.filter((s) => s.stop_type !== 'rest').length)[0];
+    if (!targetDay) return;
+    const movedStop = sourcePlaces[sourcePlaces.length - 1];
+    const nextDays = plan.days.map((d) => {
+      if (d.day_number === dayNumber) {
+        return {
+          ...d,
+          stops: d.stops.filter((s) => s.stop_id !== movedStop.stop_id).map((s, idx) => ({ ...s, sequence: idx })),
+        };
+      }
+      if (d.day_number === targetDay.day_number) {
+        const nextStops = [...d.stops, { ...movedStop, start_time: null, end_time: null }];
+        return { ...d, stops: nextStops.map((s, idx) => ({ ...s, sequence: idx })) };
+      }
+      return d;
+    });
+    persistPlan({ ...plan, days: nextDays });
+    setSyncFeedback(`Đã chuyển "${movedStop.title}" sang Ngày ${targetDay.day_number} để giảm tải.`);
   };
 
   // Thu gọn / mở rộng ngày
@@ -5474,6 +5530,22 @@ export default function TripItineraryView({
                             })}
 
                             {activeDrop === day.stops.length && <div className="h-[76px]">{dropPreview}</div>}
+                            {dayFatigue.needsRest && !hasLunchBreak && (
+                              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950">
+                                <span className="leading-snug">
+                                  Ngày {day.day_number} khá dày ({nonRestCount} điểm · ~{dayFatigue.durationHours.toFixed(1)}h). Hệ thống đã chừa khoảng nghỉ giữa các chặng.
+                                </span>
+                                {plan.days.some((other) => other.day_number !== day.day_number && other.stops.filter((s) => s.stop_type !== 'rest').length < nonRestCount - 1) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRebalanceOverloadedDay(day.day_number)}
+                                    className="inline-flex h-7 shrink-0 items-center rounded-full bg-emerald-700 px-3 text-[11px] font-semibold text-white hover:bg-emerald-800 transition cursor-pointer"
+                                  >
+                                    San bớt sang ngày khác
+                                  </button>
+                                )}
+                              </div>
+                            )}
                             {/* 1 nút hành động tối giản cuối ngày (Nghỉ trưa & Tối ưu nằm gọn trong menu ⋯ của ngày) */}
                             <div className="pt-1.5 flex flex-wrap items-center gap-2">
                               <button

@@ -790,3 +790,29 @@ test('resolveSequentialVisitTimes reflows overlapping stops sequentially and fla
   assert.equal(resolved.openingConflicts.length, 1);
   assert.equal(resolved.openingConflicts[0].stopId, s2.stop_id);
 });
+
+test('reconcileDaysReduction redistributes trailing stops into remaining days and preserves overflow POIs', async () => {
+  const { createEmptyItinerary, reconcileDaysReduction, stopFromPoi } = await loadItineraryService();
+  const plan = createEmptyItinerary({
+    id: 'reduce-trip',
+    title: 'Đà Nẵng 3 ngày',
+    destination: 'Đà Nẵng',
+    daysCount: 3,
+    peopleCount: 2,
+  });
+  const p1 = makePoi('red-1', 'canh-quan', 1, { city: 'Đà Nẵng' });
+  const p2 = makePoi('red-2', 'di-tich', 2, { city: 'Đà Nẵng' });
+  const p3 = makePoi('red-3', 'quan-an', 3, { city: 'Đà Nẵng' });
+  plan.days[0].stops = [{ ...stopFromPoi(p1, 'manual'), sequence: 0 }];
+  plan.days[2].stops = [
+    { ...stopFromPoi(p2, 'manual'), start_time: '09:00', end_time: '10:30', sequence: 0 },
+    { ...stopFromPoi(p3, 'manual'), start_time: '11:00', end_time: '12:00', sequence: 1 },
+  ];
+
+  const reconciled = reconcileDaysReduction(plan, 2);
+  assert.equal(reconciled.movedCount, 2);
+  assert.equal(reconciled.itinerary.days.length, 2);
+  assert.equal(reconciled.itinerary.days[0].stops.length + reconciled.itinerary.days[1].stops.length, 3);
+  assert.ok(reconciled.itinerary.days[1].stops.length >= 1);
+  assert.equal(reconciled.itinerary.days[1].stops[0].start_time, null);
+});

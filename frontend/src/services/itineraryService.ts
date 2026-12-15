@@ -1808,8 +1808,9 @@ export interface SequentialOpeningConflict {
 export function resolveSequentialVisitTimes(
   plan: TripItinerary,
   poiById?: Map<string, Poi>,
-): { plan: TripItinerary; adjustedCount: number; openingConflicts: SequentialOpeningConflict[] } {
+): { plan: TripItinerary; adjustedCount: number; overflowUnscheduledCount: number; openingConflicts: SequentialOpeningConflict[] } {
   let adjustedCount = 0;
+  let overflowUnscheduledCount = 0;
   const openingConflicts: SequentialOpeningConflict[] = [];
   const MAX_DAY_MIN = 23 * 60 + 59;
 
@@ -1849,7 +1850,15 @@ export function resolveSequentialVisitTimes(
         continue;
       }
 
-      if (cursorEnd >= MAX_DAY_MIN) {
+      if (cursorEnd >= MAX_DAY_MIN - 15) {
+        updatedStops[entry.index] = {
+          ...stop,
+          start_time: null,
+          end_time: null,
+        };
+        adjustedCount += 1;
+        overflowUnscheduledCount += 1;
+        dayChanged = true;
         continue;
       }
 
@@ -1858,9 +1867,6 @@ export function resolveSequentialVisitTimes(
         stop.duration_minutes || durationBetween(stop.start_time!, stop.end_time!) || 60,
       );
       let newStart = cursorEnd + 15;
-      if (newStart >= MAX_DAY_MIN - 15) {
-        newStart = cursorEnd;
-      }
 
       if (stop.stop_type !== 'rest') {
         for (const rw of restWindows) {
@@ -1870,8 +1876,16 @@ export function resolveSequentialVisitTimes(
         }
       }
 
-      if (newStart >= MAX_DAY_MIN) {
-        newStart = cursorEnd;
+      if (newStart >= MAX_DAY_MIN - 15) {
+        updatedStops[entry.index] = {
+          ...stop,
+          start_time: null,
+          end_time: null,
+        };
+        adjustedCount += 1;
+        overflowUnscheduledCount += 1;
+        dayChanged = true;
+        continue;
       }
       const newEnd = Math.min(MAX_DAY_MIN, Math.max(newStart + 15, newStart + dur));
 
@@ -1902,8 +1916,8 @@ export function resolveSequentialVisitTimes(
     }
 
     const untimed = updatedStops.filter((stop) => !(stop.start_time && stop.end_time));
-    const reorderedTimed = timedIndices
-      .map(({ index }) => updatedStops[index])
+    const reorderedTimed = updatedStops
+      .filter((stop) => Boolean(stop.start_time && stop.end_time))
       .sort((a, b) => minutesFromTime(a.start_time!) - minutesFromTime(b.start_time!));
     const merged = [...reorderedTimed, ...untimed].map((stop, seq) => ({
       ...stop,
@@ -1916,6 +1930,7 @@ export function resolveSequentialVisitTimes(
   return {
     plan: adjustedCount > 0 ? { ...plan, days } : plan,
     adjustedCount,
+    overflowUnscheduledCount,
     openingConflicts,
   };
 }
@@ -2040,6 +2055,71 @@ export function alignItineraryToTrip(itinerary: TripItinerary, trip: UserTrip): 
   };
   changed ||= nextItinerary.days_count !== itinerary.days_count;
   return { itinerary: nextItinerary, changed, warning };
+}
+
+/**
+ * Redistributes stops from trailing days when the user shrinks trip duration,
+ * packing them into remaining days (matching city & lightest load) or returning
+ * excess POI IDs for Ideas so nothing is silently lost or left orphaned.
+ */
+export function reconcileDaysReduction(
+  itinerary: TripItinerary,
+  targetDaysCount: number,
+  poiById?: Map<string, Poi>,
+): { itinerary: TripItinerary; movedCount: number; overflowPoiIds: string[] } {
+  const safeDays = Math.max(1, Math.min(31, targetDaysCount));
+  if (itinerary.days.length <= safeDays) {
+    return { itinerary, movedCount: 0, overflowPoiIds: [] };
+  }
+
+  const keptDays = itinerary.days.slice(0, safeDays).map((day) => ({
+    ...day,
+    stops: day.stops.map((stop) => ({ ...stop })),
+  }));
+  const trailingStops = itinerary.days
+    .slice(safeDays)
+    .flatMap((day) => day.stops)
+    .filter((stop) => stop.stop_type !== 'rest');
+
+  let movedCount = 0;
+  const overflowPoiIds: string[] = [];
+  const MAX_STOPS_PER_DAY = 6;
+
+  for (const stop of trailingStops) {
+    const matched = stop.poi_id ? poiById?.get(stop.poi_id) : undefined;
+    const stopCity = (stop.city || matched?.city || '').trim().toLowerCase();
+    const candidates = keptDays
+      .filter((day) => day.stops.filter((s) => s.stop_type !== 'rest').length < MAX_STOPS_PER_DAY)
+      .sort((a, b) => {
+        const aCount = a.stops.filter((s) => s.stop_type !== 'rest').length;
+        const bCount = b.stops.filter((s) => s.stop_type !== 'rest').length;
+        if (aCount !== bCount) return aCount - bCount;
+        const aCityMatch = stopCity && a.stops.some((s) => (s.city || '').trim().toLowerCase() === stopCity) ? 0 : 1;
+        const bCityMatch = stopCity && b.stops.some((s) => (s.city || '').trim().toLowerCase() === stopCity) ? 0 : 1;
+        return aCityMatch - bCityMatch;
+      });
+
+    if (candidates.length > 0) {
+      candidates[0].stops.push({
+        ...stop,
+        start_time: null,
+        end_time: null,
+      });
+      movedCount += 1;
+    } else if (stop.poi_id) {
+      overflowPoiIds.push(stop.poi_id);
+    }
+  }
+
+  return {
+    itinerary: {
+      ...itinerary,
+      days_count: keptDays.length,
+      days: normalizeSequence(keptDays),
+    },
+    movedCount,
+    overflowPoiIds,
+  };
 }
 
 export function normalizeLegacyLunchBreaks(itinerary: TripItinerary): { itinerary: TripItinerary; changed: boolean } {
@@ -2980,42 +3060,7 @@ export function optimizeDays(
     });
     const ordered = [...orderedPlaces];
     existingRests.forEach((rest) => insertRestInOrder(ordered, rest));
-    const totalMinutes = orderedPlaces.reduce((total, stop) => total + minutesFor(stop), 0);
-    const shouldSuggestRest = orderedPlaces.length >= 2;
-
-    periods.forEach((period) => {
-      const rangeStart = period.time_range.match(/(\d{2}:\d{2})/)?.[1];
-      if (!shouldSuggestRest || !rangeStart) return;
-      const isShortBreak = minutesFromTime(rangeStart) < 11 * 60 && period.duration_minutes <= 60;
-      if (isShortBreak ? totalMinutes < 120 : totalMinutes < 210) return;
-      const range = period.time_range.match(/(\d{2}:\d{2})\s*[–—-]\s*(\d{2}:\d{2})/);
-      if (!range) return;
-      const inSameWindow = existingRests.some((stop) => stop.start_time && minutesFromTime(stop.start_time) >= minutesFromTime(range[1]) && minutesFromTime(stop.start_time) < minutesFromTime(range[2]));
-      if (inSameWindow) return;
-      const slot = findRestSlot({ ...day, stops: [...ordered, ...existingRests] }, period.time_range, period.duration_minutes);
-      if (!slot) return;
-
-      const rest: ItineraryStop = {
-        stop_id: isShortBreak ? `assistant-rest-${day.day_id}-morning` : `rest-${day.day_id}`,
-        poi_id: null,
-        title: isShortBreak ? 'Nghỉ ngắn & uống nước' : 'Nghỉ trưa & phục hồi',
-        city: outline?.focus_city || ordered[0]?.city || null,
-        address: null,
-        category: null,
-        stop_type: 'rest',
-        source: 'assistant',
-        sequence: 0,
-        duration_minutes: period.duration_minutes,
-        start_time: slot.start,
-        end_time: slot.end,
-        comment: period.activity,
-        latitude: null,
-        longitude: null,
-      };
-      insertRestInOrder(ordered, rest);
-      existingRests.push(rest);
-      restCount += 1;
-    });
+    restCount += existingRests.length;
     return { ...day, stops: ordered };
   });
   return { days: normalizeSequence(scheduled), assignedCount, unassignedCount, restCount };

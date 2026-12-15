@@ -99,7 +99,7 @@ export default function ItineraryAddPlacesModal({
       titleId="itinerary-add-places-title"
       closeLabel="Đóng"
       onClose={onClose}
-      maxWidthClass="max-w-[750px]"
+      maxWidthClass="max-w-[820px] h-[min(680px,calc(100dvh-2rem))]"
       zIndexClass="z-[1000]"
       bodyClassName="pb-8"
       headerExtra={

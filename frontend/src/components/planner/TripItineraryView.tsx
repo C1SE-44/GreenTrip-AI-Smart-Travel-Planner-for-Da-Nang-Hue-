@@ -1608,9 +1608,26 @@ export default function TripItineraryView({
         setRecommendationRefreshNotice('');
       } catch (error) {
         if (!controller.signal.aborted && requestVersion === recommendationRequestVersionRef.current) {
-          console.warn('TripItineraryView: PB09 recommendation request failed.', error);
-          setRecommendationFetchError(true);
-          setFetchedRecommendationPage({ contextKey, pois: [] });
+          console.warn('TripItineraryView: PB09 recommendation request failed, using local catalogue fallback.', error);
+          const fallbackPois = rankPoisForYou(
+            allPois.filter((poi) => poiMatchesDestination(poi, recommendationRequest.destination || trip.destination || '')),
+            allPois,
+            selectedTripPoiIds,
+          ).slice(0, 18);
+          if (fallbackPois.length > 0) {
+            setRecommendationFetchError(false);
+            setFetchedRecommendationPage({ contextKey, pois: fallbackPois });
+            setRecommendationPageInfo({
+              contextKey,
+              total: fallbackPois.length,
+              hasMore: false,
+              nextOffset: null,
+              snapshotId: 'local-fallback',
+            });
+          } else {
+            setRecommendationFetchError(true);
+            setFetchedRecommendationPage({ contextKey, pois: [] });
+          }
         }
       } finally {
         if (!controller.signal.aborted && requestVersion === recommendationRequestVersionRef.current) {
@@ -5521,7 +5538,7 @@ export default function TripItineraryView({
           titleId="planner-suggestions-modal-title"
           closeLabel="Đóng"
           onClose={closeSuggestionsModal}
-          maxWidthClass="max-w-4xl"
+          maxWidthClass="max-w-[820px] h-[min(680px,calc(100dvh-2rem))]"
           zIndexClass="z-[1000]"
           bodyClassName="pb-6 auto-hide-scrollbar"
           headerExtra={

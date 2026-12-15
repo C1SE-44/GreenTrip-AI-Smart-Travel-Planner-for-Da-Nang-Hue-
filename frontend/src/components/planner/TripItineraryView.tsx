@@ -2279,16 +2279,31 @@ export default function TripItineraryView({
     const afterKm = calculateStopsPathKm(optimizedPlaces, poiById, true);
     const savedKm = Math.round((beforeKm - afterKm) * 100) / 100;
     if (savedKm < 0.3) return null;
-    let cursor = places[0]?.start_time ? minutesFromTime(places[0].start_time) : 8 * 60 + 30;
+    const timedStarts = places
+      .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    let cursor = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
+    const restWindows = rests
+      .filter((r) => r.start_time && r.end_time)
+      .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
+      .sort((a, b) => a.start - b.start);
     const timed = optimizedPlaces.map((stop, idx) => {
+      if (idx > 0) cursor += 15;
       const dur = Math.max(15, stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60);
+      for (const rw of restWindows) {
+        if (cursor < rw.end && cursor + dur > rw.start) {
+          cursor = rw.end + 10;
+        }
+      }
       const start = Math.min(cursor, 23 * 60 + 45 - dur);
       const end = Math.min(23 * 60 + 59, start + dur);
-      cursor = end + 15;
-      return { ...stop, sequence: idx, start_time: timeFromMinutes(start), end_time: timeFromMinutes(end) };
+      cursor = end;
+      return { ...stop, sequence: idx, duration_minutes: dur, start_time: timeFromMinutes(start), end_time: timeFromMinutes(end) };
     });
-    const merged = [...timed, ...rests].map((s, idx) => ({ ...s, sequence: idx }));
-    return { day: { ...targetDay, stops: merged }, beforeKm, afterKm, savedKm };
+    const merged = [...timed];
+    rests.forEach((rest) => insertRestInOrder(merged, rest));
+    const sequenced = merged.map((s, idx) => ({ ...s, sequence: idx }));
+    return { day: { ...targetDay, stops: sequenced }, beforeKm, afterKm, savedKm };
   }, [poiById]);
 
   const activeDayRouteOptimization = useMemo(() => {

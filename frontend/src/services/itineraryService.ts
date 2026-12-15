@@ -1793,6 +1793,133 @@ export function clearOverlappingVisitTimes(plan: TripItinerary): { plan: TripIti
   return { plan: { ...plan, days }, repairedCount };
 }
 
+export interface SequentialOpeningConflict {
+  dayNumber: number;
+  stopId: string;
+  title: string;
+  warningMessage: string;
+}
+
+/**
+ * Automatically shifts overlapping timed stops sequentially in chronological order
+ * so stops never overlap (422) or split side-by-side on the calendar, and flags any
+ * shifted stop whose new time conflicts with its POI opening hours.
+ */
+export function resolveSequentialVisitTimes(
+  plan: TripItinerary,
+  poiById?: Map<string, Poi>,
+): { plan: TripItinerary; adjustedCount: number; openingConflicts: SequentialOpeningConflict[] } {
+  let adjustedCount = 0;
+  const openingConflicts: SequentialOpeningConflict[] = [];
+  const MAX_DAY_MIN = 23 * 60 + 59;
+
+  const days = plan.days.map((day) => {
+    const timedIndices = day.stops
+      .map((stop, index) => ({ stop, index }))
+      .filter(({ stop }) => Boolean(stop.start_time && stop.end_time))
+      .sort((a, b) => {
+        const diff = minutesFromTime(a.stop.start_time!) - minutesFromTime(b.stop.start_time!);
+        return diff !== 0 ? diff : a.stop.sequence - b.stop.sequence;
+      });
+
+    if (timedIndices.length < 2) {
+      return day;
+    }
+
+    const updatedStops = day.stops.map((stop) => ({ ...stop }));
+    const restWindows = timedIndices
+      .filter(({ stop }) => stop.stop_type === 'rest')
+      .map(({ stop, index }) => ({
+        index,
+        start: minutesFromTime(stop.start_time!),
+        end: minutesFromTime(stop.end_time!),
+      }));
+
+    let cursorEnd = minutesFromTime(timedIndices[0].stop.end_time!);
+    let dayChanged = false;
+
+    for (let i = 1; i < timedIndices.length; i += 1) {
+      const entry = timedIndices[i];
+      const stop = updatedStops[entry.index];
+      const currStart = minutesFromTime(stop.start_time!);
+      const currEnd = minutesFromTime(stop.end_time!);
+
+      if (currStart >= cursorEnd) {
+        cursorEnd = Math.max(cursorEnd, currEnd);
+        continue;
+      }
+
+      if (cursorEnd >= MAX_DAY_MIN) {
+        continue;
+      }
+
+      const dur = Math.max(
+        15,
+        stop.duration_minutes || durationBetween(stop.start_time!, stop.end_time!) || 60,
+      );
+      let newStart = cursorEnd + 15;
+      if (newStart >= MAX_DAY_MIN - 15) {
+        newStart = cursorEnd;
+      }
+
+      if (stop.stop_type !== 'rest') {
+        for (const rw of restWindows) {
+          if (rw.index !== entry.index && newStart < rw.end && newStart + dur > rw.start) {
+            newStart = rw.end + 10;
+          }
+        }
+      }
+
+      if (newStart >= MAX_DAY_MIN) {
+        newStart = cursorEnd;
+      }
+      const newEnd = Math.min(MAX_DAY_MIN, Math.max(newStart + 15, newStart + dur));
+
+      updatedStops[entry.index] = {
+        ...stop,
+        start_time: timeFromMinutes(newStart),
+        end_time: timeFromMinutes(newEnd),
+        duration_minutes: Math.max(15, newEnd - newStart),
+      };
+      adjustedCount += 1;
+      dayChanged = true;
+      cursorEnd = newEnd;
+
+      const matchedPoi = stop.poi_id ? poiById?.get(stop.poi_id) : undefined;
+      const oh = checkStopOpeningHours(updatedStops[entry.index], matchedPoi, day.date);
+      if (oh.status === 'closed' || oh.status === 'outside_hours') {
+        openingConflicts.push({
+          dayNumber: day.day_number,
+          stopId: stop.stop_id,
+          title: stop.title,
+          warningMessage: oh.warningMessage || 'Lệch giờ mở cửa sau khi tự dời lịch.',
+        });
+      }
+    }
+
+    if (!dayChanged) {
+      return day;
+    }
+
+    const untimed = updatedStops.filter((stop) => !(stop.start_time && stop.end_time));
+    const reorderedTimed = timedIndices
+      .map(({ index }) => updatedStops[index])
+      .sort((a, b) => minutesFromTime(a.start_time!) - minutesFromTime(b.start_time!));
+    const merged = [...reorderedTimed, ...untimed].map((stop, seq) => ({
+      ...stop,
+      sequence: seq,
+    }));
+
+    return { ...day, stops: merged };
+  });
+
+  return {
+    plan: adjustedCount > 0 ? { ...plan, days } : plan,
+    adjustedCount,
+    openingConflicts,
+  };
+}
+
 export function minutesFromTime(value: string): number {
   const [hour, minute] = value.split(':').map(Number);
   return hour * 60 + minute;

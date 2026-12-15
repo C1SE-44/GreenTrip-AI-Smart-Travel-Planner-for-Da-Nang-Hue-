@@ -123,6 +123,7 @@ import {
   optimizeDayRouteOrder,
   orderSegmentNearestAnd2Opt,
   optimizeItineraryRouteOrder,
+  resolveSequentialVisitTimes,
   estimateCarbonFootprint,
   detectSameDayIntercityConflict,
   checkStopOpeningHours,
@@ -1162,7 +1163,9 @@ export default function TripItineraryView({
     return lastResult;
   }, [saveSnapshot]);
 
-  const persistPlan = useCallback((nextPlan: TripItinerary, saveDuringSchedulePreview = false, skipHistory = false) => {
+  const persistPlan = useCallback((rawNextPlan: TripItinerary, saveDuringSchedulePreview = false, skipHistory = false) => {
+    const resolved = resolveSequentialVisitTimes(rawNextPlan, poiById);
+    const nextPlan = resolved.plan;
     const previousSnapshot = latestPlan.current;
     if (!skipHistory && !(isSchedulePreviewRef.current && !saveDuringSchedulePreview)) {
       const nextHistory = pushItineraryHistory(historyRef.current, previousSnapshot, nextPlan);
@@ -1174,6 +1177,14 @@ export default function TripItineraryView({
 
     latestPlan.current = nextPlan;
     setPlan(nextPlan);
+    if (!skipHistory && resolved.adjustedCount > 0) {
+      if (resolved.openingConflicts.length > 0) {
+        const names = resolved.openingConflicts.slice(0, 2).map((c) => c.title).join(', ');
+        setSyncFeedback(`Đã tự dời ${resolved.adjustedCount} điểm tránh trùng giờ. ${names} lệch giờ mở cửa — bấm "Dời sang..." trên thẻ để chỉnh.`);
+      } else {
+        setSyncFeedback(`Đã tự sắp xếp lại ${resolved.adjustedCount} khung giờ để không bị trùng lịch.`);
+      }
+    }
     if (isSchedulePreviewRef.current && !saveDuringSchedulePreview) return;
 
     const version = ++saveVersion.current;
@@ -1190,7 +1201,7 @@ export default function TripItineraryView({
     saveTimer.current = setTimeout(() => {
       void flushPendingSave();
     }, 350);
-  }, [flushPendingSave]);
+  }, [flushPendingSave, poiById]);
 
   const handleUndoItinerary = useCallback(() => {
     if (isLoading || isSchedulePreviewRef.current) return;
@@ -2252,20 +2263,62 @@ export default function TripItineraryView({
   const handleOptimizeAllDays = () => {
     const coverage = getRouteCoordinateCoverage(plan.days, poiById);
     if (coverage.optimizableDays === 0) {
-      setOptimizeFeedback(
-        coverage.coordinateStops < coverage.totalStops
-          ? `Chưa thể tối ưu: cần ít nhất 3 điểm có tọa độ trong cùng một ngày. Hiện có tọa độ cho ${coverage.coordinateStops}/${coverage.totalStops} địa điểm.`
-          : 'Chưa thể tối ưu: cần ít nhất 3 điểm có tọa độ trong cùng một ngày.'
-      );
+      const msg = coverage.coordinateStops < coverage.totalStops
+        ? `Chưa thể tối ưu: cần ít nhất 3 điểm có tọa độ trong cùng một ngày (${coverage.coordinateStops}/${coverage.totalStops} điểm có tọa độ).`
+        : 'Chưa thể tối ưu: cần ít nhất 3 điểm có tọa độ trong cùng một ngày.';
+      setOptimizeFeedback(msg);
+      setSyncFeedback(msg);
       return;
     }
     const res = optimizeItineraryRouteOrder(plan.days, poiById, transportMode);
     if (res.reorderedDaysCount > 0) {
-      setOptimizationPreview({ title: 'Xem trước tuyến gọn hơn', description: 'Sắp xếp lại trong từng ngày, giữ các địa điểm và khoảng nghỉ.', before: plan.days, after: res.days,
-        basePlan: latestPlan.current, mode: tradeoffMode, feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.` });
-    } else {
-      setOptimizeFeedback('Chưa tìm thấy thứ tự ngắn hơn phù hợp với giờ và tọa độ hiện có. Lịch được giữ nguyên.');
+      setOptimizationPreview({
+        title: 'Xem trước tuyến gọn hơn',
+        description: 'Sắp xếp lại trong từng ngày, giữ các địa điểm và khoảng nghỉ.',
+        before: plan.days,
+        after: res.days,
+        basePlan: latestPlan.current,
+        mode: tradeoffMode,
+        feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.`,
+      });
+      return;
     }
+    let spatialReorderedCount = 0;
+    let totalBeforeKm = 0;
+    let totalAfterKm = 0;
+    const spatialDays = plan.days.map((day) => {
+      const spatial = buildSpatialRouteFallback(day);
+      if (spatial) {
+        spatialReorderedCount += 1;
+        totalBeforeKm += spatial.beforeKm;
+        totalAfterKm += spatial.afterKm;
+        return spatial.day;
+      }
+      const dayKm = calculateStopsPathKm(day.stops.filter((s) => s.stop_type !== 'rest'), poiById, true);
+      totalBeforeKm += dayKm;
+      totalAfterKm += dayKm;
+      return day;
+    });
+    if (spatialReorderedCount > 0) {
+      setOptimizationPreview({
+        title: 'Xem trước tuyến gọn hơn',
+        description: 'Sắp xếp lại trong từng ngày theo cụm vị trí, giữ các địa điểm và khoảng nghỉ.',
+        before: plan.days,
+        after: spatialDays,
+        basePlan: latestPlan.current,
+        mode: tradeoffMode,
+        feedback: `Đã sắp xếp ${spatialReorderedCount} ngày; quãng đường tham khảo ${totalBeforeKm.toFixed(1)} → ${totalAfterKm.toFixed(1)} km.`,
+      });
+      return;
+    }
+    const sequential = resolveSequentialVisitTimes(latestPlan.current, poiById);
+    if (sequential.adjustedCount > 0) {
+      persistPlan(sequential.plan);
+      return;
+    }
+    const noChangeMsg = 'Thứ tự các điểm hiện tại đã khá gọn và hợp lý.';
+    setOptimizeFeedback(noChangeMsg);
+    setSyncFeedback(noChangeMsg);
   };
 
   // Tối ưu đa mục tiêu theo chế độ đánh đổi (Nhanh nhất / Tiết kiệm / Xanh & Ít đông) + Hoàn tác
@@ -3101,6 +3154,11 @@ export default function TripItineraryView({
   };
 
   const repairConflictingTimes = () => {
+    const sequential = resolveSequentialVisitTimes(latestPlan.current, poiById);
+    if (sequential.adjustedCount > 0) {
+      persistPlan(sequential.plan);
+      return;
+    }
     const repaired = clearOverlappingVisitTimes(latestPlan.current);
     if (!repaired.repairedCount) {
       setErrorMessage('Không còn khung giờ trùng để tự sửa. Bạn có thể chỉnh giờ từng địa điểm bên dưới.');

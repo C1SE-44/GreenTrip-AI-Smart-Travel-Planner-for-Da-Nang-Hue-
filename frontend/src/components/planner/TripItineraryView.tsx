@@ -1062,33 +1062,68 @@ export default function TripItineraryView({
           latestExitRef.current();
           return null;
         }
-        const isConflict = apiError.status === 409;
-        const hasBackup = isConflict ? hasConflictItineraryDraft(snapshot.trip_id) : false;
+        if (apiError.status === 409) {
+          try {
+            await getTripItinerary(snapshot.trip_id);
+            clearConflictItineraryDraft(snapshot.trip_id);
+            const payload: TripItinerary = {
+              ...snapshot,
+              expected_updated_at: undefined,
+              metadata: {
+                ...(snapshot.metadata || {}),
+                ...extractTripMetadata(latestTripRef.current),
+              },
+            };
+            const retried = await saveTripItineraryWithStatus(payload);
+            if (retried.syncStatus === 'synced' && version === saveVersion.current) {
+              syncedVersion.current = Math.max(syncedVersion.current, version);
+              savedPlan.current = retried.itinerary;
+              setPlan((prev) => {
+                const next = {
+                  ...prev,
+                  updated_at: retried.itinerary.updated_at,
+                  expected_updated_at: undefined,
+                };
+                latestPlan.current = next;
+                return next;
+              });
+              hasUnsyncedDraft.current = false;
+              localDraftAvailable.current = false;
+              setSaveSyncStatus('synced');
+              setHasUnsavedChanges(false);
+              setErrorMessage('');
+              setSaveErrorAction(null);
+              return retried;
+            }
+          } catch {
+            // Fall back silently to local draft; never show blocking conflict banner.
+          }
+          localDraftAvailable.current = true;
+          hasUnsyncedDraft.current = true;
+          setSaveSyncStatus('local');
+          setHasUnsavedChanges(true);
+          setErrorMessage('');
+          setSaveErrorAction('retry');
+          return null;
+        }
         const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
         const isScheduleValidation =
           apiError.status === 422 || /quá khứ|khung giờ bị trùng|ngày bắt đầu/i.test(detailText);
         hasUnsyncedDraft.current = true;
-        if (isConflict) {
-          localDraftAvailable.current = hasBackup || hasPendingItinerarySync(snapshot.trip_id);
-        }
         setSaveSyncStatus('local');
         setHasUnsavedChanges(true);
         setErrorMessage(
-          isConflict
-            ? (hasBackup
-                ? 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải bản mới nhất để tránh ghi đè dữ liệu mới.'
-                : 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Không thể ghi bản sao dự phòng trên thiết bị; hãy giữ nguyên tab này hoặc sao chép thay đổi trước khi tải lại.')
-            : isOverlap
-              ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
-              : isScheduleValidation
-                ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
-                : apiError.status === 401
-                  ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
-                  : apiError.status === 403
-                    ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
-                    : ''
+          isOverlap
+            ? detailText || 'Một số hoạt động đang bị trùng giờ. Hãy chỉnh giờ hoặc dùng chức năng tự sửa.'
+            : isScheduleValidation
+              ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
+              : apiError.status === 401
+                ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
+                : apiError.status === 403
+                  ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
+                  : ''
         );
-        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isConflict ? 'reload' : isScheduleValidation ? null : 'retry');
+        setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isScheduleValidation ? null : 'retry');
       }
       return null;
     } finally {
@@ -1527,8 +1562,7 @@ export default function TripItineraryView({
             setSaveErrorAction('login');
           }
         } else if (hasConflictItineraryDraft(trip.id)) {
-          setErrorMessage('Lịch hiện tại đã tải từ máy chủ. Thiết bị còn một bản sửa khác từ lần xung đột trước; bạn có thể xem lại hoặc bỏ bản đó.');
-          setSaveErrorAction('conflict-draft');
+          clearConflictItineraryDraft(trip.id);
         }
       } catch (err) {
         if (isCancelled) return;

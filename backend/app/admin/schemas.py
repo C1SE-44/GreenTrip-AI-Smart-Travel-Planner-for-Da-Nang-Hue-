@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -89,5 +89,47 @@ class AdminPoiPatchRequest(BaseModel):
 
 class AdminPoiPatchResponse(BaseModel):
     poi: AdminPoiItem
+    audit_id: str
+    message: str
+
+
+class AdminPoiDeleteResponse(BaseModel):
+    poi_id: str
+    name: str
+    audit_id: str
+    message: str
+
+
+class AdminUserItem(BaseModel):
+    user_id: str
+    full_name: str
+    email: str
+    role: str
+    status: str
+    created_at: str
+
+
+class AdminUserListResponse(BaseModel):
+    items: list[AdminUserItem] = Field(default_factory=list)
+    total: int
+    page: int
+    limit: int
+    total_pages: int
+
+
+class AdminUserStatusPatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: Literal["ACTIVE", "LOCKED"]
+
+
+class AdminUserStatusPatchResponse(BaseModel):
+    user: AdminUserItem
+    audit_id: str
+    message: str
+
+
+class AdminUserDeleteResponse(BaseModel):
+    user_id: str
+    email: str
     audit_id: str
     message: str

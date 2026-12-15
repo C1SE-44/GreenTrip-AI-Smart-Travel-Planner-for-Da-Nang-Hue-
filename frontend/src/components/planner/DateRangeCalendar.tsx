@@ -92,13 +92,13 @@ export default function DateRangeCalendar({
       <div className="gt-cal-pills">
         <div className={`gt-cal-pill ${!rangeStart || Boolean(rangeEnd) ? 'on' : ''}`.trim()}>
           <small>Ngày đi</small>
-          <b className={rangeStart ? '' : 'ph'}>
+          <b className={rangeStart ? '' : 'gt-cal-placeholder'}>
             {rangeStart ? formatViShort(rangeStart) : 'Chọn ngày'}
           </b>
         </div>
         <div className={`gt-cal-pill ${Boolean(rangeStart) && !rangeEnd ? 'on' : ''}`.trim()}>
           <small>Ngày về</small>
-          <b className={rangeEnd ? '' : 'ph'}>
+          <b className={rangeEnd ? '' : 'gt-cal-placeholder'}>
             {rangeEnd ? formatViShort(rangeEnd) : 'Chọn ngày'}
           </b>
         </div>

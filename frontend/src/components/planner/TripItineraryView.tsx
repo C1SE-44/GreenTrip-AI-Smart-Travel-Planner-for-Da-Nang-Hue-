@@ -2786,32 +2786,6 @@ export default function TripItineraryView({
     persistPlan(latestPlan.current);
   };
 
-  // Dời nhanh toàn bộ lịch trình sang bắt đầu từ ngày mai (giải quyết lỗi giờ quá khứ 1 chạm)
-  const handleShiftTripToTomorrow = () => {
-    const todayIso = vietnamNow().date;
-    const tomorrowIso = dateAt(todayIso, 1);
-    const nextDays = plan.days.map((day, idx) => ({
-      ...day,
-      date: dateAt(tomorrowIso, idx),
-    }));
-    const nextPlan: TripItinerary = {
-      ...plan,
-      start_date: tomorrowIso,
-      days: nextDays,
-    };
-    setErrorMessage('');
-    setSaveErrorAction(null);
-    persistPlan(nextPlan);
-    if (onUpdateTrip) {
-      onUpdateTrip({
-        ...trip,
-        startDate: tomorrowIso,
-        dateMode: 'dates',
-        hasExplicitWhen: true,
-      });
-    }
-  };
-
   const reloadLatestAfterConflict = async () => {
     setIsSaving(true);
     try {
@@ -3319,16 +3293,10 @@ export default function TripItineraryView({
           isSaving={isSaving || isSavingTripMetadata}
           saveError={
             tripMetadataError ||
-            (!hasUnsavedChanges || saveErrorAction === 'login' || saveErrorAction === 'conflict-draft' ? null : errorMessage) ||
+            (!hasUnsavedChanges || saveErrorAction === 'login' || saveErrorAction === 'conflict-draft' || /quá khứ/i.test(errorMessage) ? null : errorMessage) ||
             null
           }
-          onRetrySave={
-            saveErrorAction === 'retry'
-              ? retrySave
-              : /quá khứ/i.test(errorMessage)
-                ? handleShiftTripToTomorrow
-                : undefined
-          }
+          onRetrySave={saveErrorAction === 'retry' ? retrySave : undefined}
           daysCount={plan.days.length}
           centerContent={
             hasPlannedStops ? (
@@ -3645,18 +3613,10 @@ export default function TripItineraryView({
         </div>
       )}
 
-      {errorMessage && (
+      {errorMessage && !/quá khứ/i.test(errorMessage) && (
         <div role="alert" className="mx-4 sm:mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3.5 py-2 text-xs text-amber-950">
           <span className="min-w-0 flex-1 leading-snug">{errorMessage}</span>
-          {/quá khứ/i.test(errorMessage) ? (
-            <button
-              type="button"
-              onClick={handleShiftTripToTomorrow}
-              className="min-h-8 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 px-3.5 font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            >
-              Dời lịch sang ngày mai
-            </button>
-          ) : saveErrorAction === 'repair' ? (
+          {saveErrorAction === 'repair' ? (
             <button type="button" onClick={repairConflictingTimes} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Sửa giờ trùng</button>
           ) : saveErrorAction === 'retry' ? (
             <button type="button" onClick={retrySave} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Thử lưu lại</button>

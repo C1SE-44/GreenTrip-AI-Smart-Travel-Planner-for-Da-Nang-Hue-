@@ -84,7 +84,7 @@ import {
   tripStorageKey,
   writeGuestTrips,
 } from '@/utils/accountTrips';
-import { getAllPois, clearAllPoisCache, matchesPoiSearch } from '@/services/poi';
+import { getAllPois, clearAllPoisCache, matchesPoiSearch, scorePoiSearchMatch } from '@/services/poi';
 import ExploreFilterModal, {
   type ExploreFilterValues,
   type PoiCategoryFilter,
@@ -1142,6 +1142,14 @@ const guestTrips = loadGuestTrips(localStorage);
       draftFilters.greenWeight !== 50 ||
       draftFilters.budgetWeight !== 50 ||
       draftFilters.ecoPriority !== 'all';
+
+    if (search.trim()) {
+      return [...matched].sort((a, b) => {
+        const diff = scorePoiSearchMatch(b, search) - scorePoiSearchMatch(a, search);
+        if (diff !== 0) return diff;
+        return Number(b.rating || 0) - Number(a.rating || 0);
+      });
+    }
 
     if (activeTab === 'for-you') {
       return rankPoisForYou(matched, allPois, savedIds);

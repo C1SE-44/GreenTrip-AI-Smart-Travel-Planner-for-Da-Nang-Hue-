@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     NEO4J_DATABASE: str = "neo4j"
     JWT_SECRET_KEY: str = _DEV_JWT_SECRET
     JWT_ALGORITHM: str = "HS256"
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, gt=0)
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=10080, gt=0)
     FRONTEND_URL: str = "http://localhost:5173"
     PUBLIC_API_URL: str = ""
     CORS_ORIGINS: str = ""

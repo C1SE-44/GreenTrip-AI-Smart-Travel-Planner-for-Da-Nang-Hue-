@@ -30,7 +30,7 @@ import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { filterSavedPlaces, type SavedPlacesCityFilter } from '@/components/saved/savedPlacesFilters';
-import { getAllPois, matchesPoiSearch } from '@/services/poi';
+import { getAllPois, matchesPoiSearch, scorePoiSearchMatch } from '@/services/poi';
 import {
   addPlaceToCollection,
   createSavedRequestScope,
@@ -468,7 +468,13 @@ export default function SavedPlacesView({
     }
 
     if (modalSearch.trim()) {
-      list = list.filter((p) => matchesPoiSearch(p, modalSearch));
+      list = list
+        .filter((p) => matchesPoiSearch(p, modalSearch))
+        .sort((a, b) => {
+          const diff = scorePoiSearchMatch(b, modalSearch) - scorePoiSearchMatch(a, modalSearch);
+          if (diff !== 0) return diff;
+          return Number(b.rating || 0) - Number(a.rating || 0);
+        });
     }
 
     return list;
@@ -1197,7 +1203,7 @@ export default function SavedPlacesView({
         >
           <div className="space-y-4">
             {/* Search Pill + Unified City Track */}
-            <div className="sticky -top-5 z-10 bg-white/95 backdrop-blur-md -mx-5 sm:-mx-7 px-5 sm:px-7 pt-1 pb-3 space-y-3 border-b border-neutral-100">
+            <div className="sticky -top-5 z-30 bg-white -mx-5 sm:-mx-7 px-5 sm:px-7 pt-1 pb-3 space-y-3 border-b border-neutral-100">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                 <AppSegmentedTrack<'all' | 'Đà Nẵng' | 'Huế'>
                   ariaLabel="Chọn thành phố trong kho địa điểm"

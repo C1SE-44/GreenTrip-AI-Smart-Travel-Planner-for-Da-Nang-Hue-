@@ -466,14 +466,41 @@ export function normalizePoiSearchText(value: unknown): string {
     : '';
 }
 
-export function matchesPoiSearch(poi: Partial<Poi>, query: string): boolean {
-  const terms = normalizePoiSearchText(query).split(' ').filter(Boolean);
-  if (!terms.length) return true;
+function hasSearchWordPrefix(haystack: string, term: string): boolean {
+  if (!haystack || !term) return false;
+  return haystack.split(/[^a-z0-9]+/).some((token) => token.startsWith(term));
+}
+
+export function scorePoiSearchMatch(poi: Partial<Poi>, query: string): number {
+  const q = normalizePoiSearchText(query);
+  if (!q) return 0;
+  const terms = q.split(' ').filter(Boolean);
+  if (!terms.length) return 0;
+
+  const nameText = normalizePoiSearchText(poi.name || poi.cleanName);
+  const altNameText = normalizePoiSearchText(poi.cleanName);
+  const addressText = [poi.address, poi.city].map(normalizePoiSearchText).filter(Boolean).join(' ');
   const menu = poi.ai_metadata?.menu_items;
-  const fields: unknown[] = [poi.name, poi.cleanName, poi.description, poi.address, poi.city, poi.cuisine, poi.sub_category];
-  if (Array.isArray(menu)) for (const item of menu) fields.push(item?.name, item?.description);
-  const text = fields.map(normalizePoiSearchText).join(' ');
-  return terms.every((term) => text.includes(term));
+  const extraParts: unknown[] = [poi.description, poi.cuisine, poi.sub_category];
+  if (Array.isArray(menu)) {
+    for (const item of menu) extraParts.push(item?.name, item?.description);
+  }
+  const extraText = extraParts.map(normalizePoiSearchText).filter(Boolean).join(' ');
+
+  if (nameText === q || (altNameText && altNameText === q)) return 100;
+  if (nameText.startsWith(q) || (altNameText && altNameText.startsWith(q))) return 90;
+  if (nameText.includes(q) || (altNameText && altNameText.includes(q))) return 80;
+  if (terms.every((t) => hasSearchWordPrefix(nameText, t))) return 70;
+  if (addressText.includes(q)) return 55;
+  if (extraText.includes(q)) return 40;
+  if (terms.length === 1 && hasSearchWordPrefix(`${addressText} ${extraText}`, terms[0])) return 25;
+  return 0;
+}
+
+export function matchesPoiSearch(poi: Partial<Poi>, query: string): boolean {
+  const q = normalizePoiSearchText(query);
+  if (!q) return true;
+  return scorePoiSearchMatch(poi, q) > 0;
 }
 
 export async function getPoisByIds(ids: string[]): Promise<BackendPoiItem[]> {

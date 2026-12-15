@@ -128,7 +128,7 @@ export default function TripHeader({
           <h1 title={displayTitle}>{displayTitle}</h1>
           <div className="planner-trip-facts" aria-label="Thông tin chuyến đi">
             <TripMetaItem icon={<MapPin size={13} aria-hidden="true" />} label={trip.destination || 'Điểm đến'} title={'Điểm đến: ' + (trip.destination || 'Chưa chọn')} onClick={onOpenWhere} />
-            <TripMetaItem icon={<CalendarDays size={13} aria-hidden="true" />} label={dateRangeText + ' · ' + resolvedDaysCount + ' ngày'} title={'Thời gian: ' + dateRangeText} onClick={onOpenWhen} />
+            <TripMetaItem icon={<CalendarDays size={13} aria-hidden="true" />} label={dateRangeText + (/ngày/i.test(dateRangeText) ? '' : ' · ' + resolvedDaysCount + ' ngày')} title={'Thời gian: ' + dateRangeText} onClick={onOpenWhen} />
             <TripMetaItem icon={<Users size={13} aria-hidden="true" />} label={guestsText} title={'Số khách: ' + guestsText} onClick={onOpenWho} />
             <span className="sr-only">{subtitleText}</span>
           </div>

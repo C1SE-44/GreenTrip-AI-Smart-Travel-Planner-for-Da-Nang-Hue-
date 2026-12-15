@@ -1308,32 +1308,44 @@ export default function TripItineraryView({
       return;
     }
 
-    setIsSavingTripMetadata(true);
+    setIsSavingTripMetadata(false);
     setTripMetadataError('');
-    try {
-      const overrides = { ...(nextTrip.localMetadataOverrides ?? {}) };
-      if (nextTrip.daysCount) overrides.daysCount = nextTrip.daysCount;
-      if (nextTrip.startDate && !canonicalIsoDate(nextTrip.startDate)) {
-        overrides.startDate = nextTrip.startDate;
-      } else {
-        delete overrides.startDate;
-      }
-      const updatedTrip = withUpdatedRecommendationData({
-        ...nextTrip,
-        localMetadataOverrides: overrides,
-      }, categories);
-      await persistTripMetadata(updatedTrip);
-      if (scheduleInputsChanged) {
-        const aligned = alignItineraryToTrip(plan, updatedTrip);
-        if (aligned.changed) setPlan(aligned.itinerary);
-      }
-      setHeaderModal(null);
-    } catch (cause) {
-      const error = cause as { detail?: string; message?: string };
-      setTripMetadataError(error.detail || error.message || 'Không thể lưu thông tin chuyến đi. Vui lòng thử lại.');
-    } finally {
-      setIsSavingTripMetadata(false);
+    const overrides = { ...(nextTrip.localMetadataOverrides ?? {}) };
+    if (nextTrip.daysCount) overrides.daysCount = nextTrip.daysCount;
+    if (nextTrip.startDate && !canonicalIsoDate(nextTrip.startDate)) {
+      overrides.startDate = nextTrip.startDate;
+    } else {
+      delete overrides.startDate;
     }
+    const syncedTitle =
+      nextTrip.daysCount &&
+      nextTrip.daysCount !== trip.daysCount &&
+      typeof nextTrip.title === 'string' &&
+      /\b\d+\s*ngày\b/i.test(nextTrip.title)
+        ? nextTrip.title.replace(/\b\d+\s*ngày\b/i, `${nextTrip.daysCount} ngày`)
+        : nextTrip.title;
+    const updatedTrip = withUpdatedRecommendationData({
+      ...nextTrip,
+      title: syncedTitle,
+      localMetadataOverrides: overrides,
+    }, categories);
+    if (scheduleInputsChanged) {
+      const aligned = alignItineraryToTrip(plan, updatedTrip);
+      if (aligned.changed) {
+        latestPlan.current = aligned.itinerary;
+        setPlan(aligned.itinerary);
+      }
+    }
+    if (onUpdateTrip) {
+      onUpdateTrip(updatedTrip);
+    } else if (onPersistTripMetadata) {
+      void onPersistTripMetadata(updatedTrip, { itineraryAlreadySaved: false }).catch((cause) => {
+        const error = cause as { status?: number; detail?: string; message?: string };
+        if (error.status === 404 || error.status === 410) return;
+        console.warn('Đồng bộ thông tin chuyến đi ở nền chưa hoàn tất:', cause);
+      });
+    }
+    setHeaderModal(null);
   };
 
   const handleSaveWhere = () => {

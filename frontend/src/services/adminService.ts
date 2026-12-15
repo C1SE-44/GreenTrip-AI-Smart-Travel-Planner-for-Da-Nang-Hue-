@@ -1,6 +1,7 @@
 import { fetchJson } from '../lib/api';
 
 export type AdminPoiStatusFilter = 'all' | 'active' | 'inactive';
+export type AdminUserStatusFilter = 'all' | 'ACTIVE' | 'LOCKED';
 
 export interface AdminAuditLogItem {
   audit_id: string;
@@ -69,6 +70,50 @@ export interface AdminPoiPatchResponse {
   poi: AdminPoiItem;
   audit_id: string;
   message: string;
+}
+
+export interface AdminPoiDeleteResponse {
+  poi_id: string;
+  name: string;
+  audit_id: string;
+  message: string;
+}
+
+export interface AdminUserItem {
+  user_id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  status: string;
+  created_at: string;
+}
+
+export interface AdminUserListResponse {
+  items: AdminUserItem[];
+  total: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+export interface AdminUserStatusPatchResponse {
+  user: AdminUserItem;
+  audit_id: string;
+  message: string;
+}
+
+export interface AdminUserDeleteResponse {
+  user_id: string;
+  email: string;
+  audit_id: string;
+  message: string;
+}
+
+export interface AdminUserQueryParams {
+  q?: string;
+  status_filter?: AdminUserStatusFilter;
+  page?: number;
+  limit?: number;
 }
 
 export interface AdminPoiQueryParams {
@@ -235,4 +280,91 @@ export async function patchAdminPoi(
     body: JSON.stringify(payload),
   });
   return parseAdminPoiPatchResponse(raw);
+}
+
+export async function deleteAdminPoi(poiId: string): Promise<AdminPoiDeleteResponse> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/pois/${encodeURIComponent(poiId)}`, {
+    method: 'DELETE',
+  });
+  if (!isRecord(raw)) {
+    throw new Error('Phản hồi xóa địa điểm không hợp lệ.');
+  }
+  return {
+    poi_id: readString(raw, 'poi_id'),
+    name: readString(raw, 'name'),
+    audit_id: readString(raw, 'audit_id'),
+    message: readString(raw, 'message'),
+  };
+}
+
+function parseAdminUserItem(raw: unknown): AdminUserItem {
+  if (!isRecord(raw)) {
+    throw new Error('Dữ liệu tài khoản người dùng không hợp lệ.');
+  }
+  return {
+    user_id: readString(raw, 'user_id'),
+    full_name: readString(raw, 'full_name'),
+    email: readString(raw, 'email'),
+    role: readString(raw, 'role'),
+    status: readString(raw, 'status'),
+    created_at: readString(raw, 'created_at'),
+  };
+}
+
+export async function getAdminUsers(params: AdminUserQueryParams = {}): Promise<AdminUserListResponse> {
+  const query = new URLSearchParams();
+  if (params.q && params.q.trim()) query.set('q', params.q.trim());
+  if (params.status_filter && params.status_filter !== 'all') {
+    query.set('status_filter', params.status_filter);
+  }
+  if (params.page) query.set('page', String(params.page));
+  if (params.limit) query.set('limit', String(params.limit));
+
+  const qs = query.toString();
+  const path = qs ? `/admin/users?${qs}` : '/admin/users';
+  const raw: unknown = await fetchJson<unknown>(path);
+  if (!isRecord(raw) || !Array.isArray(raw['items'])) {
+    throw new Error('Danh sách người dùng quản trị không hợp lệ.');
+  }
+  return {
+    items: raw['items'].map(parseAdminUserItem),
+    total: readInt(raw, 'total'),
+    page: readInt(raw, 'page'),
+    limit: readInt(raw, 'limit'),
+    total_pages: readInt(raw, 'total_pages'),
+  };
+}
+
+export async function updateAdminUserStatus(
+  userId: string,
+  status: 'ACTIVE' | 'LOCKED',
+): Promise<AdminUserStatusPatchResponse> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/users/${encodeURIComponent(userId)}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+  if (!isRecord(raw)) {
+    throw new Error('Phản hồi cập nhật trạng thái tài khoản không hợp lệ.');
+  }
+  return {
+    user: parseAdminUserItem(raw['user']),
+    audit_id: readString(raw, 'audit_id'),
+    message: readString(raw, 'message'),
+  };
+}
+
+export async function deleteAdminUser(userId: string): Promise<AdminUserDeleteResponse> {
+  const raw: unknown = await fetchJson<unknown>(`/admin/users/${encodeURIComponent(userId)}`, {
+    method: 'DELETE',
+  });
+  if (!isRecord(raw)) {
+    throw new Error('Phản hồi xóa tài khoản không hợp lệ.');
+  }
+  return {
+    user_id: readString(raw, 'user_id'),
+    email: readString(raw, 'email'),
+    audit_id: readString(raw, 'audit_id'),
+    message: readString(raw, 'message'),
+  };
 }

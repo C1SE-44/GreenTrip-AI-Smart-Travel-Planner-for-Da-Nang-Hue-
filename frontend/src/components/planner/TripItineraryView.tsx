@@ -38,6 +38,7 @@ import {
   Route as RouteIcon,
   CloudRain,
   RotateCcw,
+  Wand2,
   Share2,
   Download,
   Sparkles,
@@ -147,6 +148,7 @@ import {
   type ItineraryDay,
   type ItineraryStop,
 } from '@/services/itineraryService';
+import { matchesPoiSearch, scorePoiSearchMatch } from '@/services/poi';
 import {
   getPoiImage,
   getPoiVisitDurationMinutes,
@@ -983,6 +985,8 @@ export default function TripItineraryView({
   const pacingLevel = pacingOverride || pacingForTrip(trip);
 
   // ─── 4. Tự động lưu và tải từ Backend / LocalStorage ───
+  const latestExitRef = useRef<() => void>(() => (onClose ?? onBack)());
+  latestExitRef.current = () => (onClose ?? onBack)();
   const saveSnapshot = useCallback(async (snapshot: TripItinerary, version: number): Promise<ItinerarySaveResult | null> => {
     setIsSaving(true);
     try {
@@ -1006,17 +1010,18 @@ export default function TripItineraryView({
       }
       if (version === saveVersion.current) {
         savedPlan.current = result.itinerary;
-        latestPlan.current = result.itinerary;
         setPlan((prev) => {
           const idsChanged =
             result.itinerary.days.length === prev.days.length &&
             result.itinerary.days.some((d, i) => d.day_id !== prev.days[i]?.day_id);
-          return {
+          const next = {
             ...prev,
             ...(idsChanged ? { days: result.itinerary.days } : {}),
             updated_at: result.itinerary.updated_at,
             expected_updated_at: result.syncStatus === 'synced' ? undefined : prev.expected_updated_at,
           };
+          latestPlan.current = next;
+          return next;
         });
         if (result.syncStatus === 'synced') {
           hasUnsyncedDraft.current = false;
@@ -1047,6 +1052,16 @@ export default function TripItineraryView({
         console.warn('Lỗi lưu lịch trình:', cause);
         const apiError = cause as { status?: number; detail?: string; message?: string };
         const detailText = apiError.detail || apiError.message || '';
+        const isDeleted = apiError.status === 410 || /đã được xóa/i.test(detailText);
+        if (isDeleted) {
+          hasUnsyncedDraft.current = false;
+          localDraftAvailable.current = false;
+          setHasUnsavedChanges(false);
+          setErrorMessage('');
+          setSaveErrorAction(null);
+          latestExitRef.current();
+          return null;
+        }
         const isConflict = apiError.status === 409;
         const hasBackup = isConflict ? hasConflictItineraryDraft(snapshot.trip_id) : false;
         const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
@@ -1071,7 +1086,7 @@ export default function TripItineraryView({
                   ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
                   : apiError.status === 403
                     ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
-                    : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
+                    : ''
         );
         setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isConflict ? 'reload' : isScheduleValidation ? null : 'retry');
       }
@@ -1294,32 +1309,43 @@ export default function TripItineraryView({
       return;
     }
 
-    setIsSavingTripMetadata(true);
+    setIsSavingTripMetadata(false);
     setTripMetadataError('');
-    try {
-      const overrides = { ...(nextTrip.localMetadataOverrides ?? {}) };
-      if (nextTrip.daysCount) overrides.daysCount = nextTrip.daysCount;
-      if (nextTrip.startDate && !canonicalIsoDate(nextTrip.startDate)) {
-        overrides.startDate = nextTrip.startDate;
-      } else {
-        delete overrides.startDate;
-      }
-      const updatedTrip = withUpdatedRecommendationData({
-        ...nextTrip,
-        localMetadataOverrides: overrides,
-      }, categories);
-      await persistTripMetadata(updatedTrip);
-      if (scheduleInputsChanged) {
-        const aligned = alignItineraryToTrip(plan, updatedTrip);
-        if (aligned.changed) setPlan(aligned.itinerary);
-      }
-      setHeaderModal(null);
-    } catch (cause) {
-      const error = cause as { detail?: string; message?: string };
-      setTripMetadataError(error.detail || error.message || 'Không thể lưu thông tin chuyến đi. Vui lòng thử lại.');
-    } finally {
-      setIsSavingTripMetadata(false);
+    const overrides = { ...(nextTrip.localMetadataOverrides ?? {}) };
+    if (nextTrip.daysCount) overrides.daysCount = nextTrip.daysCount;
+    if (nextTrip.startDate && !canonicalIsoDate(nextTrip.startDate)) {
+      overrides.startDate = nextTrip.startDate;
+    } else {
+      delete overrides.startDate;
     }
+    const syncedTitle =
+      nextTrip.daysCount &&
+      nextTrip.daysCount !== trip.daysCount &&
+      typeof nextTrip.title === 'string' &&
+      /\b\d+\s*ngày\b/i.test(nextTrip.title)
+        ? nextTrip.title.replace(/\b\d+\s*ngày\b/i, `${nextTrip.daysCount} ngày`)
+        : nextTrip.title;
+    const updatedTrip = withUpdatedRecommendationData({
+      ...nextTrip,
+      title: syncedTitle,
+      localMetadataOverrides: overrides,
+    }, categories);
+    if (scheduleInputsChanged) {
+      const aligned = alignItineraryToTrip(latestPlan.current, updatedTrip);
+      if (aligned.changed) {
+        persistPlan(aligned.itinerary, false, true);
+      }
+    }
+    if (onUpdateTrip) {
+      onUpdateTrip(updatedTrip);
+    } else if (onPersistTripMetadata) {
+      void onPersistTripMetadata(updatedTrip, { itineraryAlreadySaved: false }).catch((cause) => {
+        const error = cause as { status?: number; detail?: string; message?: string };
+        if (error.status === 404 || error.status === 410) return;
+        console.warn('Đồng bộ thông tin chuyến đi ở nền chưa hoàn tất:', cause);
+      });
+    }
+    setHeaderModal(null);
   };
 
   const handleSaveWhere = () => {
@@ -1504,8 +1530,19 @@ export default function TripItineraryView({
           setErrorMessage('Lịch hiện tại đã tải từ máy chủ. Thiết bị còn một bản sửa khác từ lần xung đột trước; bạn có thể xem lại hoặc bỏ bản đó.');
           setSaveErrorAction('conflict-draft');
         }
-      } catch {
-        if (isCancelled || alignedCached) return;
+      } catch (err) {
+        if (isCancelled) return;
+        const apiErr = err as { status?: number; message?: string };
+        if (apiErr?.status === 410 || /đã được xóa/i.test(apiErr?.message || '')) {
+          hasUnsyncedDraft.current = false;
+          localDraftAvailable.current = false;
+          setHasUnsavedChanges(false);
+          setErrorMessage('');
+          setSaveErrorAction(null);
+          latestExitRef.current();
+          return;
+        }
+        if (alignedCached) return;
         const fresh = buildItineraryFromOutline(currentTrip.current, latestAllPois.current);
         const aligned = alignItineraryToTrip(fresh, currentTrip.current);
         savedPlan.current = aligned.itinerary;
@@ -1536,6 +1573,17 @@ export default function TripItineraryView({
       return hasSameIdeas ? current : incomingIdeas;
     });
   }, [trip.id, trip.ideas, trip.savedPlaces]);
+
+  useEffect(() => {
+    if (isLoading || isSchedulePreviewRef.current) return;
+    const current = latestPlan.current;
+    if (current.trip_id !== trip.id) return;
+    const aligned = alignItineraryToTrip(current, trip);
+    if (aligned.changed && aligned.itinerary.days.length !== current.days.length) {
+      latestPlan.current = aligned.itinerary;
+      setPlan(aligned.itinerary);
+    }
+  }, [isLoading, trip]);
 
   useEffect(() => {
     if (!externalCopilotPlan || externalCopilotPlan.trip_id !== trip.id) return;
@@ -2146,6 +2194,7 @@ export default function TripItineraryView({
     feedback: string;
     pacing?: 'Relaxed' | 'Balanced' | 'Fast';
     scheduledIdeas?: string[];
+    ideasOnlyMode?: boolean;
   }) | null>(null);
   const [lastOptimizeUndo, setLastOptimizeUndo] = useState<{
     days: ItineraryDay[];
@@ -2172,7 +2221,7 @@ export default function TripItineraryView({
     const res = optimizeItineraryRouteOrder(plan.days, poiById, transportMode);
     if (res.reorderedDaysCount > 0) {
       setOptimizationPreview({ title: 'Xem trước tuyến gọn hơn', description: 'Sắp xếp lại trong từng ngày, giữ các địa điểm và khoảng nghỉ.', before: plan.days, after: res.days,
-        basePlan: plan, mode: tradeoffMode, feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.` });
+        basePlan: latestPlan.current, mode: tradeoffMode, feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.` });
     } else {
       setOptimizeFeedback('Chưa tìm thấy thứ tự ngắn hơn phù hợp với giờ và tọa độ hiện có. Lịch được giữ nguyên.');
     }
@@ -2189,7 +2238,7 @@ export default function TripItineraryView({
     );
     setOptimizationPreview({ title: mode === 'fast' ? 'Phương án gọn tuyến' : mode === 'budget' ? 'Phương án giảm chi phí' : 'Phương án bản địa ít đông',
       description: mode === 'fast' ? 'Ưu tiên giảm đi vòng. Chưa sử dụng giao thông thời gian thực.' : mode === 'budget' ? 'Có thể thay điểm bằng địa điểm cùng loại có giá tham khảo thấp hơn.' : 'Có thể thay điểm đông bằng địa điểm bản địa dựa trên hồ sơ hiện có.',
-      before: plan.days, after: res.days, basePlan: plan, mode, feedback: res.summaryText });
+      before: plan.days, after: res.days, basePlan: latestPlan.current, mode, feedback: res.summaryText });
   };
 
   const applyOptimizationPreview = (editedDays?: ItineraryDay[]) => {
@@ -2256,16 +2305,31 @@ export default function TripItineraryView({
     const afterKm = calculateStopsPathKm(optimizedPlaces, poiById, true);
     const savedKm = Math.round((beforeKm - afterKm) * 100) / 100;
     if (savedKm < 0.3) return null;
-    let cursor = places[0]?.start_time ? minutesFromTime(places[0].start_time) : 8 * 60 + 30;
+    const timedStarts = places
+      .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    let cursor = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
+    const restWindows = rests
+      .filter((r) => r.start_time && r.end_time)
+      .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
+      .sort((a, b) => a.start - b.start);
     const timed = optimizedPlaces.map((stop, idx) => {
+      if (idx > 0) cursor += 15;
       const dur = Math.max(15, stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60);
+      for (const rw of restWindows) {
+        if (cursor < rw.end && cursor + dur > rw.start) {
+          cursor = rw.end + 10;
+        }
+      }
       const start = Math.min(cursor, 23 * 60 + 45 - dur);
       const end = Math.min(23 * 60 + 59, start + dur);
-      cursor = end + 15;
-      return { ...stop, sequence: idx, start_time: timeFromMinutes(start), end_time: timeFromMinutes(end) };
+      cursor = end;
+      return { ...stop, sequence: idx, duration_minutes: dur, start_time: timeFromMinutes(start), end_time: timeFromMinutes(end) };
     });
-    const merged = [...timed, ...rests].map((s, idx) => ({ ...s, sequence: idx }));
-    return { day: { ...targetDay, stops: merged }, beforeKm, afterKm, savedKm };
+    const merged = [...timed];
+    rests.forEach((rest) => insertRestInOrder(merged, rest));
+    const sequenced = merged.map((s, idx) => ({ ...s, sequence: idx }));
+    return { day: { ...targetDay, stops: sequenced }, beforeKm, afterKm, savedKm };
   }, [poiById]);
 
   const activeDayRouteOptimization = useMemo(() => {
@@ -2300,7 +2364,7 @@ export default function TripItineraryView({
     if (chosen) {
       const nextDays = plan.days.map((d) => (d.day_number === dayNumber ? chosen.day : d));
       setOptimizationPreview({ title: `Xem trước Ngày ${dayNumber}`, description: 'Chỉ sắp xếp lại ngày này; giữ các địa điểm và khoảng nghỉ.', before: plan.days, after: nextDays,
-        basePlan: plan, mode: tradeoffMode, feedback: `Đã sắp xếp Ngày ${dayNumber}: quãng đường tham khảo ${chosen.beforeKm.toFixed(1)} → ${chosen.afterKm.toFixed(1)} km.` });
+        basePlan: latestPlan.current, mode: tradeoffMode, feedback: `Đã sắp xếp Ngày ${dayNumber}: quãng đường tham khảo ${chosen.beforeKm.toFixed(1)} → ${chosen.afterKm.toFixed(1)} km.` });
     } else {
       setOptimizeFeedback(`Ngày ${dayNumber} đã được sắp xếp theo thứ tự gần nhất.`);
     }
@@ -2709,6 +2773,160 @@ export default function TripItineraryView({
     });
   };
 
+  const openIdeasScheduler = (requestedPacing: 'Relaxed' | 'Balanced' | 'Fast' = pacingLevel) => {
+    if (isLoading) return;
+    setPacingOverride(requestedPacing);
+    const targetPerDay = requestedPacing === 'Relaxed' ? 2 : requestedPacing === 'Fast' ? 5 : 3;
+    const alignedPlan = alignItineraryToTrip(latestPlan.current, trip).itinerary;
+    const baseDays = alignedPlan.days.map((day) => ({
+      ...day,
+      stops: day.stops.map((stop) => ({ ...stop })),
+    }));
+    const dismissed = new Set(dismissedRecommendationIds);
+    const availableIdeas = excludeDismissedPois(ideaPois, dismissed);
+    const existingPoiIds = new Set(
+      baseDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
+    );
+    const unscheduledPool = availableIdeas.filter((poi) => !existingPoiIds.has(poi.id));
+
+    const scheduleStopsWithTimes = (day: ItineraryDay, addedPois: Poi[]): ItineraryDay => {
+      if (addedPois.length === 0) return day;
+      const existingStops = day.stops.map((stop) => ({ ...stop }));
+      const rests = existingStops.filter((stop) => stop.stop_type === 'rest');
+      const restWindows = rests
+        .filter((r) => r.start_time && r.end_time)
+        .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
+        .sort((a, b) => a.start - b.start);
+
+      const newStopsRaw = addedPois.map((poi) => stopFromPoi(poi, 'assistant'));
+      const orderedNewStops = newStopsRaw.length >= 3
+        ? orderSegmentNearestAnd2Opt(newStopsRaw, poiById, false)
+        : newStopsRaw;
+
+      const existingNonRest = existingStops.filter((stop) => stop.stop_type !== 'rest');
+      const existingEnds = existingNonRest
+        .map((stop) => (stop.end_time ? minutesFromTime(stop.end_time) : null))
+        .filter((v): v is number => v !== null && Number.isFinite(v));
+      let cursor = existingEnds.length > 0 ? Math.max(...existingEnds) + 15 : 8 * 60 + 30;
+
+      const timedNewStops = orderedNewStops.map((stop, idx) => {
+        if (idx > 0) cursor += 15;
+        const dur = Math.max(30, Math.min(180, stop.duration_minutes || 90));
+        for (const rw of restWindows) {
+          if (cursor < rw.end && cursor + dur > rw.start) {
+            cursor = rw.end + 10;
+          }
+        }
+        const start = Math.min(cursor, 23 * 60 + 45 - dur);
+        const end = Math.min(23 * 60 + 59, start + dur);
+        cursor = end;
+        return {
+          ...stop,
+          duration_minutes: dur,
+          start_time: timeFromMinutes(Math.max(0, start)),
+          end_time: timeFromMinutes(Math.max(15, end)),
+        };
+      });
+
+      const merged = [...existingNonRest, ...timedNewStops];
+      rests.forEach((rest) => insertRestInOrder(merged, rest));
+      const sequenced = merged.map((stop, idx) => ({ ...stop, sequence: idx }));
+      return { ...day, stops: sequenced };
+    };
+
+    let nextDays: ItineraryDay[];
+    let overflowIdeas: Poi[];
+
+    if (!hasPlannedStops) {
+      const totalCapacity = targetPerDay * baseDays.length;
+      const toPlace = unscheduledPool.slice(0, totalCapacity);
+      overflowIdeas = unscheduledPool.slice(totalCapacity);
+
+      // Group by city so Đà Nẵng and Huế stay on separate consecutive days when possible.
+      const sortedByCity = [...toPlace].sort((a, b) => (a.city || '').localeCompare(b.city || '', 'vi'));
+      const buckets: Poi[][] = baseDays.map(() => []);
+      const baseCount = Math.floor(sortedByCity.length / Math.max(1, baseDays.length));
+      const extraCount = sortedByCity.length % Math.max(1, baseDays.length);
+      let offset = 0;
+      for (let i = 0; i < baseDays.length; i += 1) {
+        const take = Math.min(targetPerDay, baseCount + (i < extraCount ? 1 : 0));
+        buckets[i] = sortedByCity.slice(offset, offset + take);
+        offset += take;
+      }
+      nextDays = baseDays.map((day, idx) => scheduleStopsWithTimes(day, buckets[idx]));
+    } else {
+      const remaining = [...unscheduledPool];
+      const dayBuckets: Poi[][] = baseDays.map(() => []);
+      const dayCounts = baseDays.map((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length);
+      const dayCities = baseDays.map(
+        (day) => new Set(day.stops.map((stop) => (stop.city || '').toLowerCase()).filter(Boolean))
+      );
+
+      // Water-fill: always add the next idea to the least-loaded day below targetPerDay,
+      // preferring same-city days when tied.
+      while (remaining.length > 0) {
+        let bestDayIdx = -1;
+        let bestScore = Infinity;
+        let bestPoiIdx = 0;
+
+        for (let dIdx = 0; dIdx < baseDays.length; dIdx += 1) {
+          if (dayCounts[dIdx] >= targetPerDay) continue;
+          const cities = dayCities[dIdx];
+          const sameCityPoiIdx = cities.size > 0
+            ? remaining.findIndex((poi) => cities.has((poi.city || '').toLowerCase()))
+            : -1;
+          // Prefer least-loaded day first; small -0.4 bonus if a remaining idea matches the day's city.
+          const score = dayCounts[dIdx] - (sameCityPoiIdx >= 0 ? 0.4 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestDayIdx = dIdx;
+            bestPoiIdx = sameCityPoiIdx >= 0 ? sameCityPoiIdx : 0;
+          }
+        }
+
+        if (bestDayIdx < 0) break;
+        const [picked] = remaining.splice(bestPoiIdx, 1);
+        dayBuckets[bestDayIdx].push(picked);
+        dayCounts[bestDayIdx] += 1;
+        if (picked.city) dayCities[bestDayIdx].add(picked.city.toLowerCase());
+      }
+
+      nextDays = baseDays.map((day, idx) => scheduleStopsWithTimes(day, dayBuckets[idx]));
+      overflowIdeas = remaining;
+    }
+
+    const previousStopIds = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.stop_id)));
+    const newVisitStops = nextDays
+      .flatMap((day) => day.stops)
+      .filter((stop) => stop.stop_type !== 'rest' && !previousStopIds.has(stop.stop_id));
+    const nextIdeas = mergeAssistantStopsIntoIdeas(
+      tripIdeas,
+      nextDays.flatMap((day) => day.stops),
+    );
+    const pacingText = requestedPacing === 'Relaxed' ? 'Thong thả' : requestedPacing === 'Fast' ? 'Dày đặc' : 'Cân bằng';
+    setOptimizationPreview({
+      title: hasPlannedStops ? 'Xếp thêm địa điểm từ Ý tưởng' : 'Xếp lịch từ Ý tưởng',
+      description: hasPlannedStops
+        ? `Giữ nguyên lịch hiện tại và tự động xếp thêm điểm từ Ý tưởng theo chế độ ${pacingText}.`
+        : `Tự động xếp các địa điểm từ Ý tưởng theo chế độ ${pacingText}. Bạn có thể kéo thả để chỉnh sửa trước khi lưu.`,
+      reviewNotes: newVisitStops.length > 0
+        ? `Dự kiến xếp thêm ${newVisitStops.length} địa điểm từ Ý tưởng.${overflowIdeas.length ? ` Còn ${overflowIdeas.length} điểm chưa xếp do giới hạn ${targetPerDay} điểm/ngày.` : ''}`
+        : overflowIdeas.length > 0
+          ? `Lịch hiện tại đã đáp ứng đủ chế độ ${pacingText} (${targetPerDay} điểm/ngày). Kéo thẻ từ mục Chưa xếp thả vào ngày nếu muốn thêm.`
+          : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.',
+      before: alignedPlan.days,
+      after: nextDays,
+      basePlan: latestPlan.current,
+      mode: tradeoffMode,
+      pacing: requestedPacing,
+      scheduledIdeas: nextIdeas,
+      singleColumnProposal: !hasPlannedStops,
+      overflowIdeas,
+      ideasOnlyMode: true,
+      feedback: `Đã xếp ${newVisitStops.length} địa điểm từ Ý tưởng theo chế độ ${pacingText}.`,
+    });
+  };
+
   const handlePacingChange = (level: 'Relaxed' | 'Balanced' | 'Fast') => {
     setPacingOverride(level);
     onUpdateTrip?.({ ...trip, pacingLevel: level });
@@ -2784,32 +3002,6 @@ export default function TripItineraryView({
       return;
     }
     persistPlan(latestPlan.current);
-  };
-
-  // Dời nhanh toàn bộ lịch trình sang bắt đầu từ ngày mai (giải quyết lỗi giờ quá khứ 1 chạm)
-  const handleShiftTripToTomorrow = () => {
-    const todayIso = vietnamNow().date;
-    const tomorrowIso = dateAt(todayIso, 1);
-    const nextDays = plan.days.map((day, idx) => ({
-      ...day,
-      date: dateAt(tomorrowIso, idx),
-    }));
-    const nextPlan: TripItinerary = {
-      ...plan,
-      start_date: tomorrowIso,
-      days: nextDays,
-    };
-    setErrorMessage('');
-    setSaveErrorAction(null);
-    persistPlan(nextPlan);
-    if (onUpdateTrip) {
-      onUpdateTrip({
-        ...trip,
-        startDate: tomorrowIso,
-        dateMode: 'dates',
-        hasExplicitWhen: true,
-      });
-    }
   };
 
   const reloadLatestAfterConflict = async () => {
@@ -3018,7 +3210,9 @@ export default function TripItineraryView({
     let list: Poi[] = [];
 
     if (modalTab === 'ideas') {
-      list = ideaPois;
+      list = activeDayAddModal !== null
+        ? ideaPois.filter((p) => !scheduledPoiIds.has(p.id))
+        : ideaPois;
     } else if (modalTab === 'saved') {
       let favSet = new Set<string>();
       try {
@@ -3061,20 +3255,19 @@ export default function TripItineraryView({
       list = list.filter((p) => p.category === 'luu-tru');
     }
 
-    // 3. Lọc theo từ khóa tìm kiếm
+    // 3. Lọc theo từ khóa tìm kiếm (đồng bộ thuật toán với Explore & Trang chủ)
     if (modalSearch.trim()) {
-      const q = modalSearch.trim().toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          (p.address || '').toLowerCase().includes(q) ||
-          p.city.toLowerCase().includes(q)
-      );
+      list = list
+        .filter((p) => matchesPoiSearch(p, modalSearch))
+        .sort((a, b) => {
+          const diff = scorePoiSearchMatch(b, modalSearch) - scorePoiSearchMatch(a, modalSearch);
+          if (diff !== 0) return diff;
+          return Number(b.rating || 0) - Number(a.rating || 0);
+        });
     }
 
     return list;
-  }, [allPois, ideaPois, places, savedIds, tripCityScope, modalCity, modalCategory, modalSearch, modalTab, isDaNang, isHue]);
+  }, [allPois, ideaPois, places, savedIds, tripCityScope, modalCity, modalCategory, modalSearch, modalTab, isDaNang, isHue, activeDayAddModal, scheduledPoiIds]);
 
   const detailPoi = activeDetailLookup?.status === 'ready' ? activeDetailLookup.poi : null;
   const detailPanel = selectedDetailPoiId && activeDetailLookup ? (
@@ -3319,16 +3512,10 @@ export default function TripItineraryView({
           isSaving={isSaving || isSavingTripMetadata}
           saveError={
             tripMetadataError ||
-            (!hasUnsavedChanges || saveErrorAction === 'login' || saveErrorAction === 'conflict-draft' ? null : errorMessage) ||
+            (!hasUnsavedChanges || saveErrorAction === 'login' || saveErrorAction === 'conflict-draft' || /quá khứ/i.test(errorMessage) ? null : errorMessage) ||
             null
           }
-          onRetrySave={
-            saveErrorAction === 'retry'
-              ? retrySave
-              : /quá khứ/i.test(errorMessage)
-                ? handleShiftTripToTomorrow
-                : undefined
-          }
+          onRetrySave={saveErrorAction === 'retry' ? retrySave : undefined}
           daysCount={plan.days.length}
           centerContent={
             hasPlannedStops ? (
@@ -3645,21 +3832,11 @@ export default function TripItineraryView({
         </div>
       )}
 
-      {errorMessage && (
+      {errorMessage && saveErrorAction !== 'retry' && !/quá khứ/i.test(errorMessage) && (
         <div role="alert" className="mx-4 sm:mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3.5 py-2 text-xs text-amber-950">
           <span className="min-w-0 flex-1 leading-snug">{errorMessage}</span>
-          {/quá khứ/i.test(errorMessage) ? (
-            <button
-              type="button"
-              onClick={handleShiftTripToTomorrow}
-              className="min-h-8 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 px-3.5 font-semibold text-white transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            >
-              Dời lịch sang ngày mai
-            </button>
-          ) : saveErrorAction === 'repair' ? (
+          {saveErrorAction === 'repair' ? (
             <button type="button" onClick={repairConflictingTimes} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Sửa giờ trùng</button>
-          ) : saveErrorAction === 'retry' ? (
-            <button type="button" onClick={retrySave} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Thử lưu lại</button>
           ) : saveErrorAction === 'reload' ? (
             <button type="button" onClick={() => void reloadLatestAfterConflict()} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Tải bản mới nhất</button>
           ) : saveErrorAction === 'conflict-draft' ? (
@@ -3938,7 +4115,7 @@ export default function TripItineraryView({
                     type="button"
                     onClick={() => {
                       if (ideaPois.length > 0) {
-                        runSmartSchedule(pacingLevel);
+                        openIdeasScheduler(pacingLevel);
                       } else {
                         handleConfirmSmartSuggestions();
                       }
@@ -4304,7 +4481,18 @@ export default function TripItineraryView({
                     >
                       <Sparkles size={17} strokeWidth={1.7} aria-hidden="true" />
                       <span className="text-[11.5px] font-medium">Gợi ý</span>
-                    </button></div>
+                    </button>
+                    {hasPlannedStops && unscheduledIdeaPois.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => openIdeasScheduler(pacingLevel)}
+                        className="h-8 px-3 shrink-0 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 text-white flex flex-row items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                        title="Xếp thêm địa điểm từ Ý tưởng vào lịch theo 3 chế độ"
+                      >
+                        <Wand2 size={14} strokeWidth={1.8} aria-hidden="true" />
+                        <span className="text-[11.5px] font-medium">Xếp thêm địa điểm</span>
+                      </button>
+                    )}</div>
                 {isIdeasStripExpanded && (
                   <div className="group/ideas relative">
                   {canScrollIdeasLeft && (
@@ -5784,7 +5972,11 @@ export default function TripItineraryView({
           activeDayAddModal={activeDayAddModal}
           modalTab={modalTab}
           onChangeModalTab={setModalTab}
-          ideaPoisCount={ideaPois.filter((p) => matchesTripCityScope(p.city)).length}
+          ideaPoisCount={
+            activeDayAddModal !== null
+              ? unscheduledIdeaPois.length
+              : ideaPois.filter((p) => matchesTripCityScope(p.city)).length
+          }
           savedCount={savedCount}
           modalCity={modalCity}
           allowedCityScope={tripCityScope}
@@ -5864,6 +6056,11 @@ export default function TripItineraryView({
             stale={!sameItineraryContent(plan, optimizationPreview.basePlan)}
             onClose={() => setOptimizationPreview(null)}
             onApply={applyOptimizationPreview}
+            onChangePacing={
+              optimizationPreview.pacing
+                ? (level) => (optimizationPreview.ideasOnlyMode ? openIdeasScheduler(level) : runSmartSchedule(level))
+                : undefined
+            }
             preferLocalAuthentic={preferLocalAuthentic}
             transportMode={transportMode}
           />

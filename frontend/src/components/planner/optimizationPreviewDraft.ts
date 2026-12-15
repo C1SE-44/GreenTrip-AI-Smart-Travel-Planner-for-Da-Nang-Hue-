@@ -14,7 +14,10 @@ export function findPreviewStop(days: ItineraryDay[], stop: ItineraryStop) {
 }
 
 function recalculatePreviewTimes(stops: ItineraryStop[]): ItineraryStop[] {
-  let cursor = stops[0]?.start_time ? minutesFromTime(stops[0].start_time) : 8 * 60 + 30;
+  const timedStarts = stops
+    .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  let cursor = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
   return stops.map((stop, sequence) => {
     const duration = Math.max(
       15,

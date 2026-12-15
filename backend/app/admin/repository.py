@@ -4,9 +4,13 @@ import json
 from typing import Any, Literal
 import uuid
 
-from app.admin.schemas import AdminAuditLogItem, AdminOverviewResponse, AdminPoiItem
+from app.admin.schemas import AdminAuditLogItem, AdminOverviewResponse, AdminPoiItem, AdminUserItem
 from app.db import postgres
 from app.db.postgres import get_connection
+
+
+class AdminUserActionForbidden(Exception):
+    """Raised when an admin attempts to lock or delete themselves or another admin."""
 
 
 def _parse_changes_json(raw: Any) -> dict[str, Any]:
@@ -450,3 +454,233 @@ def update_poi_with_audit(
             connection.commit()
 
     return _build_poi_item(after), audit_id
+
+
+def _safe_cleanup_table(cursor: Any, sql: str, params: tuple[Any, ...]) -> None:
+    """Best-effort cleanup for optional child tables across Postgres and SQLite."""
+    use_savepoint = not getattr(postgres, "USE_SQLITE_FALLBACK", False)
+    if use_savepoint:
+        cursor.execute("SAVEPOINT admin_cleanup_sp")
+    try:
+        cursor.execute(sql, params)
+        if use_savepoint:
+            cursor.execute("RELEASE SAVEPOINT admin_cleanup_sp")
+    except Exception:
+        if use_savepoint:
+            cursor.execute("ROLLBACK TO SAVEPOINT admin_cleanup_sp")
+            cursor.execute("RELEASE SAVEPOINT admin_cleanup_sp")
+
+
+def delete_poi_with_audit(*, poi_id: str, admin_user_id: str) -> tuple[str, str] | None:
+    """Delete a POI and record a DELETE_POI audit log atomically."""
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT poi_id::text, name FROM public.pois WHERE poi_id = %s",
+                (poi_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+            poi_name = str(row[1])
+
+            _safe_cleanup_table(cursor, "DELETE FROM public.saved_places WHERE poi_id = %s", (poi_id,))
+            _safe_cleanup_table(cursor, "DELETE FROM public.community_green_reviews WHERE poi_id = %s", (poi_id,))
+            _safe_cleanup_table(cursor, "UPDATE public.itinerary_stops SET poi_id = NULL WHERE poi_id = %s", (poi_id,))
+
+            cursor.execute("DELETE FROM public.pois WHERE poi_id = %s", (poi_id,))
+
+            audit_id = str(uuid.uuid4())
+            cursor.execute(
+                """
+                INSERT INTO public.admin_audit_logs (
+                    audit_id, admin_user_id, action, target_table, target_id, changes_json
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    audit_id,
+                    admin_user_id,
+                    "DELETE_POI",
+                    "pois",
+                    poi_id,
+                    json.dumps({"name": {"before": poi_name, "after": None}}, ensure_ascii=False),
+                ),
+            )
+            connection.commit()
+    return poi_name, audit_id
+
+
+def _build_user_item(row: tuple[Any, ...]) -> AdminUserItem:
+    return AdminUserItem(
+        user_id=str(row[0]),
+        full_name=str(row[1] or ""),
+        email=str(row[2] or ""),
+        role=str(row[3] or "USER").upper(),
+        status=str(row[4] or "ACTIVE").upper(),
+        created_at=_format_timestamp(row[5]),
+    )
+
+
+def list_admin_users(
+    *,
+    q: str | None = None,
+    status_filter: Literal["all", "ACTIVE", "LOCKED"] = "all",
+    page: int = 1,
+    limit: int = 20,
+) -> tuple[list[AdminUserItem], int]:
+    where_clauses: list[str] = ["1 = 1"]
+    params: list[Any] = []
+
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        where_clauses.append("(LOWER(full_name) LIKE %s OR LOWER(email) LIKE %s)")
+        params.extend([like, like])
+
+    if status_filter == "ACTIVE":
+        where_clauses.append("UPPER(COALESCE(status, 'ACTIVE')) = 'ACTIVE'")
+    elif status_filter == "LOCKED":
+        where_clauses.append("UPPER(COALESCE(status, 'ACTIVE')) != 'ACTIVE'")
+
+    where_sql = " AND ".join(where_clauses)
+    offset = (page - 1) * limit
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT COUNT(*) FROM public.users WHERE {where_sql}",
+                tuple(params),
+            )
+            total_row = cursor.fetchone()
+            total = int(total_row[0] or 0) if total_row else 0
+
+            cursor.execute(
+                f"""
+                SELECT
+                    user_id::text,
+                    full_name,
+                    email,
+                    COALESCE(role, 'USER'),
+                    COALESCE(status, 'ACTIVE'),
+                    created_at
+                FROM public.users
+                WHERE {where_sql}
+                ORDER BY CASE WHEN UPPER(COALESCE(role, 'USER')) = 'ADMIN' THEN 0 ELSE 1 END, created_at DESC
+                LIMIT %s OFFSET %s
+                """,
+                tuple(params + [limit, offset]),
+            )
+            rows = cursor.fetchall() or []
+
+    return [_build_user_item(row) for row in rows], total
+
+
+def update_user_status_with_audit(
+    *,
+    target_user_id: str,
+    admin_user_id: str,
+    new_status: Literal["ACTIVE", "LOCKED"],
+) -> tuple[AdminUserItem, str] | None:
+    if str(target_user_id) == str(admin_user_id):
+        raise AdminUserActionForbidden("Không thể tự khóa tài khoản quản trị viên của chính bạn.")
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT user_id::text, full_name, email, COALESCE(role, 'USER'), COALESCE(status, 'ACTIVE'), created_at
+                FROM public.users
+                WHERE user_id = %s
+                """,
+                (target_user_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+
+            target_role = str(row[3] or "USER").upper()
+            old_status = str(row[4] or "ACTIVE").upper()
+            if target_role == "ADMIN":
+                raise AdminUserActionForbidden("Không thể khóa tài khoản có quyền quản trị viên.")
+
+            cursor.execute(
+                "UPDATE public.users SET status = %s WHERE user_id = %s",
+                (new_status, target_user_id),
+            )
+
+            audit_id = str(uuid.uuid4())
+            audit_action = "LOCK_USER" if new_status == "LOCKED" else "UNLOCK_USER"
+            cursor.execute(
+                """
+                INSERT INTO public.admin_audit_logs (
+                    audit_id, admin_user_id, action, target_table, target_id, changes_json
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    audit_id,
+                    admin_user_id,
+                    audit_action,
+                    "users",
+                    target_user_id,
+                    json.dumps({"email": str(row[2] or ""), "status": {"before": old_status, "after": new_status}}, ensure_ascii=False),
+                ),
+            )
+            connection.commit()
+
+            updated = _build_user_item((row[0], row[1], row[2], row[3], new_status, row[5]))
+    return updated, audit_id
+
+
+def delete_user_with_audit(
+    *,
+    target_user_id: str,
+    admin_user_id: str,
+) -> tuple[str, str] | None:
+    if str(target_user_id) == str(admin_user_id):
+        raise AdminUserActionForbidden("Không thể tự xóa tài khoản quản trị viên của chính bạn.")
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT user_id::text, full_name, email, COALESCE(role, 'USER')
+                FROM public.users
+                WHERE user_id = %s
+                """,
+                (target_user_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return None
+
+            target_email = str(row[2] or "")
+            target_role = str(row[3] or "USER").upper()
+            if target_role == "ADMIN":
+                raise AdminUserActionForbidden("Không thể xóa tài khoản có quyền quản trị viên.")
+
+            _safe_cleanup_table(cursor, "DELETE FROM public.saved_places WHERE user_id = %s", (target_user_id,))
+            _safe_cleanup_table(cursor, "DELETE FROM public.saved_collections WHERE user_id = %s", (target_user_id,))
+            _safe_cleanup_table(cursor, "DELETE FROM public.itineraries WHERE user_id = %s", (target_user_id,))
+            _safe_cleanup_table(cursor, "DELETE FROM public.password_reset_tokens WHERE user_id = %s", (target_user_id,))
+            _safe_cleanup_table(cursor, "DELETE FROM public.user_preferences WHERE user_id = %s", (target_user_id,))
+
+            cursor.execute("DELETE FROM public.users WHERE user_id = %s", (target_user_id,))
+
+            audit_id = str(uuid.uuid4())
+            cursor.execute(
+                """
+                INSERT INTO public.admin_audit_logs (
+                    audit_id, admin_user_id, action, target_table, target_id, changes_json
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    audit_id,
+                    admin_user_id,
+                    "DELETE_USER",
+                    "users",
+                    target_user_id,
+                    json.dumps({"email": {"before": target_email, "after": None}}, ensure_ascii=False),
+                ),
+            )
+            connection.commit()
+
+    return target_email, audit_id

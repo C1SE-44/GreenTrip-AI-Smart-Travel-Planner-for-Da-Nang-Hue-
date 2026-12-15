@@ -84,7 +84,7 @@ import {
   tripStorageKey,
   writeGuestTrips,
 } from '@/utils/accountTrips';
-import { getAllPois, clearAllPoisCache, matchesPoiSearch } from '@/services/poi';
+import { getAllPois, clearAllPoisCache, matchesPoiSearch, scorePoiSearchMatch } from '@/services/poi';
 import ExploreFilterModal, {
   type ExploreFilterValues,
   type PoiCategoryFilter,
@@ -170,13 +170,14 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     if (initialView !== 'saved') return;
     const checkSavedPageAccess = () => {
       if (!(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'))) {
-        navigate('/login', { state: { returnTo: '/saved' }, replace: true });
+        setGuestLoginMode('register');
+        setGuestLoginMessage('Đăng ký hoặc đăng nhập để dùng Yêu thích và Bộ sưu tập.');
       }
     };
     checkSavedPageAccess();
     window.addEventListener('auth-change', checkSavedPageAccess);
     return () => window.removeEventListener('auth-change', checkSavedPageAccess);
-  }, [initialView, navigate]);
+  }, [initialView]);
 
   const [userTrips, setUserTrips] = useState<UserTrip[]>([]);
   const [pendingDeleteTrip, setPendingDeleteTrip] = useState<UserTrip | null>(null);
@@ -522,8 +523,20 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
     requestCreateTrip();
   };
   const [guestLoginMessage, setGuestLoginMessage] = useState<string | null>(null);
+  const [guestLoginMode, setGuestLoginMode] = useState<'login' | 'register'>('login');
+  const handleOpenSavedView = () => {
+    const hasToken = Boolean(localStorage.getItem('access_token') || sessionStorage.getItem('access_token'));
+    if (!currentUser && !hasToken) {
+      setGuestLoginMode('register');
+      setGuestLoginMessage('Đăng ký hoặc đăng nhập để dùng Yêu thích và Bộ sưu tập.');
+      return;
+    }
+    setViewMode('saved');
+    navigate('/saved');
+  };
   const requestCreateTrip = () => {
     if (!currentUser && loadGuestTrips(localStorage).length) {
+      setGuestLoginMode('login');
       setGuestLoginMessage('Tài khoản Khách chỉ tạo tối đa 1 lịch trình dùng thử. Đăng nhập để tạo thêm nhiều chuyến đi.');
       return;
     }
@@ -577,29 +590,34 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         setTripSaveNotice(null);
         return true;
       }
-      if (result.syncStatus === 'guest') {
+      if (result.syncStatus === 'guest' || result.syncStatus === 'local') {
         setTripSaveNotice(null);
         return false;
       }
 
-      setTripSaveNotice({
-        itinerary,
-        status: 'error',
-        action: 'retry',
-        message: result.syncMessage || 'Bản nháp còn trên thiết bị này và chưa đồng bộ lên tài khoản.',
-      });
+      setTripSaveNotice(null);
       return false;
     } catch (error) {
       const apiError = error as { status?: number; detail?: string; message?: string };
+      const detail = apiError.detail || apiError.message || '';
+      if (apiError.status === 410 || /đã được xóa/i.test(detail)) {
+        setTripSaveNotice(null);
+        setUserTrips((prev) => prev.filter((t) => t.id !== itinerary.trip_id));
+        setActiveOverviewTrip((current) => (current?.id === itinerary.trip_id ? null : current));
+        setSelectedTripForDetails((current) => (current?.id === itinerary.trip_id ? null : current));
+        return false;
+      }
       const isUnauthorized = apiError.status === 401;
       const isConflict = apiError.status === 409;
+      if (!isUnauthorized && !isConflict && apiError.status !== 403) {
+        setTripSaveNotice(null);
+        return false;
+      }
       const message = isUnauthorized
         ? 'Máy chủ không chấp nhận phiên đăng nhập. Bản nháp còn trên thiết bị; hãy đăng nhập lại rồi thử lưu.'
         : isConflict
-          ? apiError.detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
-          : apiError.status === 403
-            ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
-            : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
+          ? detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
+          : 'Tài khoản hiện tại không có quyền lưu chuyến đi này.';
       setTripSaveNotice({
         itinerary,
         status: 'error',
@@ -903,7 +921,8 @@ const guestTrips = loadGuestTrips(localStorage);
 
   useEffect(() => {
     if (viewMode === 'saved' && !profileLoading && !currentUser) {
-      setGuestLoginMessage('Đăng nhập để dùng Yêu thích và Bộ sưu tập.');
+      setGuestLoginMode('register');
+      setGuestLoginMessage('Đăng ký hoặc đăng nhập để dùng Yêu thích và Bộ sưu tập.');
     }
   }, [viewMode, profileLoading, currentUser]);
 
@@ -1123,6 +1142,14 @@ const guestTrips = loadGuestTrips(localStorage);
       draftFilters.greenWeight !== 50 ||
       draftFilters.budgetWeight !== 50 ||
       draftFilters.ecoPriority !== 'all';
+
+    if (search.trim()) {
+      return [...matched].sort((a, b) => {
+        const diff = scorePoiSearchMatch(b, search) - scorePoiSearchMatch(a, search);
+        if (diff !== 0) return diff;
+        return Number(b.rating || 0) - Number(a.rating || 0);
+      });
+    }
 
     if (activeTab === 'for-you') {
       return rankPoisForYou(matched, allPois, savedIds);
@@ -1407,9 +1434,12 @@ const guestTrips = loadGuestTrips(localStorage);
 
 const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilter;
   const plannerTrip = selectedTripForDetails || activeOverviewTrip;
+  const plannerMetadataTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const plannerMetadataVersionRef = useRef(0);
+  const plannerMetadataBaseTripRef = useRef<UserTrip | null>(null);
   const persistPlannerTripMetadata = useCallback(async (
     updatedTrip: UserTrip,
-    options?: { itineraryAlreadySaved?: boolean; previousTripOverride?: UserTrip },
+    options?: { itineraryAlreadySaved?: boolean; previousTripOverride?: UserTrip; version?: number },
   ) => {
     const previousTrip = options?.previousTripOverride ?? (
       selectedTripForDetails?.id === updatedTrip.id
@@ -1454,6 +1484,9 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       }
     }
 
+    if (options?.version !== undefined && options.version !== plannerMetadataVersionRef.current) {
+      return;
+    }
     setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? updatedTrip : item));
@@ -1464,18 +1497,31 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       : activeOverviewTrip?.id === updatedTrip.id
         ? activeOverviewTrip
         : userTrips.find((item) => item.id === updatedTrip.id);
+    if (!plannerMetadataBaseTripRef.current || plannerMetadataBaseTripRef.current.id !== updatedTrip.id) {
+      plannerMetadataBaseTripRef.current = previousTrip ?? null;
+    }
     setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? updatedTrip : current);
     setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? updatedTrip : item));
-    void persistPlannerTripMetadata(updatedTrip, { previousTripOverride: previousTrip }).catch((err) => {
-      if (previousTrip) {
-        setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? previousTrip : current);
-        setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? previousTrip : current);
-        setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? previousTrip : item));
-      }
-      const apiErr = err as { detail?: string; message?: string };
-      setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được thay đổi chuyến đi lên tài khoản. Vui lòng thử lại.');
-    });
+
+    const version = ++plannerMetadataVersionRef.current;
+    if (plannerMetadataTimerRef.current) clearTimeout(plannerMetadataTimerRef.current);
+    plannerMetadataTimerRef.current = setTimeout(() => {
+      const baseTrip = plannerMetadataBaseTripRef.current ?? previousTrip;
+      plannerMetadataBaseTripRef.current = null;
+      void persistPlannerTripMetadata(updatedTrip, { previousTripOverride: baseTrip ?? undefined, version }).catch((err) => {
+        if (version !== plannerMetadataVersionRef.current) return;
+        const apiErr = err as { status?: number; detail?: string; message?: string };
+        // New local draft trips may not exist on /my-trips until the itinerary first saves.
+        if (apiErr.status === 404 || apiErr.status === 410) return;
+        if (baseTrip) {
+          setSelectedTripForDetails((current) => current?.id === updatedTrip.id ? baseTrip : current);
+          setActiveOverviewTrip((current) => current?.id === updatedTrip.id ? baseTrip : current);
+          setUserTrips((previous) => previous.map((item) => item.id === updatedTrip.id ? baseTrip : item));
+        }
+        setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được thay đổi chuyến đi lên tài khoản. Vui lòng thử lại.');
+      });
+    }, 350);
   }, [activeOverviewTrip, persistPlannerTripMetadata, selectedTripForDetails, userTrips]);
   const handlePlannerPlanChange = useCallback((nextPlan: TripItinerary) => {
     setTripCopilotPlan((current) => {
@@ -1562,10 +1608,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               },
               {
                 key: 'saved',
-                onClick: () => {
-                  setViewMode('saved');
-                  navigate('/saved');
-                },
+                onClick: handleOpenSavedView,
                 Icon: Heart,
                 label: 'Đã lưu',
                 active: viewMode === 'saved',
@@ -1811,10 +1854,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             setSelectedTripForDetails(null);
             navigate('/planner');
           }}
-          onNavigateToSaved={() => {
-            setViewMode('saved');
-            navigate('/saved');
-          }}
+          onNavigateToSaved={handleOpenSavedView}
           onCreateTrip={(defaultDest, defaultTitle, packageLaunch) => {
             setPendingPackageLaunch(packageLaunch ?? null);
             setPendingAddToTripPoiIds(packageLaunch?.poiIds ?? null);
@@ -2261,6 +2301,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         /></Suspense>
       ) : viewMode === 'saved' ? (
         <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><SavedPlacesView
+          allPois={allPois}
           addedTrips={addedTrips}
           onToggleAddTrip={toggleAddTrip}
           onAddAlbumToTrip={addAlbumToTrip}
@@ -2835,10 +2876,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             label: 'Đã lưu',
             icon: viewMode === 'saved' ? 'ph-fill ph-heart text-[#1D1D1F]' : 'ph ph-heart',
             active: viewMode === 'saved',
-            onClick: () => {
-              setViewMode('saved');
-              navigate('/saved');
-            },
+            onClick: handleOpenSavedView,
           },
           {
             key: 'profile',
@@ -2869,7 +2907,13 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
       />
 
       {guestLoginMessage && <div role="status" className="fixed bottom-6 left-1/2 z-[150] max-w-md -translate-x-1/2 rounded-2xl bg-white p-4 text-sm shadow-xl">{guestLoginMessage}</div>}
-      <LoginModal isOpen={Boolean(guestLoginMessage)} onClose={() => setGuestLoginMessage(null)} onLoginSuccess={() => setGuestLoginMessage(null)} />
+      <LoginModal
+        isOpen={Boolean(guestLoginMessage)}
+        initialMode={guestLoginMode}
+        onClose={() => setGuestLoginMessage(null)}
+        onLoginSuccess={() => setGuestLoginMessage(null)}
+        onRegisterSuccess={() => setGuestLoginMessage(null)}
+      />
       {catalogueNotice && <button onClick={reloadPois} className="fixed bottom-24 right-4 z-40 max-w-xs rounded-xl bg-white px-3 py-2 text-xs text-neutral-600 shadow" aria-live="polite">{catalogueNotice}</button>}
       {/* 5. Create Trip Modal */}
       {isCreateTripModalOpen && (
@@ -3067,15 +3111,20 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           confirmLabel="Xóa chuyến đi"
           cancelLabel="Hủy"
           onCancel={() => setPendingDeleteTrip(null)}
-          onConfirm={async () => {
+          onConfirm={() => {
             const target = pendingDeleteTrip;
-            try {
-              if (currentUser && !target.id.startsWith('sample-')) await deleteMyTrip(target.id);
-              clearLocalTripCaches(target.id, currentUser?.user_id);
-              setUserTrips((prev) => prev.filter((t) => t.id !== target.id));
-              setPendingDeleteTrip(null);
-            } catch (error) {
-              window.alert(error instanceof Error ? error.message : 'Chưa xóa được chuyến đi. Vui lòng thử lại.');
+            clearLocalTripCaches(target.id, currentUser?.user_id);
+            setUserTrips((prev) => prev.filter((t) => t.id !== target.id));
+            setActiveOverviewTrip((current) => (current?.id === target.id ? null : current));
+            setSelectedTripForDetails((current) => (current?.id === target.id ? null : current));
+            if (location.pathname === '/planner' && readPlannerLocation(location.search)?.tripId === target.id) {
+              navigate('/planner', { replace: true });
+            }
+            setPendingDeleteTrip(null);
+            if (currentUser && !target.id.startsWith('sample-')) {
+              void deleteMyTrip(target.id).catch((error) => {
+                console.warn('Xóa chuyến đi ở nền chưa hoàn tất:', error);
+              });
             }
           }}
         />

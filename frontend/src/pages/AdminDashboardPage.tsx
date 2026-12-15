@@ -6,22 +6,32 @@ import {
   Compass,
   Eye,
   EyeOff,
+  Lock,
   LogOut,
   Pencil,
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
+  Unlock,
 } from 'lucide-react';
 import PoiImage from '@/components/ui/PoiImage';
+import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import { normalizeCategory, normalizeCity } from '@/data/pois';
 import {
   type AdminOverview,
   type AdminPoiItem,
   type AdminPoiStatusFilter,
+  type AdminUserItem,
+  type AdminUserStatusFilter,
+  deleteAdminPoi,
+  deleteAdminUser,
   getAdminOverview,
   getAdminPois,
+  getAdminUsers,
   patchAdminPoi,
+  updateAdminUserStatus,
 } from '@/services/adminService';
 import { clearAuthSession } from '@/services/auth';
 import { clearAllPoisCache } from '@/services/poi';
@@ -73,7 +83,16 @@ function getAuditActionMeta(action: string, changes: Record<string, unknown>): A
     return { label: 'Thêm mới', badgeClass: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200/70' };
   }
   if (upper === 'DELETE_POI') {
-    return { label: 'Xóa', badgeClass: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/70' };
+    return { label: 'Xóa địa điểm', badgeClass: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/70' };
+  }
+  if (upper === 'LOCK_USER') {
+    return { label: 'Khóa tài khoản', badgeClass: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/70' };
+  }
+  if (upper === 'UNLOCK_USER') {
+    return { label: 'Mở khóa', badgeClass: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/70' };
+  }
+  if (upper === 'DELETE_USER') {
+    return { label: 'Xóa tài khoản', badgeClass: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200/70' };
   }
   const activeDiff = changes['is_active'];
   if (isPlainRecord(activeDiff) && Object.keys(changes).length === 1) {
@@ -183,6 +202,7 @@ function extractAuditChangeTags(changes: Record<string, unknown>): string[] {
 
 export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProps) {
   const navigate = useNavigate();
+  const [adminSection, setAdminSection] = useState<'pois' | 'users'>('pois');
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [pois, setPois] = useState<AdminPoiItem[]>([]);
   const [totalPois, setTotalPois] = useState<number>(0);
@@ -193,6 +213,18 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   const [appliedSearch, setAppliedSearch] = useState<string>('');
   const [cityFilter, setCityFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<AdminPoiStatusFilter>('all');
+
+  const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [totalUsers, setTotalUsers] = useState<number>(0);
+  const [userPage, setUserPage] = useState<number>(1);
+  const [userTotalPages, setUserTotalPages] = useState<number>(1);
+  const [userSearchInput, setUserSearchInput] = useState<string>('');
+  const [appliedUserSearch, setAppliedUserSearch] = useState<string>('');
+  const [userStatusFilter, setUserStatusFilter] = useState<AdminUserStatusFilter>('all');
+  const [isLoadingUsers, setIsLoadingUsers] = useState<boolean>(false);
+  const [busyUserId, setBusyUserId] = useState<string | null>(null);
+  const [deletingPoi, setDeletingPoi] = useState<AdminPoiItem | null>(null);
+  const [deletingUser, setDeletingUser] = useState<AdminUserItem | null>(null);
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -229,6 +261,88 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  const loadUsers = useCallback(async () => {
+    setIsLoadingUsers(true);
+    setErrorMessage(null);
+    try {
+      const res = await getAdminUsers({
+        q: appliedUserSearch,
+        status_filter: userStatusFilter,
+        page: userPage,
+        limit: 15,
+      });
+      setUsers(res.items);
+      setTotalUsers(res.total);
+      setUserTotalPages(Math.max(1, res.total_pages));
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể tải danh sách người dùng.');
+    } finally {
+      setIsLoadingUsers(false);
+    }
+  }, [appliedUserSearch, userPage, userStatusFilter]);
+
+  useEffect(() => {
+    if (adminSection === 'users') {
+      void loadUsers();
+    }
+  }, [adminSection, loadUsers]);
+
+  const handleConfirmDeletePoi = async () => {
+    if (!deletingPoi) return;
+    const target = deletingPoi;
+    setBusyPoiId(target.poi_id);
+    setErrorMessage(null);
+    try {
+      const res = await deleteAdminPoi(target.poi_id);
+      clearAllPoisCache();
+      setDeletingPoi(null);
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể xóa địa điểm.');
+    } finally {
+      setBusyPoiId(null);
+    }
+  };
+
+  const handleToggleUserLock = async (user: AdminUserItem) => {
+    const nextStatus = user.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+    setBusyUserId(user.user_id);
+    setErrorMessage(null);
+    try {
+      const res = await updateAdminUserStatus(user.user_id, nextStatus);
+      showToast(res.message);
+      await Promise.all([loadUsers(), loadDashboard()]);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái tài khoản.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deletingUser) return;
+    const target = deletingUser;
+    setBusyUserId(target.user_id);
+    setErrorMessage(null);
+    try {
+      const res = await deleteAdminUser(target.user_id);
+      setDeletingUser(null);
+      showToast(res.message);
+      await Promise.all([loadUsers(), loadDashboard()]);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể xóa tài khoản người dùng.');
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  const handleUserSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setUserPage(1);
+    setAppliedUserSearch(userSearchInput.trim());
+  };
 
   useEffect(() => {
     if (!toastMessage || isToastPaused) return;
@@ -460,6 +574,22 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           </article>
         </section>
 
+        <div className="flex items-center justify-between gap-3">
+          <AppSegmentedTrack<'pois' | 'users'>
+            variant="elevated"
+            fullWidth={false}
+            size="md"
+            ariaLabel="Chọn mục quản trị"
+            value={adminSection}
+            onChange={setAdminSection}
+            options={[
+              { id: 'pois', label: overview ? `Địa điểm (${overview.total_pois})` : 'Địa điểm' },
+              { id: 'users', label: overview ? `Người dùng (${overview.total_users})` : 'Người dùng' },
+            ]}
+          />
+        </div>
+
+        {adminSection === 'pois' ? (
         <section
           aria-labelledby="admin-poi-heading"
           className="rounded-[24px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)] sm:p-6"
@@ -628,6 +758,16 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
                         )}
                         <span>{poi.is_active ? 'Tạm ẩn' : 'Hiển thị lại'}</span>
                       </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setDeletingPoi(poi)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-rose-50 px-3 text-xs font-semibold text-rose-700 ring-1 ring-rose-200/80 transition hover:bg-rose-100 hover:text-rose-900 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                        title={`Xóa vĩnh viễn ${poi.name}`}
+                      >
+                        <Trash2 size={13} aria-hidden="true" />
+                        <span>Xóa</span>
+                      </button>
                     </div>
                   </div>
                 );
@@ -661,6 +801,181 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
             </div>
           )}
         </section>
+        ) : (
+        <section
+          aria-labelledby="admin-users-heading"
+          className="rounded-[24px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)] sm:p-6"
+        >
+          <div className="flex flex-col gap-4 pb-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 id="admin-users-heading" className="text-base font-bold text-[#1D1D1F]">
+                  Quản lý Người dùng ({totalUsers})
+                </h2>
+                <p className="text-xs text-neutral-500">
+                  Khóa tạm thời hoặc xóa tài khoản người dùng; tài khoản quản trị viên được bảo vệ.
+                </p>
+              </div>
+
+              <AppSegmentedTrack<AdminUserStatusFilter>
+                variant="elevated"
+                fullWidth={false}
+                size="sm"
+                ariaLabel="Lọc trạng thái người dùng"
+                value={userStatusFilter}
+                onChange={(val) => {
+                  setUserPage(1);
+                  setUserStatusFilter(val);
+                }}
+                options={[
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'ACTIVE', label: 'Hoạt động' },
+                  { id: 'LOCKED', label: 'Đã khóa' },
+                ]}
+              />
+            </div>
+
+            <form onSubmit={handleUserSearchSubmit} className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search
+                  size={15}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={userSearchInput}
+                  onChange={(e) => setUserSearchInput(e.target.value)}
+                  placeholder="Tìm theo tên hoặc email người dùng..."
+                  aria-label="Tìm người dùng"
+                  className="h-9 w-full rounded-full border border-black/[0.08] bg-[#F5F5F7] pl-9 pr-4 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-[#1D1D1F] focus:bg-white focus:outline-none transition"
+                />
+              </div>
+              <AppPillButton type="submit" variant="primary" size="sm">
+                Tìm kiếm
+              </AppPillButton>
+            </form>
+          </div>
+
+          {isLoadingUsers ? (
+            <div className="py-12 text-center text-sm text-neutral-500">Đang tải danh sách người dùng…</div>
+          ) : users.length === 0 ? (
+            <div className="rounded-2xl bg-[#F5F5F7]/70 py-12 text-center text-sm text-neutral-500">
+              Không tìm thấy tài khoản nào phù hợp với bộ lọc hiện tại.
+            </div>
+          ) : (
+            <div className="divide-y divide-black/[0.05]">
+              {users.map((user) => {
+                const isProtected = user.role === 'ADMIN' || user.user_id === adminUser.user_id;
+                const isLocked = user.status !== 'ACTIVE';
+                const isBusy = busyUserId === user.user_id;
+                const initial = (user.full_name || user.email || 'U').trim().charAt(0).toUpperCase();
+                return (
+                  <div
+                    key={user.user_id}
+                    className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1D1D1F] text-xs font-bold text-white">
+                        {initial}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-[#1D1D1F]">
+                            {user.full_name || 'Chưa đặt tên'}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                              user.role === 'ADMIN'
+                                ? 'bg-[#1D1D1F] text-white'
+                                : 'bg-neutral-100 text-neutral-700'
+                            }`}
+                          >
+                            {user.role === 'ADMIN' ? 'Admin' : 'Người dùng'}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
+                              isLocked
+                                ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/80'
+                                : 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/70'
+                            }`}
+                          >
+                            {isLocked ? 'Đã khóa' : 'Hoạt động'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-neutral-500">
+                          {user.email}
+                          {user.created_at ? ` · Tham gia ${formatAuditTimestamp(user.created_at)}` : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {isProtected ? (
+                        <span className="inline-flex h-8 items-center rounded-full bg-[#F5F5F7] px-3 text-xs font-medium text-neutral-500">
+                          {user.user_id === adminUser.user_id ? 'Tài khoản của bạn' : 'Quản trị viên'}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleToggleUserLock(user)}
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                              isLocked
+                                ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80 hover:bg-emerald-100'
+                                : 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80 hover:bg-amber-100'
+                            }`}
+                          >
+                            {isLocked ? <Unlock size={13} aria-hidden="true" /> : <Lock size={13} aria-hidden="true" />}
+                            <span>{isLocked ? 'Mở khóa' : 'Khóa'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setDeletingUser(user)}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-rose-50 px-3 text-xs font-semibold text-rose-700 ring-1 ring-rose-200/80 transition hover:bg-rose-100 hover:text-rose-900 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                            title={`Xóa tài khoản ${user.email}`}
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                            <span>Xóa</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {userTotalPages > 1 && (
+            <div className="mt-4 flex items-center justify-between pt-3 text-xs text-neutral-600">
+              <span>
+                Trang {userPage} / {userTotalPages}
+              </span>
+              <div className="flex gap-2">
+                <AppPillButton
+                  variant="secondary"
+                  size="sm"
+                  disabled={userPage <= 1}
+                  onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                >
+                  Trước
+                </AppPillButton>
+                <AppPillButton
+                  variant="secondary"
+                  size="sm"
+                  disabled={userPage >= userTotalPages}
+                  onClick={() => setUserPage((p) => Math.min(userTotalPages, p + 1))}
+                >
+                  Sau
+                </AppPillButton>
+              </div>
+            </div>
+          )}
+        </section>
+        )}
 
         <section
           aria-labelledby="admin-audit-heading"
@@ -880,6 +1195,28 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
             </label>
           </form>
         </AppModalShell>
+      )}
+
+      {deletingPoi && (
+        <ConfirmDeleteModal
+          title={`Xóa địa điểm "${deletingPoi.name}"?`}
+          description="Địa điểm sẽ bị xóa vĩnh viễn khỏi cơ sở dữ liệu và lịch sử thao tác sẽ được ghi vào nhật ký kiểm toán. Hành động này không thể hoàn tác."
+          confirmLabel="Xóa vĩnh viễn"
+          busy={busyPoiId === deletingPoi.poi_id}
+          onCancel={() => setDeletingPoi(null)}
+          onConfirm={() => void handleConfirmDeletePoi()}
+        />
+      )}
+
+      {deletingUser && (
+        <ConfirmDeleteModal
+          title={`Xóa tài khoản ${deletingUser.email}?`}
+          description="Tài khoản cùng lịch trình và địa điểm đã lưu của người dùng này sẽ bị xóa vĩnh viễn. Hành động này không thể hoàn tác."
+          confirmLabel="Xóa tài khoản"
+          busy={busyUserId === deletingUser.user_id}
+          onCancel={() => setDeletingUser(null)}
+          onConfirm={() => void handleConfirmDeleteUser()}
+        />
       )}
     </div>
   );

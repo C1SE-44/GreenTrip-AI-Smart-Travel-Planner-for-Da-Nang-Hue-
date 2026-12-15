@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Plus, Sparkles, Trash2, Utensils } from 'lucide-react';
+import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Sparkles, Trash2, Utensils } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {
@@ -209,15 +209,6 @@ export default function OptimizationPreviewModal({
     effectiveResultDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
   );
   const remainingOverflow = (preview.overflowIdeas ?? []).filter((poi) => !effectivePoiIds.has(poi.id));
-  const addOverflowPoiToDay = (poi: Poi, dayNumber: number) => {
-    if (stale) return;
-    const stop = stopFromPoi(poi, 'manual');
-    if (hasCustomCurrent && !isSingleColumn) {
-      setDraftCurrent((prev) => insertOrMovePreviewStop(prev, dayNumber, stop, prev.find((d) => d.day_number === dayNumber)?.stops.length ?? 0));
-    } else {
-      setDraftAfter((prev) => insertOrMovePreviewStop(prev, dayNumber, stop, prev.find((d) => d.day_number === dayNumber)?.stops.length ?? 0));
-    }
-  };
   const pacingOptions: Array<{ id: 'Relaxed' | 'Balanced' | 'Fast'; label: string; hint: string }> = [
     { id: 'Relaxed', label: 'Thong thả', hint: '2 điểm/ngày' },
     { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày' },
@@ -276,27 +267,27 @@ export default function OptimizationPreviewModal({
       {stale && <p role="alert" className="text-rose-800">Lịch đã thay đổi trong lúc xem. Đóng và tạo lại phương án từ lịch mới.</p>}
       {!changedDays.length && <p role="status" className="text-xs text-neutral-600">Chưa có thay đổi. Bạn có thể chỉnh từng điểm bên dưới.</p>}
       {remainingOverflow.length > 0 && (
-        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-3.5 space-y-2.5">
+        <div className="rounded-2xl bg-[#F5F5F7] p-3.5 ring-1 ring-black/[0.05] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-amber-950">
-                Ý tưởng còn dư chưa xếp ({remainingOverflow.length} địa điểm)
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-neutral-950">
+                Ý tưởng chưa xếp ({remainingOverflow.length})
               </p>
-              <p className="text-[11px] text-amber-900/80 mt-0.5">
-                Lịch đã đạt mật độ chế độ đang chọn. Kéo thả vào ngày bên dưới hoặc bấm thêm nhanh.
+              <p className="text-[11px] text-neutral-600 mt-0.5">
+                Kéo thẻ thả trực tiếp vào ngày bên dưới để bổ sung vào lịch.
               </p>
             </div>
             {onChangePacing && preview.pacing !== 'Fast' && (
               <button
                 type="button"
                 onClick={() => onChangePacing('Fast')}
-                className="rounded-full bg-amber-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-950 transition cursor-pointer"
+                className="rounded-full bg-[#1D1D1F] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-neutral-800 transition cursor-pointer"
               >
                 Thử chế độ Dày đặc
               </button>
             )}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {remainingOverflow.map((poi, idx) => {
               const theme = cardTheme(poi.category, 'visit', poi.name);
               const OverflowIcon = theme.Icon;
@@ -315,28 +306,13 @@ export default function OptimizationPreviewModal({
                     setDragItem(null);
                     setDropTarget(null);
                   }}
-                  className={`rounded-xl border px-3 py-2 flex flex-col gap-1.5 cursor-grab active:cursor-grabbing ${theme.box}`}
+                  className={`rounded-xl border px-3 py-2 flex items-center gap-2 cursor-grab active:cursor-grabbing shadow-2xs transition ${theme.box}`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold min-w-0 ${theme.accent}`}>
-                      <GripVertical size={12} className="shrink-0 opacity-60" aria-hidden="true" />
-                      <OverflowIcon size={12} className="shrink-0 opacity-85" aria-hidden="true" />
-                      <span className="truncate text-neutral-900">{poi.name}</span>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {draftAfter.map((d) => (
-                      <button
-                        key={d.day_number}
-                        type="button"
-                        disabled={stale}
-                        onClick={() => addOverflowPoiToDay(poi, d.day_number)}
-                        className="inline-flex items-center gap-0.5 rounded-full bg-white/90 hover:bg-white px-2 py-0.5 text-[10.5px] font-semibold text-neutral-800 ring-1 ring-black/[0.08] transition cursor-pointer"
-                      >
-                        <Plus size={10} aria-hidden="true" />
-                        Ngày {d.day_number}
-                      </button>
-                    ))}
+                  <GripVertical size={13} className="shrink-0 opacity-50" aria-hidden="true" />
+                  <OverflowIcon size={13} className={`shrink-0 ${theme.accent}`} aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-semibold text-neutral-900">{poi.name}</p>
+                    {poi.city && <p className="truncate text-[10.5px] text-neutral-600">{poi.city}</p>}
                   </div>
                 </div>
               );
@@ -345,6 +321,12 @@ export default function OptimizationPreviewModal({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-700 ring-1 ring-black/[0.05]">
+        {remainingOverflow.length > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
+            <GripVertical size={11} className="text-emerald-700" aria-hidden="true" />
+            Kéo thẻ Chưa xếp thả vào ngày bên dưới
+          </span>
+        )}
         {!isSingleColumn && (
           <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
             <ArrowLeftRight size={11} className="text-emerald-700" aria-hidden="true" />
@@ -455,7 +437,7 @@ export default function OptimizationPreviewModal({
                   handleDropOnColumn(column, stops.length);
                 }}
               >
-                <p className="mb-2 text-xs font-semibold text-neutral-600">{label}</p>
+                {!isSingleColumn && <p className="mb-2 text-xs font-semibold text-neutral-600">{label}</p>}
                 <ol className="space-y-2">
                   {stops.map((stop, index) => {
                     const original = findPreviewStop(preview.before, stop);

@@ -2753,43 +2753,113 @@ export default function TripItineraryView({
   const openIdeasScheduler = (requestedPacing: 'Relaxed' | 'Balanced' | 'Fast' = pacingLevel) => {
     if (isLoading) return;
     setPacingOverride(requestedPacing);
-    const capacity = dailyVisitCapacity(requestedPacing);
+    const targetPerDay = requestedPacing === 'Relaxed' ? 2 : requestedPacing === 'Fast' ? 5 : 3;
     const baseDays = plan.days.map((day) => ({
       ...day,
       stops: day.stops.map((stop) => ({ ...stop })),
     }));
     const dismissed = new Set(dismissedRecommendationIds);
     const availableIdeas = excludeDismissedPois(ideaPois, dismissed);
-    const tripWithValidBudget = hasUserEnteredBudget(trip.totalBudget)
-      ? trip
-      : { ...trip, totalBudget: undefined };
-    const selection = selectAutomaticPois(
-      baseDays,
-      availableIdeas,
-      [],
-      tripWithValidBudget,
-      requestedPacing,
-      capacity,
+    const existingPoiIds = new Set(
+      baseDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
     );
+    const unscheduledPool = availableIdeas.filter((poi) => !existingPoiIds.has(poi.id));
+
+    const scheduleStopsWithTimes = (day: ItineraryDay, addedPois: Poi[]): ItineraryDay => {
+      if (addedPois.length === 0) return day;
+      const existingStops = day.stops.map((stop) => ({ ...stop }));
+      const rests = existingStops.filter((stop) => stop.stop_type === 'rest');
+      const restWindows = rests
+        .filter((r) => r.start_time && r.end_time)
+        .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
+        .sort((a, b) => a.start - b.start);
+
+      const newStopsRaw = addedPois.map((poi) => stopFromPoi(poi, 'assistant'));
+      const orderedNewStops = newStopsRaw.length >= 3
+        ? orderSegmentNearestAnd2Opt(newStopsRaw, poiById, false)
+        : newStopsRaw;
+
+      const existingNonRest = existingStops.filter((stop) => stop.stop_type !== 'rest');
+      const existingEnds = existingNonRest
+        .map((stop) => (stop.end_time ? minutesFromTime(stop.end_time) : null))
+        .filter((v): v is number => v !== null && Number.isFinite(v));
+      let cursor = existingEnds.length > 0 ? Math.max(...existingEnds) + 15 : 8 * 60 + 30;
+
+      const timedNewStops = orderedNewStops.map((stop, idx) => {
+        if (idx > 0) cursor += 15;
+        const dur = Math.max(30, Math.min(180, stop.duration_minutes || 90));
+        for (const rw of restWindows) {
+          if (cursor < rw.end && cursor + dur > rw.start) {
+            cursor = rw.end + 10;
+          }
+        }
+        const start = Math.min(cursor, 23 * 60 + 45 - dur);
+        const end = Math.min(23 * 60 + 59, start + dur);
+        cursor = end;
+        return {
+          ...stop,
+          duration_minutes: dur,
+          start_time: timeFromMinutes(Math.max(0, start)),
+          end_time: timeFromMinutes(Math.max(15, end)),
+        };
+      });
+
+      const merged = [...existingNonRest, ...timedNewStops];
+      rests.forEach((rest) => insertRestInOrder(merged, rest));
+      const sequenced = merged.map((stop, idx) => ({ ...stop, sequence: idx }));
+      return { ...day, stops: sequenced };
+    };
+
+    let nextDays: ItineraryDay[];
+    let overflowIdeas: Poi[];
+
+    if (!hasPlannedStops) {
+      const totalCapacity = targetPerDay * baseDays.length;
+      const toPlace = unscheduledPool.slice(0, totalCapacity);
+      overflowIdeas = unscheduledPool.slice(totalCapacity);
+
+      // Group by city so Đà Nẵng and Huế stay on separate consecutive days when possible.
+      const sortedByCity = [...toPlace].sort((a, b) => (a.city || '').localeCompare(b.city || '', 'vi'));
+      const buckets: Poi[][] = baseDays.map(() => []);
+      const baseCount = Math.floor(sortedByCity.length / Math.max(1, baseDays.length));
+      const extraCount = sortedByCity.length % Math.max(1, baseDays.length);
+      let offset = 0;
+      for (let i = 0; i < baseDays.length; i += 1) {
+        const take = Math.min(targetPerDay, baseCount + (i < extraCount ? 1 : 0));
+        buckets[i] = sortedByCity.slice(offset, offset + take);
+        offset += take;
+      }
+      nextDays = baseDays.map((day, idx) => scheduleStopsWithTimes(day, buckets[idx]));
+    } else {
+      const remaining = [...unscheduledPool];
+      nextDays = baseDays.map((day) => {
+        const nonRestCount = day.stops.filter((stop) => stop.stop_type !== 'rest').length;
+        const slotsLeft = Math.max(0, targetPerDay - nonRestCount);
+        if (slotsLeft === 0 || remaining.length === 0) return day;
+
+        const dayCities = new Set(
+          day.stops.map((stop) => (stop.city || '').toLowerCase()).filter(Boolean)
+        );
+        const picked: Poi[] = [];
+        while (picked.length < slotsLeft && remaining.length > 0) {
+          const sameCityIdx = dayCities.size > 0
+            ? remaining.findIndex((poi) => dayCities.has((poi.city || '').toLowerCase()))
+            : -1;
+          const pickIdx = sameCityIdx >= 0 ? sameCityIdx : 0;
+          picked.push(remaining.splice(pickIdx, 1)[0]);
+        }
+        return scheduleStopsWithTimes(day, picked);
+      });
+      overflowIdeas = remaining;
+    }
+
     const previousStopIds = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.stop_id)));
-    const result = optimizeDays(
-      baseDays,
-      selection.selected,
-      capacity,
-      trip.itineraryOutline || [],
-      dailyVisitStopTarget(requestedPacing),
-      trip.destination,
-    );
-    const scheduledAfterPoiIds = new Set(
-      result.days.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
-    );
-    const overflowIdeas = availableIdeas.filter((poi) => !scheduledAfterPoiIds.has(poi.id));
-    const newVisitStops = result.days
+    const newVisitStops = nextDays
       .flatMap((day) => day.stops)
       .filter((stop) => stop.stop_type !== 'rest' && !previousStopIds.has(stop.stop_id));
     const nextIdeas = mergeAssistantStopsIntoIdeas(
       tripIdeas,
-      result.days.flatMap((day) => day.stops),
+      nextDays.flatMap((day) => day.stops),
     );
     const pacingText = requestedPacing === 'Relaxed' ? 'Thong thả' : requestedPacing === 'Fast' ? 'Dày đặc' : 'Cân bằng';
     setOptimizationPreview({
@@ -2798,12 +2868,12 @@ export default function TripItineraryView({
         ? `Giữ nguyên lịch hiện tại và tự động xếp thêm điểm từ Ý tưởng theo chế độ ${pacingText}.`
         : `Tự động xếp các địa điểm từ Ý tưởng theo chế độ ${pacingText}. Bạn có thể kéo thả để chỉnh sửa trước khi lưu.`,
       reviewNotes: newVisitStops.length > 0
-        ? `Dự kiến xếp thêm ${newVisitStops.length} địa điểm từ Ý tưởng.${overflowIdeas.length ? ` Còn ${overflowIdeas.length} điểm trong Ý tưởng chưa xếp do giới hạn mật độ.` : ''}`
+        ? `Dự kiến xếp thêm ${newVisitStops.length} địa điểm từ Ý tưởng.${overflowIdeas.length ? ` Còn ${overflowIdeas.length} điểm chưa xếp do giới hạn ${targetPerDay} điểm/ngày.` : ''}`
         : overflowIdeas.length > 0
-          ? `Lịch hiện tại đã đạt mật độ chế độ ${pacingText}. Bạn có thể kéo thả từ danh sách Ý tưởng còn dư hoặc đổi chế độ.`
+          ? `Lịch hiện tại đã đáp ứng đủ chế độ ${pacingText} (${targetPerDay} điểm/ngày). Kéo thẻ từ mục Chưa xếp thả vào ngày nếu muốn thêm.`
           : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.',
       before: plan.days,
-      after: result.days,
+      after: nextDays,
       basePlan: latestPlan.current,
       mode: tradeoffMode,
       pacing: requestedPacing,

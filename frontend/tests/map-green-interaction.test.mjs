@@ -143,7 +143,7 @@ test('City-Aware Camera Focus: Displays Hue and Da Nang large and detailed (zoom
 
   // Verify floating return button
   assert.ok(mapCode.includes('handleReturnToCenter'), 'Must have handleReturnToCenter for easy one-click navigation');
-  assert.ok(mapCode.includes('Về Đà Nẵng'), 'Must have button to return to Da Nang from Hue');
+  assert.ok(mapCode.includes('Về trung tâm'), 'Must have button to return to overview center');
 });
 
 test('Green POI turns emerald green on hover instead of generic black', () => {

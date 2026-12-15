@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, MapPin, Sparkles, Trash2, Utensils } from 'lucide-react';
+import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Sparkles, Trash2, Utensils } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {

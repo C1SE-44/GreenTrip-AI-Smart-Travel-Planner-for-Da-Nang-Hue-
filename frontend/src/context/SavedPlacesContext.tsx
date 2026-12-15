@@ -52,6 +52,7 @@ function errorStatus(error: unknown): number | undefined {
 
 export function SavedPlacesProvider({ children }: PropsWithChildren) {
   const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
   const location = useLocation();
   const locationRef = useRef(location);
   const requests = useRef(createSavedRequestScope());
@@ -67,6 +68,10 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(() => Boolean(getAccessToken()));
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
 
   useEffect(() => {
     locationRef.current = location;
@@ -87,8 +92,8 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
       showFeedback('Trình duyệt chưa giữ được yêu cầu lưu. Hãy đăng nhập rồi thử lưu lại.', true);
       return;
     }
-    navigate('/login', { state: { returnTo }, replace: current.pathname === '/saved' });
-  }, [navigate, showFeedback]);
+    navigateRef.current('/login', { state: { returnTo }, replace: current.pathname === '/saved' });
+  }, [showFeedback]);
 
   const expireSession = useCallback(() => {
     localStorage.removeItem('access_token');

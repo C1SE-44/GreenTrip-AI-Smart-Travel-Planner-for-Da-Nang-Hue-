@@ -107,6 +107,9 @@ export function extractTripMetadata(trip: Partial<UserTrip>): Record<string, unk
   if (typeof trip.notes === 'string') {
     metadata.notes = trip.notes;
   }
+  if (typeof trip.byCar === 'boolean') {
+    metadata.byCar = trip.byCar;
+  }
   return metadata;
 }
 
@@ -203,6 +206,9 @@ export function applyRemoteTripMetadata(
   }
   if (typeof remoteMetadata.notes === 'string') {
     hydrated.notes = remoteMetadata.notes;
+  }
+  if (typeof remoteMetadata.byCar === 'boolean') {
+    hydrated.byCar = remoteMetadata.byCar;
   }
   return {
     ...previous,

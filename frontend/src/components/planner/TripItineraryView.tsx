@@ -1,12 +1,13 @@
+import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import PlannerSwitch from './PlannerSwitch';
 import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './plannerDayUtils';
 import { buildSuggestionPacks } from './suggestionPacks';
 import { usePlannerIdeaDrag } from './usePlannerIdeaDrag';
-import OptimizationPreviewModal, { type OptimizationPreview } from './OptimizationPreviewModal';
+import { type OptimizationPreview } from './OptimizationPreviewModal';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import PlannerModeNavigation from './PlannerModeNavigation';
 import { AppModalShell } from '@/components/ui';
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+const OptimizationPreviewModal = lazy(() => import('./OptimizationPreviewModal'));
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { buildPlannerHref } from '@/components/explore/exploreNavigation';
@@ -37,7 +38,6 @@ import {
   Route as RouteIcon,
   CloudRain,
   RotateCcw,
-  RotateCw,
   Share2,
   Download,
   Sparkles,
@@ -49,7 +49,6 @@ import type { UserTrip } from '@/pages/ExplorePage';
 import { rankPoisForYou } from '@/components/explore/exploreUtils';
 import {
   fetchPoiRecommendations,
-  type RecommendationBudgetTier,
   type RecommendationRequest,
   type RecommendedPoiRecord,
 } from '@/services/recommendations';
@@ -63,7 +62,6 @@ import {
   type Poi,
   type PoiCategory,
   type PoiCity,
-  computeGreenScoreBreakdown,
   evaluateCrowdProfile,
   evaluateLocalAuthentic,
   getDeterministicImage,
@@ -76,7 +74,7 @@ import {
 import { getPoisByIds } from '@/services/poi';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
-import EcoPackingChecklistModal from '@/components/planner/EcoPackingChecklistModal';
+const EcoPackingChecklistModal = lazy(() => import('@/components/planner/EcoPackingChecklistModal'));
 import { downloadTripIcs } from '@/utils/tripExportAndChecklist';
 import TripNotificationsButton from '@/components/planner/TripNotificationsButton';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
@@ -169,7 +167,6 @@ import TripPreferencesModal from './TripPreferencesModal';
 import {
   buildUpdatedTripBudgetFields,
   normalizeCategoryBudgets,
-  resolveSemanticBudgetTier,
   type CategoryBudgets,
 } from './tripOverviewConstants';
 import {
@@ -184,10 +181,8 @@ import {
 } from '@/utils/tripDates';
 import PoiImage from '@/components/ui/PoiImage';
 import PoiDetailSection from '@/components/poi/PoiDetailSection';
-import type { RecommendationScoreBreakdown } from '@/services/recommendations';
-import { exportTripPdf, type ValidatedTripData } from '@/services/tripService';
+import { exportTripPdf } from '@/services/tripService';
 import RecommendationPoiCard from './RecommendationPoiCard';
-import PlannerTripPanel from './PlannerTripPanel';
 import TripCalendarView from './TripCalendarView';
 import {
   addSubmittedTripSearch,
@@ -198,12 +193,14 @@ import {
   saveTripRecommendationSignals,
   type TripRecommendationSignals,
 } from './tripRelatedRecommendations';
-
-export type PlannerRecommendationPoi = Poi & {
-  recommendationScoreBreakdown?: RecommendationScoreBreakdown | null;
-  recommendationEstimatedCost?: number | null;
-  recommendationExplanationSnippet?: string | null;
-};
+import {
+  type PlannerRecommendationPoi,
+  hasUserEnteredBudget,
+  normalizeRecommendationBudgetTier,
+  withUpdatedRecommendationData,
+  poiMatchesDestination,
+} from './tripRecommendationHelpers';
+export type { PlannerRecommendationPoi };
 
 interface FetchedRecommendationPage {
   contextKey: string;
@@ -257,77 +254,6 @@ function mapRecommendationRecords(
       recommendationExplanationSnippet: item.explanation_snippet,
     }];
   });
-}
-
-function normalizeRecommendationBudgetTier(value?: string): RecommendationBudgetTier | undefined {
-  if (value === 'any' || value === 'budget' || value === 'standard' || value === 'upgrade' || value === 'luxury') {
-    return value;
-  }
-  return undefined;
-}
-
-function categoryBudgetToRecommendationTier(value: string): ValidatedTripData['budget_tier'] | undefined {
-  if (value === '$') return 'budget';
-  if (value === '$$') return 'standard';
-  if (value === '$$$') return 'luxury';
-  return undefined;
-}
-
-function hasUserEnteredBudget(value?: number | null): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-function withUpdatedRecommendationData(trip: UserTrip, categoryBudgets?: CategoryBudgets): UserTrip {
-  const previous = trip.recommendationTripData;
-  const parsedCategories = normalizeCategoryBudgets(categoryBudgets ?? trip.categoryBudgets, trip.budgetTier);
-  if (!previous) {
-    return categoryBudgets ? { ...trip, categoryBudgets: parsedCategories } : trip;
-  }
-
-  const days = Math.max(1, trip.daysCount || previous.days);
-  const people = Math.max(1, trip.peopleCount || previous.num_people);
-  const tier = previous.budget_tier;
-  const totalBudget = hasUserEnteredBudget(trip.totalBudget) ? trip.totalBudget : null;
-  const semanticTier = resolveSemanticBudgetTier(parsedCategories, trip.budgetTier);
-  const categoryTier = (semanticTier === 'budget' || semanticTier === 'standard' || semanticTier === 'luxury')
-    ? semanticTier
-    : categoryBudgetToRecommendationTier(
-        parsedCategories.activities !== 'any' ? parsedCategories.activities : parsedCategories.dining,
-      );
-  const startDate = canonicalIsoDate(trip.startDate);
-  const minBudget = 200_000 * days * people;
-  const budgetData = totalBudget === null ? {} : {
-    total_budget: totalBudget,
-    daily_budget_per_person: totalBudget / (days * people),
-    min_recommended_budget: minBudget,
-    is_budget_sufficient: totalBudget >= minBudget,
-    budget_warning: totalBudget >= minBudget ? null : `Ngân sách thấp hơn mức tham khảo ${minBudget.toLocaleString('vi-VN')} VNĐ.`,
-  };
-
-  return {
-    ...trip,
-    ...(categoryBudgets ? { categoryBudgets: parsedCategories } : {}),
-    totalBudget: trip.totalBudget === null ? null : (totalBudget ?? undefined),
-    recommendationTripData: {
-      ...previous,
-      destination: trip.destination,
-      days,
-      num_people: people,
-      budget_tier: categoryTier ?? tier,
-      preferences: trip.preferences ?? [],
-      start_date: startDate,
-      end_date: startDate ? dateAt(startDate, days - 1) : null,
-      ...budgetData,
-    },
-  };
-}
-
-function poiMatchesDestination(poi: Poi, destination: string): boolean {
-  const includesDaNang = /đà\s*nẵng|da\s*nang/i.test(destination);
-  const includesHue = /huế|hue/i.test(destination);
-  const inDaNang = /đà\s*nẵng|da\s*nang/i.test(poi.city);
-  const inHue = /huế|hue/i.test(poi.city);
-  return (!includesDaNang && !includesHue) || (includesDaNang && inDaNang) || (includesHue && inHue);
 }
 
 export interface TripItineraryViewProps {
@@ -652,7 +578,10 @@ export default function TripItineraryView({
   const [showDistances, setShowDistances] = useState(true);
   const [preferLocalAuthentic, setPreferLocalAuthentic] = useState(false);
   const [isChecklistModalOpen, setIsChecklistModalOpen] = useState(false);
-  const [transportMode, setTransportMode] = useState<RouteTransportMode>('motorcycle');
+  const [transportMode, setTransportMode] = useState<RouteTransportMode>(() => (trip.byCar ? 'driving' : 'motorcycle'));
+  useEffect(() => {
+    setTransportMode(trip.byCar ? 'driving' : 'motorcycle');
+  }, [trip.id, trip.byCar]);
   const [optimizeFeedback, setOptimizeFeedback] = useState<string | null>(null);
   const [showGuestSyncPrompt, setShowGuestSyncPrompt] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
@@ -728,12 +657,10 @@ export default function TripItineraryView({
   const handleDayRouteSegments = useCallback((dayNumber: number, segments: RouteSegment[]) => {
     setDayRouteSegments((prev) => JSON.stringify(prev[dayNumber]) === JSON.stringify(segments) ? prev : ({ ...prev, [dayNumber]: segments }));
   }, []);
-  const [ideasRightPanelMode, setIdeasRightPanelMode] = useState<'map' | 'trip'>('map');
-  const [tripPanelSection, setTripPanelSection] = useState<'ideas' | 'itinerary'>('ideas');
   const [showCustomSettings, setShowCustomSettings] = useState(false);
   const [headerModal, setHeaderModal] = useState<'where' | 'when' | 'who' | 'budget' | 'preferences' | null>(null);
   const [whereDraft, setWhereDraft] = useState(trip.destination);
-  const [byCarDraft, setByCarDraft] = useState(false);
+  const [byCarDraft, setByCarDraft] = useState(() => Boolean(trip.byCar));
   const [whenTabDraft, setWhenTabDraft] = useState<'dates' | 'flex'>('flex');
   const [rangeStartDraft, setRangeStartDraft] = useState<Date | null>(null);
   const [rangeEndDraft, setRangeEndDraft] = useState<Date | null>(null);
@@ -832,6 +759,8 @@ export default function TripItineraryView({
   // Ref cuộn cột chính: tự reset về top=0 khi đổi tab hoặc đổi ngày để không bị cắt thanh điều hướng
   const mainScrollRef = useRef<HTMLDivElement>(null);
   const ideasScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollIdeasLeft, setCanScrollIdeasLeft] = useState(false);
+  const [canScrollIdeasRight, setCanScrollIdeasRight] = useState(false);
   useEffect(() => {
     mainScrollRef.current?.scrollTo({ top: 0 });
   }, [activeTab, mapDayFilter]);
@@ -1004,7 +933,6 @@ export default function TripItineraryView({
     if (!hasPlannedStops && autoOpenedIdeasTripRef.current !== trip.id) {
       autoOpenedIdeasTripRef.current = trip.id;
       setRightPaneTab('map');
-      setIdeasRightPanelMode('map');
       if (activeTab === 'calendar') {
         onNavigateToTab?.('itinerary');
       }
@@ -1273,7 +1201,7 @@ export default function TripItineraryView({
     const startDate = start ? new Date(`${start}T12:00:00`) : null;
     const days = trip.daysCount || 4;
     setWhereDraft(trip.destination || 'Đà Nẵng & Huế');
-    setByCarDraft(false);
+    setByCarDraft(Boolean(trip.byCar ?? transportMode === 'driving'));
     setWhenTabDraft(startDate ? 'dates' : 'flex');
     setRangeStartDraft(startDate);
     setRangeEndDraft(start ? new Date(`${dateAt(start, days - 1)}T12:00:00`) : null);
@@ -1397,9 +1325,11 @@ export default function TripItineraryView({
   const handleSaveWhere = () => {
     const destination = whereDraft.trim() || trip.destination;
     const generatedTitle = !trip.title?.trim() || /^Chuyến đi\b/i.test(trip.title.trim());
+    setTransportMode(byCarDraft ? 'driving' : 'motorcycle');
     void commitTripMetadata({
       ...trip,
       destination,
+      byCar: byCarDraft,
       title: generatedTitle ? `Chuyến đi ${destination}` : trip.title,
     });
   };
@@ -1678,9 +1608,26 @@ export default function TripItineraryView({
         setRecommendationRefreshNotice('');
       } catch (error) {
         if (!controller.signal.aborted && requestVersion === recommendationRequestVersionRef.current) {
-          console.warn('TripItineraryView: PB09 recommendation request failed.', error);
-          setRecommendationFetchError(true);
-          setFetchedRecommendationPage({ contextKey, pois: [] });
+          console.warn('TripItineraryView: PB09 recommendation request failed, using local catalogue fallback.', error);
+          const fallbackPois = rankPoisForYou(
+            allPois.filter((poi) => poiMatchesDestination(poi, recommendationRequest.destination || trip.destination || '')),
+            allPois,
+            selectedTripPoiIds,
+          ).slice(0, 18);
+          if (fallbackPois.length > 0) {
+            setRecommendationFetchError(false);
+            setFetchedRecommendationPage({ contextKey, pois: fallbackPois });
+            setRecommendationPageInfo({
+              contextKey,
+              total: fallbackPois.length,
+              hasMore: false,
+              nextOffset: null,
+              snapshotId: 'local-fallback',
+            });
+          } else {
+            setRecommendationFetchError(true);
+            setFetchedRecommendationPage({ contextKey, pois: [] });
+          }
         }
       } finally {
         if (!controller.signal.aborted && requestVersion === recommendationRequestVersionRef.current) {
@@ -2205,7 +2152,6 @@ export default function TripItineraryView({
     transportMode: RouteTransportMode;
     tradeoffMode: OptimizationTradeoffMode;
   } | null>(null);
-  const [explainPoiTarget, setExplainPoiTarget] = useState<Poi | null>(null);
 
   const researchMetrics = useMemo(
     () => computeItineraryResearchMetrics(plan.days, poiById, transportMode),
@@ -2661,6 +2607,7 @@ export default function TripItineraryView({
     onUpdateTrip?.({ ...trip, ideas: nextIdeas });
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleRemoveIdeaFromTrip = (poiId: string) => {
     const poi = poiById.get(poiId)
       ?? allPois.find((item) => item.id === poiId || item.name === poiId)
@@ -3410,7 +3357,6 @@ export default function TripItineraryView({
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     onChange={(event) => {
                       const pane = event.target.value;
-                      if (pane === 'ideas') setIdeasRightPanelMode('map');
                       setIsMapExpanded(pane !== 'list');
                       if (pane !== 'list') {
                         if (activeTab === 'calendar') setHideRightPaneInCalendar(false);
@@ -3548,42 +3494,6 @@ export default function TripItineraryView({
                       <span>{hasPlannedStops ? 'Xếp thêm địa điểm' : ideaPois.length ? 'Sắp xếp thông minh' : 'Gợi ý & xếp lịch'}</span>
                     </button>
                     {smartScheduleUndoPlan && <button type="button" role="menuitem" disabled={isLoading} onClick={() => { setShowTripMenu(false); handleUndoSmartSchedule(); }} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-sm text-neutral-800 hover:bg-neutral-100"><RotateCcw size={14} aria-hidden="true" />Hoàn tác xếp lịch</button>}
-                    {!isSchedulePreview && (
-                      <>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isLoading || historyState.past.length === 0}
-                          onClick={() => {
-                            setShowTripMenu(false);
-                            handleUndoItinerary();
-                          }}
-                          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <RotateCcw size={13} className="text-neutral-600" aria-hidden="true" />
-                            <span>Hoàn tác{historyState.past.length > 0 ? ` (${historyState.past.length})` : ''}</span>
-                          </span>
-                          <span className="text-xs text-neutral-600">Ctrl+Z</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={isLoading || historyState.future.length === 0}
-                          onClick={() => {
-                            setShowTripMenu(false);
-                            handleRedoItinerary();
-                          }}
-                          className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-neutral-800 hover:bg-neutral-100 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <RotateCw size={13} className="text-neutral-600" aria-hidden="true" />
-                            <span>Làm lại{historyState.future.length > 0 ? ` (${historyState.future.length})` : ''}</span>
-                          </span>
-                          <span className="text-xs text-neutral-600">Ctrl+Y</span>
-                        </button>
-                      </>
-                    )}
                     {!hasPlannedStops && (renderCopilotPanel || onOpenCopilot) && (
                       <button
                         type="button"
@@ -3834,7 +3744,6 @@ export default function TripItineraryView({
               }}
               onHoverPoiExternal={setHoveredStopId}
               onOpenSuggestions={() => {
-                setIdeasRightPanelMode('map');
                 setShowSuggestionsModal(true);
               }}
               headerRightActions={
@@ -3991,6 +3900,16 @@ export default function TripItineraryView({
                     </div>
                   )}
                 </div>
+                {activeDayRouteOptimization && (
+                  <button
+                    type="button"
+                    onClick={handleOpenActiveRouteOptimize}
+                    className="h-8 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-200/90 transition cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <RouteIcon size={13} className="text-emerald-700 shrink-0" aria-hidden="true" />
+                    <span>Tối ưu đường đi · Giảm ~{activeDayRouteOptimization.savedKm.toFixed(1)} km</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -4069,7 +3988,6 @@ export default function TripItineraryView({
                   <button
                     type="button"
                     onClick={() => {
-                      setIdeasRightPanelMode('map');
                       setShowSuggestionsModal(true);
                     }}
                     className="w-full rounded-2xl bg-[#F5F5F7]/85 hover:bg-[#F5F5F7] px-4 py-3 text-left transition flex items-center justify-between gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
@@ -4375,7 +4293,6 @@ export default function TripItineraryView({
                       type="button"
                       aria-pressed={isSuggestionsModalOpen}
                       onClick={() => {
-                        setIdeasRightPanelMode('map');
                         setShowSuggestionsModal(true);
                       }}
                       className={`h-8 px-3 shrink-0 rounded-full flex flex-row items-center justify-center gap-1 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
@@ -4389,9 +4306,26 @@ export default function TripItineraryView({
                       <span className="text-[11.5px] font-medium">Gợi ý</span>
                     </button></div>
                 {isIdeasStripExpanded && (
-                  <div className="relative">
-                  {unscheduledIdeaPois.length > 3 && <button type="button" aria-label="Xem ý tưởng trước" onClick={() => ideasScrollRef.current?.scrollBy({left:-320,behavior:'smooth'})} className="absolute left-0 top-1/2 z-10 rounded-full bg-white p-2 shadow-md"><ChevronLeft size={16}/></button>}
-                  <div ref={ideasScrollRef} className="flex items-stretch gap-2.5 overflow-x-auto pt-1.5 pb-2 auto-hide-scrollbar">
+                  <div className="group/ideas relative">
+                  {canScrollIdeasLeft && (
+                    <button
+                      type="button"
+                      aria-label="Xem ý tưởng trước"
+                      onClick={() => ideasScrollRef.current?.scrollBy({ left: -320, behavior: 'smooth' })}
+                      className="absolute left-1 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/95 hover:bg-white p-2 shadow-md ring-1 ring-black/[0.06] opacity-0 pointer-events-none transition-opacity duration-200 group-hover/ideas:opacity-100 group-hover/ideas:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto cursor-pointer"
+                    >
+                      <ChevronLeft size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                  <div
+                    ref={ideasScrollRef}
+                    onScroll={(e) => {
+                      const el = e.currentTarget;
+                      setCanScrollIdeasLeft(el.scrollLeft > 4);
+                      setCanScrollIdeasRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+                    }}
+                    className="flex items-stretch gap-2.5 overflow-x-auto pt-1.5 pb-2 auto-hide-scrollbar"
+                  >
                     {unscheduledIdeaPois.map((poi) => {
                       const targetDay = typeof mapDayFilter === 'number' ? mapDayFilter : quickAddTargetDay;
                       return (
@@ -4458,7 +4392,16 @@ export default function TripItineraryView({
                       );
                     })}
                   </div>
-                  {unscheduledIdeaPois.length > 3 && <button type="button" aria-label="Xem thêm ý tưởng bên phải" onClick={() => ideasScrollRef.current?.scrollBy({left:320,behavior:'smooth'})} className="absolute right-0 top-1/2 z-10 rounded-full bg-white p-2 shadow-md"><ChevronRight size={16}/></button>}
+                  {(canScrollIdeasRight || (!canScrollIdeasLeft && unscheduledIdeaPois.length > 3)) && (
+                    <button
+                      type="button"
+                      aria-label="Xem thêm ý tưởng bên phải"
+                      onClick={() => ideasScrollRef.current?.scrollBy({ left: 320, behavior: 'smooth' })}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 z-10 rounded-full bg-white/95 hover:bg-white p-2 shadow-md ring-1 ring-black/[0.06] opacity-0 pointer-events-none transition-opacity duration-200 group-hover/ideas:opacity-100 group-hover/ideas:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto cursor-pointer"
+                    >
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  )}
                   </div>
                 )}
               </section>
@@ -4884,17 +4827,11 @@ export default function TripItineraryView({
                                         )}
 
                                         <p
-                                          className="text-xs text-[#6E6E73] mt-0.5 truncate"
+                                          className="text-xs text-[#6E6E73] mt-0.5 truncate sm:pr-28"
                                           title={stop.address || stop.city || trip.destination}
                                         >
                                           {formatShortStopLocation(stop.address, stop.city)}
                                         </p>
-
-                                        {!isRest && openingCheck.openRangeLabel && openingCheck.status !== 'closed' && (
-                                          <p className="mt-0.5 text-xs text-neutral-600 leading-snug">
-                                            Mở cửa: {openingCheck.openRangeLabel}
-                                          </p>
-                                        )}
 
                                         {(openingCheck.status === 'closed' || openingCheck.status === 'outside_hours') &&
                                           openingCheck.warningMessage && (() => {
@@ -4978,7 +4915,7 @@ export default function TripItineraryView({
                                       </div>
 
                                       {/* Ghi chú Note */}
-                                      {stop.comment && !isEditingNote && (
+                                      {stop.comment && !/^Giờ tham khảo;\s*cần kiểm tra trước khi đi\.?$/i.test(stop.comment.trim()) && !isEditingNote && (
                                         <div
                                           onClick={() => {
                                             setEditingNoteStopId(stop.stop_id);
@@ -5023,8 +4960,8 @@ export default function TripItineraryView({
                                       )}
                                     </div>
 
-                                    {/* Menu thao tác góc phải (ẩn hoàn toàn tới khi hover hoặc mở menu) */}
-                                    <div className="planner-stop-actions relative shrink-0 flex items-center gap-0.5 self-center">
+                                    {/* Menu thao tác góc dưới phải (nổi khi hover/focus/mở menu, không đẩy lệch giờ) */}
+                                    <div className="planner-stop-actions relative sm:absolute sm:right-3 sm:bottom-2 z-20 shrink-0 flex items-center gap-0.5">
                                       {sIdx > 0 && (
                                         <button
                                           type="button"
@@ -5601,7 +5538,7 @@ export default function TripItineraryView({
           titleId="planner-suggestions-modal-title"
           closeLabel="Đóng"
           onClose={closeSuggestionsModal}
-          maxWidthClass="max-w-4xl"
+          maxWidthClass="max-w-[820px] h-[min(680px,calc(100dvh-2rem))]"
           zIndexClass="z-[1000]"
           bodyClassName="pb-6 auto-hide-scrollbar"
           headerExtra={
@@ -5612,27 +5549,6 @@ export default function TripItineraryView({
                   : `Gợi ý theo sở thích chuyến đi ${trip.destination || 'của bạn'} · chọn gói để xem địa điểm`}
               </p>
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')}
-                  aria-pressed={ideasRightPanelMode === 'trip'}
-                  aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition cursor-pointer active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                    ideasRightPanelMode === 'trip'
-                      ? 'bg-neutral-950 text-white shadow-xs'
-                      : 'bg-black/[0.04] hover:bg-black/[0.08] text-neutral-800'
-                  }`}
-                >
-                  <Briefcase size={12} aria-hidden="true" />
-                  <span>Đã chọn</span>
-                  {ideaPois.length > 0 && (
-                    <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10.5px] font-bold tabular-nums ${
-                      ideasRightPanelMode === 'trip' ? 'bg-white/20 text-white' : 'bg-emerald-700 text-white'
-                    }`}>
-                      {ideaPois.length}
-                    </span>
-                  )}
-                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -5651,39 +5567,11 @@ export default function TripItineraryView({
             </div>
           }
         >
-          {ideasRightPanelMode === 'trip' ? (
-            <PlannerTripPanel
-              trip={trip}
-              pois={ideaPois}
-              days={plan.days}
-              section={tripPanelSection}
-              onChangeSection={setTripPanelSection}
-              onRemovePoi={handleRemoveIdeaFromTrip}
-              onOpenPoiDetails={(poiId) => {
-                setIdeasRightPanelMode('map');
-                closeSuggestionsModal();
-                setSelectedMapPoiId(poiId);
-                recordViewedTripPoi(poiId);
-                setTimeout(() => window.dispatchEvent(new Event('resize')), 150);
-              }}
-              onCreateSchedule={() => {
-                runSmartSchedule();
-                closeSuggestionsModal();
-                if (activeTab === 'ideas') onNavigateToTab?.('itinerary');
-              }}
-              onOpenItinerary={() => {
-                closeSuggestionsModal();
-                if (activeTab === 'ideas') onNavigateToTab?.('itinerary');
-              }}
-              onReturnToSuggestions={() => setIdeasRightPanelMode('map')}
-              isBusy={isLoading || isSaving}
-            />
-          ) : (
-            <section
-              ref={recommendationsSectionRef}
-              className="planner-ideas-pane planner-ideas-modal-body no-print space-y-5 bg-white"
-              aria-label="Gợi ý địa điểm"
-            >
+          <section
+            ref={recommendationsSectionRef}
+            className="planner-ideas-pane planner-ideas-modal-body no-print space-y-5 bg-white"
+            aria-label="Gợi ý địa điểm"
+          >
               <section aria-label="Địa điểm phù hợp với chuyến đi của bạn" aria-live="polite">
                 {isScheduleRecommendationsLoading ? (
                   <p className="flex min-h-24 items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm text-neutral-700" role="status">
@@ -5888,7 +5776,6 @@ export default function TripItineraryView({
                 )}
               </section>
             </section>
-          )}
         </AppModalShell>
       )}
 
@@ -5916,9 +5803,7 @@ export default function TripItineraryView({
             setActiveDayAddModal(null);
           }}
           onSelectPoi={(poiId) => {
-            setSelectedMapPoiId(poiId);
-            setShowAddIdeasModal(false);
-            setActiveDayAddModal(null);
+            openPoiDetail(poiId);
           }}
           onViewPoi={recordViewedTripPoi}
           onSubmitSearch={recordTripSearch}
@@ -5970,13 +5855,29 @@ export default function TripItineraryView({
         />
       )}
       {draggedIdeaId && dragPoint && createPortal(<div className="pointer-events-none fixed z-[9000] max-w-60 truncate rounded-xl bg-white px-3 py-2 text-xs font-semibold text-emerald-900 shadow-lg ring-1 ring-emerald-700/25" style={{ left: dragPoint.x + 16, top: dragPoint.y + 16 }}>{poiById.get(draggedIdeaId)?.name || plan.days.flatMap(day => day.stops).find(stop => `stop:${stop.stop_id}` === draggedIdeaId)?.title}</div>, document.body)}
-      {optimizationPreview && <OptimizationPreviewModal preview={optimizationPreview} pois={poiById} peopleCount={trip.peopleCount || 2}
-        stale={!sameItineraryContent(plan, optimizationPreview.basePlan)} onClose={() => setOptimizationPreview(null)} onApply={applyOptimizationPreview} preferLocalAuthentic={preferLocalAuthentic} transportMode={transportMode} />}
-      <EcoPackingChecklistModal
-        trip={trip}
-        isOpen={isChecklistModalOpen}
-        onClose={() => setIsChecklistModalOpen(false)}
-      />
+      {optimizationPreview && (
+        <Suspense fallback={null}>
+          <OptimizationPreviewModal
+            preview={optimizationPreview}
+            pois={poiById}
+            peopleCount={trip.peopleCount || 2}
+            stale={!sameItineraryContent(plan, optimizationPreview.basePlan)}
+            onClose={() => setOptimizationPreview(null)}
+            onApply={applyOptimizationPreview}
+            preferLocalAuthentic={preferLocalAuthentic}
+            transportMode={transportMode}
+          />
+        </Suspense>
+      )}
+      {isChecklistModalOpen && (
+        <Suspense fallback={null}>
+          <EcoPackingChecklistModal
+            trip={trip}
+            isOpen={isChecklistModalOpen}
+            onClose={() => setIsChecklistModalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
     </TransportWorkspaceProvider>
   );

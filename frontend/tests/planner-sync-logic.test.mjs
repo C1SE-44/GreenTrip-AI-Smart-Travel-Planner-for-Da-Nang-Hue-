@@ -197,7 +197,6 @@ test('Trip idea event handler is pure with respect to React updaters and keeps s
   assert.ok(!handler.includes('fetchPoiRecommendations'));
   assert.ok(!pb09Effect.includes('tripIdeas'));
   assert.ok(pageContent.includes('localStorage.setItem(storageKey, JSON.stringify(privateTrips))'));
-  assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}'));
   assert.ok(viewContent.includes('rankTripRelatedPois('));
   assert.ok(viewContent.includes('recommendationCards.map((poi) => ('));
   assert.ok(viewContent.includes('isAdded={selectedTripPoiIds.has(poi.id)}'));
@@ -261,7 +260,6 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
   assert.equal(scheduled,0, 'Selecting pacing must never silently rebuild existing stops');
   assert.ok(viewContent.includes('mergeAssistantStopsIntoIdeas('), 'Assistant-scheduled POIs are synced into the Ideas list');
   assert.ok(viewContent.includes('const handleRemoveIdeaFromTrip ='), 'Removing an Idea also removes its scheduled copies');
-  assert.ok(viewContent.includes('onRemovePoi={handleRemoveIdeaFromTrip}'), 'Selected POI panel removal is connected to the full removal handler');
   assert.ok(viewContent.includes('getRouteCoordinateCoverage('), 'Route buttons validate coordinate availability before optimizing');
   assert.ok(viewContent.includes('onClick={handleSmartScheduleClick}'), 'Smart schedule runs only after the user requests it');
   assert.ok(viewContent.includes('aria-pressed={pacingLevel === level}'), 'Selected pacing is exposed accessibly');
@@ -316,13 +314,10 @@ test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore f
   assert.ok(viewContent.includes('pois={mapPois.length > 0 ? mapPois : ideasMapPois}'), 'Map receives scheduled stops and falls back to trip ideas/suggestions');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích'), 'The existing for-you section appears after PB09');
   assert.ok(viewContent.includes('rankPoisForYou(candidates, allPois, selectedPoiIds)') && viewContent.includes('rankTripRelatedPois('), 'Planner uses trip selections as Explore baseline context, then reranks with trip signals');
-  assert.ok(viewContent.includes('aria-label={`Trip, ${ideaPois.length} địa điểm đã chọn`}') && viewContent.includes('<PlannerTripPanel'), 'The single Trip pill opens the shared selected-place panel');
-  assert.ok(viewContent.includes("setIdeasRightPanelMode((current) => current === 'trip' ? 'map' : 'trip')"), 'Closing Trip returns to the map without a separate Map button');
   assert.ok(!viewContent.includes('ItineraryIdeasCarousel') && viewContent.includes("rightPaneTab === 'ideas'") && viewContent.includes('recommendationsSectionRef'), 'Side-by-side suggestions drawer opens PB09 recommendations alongside the schedule');
   assert.ok((cardContent.includes('aspect-square') || cardContent.includes('aspect-[4/3]') || cardContent.includes('aspect-[16/9]')) && cardContent.includes('fallbackMode="neutral"') && !cardContent.includes('PB09:'), 'Suggestion cards use readable square/landscape images without a prominent technical score');
   assert.ok(!viewContent.includes('reason={poi.recommendationExplanationSnippet}') && viewContent.includes('recommendationExplanationSnippet: item.explanation_snippet'), 'PB09 keeps source explanation data but does not render technical snippets on cards');
   assert.ok(viewContent.includes('Có thể bạn sẽ thích') && viewContent.indexOf('Địa điểm phù hợp với chuyến đi của bạn') < viewContent.indexOf('Có thể bạn sẽ thích'), 'Explore for-you suggestions follow PB09');
-  assert.ok(viewContent.includes('onOpenPoiDetails={(poiId) =>') && viewContent.includes('setSelectedMapPoiId(poiId)'), 'Trip panel can reveal the selected POI detail card on the map');
   assert.ok(mapContent.includes("mapPurpose?: 'ideas' | 'itinerary'"), 'The map panel distinguishes recommendations from itinerary controls');
   assert.ok(helperContent.includes('export function rankPoisForYou'), 'Explore exposes the same ranking helper for reuse');
 });

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Check, MapPin, Plus, Search, SlidersHorizontal, Star, X } from 'lucide-react';
 import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import type { Poi } from '@/data/pois';
@@ -57,6 +58,12 @@ export default function PlannerAddIdeasModal({
     }
     return count;
   })();
+
+  const excludedOnOpenRef = useRef<Set<string> | null>(null);
+  if (excludedOnOpenRef.current === null) {
+    excludedOnOpenRef.current = new Set(filteredPois.filter((p) => isPoiAdded(p.id)).map((p) => p.id));
+  }
+  const visiblePois = filteredPois.filter((poi) => !excludedOnOpenRef.current!.has(poi.id));
 
   return (
     <AppModalShell
@@ -176,16 +183,16 @@ export default function PlannerAddIdeasModal({
 
           {/* Lưới thẻ 3 cột */}
           <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-x-3.5 gap-y-5">
-            {filteredPois.length === 0 ? (
+            {visiblePois.length === 0 ? (
               <div className="col-span-full py-16 text-center text-neutral-500 text-sm">
                 {modalTab === 'saved'
                   ? savedIdsSize === 0
                     ? 'Bạn chưa thích địa điểm nào ở trang Khám phá. Hãy bấm thả tim ❤️ tại trang Explore để chọn nhanh vào Ý tưởng tại đây!'
-                    : 'Không tìm thấy địa điểm đã thích nào phù hợp với bộ lọc hiện tại.'
-                  : 'Không tìm thấy địa điểm phù hợp với bộ lọc hiện tại.'}
+                    : 'Không còn địa điểm đã thích mới phù hợp với bộ lọc hiện tại.'
+                  : 'Không còn địa điểm mới phù hợp với bộ lọc hiện tại.'}
               </div>
             ) : (
-              filteredPois.map((poi) => {
+              visiblePois.map((poi) => {
                 const isAdded = isPoiAdded(poi.id);
                 const ratingVal = (typeof poi.rating === 'number' ? poi.rating : Number(poi.rating || 4.5)).toFixed(1);
 

@@ -3008,7 +3008,7 @@ export function updateDateRangeWithDays(currentDateStr?: string | null, newDaysC
 
   // 5. ISO Date string: "2026-11-14"
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const [y, m, d] = raw.split('-').map(Number);
+    const [, m, d] = raw.split('-').map(Number);
     const newEndDay = d + safeDays - 1;
     const res = `Ngày ${d} – ${newEndDay} tháng ${m}`;
     return hadParenthesisDays ? `${res} (${safeDays} ngày)` : res;

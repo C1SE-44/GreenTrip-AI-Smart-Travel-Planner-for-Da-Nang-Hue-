@@ -1,7 +1,5 @@
 /// <reference types="vite/client" />
 
-declare module 'morphicons/react';
-
 export {};
 
 declare global {

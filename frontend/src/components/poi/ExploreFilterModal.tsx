@@ -470,7 +470,7 @@ export function matchesPoiSubCategory(poi: Poi, scId: string, category: string):
   });
 }
 
-export function matchesPoiFeature(poi: Poi, featureId: string, category: string): boolean {
+export function matchesPoiFeature(poi: Poi, featureId: string, _category: string): boolean {
   const name = (poi.name || '').toLowerCase();
   const desc = (poi.description || '').toLowerCase();
   const sub = (poi.sub_category || '').toLowerCase();

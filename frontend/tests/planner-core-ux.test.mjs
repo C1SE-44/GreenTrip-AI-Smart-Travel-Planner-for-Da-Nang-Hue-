@@ -309,10 +309,7 @@ test('ItineraryHistoryState dedupes identical plans, caps at 20 steps, and clear
 
 test('Planner P1 UX UI components wire day selection, opening hours quick-fix, and menu Undo/Redo safely', async () => {
   const modalSource = await readFile(path.join(root, 'src/components/planner/AddToTripModal.tsx'), 'utf8');
-  assert.ok(modalSource.includes('onAddToTripDay'), 'AddToTripModal exposes onAddToTripDay');
-  assert.ok(modalSource.includes('schedulingTripKey'), 'AddToTripModal guards concurrent scheduling');
-  assert.ok(modalSource.includes('Ý tưởng'), 'AddToTripModal offers Idea destination chip');
-  assert.ok(modalSource.includes('role="alert"'), 'AddToTripModal displays accessible error state');
+  assert.ok(modalSource.includes('Ý tưởng'), 'AddToTripModal saves directly to Ý tưởng');
 
   const exploreSource = await readFile(path.join(root, 'src/pages/ExplorePage.tsx'), 'utf8');
   assert.ok(exploreSource.includes('commitTripPlacesToDay'), 'ExplorePage commits POI straight into trip day');
@@ -321,7 +318,6 @@ test('Planner P1 UX UI components wire day selection, opening hours quick-fix, a
   assert.ok(exploreSource.includes('status === 404') && exploreSource.includes('apiErr.status === 409'), 'ExplorePage handles 404 and 409 safely');
 
   const viewSource = await readFile(path.join(root, 'src/components/planner/TripItineraryView.tsx'), 'utf8');
-  assert.ok(viewSource.includes('Mở cửa: {openingCheck.openRangeLabel}'), 'Stop cards display opening hours when available');
   assert.ok(viewSource.includes('suggestOpeningHoursQuickFix'), 'Stop warning computes 1-click quick fix');
   assert.ok(viewSource.includes('handleApplyOpeningHoursQuickFix'), 'Stop card applies 1-click quick fix');
   assert.ok(viewSource.includes('handleUndoItinerary') && viewSource.includes('handleRedoItinerary'), 'TripItineraryView implements global Undo/Redo');

@@ -41,11 +41,24 @@ export default function TransportSegmentRow({ day, originId, destinationId, orig
       setPosition({ left: Math.max(12, Math.min(anchor.left, window.innerWidth - 372)), top: Math.max(12, Math.min(anchor.bottom + 8, window.innerHeight - height - 12)) });
     };
     place();
+    let rafId = 0;
+    const schedulePlace = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        place();
+      });
+    };
     const observer = new ResizeObserver(place);
     if (dialog.current) observer.observe(dialog.current);
-    window.addEventListener('resize', place);
-    window.addEventListener('scroll', place, true);
-    return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+    window.addEventListener('resize', schedulePlace);
+    window.addEventListener('scroll', schedulePlace, { capture: true, passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      observer.disconnect();
+      window.removeEventListener('resize', schedulePlace);
+      window.removeEventListener('scroll', schedulePlace, true);
+    };
   }, [open]);
   useEffect(() => {
     if (!open) return;

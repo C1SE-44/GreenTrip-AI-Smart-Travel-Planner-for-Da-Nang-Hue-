@@ -30,11 +30,21 @@ export default function TripNotificationsButton({
   const [, refreshPacking] = useState(0);
   useEffect(() => {
     const update = () => refreshPacking(value => value + 1);
+    const onTick = () => {
+      if (!document.hidden) update();
+    };
     window.addEventListener('packing-change', update);
     window.addEventListener('auth-change', update);
     window.addEventListener('storage', update);
-    const timer = window.setInterval(update, 60000);
-    return () => { clearInterval(timer); window.removeEventListener('packing-change', update); window.removeEventListener('auth-change', update); window.removeEventListener('storage', update); };
+    document.addEventListener('visibilitychange', onTick);
+    const timer = window.setInterval(onTick, 60000);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onTick);
+      window.removeEventListener('packing-change', update);
+      window.removeEventListener('auth-change', update);
+      window.removeEventListener('storage', update);
+    };
   }, []);
   const packingMissing = packingNotification(trip, isOpen);
 

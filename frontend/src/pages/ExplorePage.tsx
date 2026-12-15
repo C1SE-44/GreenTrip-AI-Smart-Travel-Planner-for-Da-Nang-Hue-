@@ -1,3 +1,5 @@
+import '@phosphor-icons/web/fill';
+import '@phosphor-icons/web/bold';
 import '@/styles/workspace-surfaces.css';
 import { CalendarPlus, Compass, Heart, Home, Leaf, Plus, ShieldCheck } from 'lucide-react';
 import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';

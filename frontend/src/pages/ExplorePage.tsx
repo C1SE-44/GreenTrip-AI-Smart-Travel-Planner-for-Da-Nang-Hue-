@@ -2976,7 +2976,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               ],
             };
             const selectedIds = Array.from(new Set(ideas ?? savedPlaces ?? []));
-            if (selectedIds.length > 0) {
+            if (selectedIds.length > 0 && !pendingPackageLaunch) {
               try {
                 const after = evaluateTripFeasibility(trip, selectedIds, allPois, []);
                 if (requiresFeasibilityConfirmation(after)) {

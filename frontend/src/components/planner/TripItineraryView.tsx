@@ -148,6 +148,7 @@ import {
   type ItineraryDay,
   type ItineraryStop,
 } from '@/services/itineraryService';
+import { matchesPoiSearch, scorePoiSearchMatch } from '@/services/poi';
 import {
   getPoiImage,
   getPoiVisitDurationMinutes,
@@ -3209,7 +3210,9 @@ export default function TripItineraryView({
     let list: Poi[] = [];
 
     if (modalTab === 'ideas') {
-      list = ideaPois;
+      list = activeDayAddModal !== null
+        ? ideaPois.filter((p) => !scheduledPoiIds.has(p.id))
+        : ideaPois;
     } else if (modalTab === 'saved') {
       let favSet = new Set<string>();
       try {
@@ -3252,20 +3255,19 @@ export default function TripItineraryView({
       list = list.filter((p) => p.category === 'luu-tru');
     }
 
-    // 3. Lọc theo từ khóa tìm kiếm
+    // 3. Lọc theo từ khóa tìm kiếm (đồng bộ thuật toán với Explore & Trang chủ)
     if (modalSearch.trim()) {
-      const q = modalSearch.trim().toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.description.toLowerCase().includes(q) ||
-          (p.address || '').toLowerCase().includes(q) ||
-          p.city.toLowerCase().includes(q)
-      );
+      list = list
+        .filter((p) => matchesPoiSearch(p, modalSearch))
+        .sort((a, b) => {
+          const diff = scorePoiSearchMatch(b, modalSearch) - scorePoiSearchMatch(a, modalSearch);
+          if (diff !== 0) return diff;
+          return Number(b.rating || 0) - Number(a.rating || 0);
+        });
     }
 
     return list;
-  }, [allPois, ideaPois, places, savedIds, tripCityScope, modalCity, modalCategory, modalSearch, modalTab, isDaNang, isHue]);
+  }, [allPois, ideaPois, places, savedIds, tripCityScope, modalCity, modalCategory, modalSearch, modalTab, isDaNang, isHue, activeDayAddModal, scheduledPoiIds]);
 
   const detailPoi = activeDetailLookup?.status === 'ready' ? activeDetailLookup.poi : null;
   const detailPanel = selectedDetailPoiId && activeDetailLookup ? (
@@ -5970,7 +5972,11 @@ export default function TripItineraryView({
           activeDayAddModal={activeDayAddModal}
           modalTab={modalTab}
           onChangeModalTab={setModalTab}
-          ideaPoisCount={ideaPois.filter((p) => matchesTripCityScope(p.city)).length}
+          ideaPoisCount={
+            activeDayAddModal !== null
+              ? unscheduledIdeaPois.length
+              : ideaPois.filter((p) => matchesTripCityScope(p.city)).length
+          }
           savedCount={savedCount}
           modalCity={modalCity}
           allowedCityScope={tripCityScope}

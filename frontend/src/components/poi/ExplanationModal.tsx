@@ -401,6 +401,30 @@ export default function ExplanationModal({
     ? facts.filter((fact) => activityMatchesDestination(fact, tripDestination))
     : [];
   const displaySnippet = shouldShowSnippet(explanationSnippet) ? explanationSnippet : undefined;
+  const userFactorReasons: string[] = [];
+  if (scoreBreakdown?.factors?.length) {
+    for (const factor of scoreBreakdown.factors) {
+      const norm = factor.normalized_value ?? 0;
+      if (factor.key === 'preference_similarity' && (norm >= 0.35 || factor.contribution_points >= 12) && supportedPersonalizedInterests.length === 0) {
+        userFactorReasons.push('Nội dung và trải nghiệm tại đây khớp tốt với sở thích chuyến đi của bạn.');
+      } else if ((factor.key === 'selected_ideas' || factor.key === 'proximity') && (norm > 0 || factor.contribution_points > 0)) {
+        userFactorReasons.push('Nằm gần cụm địa điểm bạn đã chọn, thuận tiện ghép chung tuyến.');
+      } else if (factor.key === 'green_score' && norm >= 0.7) {
+        userFactorReasons.push('Có điểm xanh cao, phù hợp định hướng du lịch bền vững.');
+      } else if (factor.key === 'satisfaction' && norm >= 0.8) {
+        userFactorReasons.push('Nhận được mức đánh giá hài lòng cao từ du khách.');
+      } else if (factor.key === 'budget_alignment' && norm >= 0.7) {
+        userFactorReasons.push('Mức chi phí phù hợp với ngân sách chuyến đi bạn đặt ra.');
+      }
+    }
+  }
+  if (estimatedCost != null && Number.isFinite(estimatedCost) && (scoreBreakdown || matchingDestinationFacts.length > 0 || supportedPersonalizedInterests.length > 0)) {
+    userFactorReasons.push(
+      estimatedCost === 0
+        ? 'Miễn phí tham quan, giúp tối ưu ngân sách cho lịch trình.'
+        : `Chi phí tham khảo khoảng ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ/người.`
+    );
+  }
 
   return createPortal(
     <div
@@ -424,7 +448,7 @@ export default function ExplanationModal({
         zIndexClass="z-[9999]"
         bodyClassName="space-y-4 sm:space-y-5 auto-hide-scrollbar"
       >
-        {visibleState === 'success' && (supportedPersonalizedInterests.length > 0 || matchingDestinationFacts.length > 0) && (
+        {visibleState === 'success' && (supportedPersonalizedInterests.length > 0 || matchingDestinationFacts.length > 0 || userFactorReasons.length > 0) && (
           <section aria-labelledby={reasonHeadingId} className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
             <h3 id={reasonHeadingId} className="mb-2 flex items-center gap-1.5 text-sm font-bold text-emerald-950">
               <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
@@ -439,6 +463,11 @@ export default function ExplanationModal({
               {matchingDestinationFacts.map((fact) => (
                 <li key={`destination-${fact.target_key}`} className="text-sm leading-relaxed text-emerald-950">
                   Địa điểm nằm tại {factTargetLabel(fact)}, thuộc khu vực chuyến đi bạn đã chọn.
+                </li>
+              ))}
+              {userFactorReasons.slice(0, 3).map((reason, idx) => (
+                <li key={`factor-reason-${idx}`} className="text-sm leading-relaxed text-emerald-950">
+                  {reason}
                 </li>
               ))}
             </ul>

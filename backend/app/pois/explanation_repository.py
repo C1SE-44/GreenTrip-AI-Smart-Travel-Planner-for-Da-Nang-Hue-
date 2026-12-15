@@ -63,7 +63,9 @@ def _fetch_from_relational_db(poi_id: str) -> _RelationalLookup:
             cur.execute("""
                 SELECT p.poi_id, p.name, p.is_active, p.is_local_business, p.local_business_type,
                        pc.category_id::text as category_key, pc.name as category_name,
-                       c.name as city_name, c.code as city_code
+                       c.name as city_name, c.code as city_code,
+                       p.sub_category, p.estimated_cost, p.avg_duration_minutes,
+                       p.rating, p.green_score, p.ai_metadata
                 FROM public.pois p
                 LEFT JOIN public.poi_categories pc ON pc.category_id = p.category_id
                 LEFT JOIN public.cities c ON c.city_id = p.city_id
@@ -84,7 +86,13 @@ def _fetch_from_relational_db(poi_id: str) -> _RelationalLookup:
     if row is None:
         return _RelationalLookup("not_found")
 
-    db_poi_id, name, is_active, is_local, btype, category_key, cat_name, city_name, city_code = row
+    db_poi_id, name, is_active, is_local, btype, category_key, cat_name, city_name, city_code = row[:9]
+    sub_category = row[9] if len(row) > 9 else None
+    estimated_cost = row[10] if len(row) > 10 else None
+    avg_duration_minutes = row[11] if len(row) > 11 else None
+    rating = row[12] if len(row) > 12 else None
+    green_score = row[13] if len(row) > 13 else None
+    ai_metadata = row[14] if len(row) > 14 else None
     if is_active is False:
         return _RelationalLookup("not_found")
     if is_active is not True:
@@ -102,6 +110,12 @@ def _fetch_from_relational_db(poi_id: str) -> _RelationalLookup:
             city_name=city_name,
             city_code=city_code,
             fact_source="POSTGRESQL_FALLBACK",
+            sub_category=sub_category,
+            estimated_cost=estimated_cost,
+            avg_duration_minutes=avg_duration_minutes,
+            rating=rating,
+            green_score=green_score,
+            ai_metadata=ai_metadata,
         ),
     )
 
@@ -178,6 +192,12 @@ def _build_facts_payload(
     city_name: Any,
     city_code: Any,
     fact_source: str,
+    sub_category: Any = None,
+    estimated_cost: Any = None,
+    avg_duration_minutes: Any = None,
+    rating: Any = None,
+    green_score: Any = None,
+    ai_metadata: Any = None,
 ) -> dict[str, Any]:
     facts: list[dict[str, Any]] = []
     if cat_name:
@@ -194,6 +214,109 @@ def _build_facts_payload(
             "target_key": str(city_code or city_name),
             "target_name": str(city_name),
         })
+
+    _CATEGORY_ACTIVITY_FALLBACK: dict[str, tuple[str, str]] = {
+        "nature_landscape": ("nature_exploration", "Khám phá thiên nhiên"),
+        "historical_culture": ("cultural_sightseeing", "Tham quan văn hóa, lịch sử"),
+        "food_dining": ("food_experience", "Trải nghiệm ẩm thực"),
+        "cafe_refreshment": ("cafe_experience", "Thưởng thức cà phê"),
+        "spiritual_religion": ("spiritual_visit", "Trải nghiệm tâm linh"),
+    }
+    cat_key_str = str(category_key or "").strip().lower()
+    if cat_key_str in _CATEGORY_ACTIVITY_FALLBACK:
+        act_key, act_name = _CATEGORY_ACTIVITY_FALLBACK[cat_key_str]
+        facts.append({
+            "relationship": "OFFERS_ACTIVITY",
+            "target_type": "Activity",
+            "target_key": act_key,
+            "target_name": act_name,
+        })
+
+    if sub_category and str(sub_category).strip():
+        facts.append({
+            "relationship": "HAS_FEATURE",
+            "target_type": "Feature",
+            "target_key": "sub_category",
+            "target_name": str(sub_category).strip(),
+        })
+
+    if estimated_cost is not None:
+        try:
+            cost_num = float(estimated_cost)
+            if cost_num == 0:
+                facts.append({
+                    "relationship": "HAS_FEATURE",
+                    "target_type": "Feature",
+                    "target_key": "free_entry",
+                    "target_name": "Miễn phí tham quan",
+                })
+        except (TypeError, ValueError):
+            pass
+
+    if avg_duration_minutes is not None:
+        try:
+            dur = int(avg_duration_minutes)
+            if dur > 0:
+                facts.append({
+                    "relationship": "HAS_FEATURE",
+                    "target_type": "Feature",
+                    "target_key": "visit_duration",
+                    "target_name": f"Thời lượng gợi ý khoảng {dur} phút",
+                })
+        except (TypeError, ValueError):
+            pass
+
+    meta = ai_metadata if isinstance(ai_metadata, dict) else {}
+    best_time = meta.get("best_time") or meta.get("best_visit_time")
+    if isinstance(best_time, str) and best_time.strip():
+        facts.append({
+            "relationship": "BEST_TIME",
+            "target_type": "TimeWindow",
+            "target_key": "best_time",
+            "target_name": best_time.strip(),
+        })
+    if meta.get("rainy_day_friendly") is True:
+        facts.append({
+            "relationship": "HAS_FEATURE",
+            "target_type": "Feature",
+            "target_key": "rainy_day_friendly",
+            "target_name": "Phù hợp cả ngày mưa (có không gian trong nhà)",
+        })
+    eco_practices = meta.get("eco_practices")
+    if isinstance(eco_practices, list):
+        for idx, practice in enumerate(eco_practices[:2]):
+            if isinstance(practice, str) and practice.strip():
+                facts.append({
+                    "relationship": "HAS_ECO_PRACTICE",
+                    "target_type": "EcoPractice",
+                    "target_key": f"eco_{idx}",
+                    "target_name": practice.strip(),
+                })
+    if rating is not None:
+        try:
+            rating_val = float(rating)
+            if rating_val >= 4.0:
+                facts.append({
+                    "relationship": "HAS_FEATURE",
+                    "target_type": "Feature",
+                    "target_key": "rating",
+                    "target_name": f"Đánh giá {rating_val:.1f}/5.0 từ du khách",
+                })
+        except (TypeError, ValueError):
+            pass
+    if green_score is not None:
+        try:
+            gs = float(green_score)
+            gs_pct = int(round(gs * 100 if gs <= 1.0 else gs))
+            if gs_pct >= 70:
+                facts.append({
+                    "relationship": "HAS_ECO_PRACTICE",
+                    "target_type": "EcoPractice",
+                    "target_key": "green_score",
+                    "target_name": f"Chỉ số du lịch xanh {gs_pct}/100",
+                })
+        except (TypeError, ValueError):
+            pass
 
     return {
         "poi": {

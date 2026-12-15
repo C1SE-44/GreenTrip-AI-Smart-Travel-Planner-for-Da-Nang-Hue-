@@ -190,7 +190,7 @@ def test_neo4j_outage_with_postgres_fallback_returns_http_200(
 
     assert response.status_code == 200
     assert response.json()["fact_source"] == "POSTGRESQL_FALLBACK"
-    assert {fact["relationship"] for fact in response.json()["facts"]} == {"IN_CATEGORY", "LOCATED_IN"}
+    assert {fact["relationship"] for fact in response.json()["facts"]} == {"IN_CATEGORY", "LOCATED_IN", "OFFERS_ACTIVITY"}
 
 
 def test_unavailable_graph_row_uses_postgres_to_confirm_404(

@@ -315,3 +315,180 @@ def compute_route(
         priority_profile=payload.priority_profile,
     )
 
+
+class ScheduleIdeaPoi(BaseModel):
+    id: str
+    name: str
+    category: str | None = None
+    city: str | None = None
+    lat: float | None = None
+    lng: float | None = None
+    duration_minutes: int = 90
+    estimated_cost: float | None = None
+
+
+class ScheduleIdeasDay(BaseModel):
+    day_number: int
+    day_id: str | None = None
+    title: str | None = None
+    date: str | None = None
+    stops: list[dict] = []
+
+
+class ScheduleIdeasRequest(BaseModel):
+    pacing_level: Literal["Relaxed", "Balanced", "Fast"] = "Balanced"
+    days: list[ScheduleIdeasDay]
+    idea_pois: list[ScheduleIdeaPoi]
+    destination: str | None = None
+
+
+class ScheduleIdeasResponse(BaseModel):
+    pacing_level: Literal["Relaxed", "Balanced", "Fast"]
+    target_per_day: int
+    days: list[ScheduleIdeasDay]
+    added_poi_ids: list[str]
+    overflow_poi_ids: list[str]
+
+
+_PACING_DAILY_TARGETS: dict[str, int] = {
+    "Relaxed": 2,
+    "Balanced": 3,
+    "Fast": 5,
+}
+
+
+def _minutes_from_hhmm(value: str | None, fallback: int) -> int:
+    if not value or ":" not in value:
+        return fallback
+    try:
+        hh, mm = value.split(":", 1)
+        return int(hh) * 60 + int(mm)
+    except ValueError:
+        return fallback
+
+
+def _hhmm_from_minutes(total: int) -> str:
+    clamped = max(0, min(23 * 60 + 59, total))
+    return f"{clamped // 60:02d}:{clamped % 60:02d}"
+
+
+@router.post(
+    "/schedule-ideas",
+    response_model=ScheduleIdeasResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Xếp các địa điểm từ Ý tưởng vào lịch trình theo 3 chế độ (Thong thả, Cân bằng, Dày đặc)",
+)
+def schedule_ideas_into_itinerary(
+    payload: ScheduleIdeasRequest,
+) -> ScheduleIdeasResponse:
+    target_per_day = _PACING_DAILY_TARGETS.get(payload.pacing_level, 3)
+    existing_poi_ids = {
+        str(stop.get("poi_id"))
+        for day in payload.days
+        for stop in day.stops
+        if stop.get("poi_id")
+    }
+    remaining = [poi for poi in payload.idea_pois if poi.id not in existing_poi_ids]
+    added_ids: list[str] = []
+    day_buckets: list[list[ScheduleIdeaPoi]] = [[] for _ in payload.days]
+    day_counts = [
+        sum(1 for stop in day.stops if stop.get("stop_type") != "rest")
+        for day in payload.days
+    ]
+    day_cities = [
+        {str(stop.get("city") or "").lower() for stop in day.stops if stop.get("city")}
+        for day in payload.days
+    ]
+
+    while remaining:
+        best_day_idx = -1
+        best_score = float("inf")
+        best_poi_idx = 0
+        for d_idx in range(len(payload.days)):
+            if day_counts[d_idx] >= target_per_day:
+                continue
+            cities = day_cities[d_idx]
+            same_city_idx = next(
+                (i for i, p in enumerate(remaining) if cities and (p.city or "").lower() in cities),
+                -1,
+            )
+            score = day_counts[d_idx] - (0.4 if same_city_idx >= 0 else 0.0)
+            if score < best_score:
+                best_score = score
+                best_day_idx = d_idx
+                best_poi_idx = same_city_idx if same_city_idx >= 0 else 0
+        if best_day_idx < 0:
+            break
+        picked = remaining.pop(best_poi_idx)
+        day_buckets[best_day_idx].append(picked)
+        day_counts[best_day_idx] += 1
+        if picked.city:
+            day_cities[best_day_idx].add(picked.city.lower())
+
+    updated_days: list[ScheduleIdeasDay] = []
+    for d_idx, day in enumerate(payload.days):
+        stops = [dict(stop) for stop in day.stops]
+        rest_windows = sorted(
+            (
+                _minutes_from_hhmm(stop.get("start_time"), 12 * 60),
+                _minutes_from_hhmm(stop.get("end_time"), 13 * 60 + 30),
+            )
+            for stop in stops
+            if stop.get("stop_type") == "rest" and stop.get("start_time") and stop.get("end_time")
+        )
+        end_times = [
+            _minutes_from_hhmm(stop.get("end_time"), 0)
+            for stop in stops
+            if stop.get("stop_type") != "rest" and stop.get("end_time")
+        ]
+        cursor = (max(end_times) + 15) if end_times else (8 * 60 + 30)
+
+        for poi in day_buckets[d_idx]:
+            dur = max(30, min(240, poi.duration_minutes or 90))
+            for rw_start, rw_end in rest_windows:
+                if cursor < rw_end and cursor + dur > rw_start:
+                    cursor = rw_end + 10
+            start_min = min(cursor, 23 * 60 + 45 - dur)
+            end_min = min(23 * 60 + 59, start_min + dur)
+            cursor = end_min + 15
+            stops.append(
+                {
+                    "stop_id": f"idea-{day.day_number}-{poi.id}",
+                    "poi_id": poi.id,
+                    "title": poi.name,
+                    "category": poi.category,
+                    "city": poi.city,
+                    "latitude": poi.lat,
+                    "longitude": poi.lng,
+                    "start_time": _hhmm_from_minutes(start_min),
+                    "end_time": _hhmm_from_minutes(end_min),
+                    "duration_minutes": dur,
+                    "estimated_cost": poi.estimated_cost,
+                    "stop_type": "visit",
+                    "source": "assistant",
+                }
+            )
+            added_ids.append(poi.id)
+
+        stops.sort(key=lambda item: _minutes_from_hhmm(item.get("start_time"), 24 * 60))
+        for idx, stop in enumerate(stops):
+            stop["sequence"] = idx
+        updated_days.append(
+            ScheduleIdeasDay(
+                day_number=day.day_number,
+                day_id=day.day_id,
+                title=day.title,
+                date=day.date,
+                stops=stops,
+            )
+        )
+
+    return ScheduleIdeasResponse(
+        pacing_level=payload.pacing_level,
+        target_per_day=target_per_day,
+        days=updated_days,
+        added_poi_ids=added_ids,
+        overflow_poi_ids=[poi.id for poi in remaining],
+    )
+
+

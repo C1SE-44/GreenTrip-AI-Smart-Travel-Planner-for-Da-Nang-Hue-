@@ -65,7 +65,8 @@ export interface TripCalendarViewProps {
   headerRightActions?: React.ReactNode;
 }
 
-const CALENDAR_HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+const DEFAULT_CALENDAR_MIN_HOUR = 7;
+const DEFAULT_CALENDAR_MAX_HOUR = 22;
 
 function formatCalendarHour(h: number) {
   return `${String(h).padStart(2, '0')}:00`;
@@ -605,9 +606,21 @@ export default function TripCalendarView({
             </div>
           </div>
 
-          {/* Các hàng giờ (07:00 đến 22:00) */}
+          {/* Các hàng giờ (tự mở rộng nếu có điểm sáng sớm trước 07:00 hoặc khuya sau 22:00) */}
           <div className="planner-calendar-timeline relative isolate z-0">
-            {CALENDAR_HOURS.map((hour) => (
+            {(() => {
+              let minHour = DEFAULT_CALENDAR_MIN_HOUR;
+              let maxHour = DEFAULT_CALENDAR_MAX_HOUR;
+              for (const col of visibleWeekDays) {
+                if (!col.tripDay) continue;
+                col.tripDay.stops.forEach((stop, idx) => {
+                  const slot = getStopSlot(stop, idx);
+                  if (slot.hour < minHour) minHour = Math.max(0, slot.hour);
+                  if (slot.hour > maxHour) maxHour = Math.min(23, slot.hour);
+                });
+              }
+              return Array.from({ length: maxHour - minHour + 1 }, (_, i) => minHour + i);
+            })().map((hour) => (
               <div key={hour} className="planner-calendar-hour flex items-stretch border-b border-black/[0.04] relative group/row" style={{ height: CALENDAR_HOUR_HEIGHT }}>
                 <div className="w-14 shrink-0 text-right pr-2.5 pt-1 text-[11px] text-neutral-500 font-medium tabular-nums select-none border-r border-black/[0.04]">
                   {formatCalendarHour(hour)}

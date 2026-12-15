@@ -127,18 +127,10 @@ function contactLinks(poi: Poi): Array<{ label: string; href: string; icon: 'pho
 
 function packageStopCost(poi: Poi): string {
   if (poi.estimatedCost === null || poi.estimatedCost === undefined || !Number.isFinite(poi.estimatedCost)) {
-    return 'Chưa có dữ liệu chi phí';
+    return '';
   }
-  if (poi.estimatedCost === 0) return '0 ₫ theo dữ liệu POI';
-  return `Khoảng ${new Intl.NumberFormat('vi-VN').format(poi.estimatedCost)} ₫ (tham khảo)`;
-}
-
-function lastVerifiedLabel(poi: Poi): string | null {
-  const value = poi.ai_metadata?.last_verified_at;
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('vi-VN', { day: 'numeric', month: 'numeric', year: 'numeric' }).format(date);
+  if (poi.estimatedCost === 0) return 'Miễn phí';
+  return `~${new Intl.NumberFormat('vi-VN').format(poi.estimatedCost)} ₫`;
 }
 
 function PackageDetail({
@@ -184,17 +176,14 @@ function PackageDetail({
       }
     >
       <div className="space-y-6">
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-neutral-700">
-            <span className="inline-flex items-center gap-2"><MapPin size={16} className="text-emerald-800" />{tripPackage.definition.destination}</span>
-            <span className="inline-flex items-center gap-2"><CalendarDays size={16} className="text-emerald-800" />{tripPackage.days.length} ngày</span>
-            <span className="inline-flex items-center gap-2"><Clock3 size={16} className="text-emerald-800" />{tripPackage.definition.season}</span>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl bg-[#F5F5F7] px-4 py-3 text-xs font-medium text-neutral-700">
+            <span className="inline-flex items-center gap-1.5"><MapPin size={14} className="text-emerald-800" />{tripPackage.definition.destination}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarDays size={14} className="text-emerald-800" />{tripPackage.days.length} ngày</span>
+            <span className="inline-flex items-center gap-1.5"><Clock3 size={14} className="text-emerald-800" />{tripPackage.definition.season}</span>
           </div>
-          <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-950">
-            Khung giờ và mùa phù hợp là gợi ý, không phải giờ mở cửa đã xác nhận. Chi phí điểm tham quan chỉ hiển thị khi danh mục có dữ liệu; giá nơi lưu trú là tham khảo theo đêm. Gói không bao gồm đặt phòng hay vé — hãy liên hệ cơ sở để xác nhận giá, chỗ trống và điều kiện.
-          </p>
 
           <div className="space-y-3">
-            <h4 className="text-base font-bold text-neutral-950">Lịch trình và điểm dừng cụ thể</h4>
+            <h4 className="text-sm font-bold tracking-tight text-neutral-950">Lịch trình gợi ý</h4>
             {tripPackage.availability.warning && (
               <div
                 role={tripPackage.availability.canSave ? 'status' : 'alert'}
@@ -224,7 +213,9 @@ function PackageDetail({
                           {stopIndex + 1}. {poi.cleanName || poi.name}
                           {isUnavailable && <span className="ml-2 inline-flex rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-950">Không khả dụng</span>}
                         </p>
-                        <p className="mt-0.5 text-xs text-neutral-700">{timeSlot} dự kiến · {poi.visitDuration} · {packageStopCost(poi)}</p>
+                        <p className="mt-0.5 text-xs text-neutral-600 tabular-nums">
+                          {[timeSlot, poi.visitDuration, packageStopCost(poi)].filter(Boolean).join(' · ')}
+                        </p>
                       </div>
                     </li>
                     );
@@ -235,35 +226,34 @@ function PackageDetail({
           </div>
 
           <div className="space-y-3">
-            <h4 className="inline-flex items-center gap-2 text-base font-bold text-neutral-950"><Hotel size={18} className="text-emerald-800" />Nơi lưu trú trong gói</h4>
+            <h4 className="inline-flex items-center gap-2 text-sm font-bold tracking-tight text-neutral-950"><Hotel size={16} className="text-emerald-800" />Lưu trú gợi ý</h4>
             {tripPackage.stays.map((stay) => {
               const price = packageNightlyPrice(stay);
               const links = contactLinks(stay);
-              const verifiedAt = lastVerifiedLabel(stay);
               const isUnavailable =
                 tripPackage.availability.inactivePoiIds.includes(stay.id)
                 || tripPackage.availability.missingPoiIds.includes(stay.id);
               return (
-                <article key={stay.id} className={`flex flex-col gap-3 rounded-2xl border p-3 sm:flex-row ${isUnavailable ? 'border-amber-300 bg-amber-50/70' : 'border-neutral-200'}`}>
-                  {!isGenericFallbackImage(stay.image) ? <img src={stay.image} alt={`Ảnh ${stay.name}`} loading="lazy" onError={(event) => handlePackageImageError(event, stay)} className="h-36 w-full rounded-xl bg-neutral-100 object-cover sm:h-28 sm:w-40" /> : <div role="img" aria-label={`Chưa có ảnh xác minh cho ${stay.name}`} className="flex h-36 w-full items-center justify-center rounded-xl bg-neutral-100 text-neutral-600 sm:h-28 sm:w-40"><Hotel size={24} aria-hidden="true" /></div>}
+                <article key={stay.id} className={`flex flex-col gap-3 rounded-2xl border p-3 sm:flex-row ${isUnavailable ? 'border-amber-300 bg-amber-50/70' : 'border-black/[0.06] bg-neutral-50/60'}`}>
+                  {!isGenericFallbackImage(stay.image) ? <img src={stay.image} alt={`Ảnh ${stay.name}`} loading="lazy" onError={(event) => handlePackageImageError(event, stay)} className="h-36 w-full rounded-xl bg-neutral-100 object-cover sm:h-28 sm:w-40" /> : <div role="img" aria-label={`Ảnh ${stay.name}`} className="flex h-36 w-full items-center justify-center rounded-xl bg-neutral-100 text-neutral-600 sm:h-28 sm:w-40"><Hotel size={24} aria-hidden="true" /></div>}
                   <div className="min-w-0 flex-1">
-                    <h5 className="font-semibold text-neutral-950">
+                    <h5 className="text-sm font-semibold text-neutral-950">
                       {stay.name}
                       {isUnavailable && <span className="ml-2 inline-flex rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-950">Không khả dụng</span>}
                     </h5>
-                    <p className="mt-1 text-sm text-neutral-700">{stay.city} · {packageBudgetLabel(stay)}</p>
-                    <p className="mt-1 text-sm font-medium text-neutral-800">{price ? `${price} (tham khảo)` : 'Chưa có giá theo đêm trong dữ liệu; vui lòng liên hệ cơ sở.'}</p>
-                    {stay.address && <p className="mt-1 text-sm text-neutral-700">{stay.address}</p>}
-                    {verifiedAt && <p className="mt-1 text-xs text-neutral-700">Dữ liệu lưu trú được rà soát: {verifiedAt}</p>}
-                    {stay.eco_features && stay.eco_features.length > 0 && <p className="mt-1 text-sm text-neutral-700">Thông tin xanh có trong dữ liệu: {stay.eco_features.join(', ')}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {links.map((link) => (
-                        <a key={`${stay.id}-${link.href}`} href={link.href} target={link.href.startsWith('http') ? '_blank' : undefined} rel={link.href.startsWith('http') ? 'noreferrer' : undefined} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-neutral-300 px-3 text-xs font-semibold text-neutral-900 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
-                          {link.icon === 'phone' ? <Phone size={14} /> : <ExternalLink size={14} />}{link.label}
-                        </a>
-                      ))}
-                      {links.length === 0 && <p className="text-sm text-neutral-700">Chưa có liên kết liên hệ dùng được trong danh mục POI.</p>}
-                    </div>
+                    <p className="mt-1 text-xs text-neutral-600">
+                      {[stay.city, packageBudgetLabel(stay), price || null].filter(Boolean).join(' · ')}
+                    </p>
+                    {stay.address && <p className="mt-1 text-xs text-neutral-600">{stay.address}</p>}
+                    {links.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap gap-2">
+                        {links.map((link) => (
+                          <a key={`${stay.id}-${link.href}`} href={link.href} target={link.href.startsWith('http') ? '_blank' : undefined} rel={link.href.startsWith('http') ? 'noreferrer' : undefined} className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white border border-black/[0.08] px-3 text-xs font-medium text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                            {link.icon === 'phone' ? <Phone size={13} /> : <ExternalLink size={13} />}{link.label}
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </article>
               );

@@ -1330,10 +1330,9 @@ export default function TripItineraryView({
       localMetadataOverrides: overrides,
     }, categories);
     if (scheduleInputsChanged) {
-      const aligned = alignItineraryToTrip(plan, updatedTrip);
+      const aligned = alignItineraryToTrip(latestPlan.current, updatedTrip);
       if (aligned.changed) {
-        latestPlan.current = aligned.itinerary;
-        setPlan(aligned.itinerary);
+        persistPlan(aligned.itinerary, false, true);
       }
     }
     if (onUpdateTrip) {
@@ -1573,6 +1572,17 @@ export default function TripItineraryView({
       return hasSameIdeas ? current : incomingIdeas;
     });
   }, [trip.id, trip.ideas, trip.savedPlaces]);
+
+  useEffect(() => {
+    if (isLoading || isSchedulePreviewRef.current) return;
+    const current = latestPlan.current;
+    if (current.trip_id !== trip.id) return;
+    const aligned = alignItineraryToTrip(current, trip);
+    if (aligned.changed && aligned.itinerary.days.length !== current.days.length) {
+      latestPlan.current = aligned.itinerary;
+      setPlan(aligned.itinerary);
+    }
+  }, [isLoading, trip]);
 
   useEffect(() => {
     if (!externalCopilotPlan || externalCopilotPlan.trip_id !== trip.id) return;
@@ -2766,7 +2776,8 @@ export default function TripItineraryView({
     if (isLoading) return;
     setPacingOverride(requestedPacing);
     const targetPerDay = requestedPacing === 'Relaxed' ? 2 : requestedPacing === 'Fast' ? 5 : 3;
-    const baseDays = plan.days.map((day) => ({
+    const alignedPlan = alignItineraryToTrip(latestPlan.current, trip).itinerary;
+    const baseDays = alignedPlan.days.map((day) => ({
       ...day,
       stops: day.stops.map((stop) => ({ ...stop })),
     }));
@@ -2884,7 +2895,7 @@ export default function TripItineraryView({
         : overflowIdeas.length > 0
           ? `Lịch hiện tại đã đáp ứng đủ chế độ ${pacingText} (${targetPerDay} điểm/ngày). Kéo thẻ từ mục Chưa xếp thả vào ngày nếu muốn thêm.`
           : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.',
-      before: plan.days,
+      before: alignedPlan.days,
       after: nextDays,
       basePlan: latestPlan.current,
       mode: tradeoffMode,

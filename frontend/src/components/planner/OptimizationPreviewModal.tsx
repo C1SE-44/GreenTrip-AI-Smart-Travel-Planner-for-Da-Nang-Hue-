@@ -342,7 +342,7 @@ export default function OptimizationPreviewModal({
           {isSingleColumn ? 'Trỏ vào thẻ để xóa' : 'Trỏ vào thẻ Hiện tại để xóa'}
         </span>
       </div>
-      {(changedDays.length > 0 && !remainingOverflow.length && !isSingleColumn
+      {(changedDays.length > 0 && !remainingOverflow.length && !isSingleColumn && !preview.pacing
         ? draftAfter.filter((day) => {
             const beforeDay = preview.before.find((old) => old.day_number === day.day_number);
             const currentDay = draftCurrent.find((cur) => cur.day_number === day.day_number);

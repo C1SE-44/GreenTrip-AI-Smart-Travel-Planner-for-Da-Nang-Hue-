@@ -428,6 +428,7 @@ export default function PoiDetailSection({
           ? 'fixed inset-0 z-50 w-full h-full bg-white flex flex-col overflow-hidden animate-fadeIn'
           : `flex-1 bg-white flex flex-col h-full relative overflow-hidden animate-fadeIn${plannerEvidenceMode ? ' poi-detail-planner-container' : ''}`
       }
+      style={plannerEvidenceMode ? { containerType: 'inline-size', containerName: 'poi-detail' } : undefined}
       data-purpose="RightDetailSection"
     >
       <style>{`
@@ -453,7 +454,7 @@ export default function PoiDetailSection({
           .poi-planner-facts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
         }
         @container poi-detail (min-width: 48rem) {
-          .poi-planner-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+          .poi-planner-gallery { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 380px; }
           .poi-planner-gallery > :first-child { grid-column: span 2; grid-row: span 2; aspect-ratio: auto; }
         }
       `}</style>
@@ -574,12 +575,12 @@ export default function PoiDetailSection({
               <span className="text-neutral-700">{categoryName}</span>
               {plannerEvidenceMode && poi.detailEvidence?.greenScore && (
                 <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                  Green Score {poi.ecoScore}/100
+                  Điểm xanh {poi.ecoScore}/100
                 </span>
               )}
               {poi.isGreen && (!plannerEvidenceMode || poi.detailEvidence?.greenStatus) && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                  <span>{plannerEvidenceMode ? 'Nhãn xanh theo dữ liệu địa điểm' : 'Địa điểm xanh'}</span>
+                  <span>Địa điểm xanh</span>
                 </span>
               )}
             </div>

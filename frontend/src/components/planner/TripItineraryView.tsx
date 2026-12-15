@@ -5786,9 +5786,7 @@ export default function TripItineraryView({
             setActiveDayAddModal(null);
           }}
           onSelectPoi={(poiId) => {
-            setSelectedMapPoiId(poiId);
-            setShowAddIdeasModal(false);
-            setActiveDayAddModal(null);
+            openPoiDetail(poiId);
           }}
           onViewPoi={recordViewedTripPoi}
           onSubmitSearch={recordTripSearch}

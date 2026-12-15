@@ -1496,7 +1496,27 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 
 .planner-ideas-modal-body .planner-recommendation-grid.planner-recommendation-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px 16px;
+  gap: 24px 20px;
+}
+
+.planner-ideas-modal-body .planner-poi-card.planner-poi-card {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 16px;
+}
+
+.planner-ideas-modal-body .planner-poi-card.planner-poi-card:hover {
+  box-shadow: none;
+  border-color: transparent;
+}
+
+.planner-ideas-modal-body .planner-poi-photo.planner-poi-photo {
+  aspect-ratio: 1 / 1;
+  max-height: none;
+  min-height: 0;
+  border-radius: 16px;
 }
 
 @media (max-width: 899px) {

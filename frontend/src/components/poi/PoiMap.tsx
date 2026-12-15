@@ -253,7 +253,7 @@ function FloatingDetailCard({
   onPointerEnter,
   onPointerLeave,
   isFavorite = false,
-  isFavoritePending = false,
+  isFavoritePending: _isFavoritePending = false,
   onToggleFavorite,
   isAdded = false,
   onToggleAddTrip,
@@ -991,8 +991,8 @@ function DynamicMarkersLayer({
   onMarkerHover,
   isDistantExpanded,
   setIsDistantExpanded,
-  coreCluster,
-  coreBounds,
+  coreCluster: _coreCluster,
+  coreBounds: _coreBounds,
   setIsMapLoading,
 }: {
   pois: Poi[];
@@ -1561,7 +1561,7 @@ export default function PoiMap({
   hideFloatingPreview = false,
   routeCoordinates,
   numberedOrderMap,
-  routeDurationText,
+  routeDurationText: _routeDurationText,
   onSearchInArea,
   activeAreaFilter = false,
   mobileScrollGuard = true,

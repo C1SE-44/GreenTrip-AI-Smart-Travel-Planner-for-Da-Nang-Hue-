@@ -63,7 +63,6 @@ import {
   type Poi,
   type PoiCategory,
   type PoiCity,
-  computeGreenScoreBreakdown,
   evaluateCrowdProfile,
   evaluateLocalAuthentic,
   getDeterministicImage,
@@ -187,7 +186,6 @@ import PoiDetailSection from '@/components/poi/PoiDetailSection';
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
 import { exportTripPdf, type ValidatedTripData } from '@/services/tripService';
 import RecommendationPoiCard from './RecommendationPoiCard';
-import PlannerTripPanel from './PlannerTripPanel';
 import TripCalendarView from './TripCalendarView';
 import {
   addSubmittedTripSearch,
@@ -728,8 +726,6 @@ export default function TripItineraryView({
   const handleDayRouteSegments = useCallback((dayNumber: number, segments: RouteSegment[]) => {
     setDayRouteSegments((prev) => JSON.stringify(prev[dayNumber]) === JSON.stringify(segments) ? prev : ({ ...prev, [dayNumber]: segments }));
   }, []);
-  const [ideasRightPanelMode, setIdeasRightPanelMode] = useState<'map' | 'trip'>('map');
-  const [tripPanelSection, setTripPanelSection] = useState<'ideas' | 'itinerary'>('ideas');
   const [showCustomSettings, setShowCustomSettings] = useState(false);
   const [headerModal, setHeaderModal] = useState<'where' | 'when' | 'who' | 'budget' | 'preferences' | null>(null);
   const [whereDraft, setWhereDraft] = useState(trip.destination);
@@ -1006,7 +1002,6 @@ export default function TripItineraryView({
     if (!hasPlannedStops && autoOpenedIdeasTripRef.current !== trip.id) {
       autoOpenedIdeasTripRef.current = trip.id;
       setRightPaneTab('map');
-      setIdeasRightPanelMode('map');
       if (activeTab === 'calendar') {
         onNavigateToTab?.('itinerary');
       }
@@ -2207,7 +2202,6 @@ export default function TripItineraryView({
     transportMode: RouteTransportMode;
     tradeoffMode: OptimizationTradeoffMode;
   } | null>(null);
-  const [explainPoiTarget, setExplainPoiTarget] = useState<Poi | null>(null);
 
   const researchMetrics = useMemo(
     () => computeItineraryResearchMetrics(plan.days, poiById, transportMode),
@@ -2663,6 +2657,7 @@ export default function TripItineraryView({
     onUpdateTrip?.({ ...trip, ideas: nextIdeas });
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const handleRemoveIdeaFromTrip = (poiId: string) => {
     const poi = poiById.get(poiId)
       ?? allPois.find((item) => item.id === poiId || item.name === poiId)
@@ -3412,7 +3407,6 @@ export default function TripItineraryView({
                     className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                     onChange={(event) => {
                       const pane = event.target.value;
-                      if (pane === 'ideas') setIdeasRightPanelMode('map');
                       setIsMapExpanded(pane !== 'list');
                       if (pane !== 'list') {
                         if (activeTab === 'calendar') setHideRightPaneInCalendar(false);
@@ -3800,7 +3794,6 @@ export default function TripItineraryView({
               }}
               onHoverPoiExternal={setHoveredStopId}
               onOpenSuggestions={() => {
-                setIdeasRightPanelMode('map');
                 setShowSuggestionsModal(true);
               }}
               headerRightActions={
@@ -4045,7 +4038,6 @@ export default function TripItineraryView({
                   <button
                     type="button"
                     onClick={() => {
-                      setIdeasRightPanelMode('map');
                       setShowSuggestionsModal(true);
                     }}
                     className="w-full rounded-2xl bg-[#F5F5F7]/85 hover:bg-[#F5F5F7] px-4 py-3 text-left transition flex items-center justify-between gap-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
@@ -4351,7 +4343,6 @@ export default function TripItineraryView({
                       type="button"
                       aria-pressed={isSuggestionsModalOpen}
                       onClick={() => {
-                        setIdeasRightPanelMode('map');
                         setShowSuggestionsModal(true);
                       }}
                       className={`h-8 px-3 shrink-0 rounded-full flex flex-row items-center justify-center gap-1 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${

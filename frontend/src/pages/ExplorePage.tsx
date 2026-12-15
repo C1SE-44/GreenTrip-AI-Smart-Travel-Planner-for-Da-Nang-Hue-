@@ -5,7 +5,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 const TripOverviewView = lazy(() => import('@/components/planner/TripOverviewView'));
 const TripItineraryView = lazy(() => import('@/components/planner/TripItineraryView'));
 import TripCoverCard from '@/components/planner/TripCoverCard';
-import { MorphFavoriteButton, MorphAddButton } from '@/components/ui/MorphButton';
 const CreateTripCopilotModal = lazy(() => import('@/components/planner/CreateTripCopilotModal'));
 const IdeationChatView = lazy(() => import('@/components/planner/IdeationChatView'));
 import type { CopilotDayOutline, CopilotTripMessage } from '@/components/planner/copilotTripData';
@@ -19,11 +18,9 @@ import {
 } from '@/data/experienceGroups';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import {
-  CATEGORY_META,
   CITY_CENTERS,
   formatTripBudgetLabel,
   getDistanceFromLatLonInKm,
-  getTripCoverFallback,
   matchesTimeOfDay,
   rankPoisForYou,
   resolveTripCoverImage,
@@ -68,13 +65,11 @@ import AccountMenu from '@/components/account/AccountMenu';
 const ProfileSettingsPage = lazy(() => import('@/components/account/ProfileSettingsPage'));
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { PoiCardSkeleton } from '@/components/ui/Skeleton';
-import Logo from '@/components/ui/Logo';
 import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
 import LoginModal from '@/components/auth/LoginModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import MobileNotchedTabBar from '@/components/layout/MobileNotchedTabBar';
 import { AppPillButton, AppSectionHeader } from '@/components/ui';
-import { fetchJson } from '@/lib/api';
 import { clearAuthSession, getMe, getAccessToken, type UserProfile } from '@/services/auth';
 import { deleteMyTrip, getMyTrips, updateMyTrip, type UpdateMyTripPayload } from '@/services/tripService';
 import { canonicalIsoDate } from '@/utils/tripDates';
@@ -91,10 +86,7 @@ import { getAllPois, clearAllPoisCache, matchesPoiSearch } from '@/services/poi'
 import ExploreFilterModal, {
   type ExploreFilterValues,
   type PoiCategoryFilter,
-  type TimeOfDay,
   DEFAULT_FILTER_VALUES,
-  SPECIFIC_FACETS_BY_CATEGORY,
-  FEATURES_BY_CATEGORY,
   matchesPoiSubCategory,
   matchesPoiFeature,
 } from '@/components/poi/ExploreFilterModal';
@@ -103,7 +95,6 @@ import {
   ECO_PRIORITY_WEIGHT_MAP,
   isPoiEcoCertified,
   isPoiGreenTransit,
-  normalizeSliderWeights,
 } from '@/services/poi';
 
 
@@ -199,7 +190,7 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [activeTab, setActiveTab] = useState<ExploreTabId>('for-you');
   const [selectedExperienceGroup, setSelectedExperienceGroup] = useState<ExperienceGroupId | null>(null);
-  const [expandedSectionCount, setExpandedSectionCount] = useState<Record<string, number>>({});
+  const expandedSectionCount: Record<string, number> = {};
   // 1. POI hiển thị ô cơ bản trên bản đồ khi người dùng bấm vào
   const [selectedMapPoiId, setSelectedMapPoiId] = useState<string | null>(null);
   // 2. POI hiển thị bảng chi tiết sâu toàn màn hình (PoiDetailSection)
@@ -1373,7 +1364,7 @@ const guestTrips = loadGuestTrips(localStorage);
     }
 
     return sections;
-  }, [isCuratedOverview, filteredPois, allPois, savedIds, expandedSectionCount]);
+  }, [isCuratedOverview, filteredPois, allPois, savedIds]);
 
   // Bộ địa điểm ghim trên bản đồ (Giới hạn thông minh chống quá tải ghim bản đồ)
   const displayedMapPois = useMemo(() => {

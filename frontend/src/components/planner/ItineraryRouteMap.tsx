@@ -9,7 +9,6 @@ import { routeMetricsAvailable } from './transportPresentation';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { 
-  Calendar, 
   MapPin, 
   Route as RouteIcon, 
   AlertCircle, 
@@ -19,7 +18,6 @@ import {
   ChevronRight,
   Maximize2,
   Minimize2,
-  Navigation,
   Car,
   Bike,
   Bus,
@@ -29,9 +27,7 @@ import {
   ShieldCheck,
   X,
   ArrowRight,
-  ExternalLink,
-  ListFilter,
-  CheckCircle2
+  ExternalLink
 } from 'lucide-react';
 import {
   computeDynamicRoute,
@@ -372,29 +368,6 @@ function createGoogleWaypointMarkerIcon(order: number, isSelected: boolean): L.D
   });
 }
 
-// Hộp bóng thoại nổi thời gian trực tiếp trên Polyline lộ trình (Callout Badge chuẩn Google Maps)
-function createGoogleRouteCalloutIcon(durationText: string): L.DivIcon {
-  const html = `
-    <div class="gt-google-route-callout relative select-none cursor-pointer -translate-x-1/2 -translate-y-full transition-transform active:scale-95">
-      <div class="flex flex-col items-center">
-        <div class="bg-[#1557b0] hover:bg-[#10448a] text-white px-3 py-1.5 rounded-lg shadow-[0_4px_14px_rgba(21,87,176,0.45)] flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
-          <span>${durationText}</span>
-          <span class="text-white font-normal">🍃</span>
-          <span class="text-xs text-white font-normal border-l border-white/40 pl-1.5">Ko trạm thu phí</span>
-        </div>
-        <div class="w-2.5 h-2.5 bg-[#1557b0] rotate-45 -mt-1 shadow-xs"></div>
-      </div>
-    </div>
-  `;
-
-  return L.divIcon({
-    className: 'gt-google-callout-wrapper',
-    html,
-    iconSize: [160, 40],
-    iconAnchor: [80, 40],
-  });
-}
-
 // ─── 2. COMPONENT AUTO FIT BOUNDS ───
 function AutoFitBounds({
   stops,
@@ -603,8 +576,6 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
       setTransportMode(propTransportMode);
     }
   }, [propTransportMode]);
-  const [isNavigating, setIsNavigating] = useState<boolean>(false);
-  const [showDrawerList, setShowDrawerList] = useState<boolean>(true);
 
   const getLiveStopsForDay = useCallback(
     (dayNum: number): RouteStop[] => {
@@ -909,17 +880,6 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
       .map((pt) => [pt[1], pt[0]] as [number, number]);
   }, [routeData]);
 
-  // Tọa độ trung điểm của tuyến đường để cắm nhãn bóng thoại ETA nổi (Callout Badge)
-  const routeMidpoint = useMemo<[number, number] | null>(() => {
-    if (polylinePositions.length < 2) return null;
-    const midIdx = Math.floor(polylinePositions.length / 2);
-    return polylinePositions[midIdx];
-  }, [polylinePositions]);
-
-  // Điểm đầu và điểm cuối
-  const firstStop = routeData?.stops?.[0];
-  const lastStop = routeData?.stops?.[routeData.stops.length - 1];
-
   const hasRouteMetrics = routeMetricsAvailable(routeData);
   const dayLegs = useMemo(() => presentRouteLegs(routeData, days?.find(day => day.day_number === activeDay), transportState?.response || null, transportState?.confirmed || {}, transportMode), [routeData, days, activeDay, transportState?.response, transportState?.confirmed, transportMode]);
 
@@ -1109,44 +1069,6 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
     return () => clearTimeout(timer);
   }, [isVisible, handleRecenterMap, plannerControls]);
 
-  // Hành động "Bắt đầu" dẫn đường chuẩn Google Maps
-  const handleStartNavigation = () => {
-    if (!firstStop || !mapRef.current) return;
-    setIsNavigating(true);
-    mapRef.current.flyTo([firstStop.latitude, firstStop.longitude], 16, {
-      duration: 1.0,
-    });
-    handleSelectStop(firstStop);
-  };
-
-  // Danh sách các tab phương tiện di chuyển
-  const transportModesList = [
-    {
-      id: 'driving' as TransportMode,
-      label: 'Ô tô',
-      icon: Car,
-      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'driving')),
-    },
-    {
-      id: 'motorcycle' as TransportMode,
-      label: 'Xe máy',
-      icon: Bike,
-      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'motorcycle')),
-    },
-    {
-      id: 'transit' as TransportMode,
-      label: 'Xe buýt Xanh',
-      icon: Bus,
-      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'transit')),
-    },
-    {
-      id: 'walking' as TransportMode,
-      label: 'Đi bộ',
-      icon: Footprints,
-      durationText: formatDuration(calculateModeDuration(routeData?.duration_seconds || 0, routeData?.distance_meters || 0, 'walking')),
-    },
-  ];
-
   const effectiveExpanded = controlledExpanded !== undefined ? controlledExpanded : isExpanded;
   const handleToggleMapExpand = () => {
     if (onToggleExpand) {
@@ -1180,7 +1102,6 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
                   onClick={() => {
                     setActiveDay(dayNum);
                     onDayChange?.(dayNum);
-                    setIsNavigating(false);
                   }}
                   className={`min-h-[32px] px-3 py-1 rounded-full text-xs font-semibold transition-all duration-200 flex items-center gap-1 cursor-pointer shrink-0 ${
                     isActive
@@ -1218,9 +1139,9 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
       )}
 
       {/* ─── MAIN CONTENT: MAP + STOPS LIST (100% FULL HEIGHT) ─── */}
-      <div className={`relative grid ${showStopsList && showDrawerList ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'} flex-1 min-h-0`}>
+      <div className={`relative grid ${showStopsList ? 'grid-cols-1 lg:grid-cols-12' : 'grid-cols-1'} flex-1 min-h-0`}>
         {/* MAP CONTAINER */}
-        <div className={`${showStopsList && showDrawerList ? 'lg:col-span-8' : 'w-full'} relative h-full min-h-[260px]`}>
+        <div className={`${showStopsList ? 'lg:col-span-8' : 'w-full'} relative h-full min-h-[260px]`}>
           {/* Custom Leaflet Styles for Google Maps */}
           <style>{`
             .leaflet-container {
@@ -1584,7 +1505,7 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
         </div>
 
         {/* ─── SIDEBAR: STOPS SEQUENCE LIST ─── */}
-        {showStopsList && showDrawerList && (
+        {showStopsList && (
           <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-stone-200 bg-[#FCFAF5] p-4 flex flex-col justify-between overflow-y-auto max-h-[580px]">
             <div>
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-stone-200/60">

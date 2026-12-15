@@ -22,8 +22,8 @@ export default function AddToTripModal({
   selectionLabel,
   trips,
   onToggleTrip,
-  onAddToTripDay,
-  schedulingTripKey,
+  onAddToTripDay: _onAddToTripDay,
+  schedulingTripKey: _schedulingTripKey,
   onCreateTrip,
   onClose,
 }: AddToTripModalProps) {

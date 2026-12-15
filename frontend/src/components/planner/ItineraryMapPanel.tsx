@@ -2,7 +2,7 @@ import { validPlannerPois } from './plannerMapScope';
 import { dayDisplayLabel } from './plannerDayUtils';
 import { PlannerMapControlProvider } from './PlannerMapControls';
 import { lazy, memo, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation, Route as RouteIcon } from 'lucide-react';
+import { ChevronDown, Info, MapPin, Maximize2, Minimize2, Navigation } from 'lucide-react';
 import PoiMap from '@/components/poi/PoiMap';
 import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
 import type { FocusedRouteLeg } from './ItineraryRouteMap';
@@ -77,8 +77,8 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
   onDayRouteSegments,
   focusedLeg = null,
   onClearFocusedLeg,
-  routeOptimizeSuggestion = null,
-  onOpenRouteOptimize,
+  routeOptimizeSuggestion: _routeOptimizeSuggestion = null,
+  onOpenRouteOptimize: _onOpenRouteOptimize,
 }: ItineraryMapPanelProps) {
   const validPois = validPlannerPois(pois);
   const [panelViewMode, setPanelViewMode] = useState<'route' | 'pois'>('route');

@@ -77,9 +77,9 @@ export default function CreateTripCopilotModal({
   // 4. BUDGET TIER STATE (Tiết kiệm, Tiêu chuẩn, Cao cấp + số tiền cụ thể)
   const [budgetTier, setBudgetTier] = useState<'budget' | 'standard' | 'luxury' | null>(null);
   const [customBudgetVnd, setCustomBudgetVnd] = useState<number | null>(null);
-  const [diningTier, setDiningTier] = useState<string>('any');
-  const [lodgingTier, setLodgingTier] = useState<string>('any');
-  const [activitiesTier, setActivitiesTier] = useState<string>('any');
+  const diningTier: string = 'any';
+  const lodgingTier: string = 'any';
+  const activitiesTier: string = 'any';
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [preferenceText, setPreferenceText] = useState('');

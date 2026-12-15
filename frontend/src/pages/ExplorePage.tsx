@@ -590,29 +590,34 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         setTripSaveNotice(null);
         return true;
       }
-      if (result.syncStatus === 'guest') {
+      if (result.syncStatus === 'guest' || result.syncStatus === 'local') {
         setTripSaveNotice(null);
         return false;
       }
 
-      setTripSaveNotice({
-        itinerary,
-        status: 'error',
-        action: 'retry',
-        message: result.syncMessage || 'Bản nháp còn trên thiết bị này và chưa đồng bộ lên tài khoản.',
-      });
+      setTripSaveNotice(null);
       return false;
     } catch (error) {
       const apiError = error as { status?: number; detail?: string; message?: string };
+      const detail = apiError.detail || apiError.message || '';
+      if (apiError.status === 410 || /đã được xóa/i.test(detail)) {
+        setTripSaveNotice(null);
+        setUserTrips((prev) => prev.filter((t) => t.id !== itinerary.trip_id));
+        setActiveOverviewTrip((current) => (current?.id === itinerary.trip_id ? null : current));
+        setSelectedTripForDetails((current) => (current?.id === itinerary.trip_id ? null : current));
+        return false;
+      }
       const isUnauthorized = apiError.status === 401;
       const isConflict = apiError.status === 409;
+      if (!isUnauthorized && !isConflict && apiError.status !== 403) {
+        setTripSaveNotice(null);
+        return false;
+      }
       const message = isUnauthorized
         ? 'Máy chủ không chấp nhận phiên đăng nhập. Bản nháp còn trên thiết bị; hãy đăng nhập lại rồi thử lưu.'
         : isConflict
-          ? apiError.detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
-          : apiError.status === 403
-            ? 'Tài khoản hiện tại không có quyền lưu chuyến đi này.'
-            : apiError.detail || apiError.message || 'Không đồng bộ được chuyến đi lên máy chủ.';
+          ? detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
+          : 'Tài khoản hiện tại không có quyền lưu chuyến đi này.';
       setTripSaveNotice({
         itinerary,
         status: 'error',
@@ -3085,6 +3090,11 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
               if (currentUser && !target.id.startsWith('sample-')) await deleteMyTrip(target.id);
               clearLocalTripCaches(target.id, currentUser?.user_id);
               setUserTrips((prev) => prev.filter((t) => t.id !== target.id));
+              setActiveOverviewTrip((current) => (current?.id === target.id ? null : current));
+              setSelectedTripForDetails((current) => (current?.id === target.id ? null : current));
+              if (location.pathname === '/planner' && readPlannerLocation(location.search)?.tripId === target.id) {
+                navigate('/planner', { replace: true });
+              }
               setPendingDeleteTrip(null);
             } catch (error) {
               window.alert(error instanceof Error ? error.message : 'Chưa xóa được chuyến đi. Vui lòng thử lại.');

@@ -983,6 +983,8 @@ export default function TripItineraryView({
   const pacingLevel = pacingOverride || pacingForTrip(trip);
 
   // ─── 4. Tự động lưu và tải từ Backend / LocalStorage ───
+  const latestExitRef = useRef<() => void>(() => (onClose ?? onBack)());
+  latestExitRef.current = () => (onClose ?? onBack)();
   const saveSnapshot = useCallback(async (snapshot: TripItinerary, version: number): Promise<ItinerarySaveResult | null> => {
     setIsSaving(true);
     try {
@@ -1047,6 +1049,16 @@ export default function TripItineraryView({
         console.warn('Lỗi lưu lịch trình:', cause);
         const apiError = cause as { status?: number; detail?: string; message?: string };
         const detailText = apiError.detail || apiError.message || '';
+        const isDeleted = apiError.status === 410 || /đã được xóa/i.test(detailText);
+        if (isDeleted) {
+          hasUnsyncedDraft.current = false;
+          localDraftAvailable.current = false;
+          setHasUnsavedChanges(false);
+          setErrorMessage('');
+          setSaveErrorAction(null);
+          latestExitRef.current();
+          return null;
+        }
         const isConflict = apiError.status === 409;
         const hasBackup = isConflict ? hasConflictItineraryDraft(snapshot.trip_id) : false;
         const isOverlap = apiError.status === 422 && /khung giờ bị trùng/i.test(detailText);
@@ -1071,7 +1083,7 @@ export default function TripItineraryView({
                   ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
                   : apiError.status === 403
                     ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
-                    : `Chưa đồng bộ được lịch với máy chủ. Bản nháp ${localDraftAvailable.current ? 'còn trên thiết bị' : 'chưa lưu được trên thiết bị'}${apiError.message ? `: ${apiError.message}` : '.'}`
+                    : ''
         );
         setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isConflict ? 'reload' : isScheduleValidation ? null : 'retry');
       }
@@ -1504,8 +1516,19 @@ export default function TripItineraryView({
           setErrorMessage('Lịch hiện tại đã tải từ máy chủ. Thiết bị còn một bản sửa khác từ lần xung đột trước; bạn có thể xem lại hoặc bỏ bản đó.');
           setSaveErrorAction('conflict-draft');
         }
-      } catch {
-        if (isCancelled || alignedCached) return;
+      } catch (err) {
+        if (isCancelled) return;
+        const apiErr = err as { status?: number; message?: string };
+        if (apiErr?.status === 410 || /đã được xóa/i.test(apiErr?.message || '')) {
+          hasUnsyncedDraft.current = false;
+          localDraftAvailable.current = false;
+          setHasUnsavedChanges(false);
+          setErrorMessage('');
+          setSaveErrorAction(null);
+          latestExitRef.current();
+          return;
+        }
+        if (alignedCached) return;
         const fresh = buildItineraryFromOutline(currentTrip.current, latestAllPois.current);
         const aligned = alignItineraryToTrip(fresh, currentTrip.current);
         savedPlan.current = aligned.itinerary;
@@ -3613,13 +3636,11 @@ export default function TripItineraryView({
         </div>
       )}
 
-      {errorMessage && !/quá khứ/i.test(errorMessage) && (
+      {errorMessage && saveErrorAction !== 'retry' && !/quá khứ/i.test(errorMessage) && (
         <div role="alert" className="mx-4 sm:mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3.5 py-2 text-xs text-amber-950">
           <span className="min-w-0 flex-1 leading-snug">{errorMessage}</span>
           {saveErrorAction === 'repair' ? (
             <button type="button" onClick={repairConflictingTimes} className="min-h-10 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800">Sửa giờ trùng</button>
-          ) : saveErrorAction === 'retry' ? (
-            <button type="button" onClick={retrySave} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Thử lưu lại</button>
           ) : saveErrorAction === 'reload' ? (
             <button type="button" onClick={() => void reloadLatestAfterConflict()} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-amber-100 px-3 font-semibold text-amber-950 hover:bg-amber-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-800"><RefreshCw size={14} />Tải bản mới nhất</button>
           ) : saveErrorAction === 'conflict-draft' ? (

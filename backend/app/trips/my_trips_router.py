@@ -32,6 +32,7 @@ def save_my_trip(
     payload: TripItinerarySyncRequest,
     current_user_id: str = Depends(get_current_user_id),
 ) -> TripItineraryResponse:
+    workspaces.assert_access(payload.trip_id, current_user_id)
     return save_validated_itinerary(payload, user_id=current_user_id)
 
 
@@ -59,6 +60,7 @@ def get_my_trip_details(
     trip_id: str,
     current_user_id: str = Depends(get_current_user_id),
 ) -> TripItineraryResponse:
+    workspaces.assert_access(trip_id, current_user_id)
     return get_itinerary_with_ownership(trip_id=trip_id, user_id=current_user_id)
 
 
@@ -74,6 +76,7 @@ def update_my_trip(
     payload: UpdateTripRequest,
     current_user_id: str = Depends(get_current_user_id),
 ) -> TripItineraryResponse:
+    workspaces.assert_access(trip_id, current_user_id)
     clear_start_date = "start_date" in payload.model_fields_set and payload.start_date is None
     return update_itinerary_metadata(
         trip_id=trip_id,

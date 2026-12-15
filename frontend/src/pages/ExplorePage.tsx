@@ -2269,6 +2269,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
         /></Suspense>
       ) : viewMode === 'saved' ? (
         <Suspense fallback={<WorkspaceLoadingState label="Đang tải chuyến đi…" compact />}><SavedPlacesView
+          allPois={allPois}
           addedTrips={addedTrips}
           onToggleAddTrip={toggleAddTrip}
           onAddAlbumToTrip={addAlbumToTrip}

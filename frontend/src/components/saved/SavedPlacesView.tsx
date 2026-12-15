@@ -30,7 +30,7 @@ import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { filterSavedPlaces, type SavedPlacesCityFilter } from '@/components/saved/savedPlacesFilters';
-import { getPois } from '@/services/poi';
+import { getAllPois, matchesPoiSearch } from '@/services/poi';
 import {
   addPlaceToCollection,
   createSavedRequestScope,
@@ -236,11 +236,13 @@ function CollectionNameDialog({
 }
 
 export default function SavedPlacesView({
+  allPois,
   addedTrips,
   onToggleAddTrip,
   onAddAlbumToTrip,
   onBuildTripFromCollection,
 }: {
+  allPois?: Poi[];
   addedTrips?: Set<string>;
   onToggleAddTrip?: (poiId: string) => void;
   onAddAlbumToTrip?: (poiIds: string[], albumName: string) => void;
@@ -366,12 +368,14 @@ export default function SavedPlacesView({
     [normalizedCollectionPlaces, cityFilter, categoryFilter, query],
   );
   const placeCatalog = useMemo(() => {
+    const liveCatalog = allPois && allPois.length > 0 ? allPois : directoryPois;
+    const basePois = liveCatalog.length > 0 ? liveCatalog : pois;
     const catalog = new Map<string, Poi>();
-    [...pois, ...normalizedPlaces, ...normalizedCollectionPlaces, ...directoryPois].forEach(
+    [...normalizedPlaces, ...normalizedCollectionPlaces, ...basePois].forEach(
       (place) => catalog.set(String(place.id), place),
     );
     return Array.from(catalog.values());
-  }, [normalizedCollectionPlaces, normalizedPlaces, directoryPois]);
+  }, [allPois, normalizedCollectionPlaces, normalizedPlaces, directoryPois]);
 
   const visibleCollections = useMemo(
     () =>
@@ -396,24 +400,18 @@ export default function SavedPlacesView({
 
   useEffect(() => {
     if (!showAddPlaceDialog) return;
+    if (allPois && allPois.length > 0) {
+      setDirectoryLoading(false);
+      setDirectoryError(null);
+      return;
+    }
     let active = true;
     const loadPlaceCatalog = async () => {
       setDirectoryLoading(true);
       setDirectoryError(null);
       try {
-        const firstPage = await getPois({ page: 1, limit: 100 });
-        const totalPages = firstPage.pagination?.total_pages ?? 1;
-        const remainingPages =
-          totalPages > 1
-            ? await Promise.all(
-                Array.from({ length: totalPages - 1 }, (_, index) =>
-                  getPois({ page: index + 2, limit: 100 }),
-                ),
-              )
-            : [];
-        const catalog = normalizePois(
-          [firstPage, ...remainingPages].flatMap((page) => page.items ?? []),
-        );
+        const res = await getAllPois({ limit: 100 });
+        const catalog = normalizePois(res.items ?? []);
         if (active && catalog.length > 0) setDirectoryPois(catalog);
       } catch {
         if (active)
@@ -428,7 +426,7 @@ export default function SavedPlacesView({
     return () => {
       active = false;
     };
-  }, [showAddPlaceDialog, directoryRetryCount]);
+  }, [showAddPlaceDialog, directoryRetryCount, allPois]);
 
   const openCreateDialog = () => {
     setDialogError(null);
@@ -470,13 +468,7 @@ export default function SavedPlacesView({
     }
 
     if (modalSearch.trim()) {
-      const q = modalSearch.trim().toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          (p.address && p.address.toLowerCase().includes(q)) ||
-          p.city?.toLowerCase().includes(q),
-      );
+      list = list.filter((p) => matchesPoiSearch(p, modalSearch));
     }
 
     return list;
@@ -1200,7 +1192,7 @@ export default function SavedPlacesView({
         <AppModalShell
           title={`Thêm địa điểm vào ${selectedCollection.name}`}
           titleId="add-place-modal-title"
-          maxWidthClass="max-w-[780px]"
+          maxWidthClass="max-w-[780px] h-[min(680px,calc(100dvh-2rem))]"
           onClose={() => setShowAddPlaceDialog(false)}
         >
           <div className="space-y-4">

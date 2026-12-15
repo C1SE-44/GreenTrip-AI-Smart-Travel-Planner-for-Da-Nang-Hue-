@@ -218,13 +218,12 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 
 .planner-workspace .text-\[\#86868B\], [data-planner-surface] .text-\[\#86868B\] { color: #607067; }
 
-[data-planner-surface='parameters'] { background: #20352b55; backdrop-filter: none; }
-[data-planner-surface='parameters'] > div { border-radius: 18px; border-color: #dfe7e1; box-shadow: 0 16px 56px #20352b24; }
+[data-planner-surface='parameters'] { background: transparent; backdrop-filter: none; }
 [data-planner-surface='parameters'] button { min-height: 36px; border-radius: 9999px; }
 [data-planner-surface='parameters'] button[aria-label^='Đóng'] { min-height: 40px; min-width: 40px; }
 [data-planner-surface='parameters'] .font-light { font-weight: 400; color: var(--gt-ink-secondary); }
 [data-planner-surface='parameters'] button.bg-black { background: var(--gt-ink); }
-@media (max-width: 479px) { [data-planner-surface='parameters'] > div { margin-inline: 0; padding: 20px; } [data-planner-surface='parameters'] button { min-height: 44px; } }
+@media (max-width: 479px) { [data-planner-surface='parameters'] button { min-height: 44px; } }
 
 
 /* One stable shell for all-day points and single-day routes; engines remain untouched. */

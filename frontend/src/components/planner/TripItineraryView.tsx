@@ -578,7 +578,10 @@ export default function TripItineraryView({
   const [showDistances, setShowDistances] = useState(true);
   const [preferLocalAuthentic, setPreferLocalAuthentic] = useState(false);
   const [isChecklistModalOpen, setIsChecklistModalOpen] = useState(false);
-  const [transportMode, setTransportMode] = useState<RouteTransportMode>('motorcycle');
+  const [transportMode, setTransportMode] = useState<RouteTransportMode>(() => (trip.byCar ? 'driving' : 'motorcycle'));
+  useEffect(() => {
+    setTransportMode(trip.byCar ? 'driving' : 'motorcycle');
+  }, [trip.id, trip.byCar]);
   const [optimizeFeedback, setOptimizeFeedback] = useState<string | null>(null);
   const [showGuestSyncPrompt, setShowGuestSyncPrompt] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
@@ -657,7 +660,7 @@ export default function TripItineraryView({
   const [showCustomSettings, setShowCustomSettings] = useState(false);
   const [headerModal, setHeaderModal] = useState<'where' | 'when' | 'who' | 'budget' | 'preferences' | null>(null);
   const [whereDraft, setWhereDraft] = useState(trip.destination);
-  const [byCarDraft, setByCarDraft] = useState(false);
+  const [byCarDraft, setByCarDraft] = useState(() => Boolean(trip.byCar));
   const [whenTabDraft, setWhenTabDraft] = useState<'dates' | 'flex'>('flex');
   const [rangeStartDraft, setRangeStartDraft] = useState<Date | null>(null);
   const [rangeEndDraft, setRangeEndDraft] = useState<Date | null>(null);
@@ -1198,7 +1201,7 @@ export default function TripItineraryView({
     const startDate = start ? new Date(`${start}T12:00:00`) : null;
     const days = trip.daysCount || 4;
     setWhereDraft(trip.destination || 'Đà Nẵng & Huế');
-    setByCarDraft(false);
+    setByCarDraft(Boolean(trip.byCar ?? transportMode === 'driving'));
     setWhenTabDraft(startDate ? 'dates' : 'flex');
     setRangeStartDraft(startDate);
     setRangeEndDraft(start ? new Date(`${dateAt(start, days - 1)}T12:00:00`) : null);
@@ -1322,9 +1325,11 @@ export default function TripItineraryView({
   const handleSaveWhere = () => {
     const destination = whereDraft.trim() || trip.destination;
     const generatedTitle = !trip.title?.trim() || /^Chuyến đi\b/i.test(trip.title.trim());
+    setTransportMode(byCarDraft ? 'driving' : 'motorcycle');
     void commitTripMetadata({
       ...trip,
       destination,
+      byCar: byCarDraft,
       title: generatedTitle ? `Chuyến đi ${destination}` : trip.title,
     });
   };

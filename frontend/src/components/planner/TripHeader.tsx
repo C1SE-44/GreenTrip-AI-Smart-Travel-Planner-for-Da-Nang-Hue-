@@ -116,8 +116,8 @@ export default function TripHeader({
 
   const defaultImage =
     trip.destination === 'Huế'
-      ? 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp'
-      : 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/fcef1de3-bd58-4eb0-ae95-7d6d8f77f93b.webp';
+      ? 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp'
+      : 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/fcef1de3-bd58-4eb0-ae95-7d6d8f77f93b.webp';
 
   return (
     <header data-planner-header="true" className="planner-trip-header no-print">

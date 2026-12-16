@@ -89,7 +89,7 @@ export default function AddToTripModal({
             const savedCount = poiIds.filter((id) => savedPlaces.has(id)).length;
             const isAdded = savedCount === placeCount;
             const isPartiallyAdded = savedCount > 0 && !isAdded;
-            const fallbackCover = 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp';
+            const fallbackCover = 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp';
             const handleIdeaToggle = () => {
               const committed = onToggleTrip(trip.id, poiIds, isAdded);
               if (committed === false) return;

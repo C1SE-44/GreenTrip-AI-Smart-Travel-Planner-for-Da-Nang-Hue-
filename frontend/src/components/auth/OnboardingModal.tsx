@@ -14,8 +14,8 @@ interface OnboardingModalProps {
 }
 
 const MOCK_LOCATIONS = [
-  { id: 1, name: 'Đà Nẵng', sub: 'Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp' },
-  { id: 2, name: 'Huế', sub: 'Thừa Thiên Huế, Việt Nam', type: 'image', img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a13f5349-0b72-4196-9d6a-d9721dd99411.webp' },
+  { id: 1, name: 'Đà Nẵng', sub: 'Việt Nam', type: 'image', img: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp' },
+  { id: 2, name: 'Huế', sub: 'Thừa Thiên Huế, Việt Nam', type: 'image', img: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a13f5349-0b72-4196-9d6a-d9721dd99411.webp' },
 ];
 
 export default function OnboardingModal({ isOpen, onClose }: OnboardingModalProps) {

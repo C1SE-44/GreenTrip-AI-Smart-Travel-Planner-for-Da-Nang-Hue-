@@ -10,7 +10,7 @@ from psycopg.errors import UniqueViolation
 
 from app.rate_limit import rate_limit
 
-from app.auth.email import send_otp_email, send_verification_email
+from app.auth.email import send_otp_email, send_password_reset_email, send_verification_email
 from app.auth.avatar_storage import AvatarStorageError, delete_avatar, get_signed_avatar_url, upload_avatar
 from app.auth.dependencies import ensure_active_user_status, get_current_user_id
 from app.auth.password import hash_password, verify_password
@@ -18,6 +18,8 @@ from app.auth.schemas import (
     CheckEmailRequest,
     CheckEmailResponse,
     ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     GoogleLoginRequest,
     GoogleLoginResponse,
     LoginRequest,
@@ -25,6 +27,8 @@ from app.auth.schemas import (
     ResendOtpRequest,
     ResendOtpResponse,
     ResendVerificationRequest,
+    ResetPasswordRequest,
+    ResetPasswordResponse,
     SignupRequest,
     SignupResponse,
     TokenResponse,
@@ -41,12 +45,14 @@ from app.auth.service import (
     authenticate_user,
     create_access_token,
     create_otp_session_token,
+    create_password_reset_token,
     create_verification_token,
     decode_access_token,
     generate_otp_code,
     verify_email_token,
     verify_google_token,
     verify_otp_session_token,
+    verify_password_reset_token,
 )
 from app.db.postgres import SQLiteConnectionWrapper, SQLiteCursorWrapper, get_connection
 
@@ -1001,6 +1007,133 @@ def resend_otp(request: ResendOtpRequest, background_tasks: BackgroundTasks) -> 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Không thể gửi lại mã OTP lúc này.",
+        ) from error
+
+
+def _dispatch_password_reset_email(email: str, full_name: str, token: str) -> None:
+    send_password_reset_email(email, full_name, token)
+
+
+@router.post(
+    "/forgot-password",
+    response_model=ForgotPasswordResponse,
+    dependencies=[Depends(rate_limit("auth_forgot_password", max_requests=5, window_seconds=60))],
+)
+def forgot_password(
+    request: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+) -> ForgotPasswordResponse:
+    email = request.email.strip().lower()
+    neutral_message = "Nếu email tồn tại trong hệ thống, liên kết đặt lại mật khẩu đã được gửi tới hộp thư của bạn."
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT user_id, full_name, status
+                    FROM public.users
+                    WHERE LOWER(email) = %s
+                    """,
+                    (email,),
+                )
+                row = cursor.fetchone()
+                if not row:
+                    return ForgotPasswordResponse(message=neutral_message)
+
+                user_id, full_name, user_status = str(row[0]), str(row[1] or "Bạn"), str(row[2] or "")
+                if user_status.upper() != "ACTIVE":
+                    return ForgotPasswordResponse(message=neutral_message)
+
+                cursor.execute(
+                    "UPDATE public.email_otps SET is_used = TRUE "
+                    "WHERE email = %s AND purpose = 'PASSWORD_RESET' AND is_used = FALSE",
+                    (email,),
+                )
+                cursor.execute(
+                    "INSERT INTO public.email_otps (email, otp_code, purpose, expires_at) "
+                    "VALUES (%s, %s, 'PASSWORD_RESET', %s) RETURNING id",
+                    (email, generate_otp_code(), datetime.now(timezone.utc) + timedelta(minutes=30)),
+                )
+                token_id = str(cursor.fetchone()[0])
+                reset_token = create_password_reset_token(email, user_id=user_id, token_id=token_id)
+                connection.commit()
+
+        background_tasks.add_task(_dispatch_password_reset_email, email, full_name, reset_token)
+        return ForgotPasswordResponse(message=neutral_message)
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Không thể gửi liên kết đặt lại mật khẩu lúc này.",
+        ) from error
+
+
+@router.post(
+    "/reset-password",
+    response_model=ResetPasswordResponse,
+    dependencies=[Depends(rate_limit("auth_reset_password", max_requests=10, window_seconds=60))],
+)
+def reset_password(request: ResetPasswordRequest) -> ResetPasswordResponse:
+    token_data = verify_password_reset_token(request.token)
+    if not token_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.",
+        )
+
+    email = token_data["sub"]
+    token_user_id = token_data["uid"]
+    token_id = token_data["jti"]
+    new_hash = hash_password(request.new_password)
+
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                user_row = _lock_email_verification_user(connection, cursor, email)
+                if not user_row or str(user_row[0]) != token_user_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Không tìm thấy tài khoản tương ứng.",
+                    )
+                ensure_active_user_status(user_row[1])
+
+                cursor.execute(
+                    "SELECT is_used, expires_at FROM public.email_otps "
+                    "WHERE id::text = %s AND email = %s AND purpose = 'PASSWORD_RESET'",
+                    (token_id, email),
+                )
+                challenge = cursor.fetchone()
+                if not challenge or bool(challenge[0]) or _as_utc_datetime(challenge[1]) <= datetime.now(timezone.utc):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Liên kết đặt lại mật khẩu đã được sử dụng hoặc đã hết hạn.",
+                    )
+
+                cursor.execute(
+                    "UPDATE public.email_otps SET is_used = TRUE "
+                    "WHERE id::text = %s AND email = %s AND purpose = 'PASSWORD_RESET'",
+                    (token_id, email),
+                )
+                cursor.execute(
+                    """
+                    UPDATE public.users
+                    SET password_hash = %s,
+                        updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id::text = %s
+                    """,
+                    (new_hash, token_user_id),
+                )
+                connection.commit()
+
+        return ResetPasswordResponse(message="Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.")
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Không thể đặt lại mật khẩu lúc này.",
         ) from error
 
 

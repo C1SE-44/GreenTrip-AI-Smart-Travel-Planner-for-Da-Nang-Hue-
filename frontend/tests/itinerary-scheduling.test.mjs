@@ -816,3 +816,65 @@ test('reconcileDaysReduction redistributes trailing stops into remaining days an
   assert.ok(reconciled.itinerary.days[1].stops.length >= 1);
   assert.equal(reconciled.itinerary.days[1].stops[0].start_time, null);
 });
+
+test('resolveSequentialVisitTimes re-sorts non-overlapping stops chronologically when shifted earlier', async () => {
+  const { createEmptyItinerary, resolveSequentialVisitTimes, stopFromPoi } = await loadItineraryService();
+  const a = makePoi('sort-a', 'canh-quan', 1, { city: 'Huế' });
+  const b = makePoi('sort-b', 'di-tich', 2, { city: 'Huế' });
+  const c = makePoi('sort-c', 'canh-quan', 3, { city: 'Huế' });
+  const plan = createEmptyItinerary({
+    id: 'sort-trip',
+    title: 'Huế',
+    destination: 'Huế',
+    daysCount: 1,
+    peopleCount: 2,
+  });
+  plan.days[0].stops = [
+    { ...stopFromPoi(a, 'manual'), start_time: '08:30', end_time: '11:30', sequence: 0 },
+    { ...stopFromPoi(b, 'manual'), start_time: '12:24', end_time: '14:54', sequence: 1 },
+    { ...stopFromPoi(c, 'manual'), start_time: '07:30', end_time: '08:30', sequence: 2 },
+  ];
+
+  const resolved = resolveSequentialVisitTimes(plan);
+  assert.equal(resolved.reorderedCount, 1);
+  assert.deepEqual(
+    resolved.plan.days[0].stops.map((s) => s.poi_id),
+    ['sort-c', 'sort-a', 'sort-b'],
+  );
+  assert.deepEqual(
+    resolved.plan.days[0].stops.map((s) => s.sequence),
+    [0, 1, 2],
+  );
+});
+
+test('optimizeDayRouteSinglePass finds global optimum in 1 pass and second pass is idempotent', async () => {
+  const { createEmptyItinerary, optimizeDayRouteSinglePass, stopFromPoi } = await loadItineraryService();
+  const north = makePoi('opt-n', 'canh-quan', 1, { city: 'Đà Nẵng', lat: 16.12, lng: 108.22 });
+  const south = makePoi('opt-s', 'di-tich', 2, { city: 'Đà Nẵng', lat: 16.00, lng: 108.22 });
+  const northNear = makePoi('opt-n2', 'canh-quan', 3, { city: 'Đà Nẵng', lat: 16.11, lng: 108.23 });
+  const southNear = makePoi('opt-s2', 'quan-an', 4, { city: 'Đà Nẵng', lat: 16.01, lng: 108.23 });
+  const poiById = new Map([north, south, northNear, southNear].map((p) => [p.id, p]));
+
+  const plan = createEmptyItinerary({
+    id: 'opt-trip',
+    title: 'Đà Nẵng',
+    destination: 'Đà Nẵng',
+    daysCount: 1,
+    peopleCount: 2,
+  });
+  // Zig-zag: south -> north -> southNear -> northNear
+  plan.days[0].stops = [
+    { ...stopFromPoi(south, 'manual'), start_time: '08:00', end_time: '09:00', sequence: 0 },
+    { ...stopFromPoi(north, 'manual'), start_time: '09:30', end_time: '10:30', sequence: 1 },
+    { ...stopFromPoi(southNear, 'manual'), start_time: '11:00', end_time: '12:00', sequence: 2 },
+    { ...stopFromPoi(northNear, 'manual'), start_time: '14:00', end_time: '15:00', sequence: 3 },
+  ];
+
+  const pass1 = optimizeDayRouteSinglePass(plan.days[0], poiById, 'motorcycle');
+  assert.equal(pass1.reordered, true);
+  assert.ok(pass1.savedKm >= 0.3);
+
+  const pass2 = optimizeDayRouteSinglePass(pass1.day, poiById, 'motorcycle');
+  assert.equal(pass2.reordered, false);
+  assert.equal(pass2.savedKm, 0);
+});

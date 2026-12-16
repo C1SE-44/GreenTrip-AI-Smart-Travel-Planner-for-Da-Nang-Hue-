@@ -400,4 +400,40 @@ async function fetchCurrentProfile(token: string): Promise<UserProfile> {
   return parseUserProfile(payload);
 }
 
+export async function forgotPassword(email: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new ApiError(
+      extractApiErrorMessage(errorData, 'Không thể gửi email đặt lại mật khẩu. Vui lòng thử lại.'),
+      response.status
+    );
+  }
+
+  return response.json();
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+  const response = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new ApiError(
+      extractApiErrorMessage(errorData, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'),
+      response.status
+    );
+  }
+
+  return response.json();
+}
+
 

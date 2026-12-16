@@ -18,6 +18,7 @@ import {
   checkEmail,
   verifyOtp,
   resendOtp,
+  forgotPassword,
   saveAuthSession,
   ApiError,
 } from '@/services/auth';
@@ -97,6 +98,23 @@ export default function LoginModal({
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleSuccess, setGoogleSuccess] = useState(false);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotMessage, setForgotMessage] = useState('');
+
+  const handleSendResetLink = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || forgotBusy) return;
+    setForgotBusy(true);
+    setError('');
+    try {
+      const res = await forgotPassword(cleanEmail);
+      setForgotMessage(res.message || `Đã gửi liên kết đặt lại mật khẩu tới ${cleanEmail}.`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Không thể gửi liên kết đặt lại mật khẩu.');
+    } finally {
+      setForgotBusy(false);
+    }
+  };
 
   const navigate = useNavigate();
   const finishAuthentication = (onSuccess?: () => void) => {
@@ -685,9 +703,24 @@ export default function LoginModal({
                   </div>
                 </div>
                 {showForgotHelp && (
-                  <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950 leading-relaxed text-left">
-                    Mẹo: Nếu bạn từng đăng nhập bằng Google với email <span className="font-semibold">{email}</span>, hãy quay lại bước trước và chọn <strong>Tiếp tục với Google</strong> để vào ngay không cần mật khẩu.
-                  </p>
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs text-emerald-950 leading-relaxed text-left space-y-2">
+                    {forgotMessage ? (
+                      <p className="font-medium text-emerald-900">{forgotMessage}</p>
+                    ) : (
+                      <>
+                        <p>Gửi liên kết đặt lại mật khẩu tới <span className="font-semibold">{email}</span> qua Gmail?</p>
+                        <button
+                          type="button"
+                          onClick={() => void handleSendResetLink()}
+                          disabled={forgotBusy}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-900 disabled:opacity-60 cursor-pointer"
+                        >
+                          {forgotBusy && <RefreshCw size={12} className="animate-spin" aria-hidden="true" />}
+                          <span>Gửi qua Gmail</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             )}

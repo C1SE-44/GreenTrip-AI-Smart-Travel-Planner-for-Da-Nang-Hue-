@@ -188,30 +188,23 @@ def build_otp_html(full_name: str, otp_code: str) -> str:
 </html>"""
 
 
-def send_otp_email(email: str, full_name: str, otp_code: str) -> bool:
-    """Send a 2FA OTP code via email or simulate if unconfigured."""
+def _send_smtp_email(
+    email: str,
+    subject: str,
+    plain_text: str,
+    html_text: str,
+    simulation_log: str,
+) -> bool:
     settings = get_settings()
-
     if not settings.smtp_configured:
-        logger.info(
-            "[EMAIL SIMULATION] 2FA OTP code for %s: %s",
-            email,
-            otp_code,
-        )
+        logger.info(simulation_log)
         return True
 
     try:
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = f"🔐 {otp_code} là mã xác thực GreenTrip AI của bạn"
+        msg["Subject"] = subject
         msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
         msg["To"] = email
-
-        plain_text = (
-            f"Xin chào {full_name},\n\n"
-            f"Mã xác thực OTP 2 bước của bạn là: {otp_code}\n\n"
-            f"Mã có hiệu lực trong vòng 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai.\n"
-        )
-        html_text = build_otp_html(full_name, otp_code)
 
         msg.attach(MIMEText(plain_text, "plain", "utf-8"))
         msg.attach(MIMEText(html_text, "html", "utf-8"))
@@ -223,9 +216,108 @@ def send_otp_email(email: str, full_name: str, otp_code: str) -> bool:
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD.replace(" ", ""))
             server.send_message(msg)
 
-        logger.info("2FA OTP email successfully sent to %s via SMTP", email)
+        logger.info("Email (%s) successfully sent to %s via SMTP", subject, email)
         return True
     except Exception as exc:
-        logger.error("Failed to send 2FA OTP email to %s: %s", email, exc)
+        logger.error("Failed to send email (%s) to %s: %s", subject, email, exc)
         return False
+
+
+def send_otp_email(email: str, full_name: str, otp_code: str) -> bool:
+    """Send a 2FA OTP code via email or simulate if unconfigured."""
+    plain_text = (
+        f"Xin chào {full_name},\n\n"
+        f"Mã xác thực OTP 2 bước của bạn là: {otp_code}\n\n"
+        f"Mã có hiệu lực trong vòng 5 phút. Vui lòng không chia sẻ mã này cho bất kỳ ai.\n"
+    )
+    html_text = build_otp_html(full_name, otp_code)
+    return _send_smtp_email(
+        email=email,
+        subject=f"🔐 {otp_code} là mã xác thực GreenTrip AI của bạn",
+        plain_text=plain_text,
+        html_text=html_text,
+        simulation_log=f"[EMAIL SIMULATION] 2FA OTP code for {email}: {otp_code}",
+    )
+
+
+def build_password_reset_html(full_name: str, reset_link: str) -> str:
+    return f"""<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đặt lại mật khẩu GreenTrip AI</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f6f8f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #2d3748;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f6f8f6; padding: 40px 15px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 580px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05); border: 1px solid #e2e8f0;">
+          <tr>
+            <td style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 32px 30px; text-align: center;">
+              <h1 style="margin: 0; color: #ffffff; font-size: 26px; font-weight: 700; letter-spacing: -0.5px;">🌿 GreenTrip AI</h1>
+              <p style="margin: 6px 0 0 0; color: #ecfdf5; font-size: 14px;">Đặt lại mật khẩu tài khoản</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 36px 32px;">
+              <h2 style="margin: 0 0 16px 0; color: #1e293b; font-size: 20px; font-weight: 600;">Xin chào {full_name},</h2>
+              <p style="margin: 0 0 20px 0; font-size: 15px; line-height: 1.6; color: #475569;">
+                Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản <strong>GreenTrip AI</strong> của bạn. Nhấn vào nút bên dưới để tạo mật khẩu mới:
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom: 28px;">
+                <tr>
+                  <td align="center">
+                    <a href="{reset_link}" target="_blank" style="display: inline-block; background-color: #059669; color: #ffffff; text-decoration: none; padding: 14px 36px; border-radius: 10px; font-weight: 600; font-size: 15px; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);">
+                      Đặt lại mật khẩu
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <div style="background-color: #f8fafc; border-left: 4px solid #f59e0b; padding: 14px 16px; border-radius: 6px; margin-bottom: 24px;">
+                <p style="margin: 0; font-size: 13px; color: #64748b; line-height: 1.5;">
+                  ⏱️ <strong>Lưu ý:</strong> Liên kết này chỉ có hiệu lực trong vòng <strong>30 phút</strong> và chỉ dùng được một lần. Nếu bạn không yêu cầu đổi mật khẩu, hãy bỏ qua email này.
+                </p>
+              </div>
+              <p style="margin: 0 0 8px 0; font-size: 13px; color: #94a3b8;">
+                Nếu không thể nhấn nút trên, hãy copy và dán liên kết sau vào trình duyệt:
+              </p>
+              <p style="margin: 0; font-size: 12px; color: #0284c7; word-break: break-all;">
+                <a href="{reset_link}" style="color: #0284c7;">{reset_link}</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f1f5f9; padding: 20px 30px; text-align: center; border-top: 1px solid #e2e8f0;">
+              <p style="margin: 0; font-size: 12px; color: #64748b;">
+                GreenTrip AI — Đồng hành vì những chuyến đi xanh và bền vững.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
+
+def send_password_reset_email(email: str, full_name: str, token: str) -> bool:
+    """Send a password reset link via Gmail SMTP or simulate if unconfigured."""
+    settings = get_settings()
+    reset_link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={token}"
+    plain_text = (
+        f"Xin chào {full_name},\n\n"
+        f"Nhấn vào liên kết sau để đặt lại mật khẩu GreenTrip AI của bạn (hiệu lực 30 phút):\n"
+        f"{reset_link}\n\n"
+        f"Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.\n"
+    )
+    html_text = build_password_reset_html(full_name, reset_link)
+    return _send_smtp_email(
+        email=email,
+        subject="🔑 Đặt lại mật khẩu GreenTrip AI của bạn",
+        plain_text=plain_text,
+        html_text=html_text,
+        simulation_log=f"[EMAIL SIMULATION] Password reset link for {email}: {reset_link}",
+    )
 

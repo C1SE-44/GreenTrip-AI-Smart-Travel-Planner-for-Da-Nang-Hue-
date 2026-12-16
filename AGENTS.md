@@ -189,3 +189,13 @@ Mọi thay đổi giao diện trong `frontend/` phải tuân thủ [docs/UI_UX_M
 8. **Tinted Shadow & WCAG 2.2 AA Contrast Check**: Dùng bóng đổ ấm cùng tông; chữ thông tin trên nền sáng phải đạt tương phản ≥ 4.5:1 (tối thiểu `text-neutral-600`, không dùng `text-neutral-400` cho nội dung đọc).
 9. **Keyboard & Touch Accessibility Check**: Vùng chạm nút bấm đạt tối thiểu `40px–44px`; hỗ trợ điều hướng phím `Tab` (`focus-visible:ring-2`) và đầy đủ `aria-pressed`, `aria-expanded`, `aria-describedby`.
 10. **Animation Performance Check**: Chỉ dùng `transform` và `opacity` cho hiệu ứng chuyển động; không gây lỗi hoặc cảnh báo trên Chrome DevTools Console.
+
+---
+
+## 6. UI Microcopy & Minimalism Rules (Bắt buộc)
+
+- **Ưu tiên tối giản chữ (minimal copy):** Để icon, trạng thái nút (`disabled`/`active`) và bố cục tự nói lên chức năng.
+- **KHÔNG tự ý thêm subtitle, helper text hay câu hướng dẫn thao tác hiển nhiên** (như `"Kéo thả để..."`, `"Nhấn vào đây để..."`, `"Bạn có thể chỉnh sửa bên dưới..."`) dưới tiêu đề modal/card/section trừ khi được yêu cầu.
+- **Nhãn nút bấm súc tích (2–3 từ):** Rõ hành động (VD: `"Hủy"`, `"Lưu thay đổi"`, `"Áp dụng"`, `"Làm mới"`).
+- **Trạng thái trung tính / chưa thay đổi không cần câu giải thích thừa:** Chỉ hiện thông báo khi có thay đổi thực tế, lỗi/validation, hoặc xác nhận hành động nguy hiểm (như xóa dữ liệu). Khi chỉ số trước–sau không đổi (VD: `17.6 → 17.6 km`), chỉ hiện 1 giá trị (`17.6 km`).
+- **Chú thích bổ sung:** Nếu bắt buộc cần giải thích, dùng tooltip (`title`) gọn nhẹ hoặc tối đa 5–6 chữ.

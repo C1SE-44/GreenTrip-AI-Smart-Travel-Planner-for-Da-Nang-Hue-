@@ -179,10 +179,30 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
                 )}
               </div>
               <div className="planner-map-view" role="group" aria-label="Cách xem bản đồ">
-                <button type="button" aria-pressed={!showPoiMap} aria-label="Lộ trình" disabled={isOverviewAllDays}
-                  onClick={() => setPanelViewMode('route')} title={isOverviewAllDays ? 'Chọn một ngày để xem lộ trình; toàn chuyến hiện các điểm có tọa độ' : 'Xem lộ trình ngày đang chọn'}>
-                  <Navigation size={12} aria-hidden="true" /><span>Lộ trình</span>
-                </button>
+                {(() => {
+                  const firstRouteDay = days.find((d) => d.stops.some((s) => s.stop_type !== 'rest')) ?? days[0];
+                  return (
+                    <button
+                      type="button"
+                      aria-pressed={!showPoiMap}
+                      aria-label="Lộ trình"
+                      disabled={!firstRouteDay}
+                      onClick={() => {
+                        if (isOverviewAllDays && firstRouteDay) {
+                          onChangeMapDayFilter(firstRouteDay.day_number);
+                        }
+                        setPanelViewMode('route');
+                      }}
+                      title={
+                        isOverviewAllDays && firstRouteDay
+                          ? `Xem lộ trình mô phỏng Ngày ${firstRouteDay.day_number}`
+                          : 'Xem lộ trình ngày đang chọn'
+                      }
+                    >
+                      <Navigation size={12} aria-hidden="true" /><span>Lộ trình</span>
+                    </button>
+                  );
+                })()}
                 <button type="button" aria-pressed={showPoiMap} onClick={() => setPanelViewMode('pois')}
                   title={`Xem ${validPois.length} điểm có tọa độ trên bản đồ`}><MapPin size={12} aria-hidden="true" /><span>Điểm</span></button>
               </div>
@@ -197,7 +217,11 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
             </div>
           )}
           {mapPurpose === 'itinerary' && showPoiMap && (
-            <div className="planner-map-overview-summary" role="status">{isOverviewAllDays ? `${days.length} ngày` : `Ngày ${mapDayFilter}`} · {validPois.length} điểm có tọa độ</div>
+            <div className="planner-map-overview-summary" role="status">
+              {isOverviewAllDays
+                ? `${days.length} ngày · ${validPois.length} điểm · Bấm "Lộ trình" xem từng ngày`
+                : `Ngày ${mapDayFilter} · ${validPois.length} điểm`}
+            </div>
           )}
 
           {showPoiMap ? (

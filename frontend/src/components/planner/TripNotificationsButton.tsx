@@ -166,11 +166,7 @@ export default function TripNotificationsButton({
               return (
                 <div
                   key={forecast.cityKey}
-                  className={`rounded-2xl p-3.5 ring-1 ${
-                    forecast.shouldPreferIndoor
-                      ? 'bg-amber-50/65 ring-amber-200/80'
-                      : 'bg-[#F5F5F7]/85 ring-black/[0.05]'
-                  }`}
+                  className="rounded-2xl bg-[#F5F5F7]/75 p-3.5 ring-1 ring-black/[0.05]"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">

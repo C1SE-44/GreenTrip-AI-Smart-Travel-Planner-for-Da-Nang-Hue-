@@ -181,6 +181,64 @@ export async function updateSegmentTransport(
  * Compute day route geometry & per-leg transport recommendations for live itinerary stops.
  * Backend endpoint: POST /itineraries/compute
  */
+async function fetchOsrmFallbackRoute(
+  stops: RouteStop[],
+  priorityProfile: TransportPriorityProfile,
+  itineraryId?: string,
+  dayNumber?: number,
+  signal?: AbortSignal
+): Promise<DayRouteResponse | null> {
+  if (stops.length < 2 || signal?.aborted || typeof fetch !== 'function') return null;
+
+  const coordStr = stops
+    .map((s) => `${Number(s.longitude).toFixed(6)},${Number(s.latitude).toFixed(6)}`)
+    .join(';');
+  const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(() => timeoutController.abort(), 5000);
+  const onParentAbort = () => timeoutController.abort();
+  signal?.addEventListener('abort', onParentAbort, { once: true });
+
+  try {
+    const res = await fetch(url, { signal: timeoutController.signal });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as {
+      code?: string;
+      routes?: Array<{
+        distance?: number;
+        duration?: number;
+        geometry?: { coordinates?: [number, number][] };
+      }>;
+    };
+    const primary = payload?.code === 'Ok' ? payload.routes?.[0] : undefined;
+    const coordinates = primary?.geometry?.coordinates;
+    if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
+
+    return {
+      itinerary_id: itineraryId || 'dynamic',
+      day_number: dayNumber || 1,
+      total_stops: stops.length,
+      stops,
+      route: {
+        type: 'LineString',
+        coordinates,
+      },
+      distance_meters: Math.round(Number(primary?.distance) || 0),
+      duration_seconds: Math.round(Number(primary?.duration) || 0),
+      is_fallback: false,
+      routing_provider: 'osrm_public',
+      segments: [],
+      priority_profile: priorityProfile,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
 export async function computeDynamicRoute(
   stops: RouteStop[],
   priorityProfile: TransportPriorityProfile = 'balanced',
@@ -188,17 +246,33 @@ export async function computeDynamicRoute(
   dayNumber?: number,
   signal?: AbortSignal
 ): Promise<DayRouteResponse> {
-  return fetchJson<DayRouteResponse>('/itineraries/compute', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal,
-    body: JSON.stringify({
-      stops,
-      priority_profile: priorityProfile,
-      ...(itineraryId ? { itinerary_id: itineraryId } : {}),
-      ...(dayNumber ? { day_number: dayNumber } : {}),
-    }),
-  });
+  try {
+    const result = await fetchJson<DayRouteResponse>('/itineraries/compute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        stops,
+        priority_profile: priorityProfile,
+        ...(itineraryId ? { itinerary_id: itineraryId } : {}),
+        ...(dayNumber ? { day_number: dayNumber } : {}),
+      }),
+    });
+    const isStraightFallback =
+      Boolean(result?.is_fallback) &&
+      (result?.route?.coordinates?.length ?? 0) <= stops.length &&
+      stops.length >= 2;
+    if (!isStraightFallback) {
+      return result;
+    }
+    const osrm = await fetchOsrmFallbackRoute(stops, priorityProfile, itineraryId, dayNumber, signal);
+    return osrm || result;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const osrm = await fetchOsrmFallbackRoute(stops, priorityProfile, itineraryId, dayNumber, signal);
+    if (osrm) return osrm;
+    throw err;
+  }
 }
 
 

@@ -181,6 +181,64 @@ export async function updateSegmentTransport(
  * Compute day route geometry & per-leg transport recommendations for live itinerary stops.
  * Backend endpoint: POST /itineraries/compute
  */
+async function fetchOsrmFallbackRoute(
+  stops: RouteStop[],
+  priorityProfile: TransportPriorityProfile,
+  itineraryId?: string,
+  dayNumber?: number,
+  signal?: AbortSignal
+): Promise<DayRouteResponse | null> {
+  if (stops.length < 2 || signal?.aborted || typeof fetch !== 'function') return null;
+
+  const coordStr = stops
+    .map((s) => `${Number(s.longitude).toFixed(6)},${Number(s.latitude).toFixed(6)}`)
+    .join(';');
+  const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
+
+  const timeoutController = new AbortController();
+  const timeoutId = setTimeout(() => timeoutController.abort(), 5000);
+  const onParentAbort = () => timeoutController.abort();
+  signal?.addEventListener('abort', onParentAbort, { once: true });
+
+  try {
+    const res = await fetch(url, { signal: timeoutController.signal });
+    if (!res.ok) return null;
+    const payload = (await res.json()) as {
+      code?: string;
+      routes?: Array<{
+        distance?: number;
+        duration?: number;
+        geometry?: { coordinates?: [number, number][] };
+      }>;
+    };
+    const primary = payload?.code === 'Ok' ? payload.routes?.[0] : undefined;
+    const coordinates = primary?.geometry?.coordinates;
+    if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
+
+    return {
+      itinerary_id: itineraryId || 'dynamic',
+      day_number: dayNumber || 1,
+      total_stops: stops.length,
+      stops,
+      route: {
+        type: 'LineString',
+        coordinates,
+      },
+      distance_meters: Math.round(Number(primary?.distance) || 0),
+      duration_seconds: Math.round(Number(primary?.duration) || 0),
+      is_fallback: false,
+      routing_provider: 'osrm_public',
+      segments: [],
+      priority_profile: priorityProfile,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onParentAbort);
+  }
+}
+
 export async function computeDynamicRoute(
   stops: RouteStop[],
   priorityProfile: TransportPriorityProfile = 'balanced',
@@ -188,17 +246,33 @@ export async function computeDynamicRoute(
   dayNumber?: number,
   signal?: AbortSignal
 ): Promise<DayRouteResponse> {
-  return fetchJson<DayRouteResponse>('/itineraries/compute', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal,
-    body: JSON.stringify({
-      stops,
-      priority_profile: priorityProfile,
-      ...(itineraryId ? { itinerary_id: itineraryId } : {}),
-      ...(dayNumber ? { day_number: dayNumber } : {}),
-    }),
-  });
+  try {
+    const result = await fetchJson<DayRouteResponse>('/itineraries/compute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        stops,
+        priority_profile: priorityProfile,
+        ...(itineraryId ? { itinerary_id: itineraryId } : {}),
+        ...(dayNumber ? { day_number: dayNumber } : {}),
+      }),
+    });
+    const isStraightFallback =
+      Boolean(result?.is_fallback) &&
+      (result?.route?.coordinates?.length ?? 0) <= stops.length &&
+      stops.length >= 2;
+    if (!isStraightFallback) {
+      return result;
+    }
+    const osrm = await fetchOsrmFallbackRoute(stops, priorityProfile, itineraryId, dayNumber, signal);
+    return osrm || result;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    const osrm = await fetchOsrmFallbackRoute(stops, priorityProfile, itineraryId, dayNumber, signal);
+    if (osrm) return osrm;
+    throw err;
+  }
 }
 
 
@@ -1808,9 +1882,10 @@ export interface SequentialOpeningConflict {
 export function resolveSequentialVisitTimes(
   plan: TripItinerary,
   poiById?: Map<string, Poi>,
-): { plan: TripItinerary; adjustedCount: number; overflowUnscheduledCount: number; openingConflicts: SequentialOpeningConflict[] } {
+): { plan: TripItinerary; adjustedCount: number; overflowUnscheduledCount: number; reorderedCount: number; openingConflicts: SequentialOpeningConflict[] } {
   let adjustedCount = 0;
   let overflowUnscheduledCount = 0;
+  let reorderedCount = 0;
   const openingConflicts: SequentialOpeningConflict[] = [];
   const MAX_DAY_MIN = 23 * 60 + 59;
 
@@ -1827,6 +1902,9 @@ export function resolveSequentialVisitTimes(
       return day;
     }
 
+    const isOutOfOrder = timedIndices.some(
+      (entry, idx) => idx > 0 && entry.index < timedIndices[idx - 1].index,
+    );
     const updatedStops = day.stops.map((stop) => ({ ...stop }));
     const restWindows = timedIndices
       .filter(({ stop }) => stop.stop_type === 'rest')
@@ -1911,8 +1989,12 @@ export function resolveSequentialVisitTimes(
       }
     }
 
-    if (!dayChanged) {
+    if (!dayChanged && !isOutOfOrder) {
       return day;
+    }
+
+    if (isOutOfOrder) {
+      reorderedCount += 1;
     }
 
     const untimed = updatedStops.filter((stop) => !(stop.start_time && stop.end_time));
@@ -1928,9 +2010,10 @@ export function resolveSequentialVisitTimes(
   });
 
   return {
-    plan: adjustedCount > 0 ? { ...plan, days } : plan,
+    plan: adjustedCount > 0 || reorderedCount > 0 ? { ...plan, days } : plan,
     adjustedCount,
     overflowUnscheduledCount,
+    reorderedCount,
     openingConflicts,
   };
 }
@@ -2467,6 +2550,103 @@ export function optimizeItineraryRouteOrder(
     totalAfterKm: Math.round(totalAfterKm * 100) / 100,
     totalSavedKm: Math.round(totalSavedKm * 100) / 100,
     reorderedDaysCount,
+  };
+}
+
+/**
+ * Single-pass global route optimizer: evaluates all start anchors (preserveStartAnchor=false)
+ * and picks the route direction (forward vs reverse) with fewer opening-hour conflicts,
+ * assigning realistic travel-time gaps so a second pass is always a no-op.
+ */
+export function optimizeDayRouteSinglePass(
+  day: ItineraryDay,
+  poiById?: Map<string, Poi>,
+  transportMode: RouteTransportMode = 'motorcycle'
+): DayRouteOptimizationResult {
+  const places = day.stops.filter((stop) => stop.stop_type !== 'rest');
+  const rests = day.stops.filter((stop) => stop.stop_type === 'rest');
+  const beforeKm = calculateStopsPathKm(places, poiById, true);
+
+  if (places.length < 3) {
+    return { day, beforeKm, afterKm: beforeKm, savedKm: 0, reordered: false };
+  }
+
+  const forwardOrder = orderSegmentNearestAnd2Opt(places, poiById, false);
+  const afterKm = calculateStopsPathKm(forwardOrder, poiById, true);
+  const savedKm = Math.max(0, Math.round((beforeKm - afterKm) * 100) / 100);
+
+  if (savedKm < 0.3) {
+    return { day, beforeKm, afterKm: beforeKm, savedKm: 0, reordered: false };
+  }
+
+  const timedStarts = places
+    .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  const baseStart = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
+  const speed = { driving: 30, motorcycle: 25, transit: 18, walking: 4.5 }[transportMode];
+  const restWindows = rests
+    .filter((r) => r.start_time && r.end_time)
+    .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
+    .sort((a, b) => a.start - b.start);
+  const MAX_DAY_MIN = 23 * 60 + 59;
+
+  const assignTimes = (ordered: ItineraryStop[]) => {
+    let cursor = baseStart;
+    let conflicts = 0;
+    const timed = ordered.map((stop, idx) => {
+      if (idx > 0) {
+        const legKm = calculateStopsPathKm([ordered[idx - 1], stop], poiById, true);
+        cursor += Math.max(10, Math.ceil((legKm / speed) * 60)) + (transportMode === 'transit' ? 10 : 0);
+      }
+      const dur = Math.max(
+        15,
+        stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60,
+      );
+      for (const rw of restWindows) {
+        if (cursor < rw.end && cursor + dur > rw.start) {
+          cursor = rw.end + 10;
+        }
+      }
+      if (cursor >= MAX_DAY_MIN - 15) {
+        return { ...stop, duration_minutes: dur, start_time: null, end_time: null };
+      }
+      const start = Math.min(cursor, MAX_DAY_MIN - 15);
+      const end = Math.min(MAX_DAY_MIN, Math.max(start + 15, start + dur));
+      cursor = end;
+      const candidate: ItineraryStop = {
+        ...stop,
+        duration_minutes: Math.max(15, end - start),
+        start_time: timeFromMinutes(start),
+        end_time: timeFromMinutes(end),
+      };
+      const status = checkStopOpeningHours(
+        candidate,
+        candidate.poi_id ? poiById?.get(candidate.poi_id) : undefined,
+        day.date,
+      ).status;
+      if (status === 'closed' || status === 'outside_hours') {
+        conflicts += 1;
+      }
+      return candidate;
+    });
+    return { timed, conflicts };
+  };
+
+  const forwardRes = assignTimes(forwardOrder);
+  const reverseOrder = [...forwardOrder].reverse();
+  const reverseRes = assignTimes(reverseOrder);
+  const chosenTimed = reverseRes.conflicts < forwardRes.conflicts ? reverseRes.timed : forwardRes.timed;
+
+  const merged = [...chosenTimed];
+  rests.forEach((rest) => insertRestInOrder(merged, rest));
+  const sequenced = merged.map((stop, idx) => ({ ...stop, sequence: idx }));
+
+  return {
+    day: { ...day, stops: sequenced },
+    beforeKm,
+    afterKm,
+    savedKm,
+    reordered: true,
   };
 }
 

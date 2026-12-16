@@ -2042,7 +2042,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
             <AppSectionHeader
               as="h1"
               title="Lịch trình của bạn"
-              subtitle="Quản lý và tùy chỉnh chuyến đi Đà Nẵng – Huế."
               className="mb-6 items-end"
               actions={
                 /* Chỉ hiển thị cặp nút hành động ở header khi đã có chuyến đi (tránh lặp 2 lần với Empty State giữa trang) */
@@ -2223,9 +2222,6 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                     <div className="gt-workspace-empty px-6 py-12 text-center space-y-3">
                       <p className="text-base font-bold text-neutral-950">
                         Chưa có chuyến đi nào tại {tripsDestinationFilter}
-                      </p>
-                      <p className="text-xs text-neutral-600">
-                        Bạn có thể đổi bộ lọc sang Tất cả hoặc tạo ngay một chuyến đi mới đến {tripsDestinationFilter}.
                       </p>
                       <div className="flex flex-wrap justify-center gap-2.5 pt-1">
                         <AppPillButton

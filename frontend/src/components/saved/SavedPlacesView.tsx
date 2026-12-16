@@ -1011,7 +1011,7 @@ export default function SavedPlacesView({
                 </div>
                 <h2 className="text-base font-bold text-neutral-950">Chưa có địa điểm nào được lưu</h2>
                 <p className="mt-1 max-w-md text-sm leading-relaxed text-neutral-600">
-                  Khi khám phá Đà Nẵng và Huế, nhấn vào biểu tượng trái tim để lưu nhanh vào bộ sưu tập yêu thích.
+                  Thả tim địa điểm ở Khám phá để lưu tại đây.
                 </p>
                 <a
                   href="/explore"

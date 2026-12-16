@@ -96,7 +96,7 @@ export default function VerifyEmailPage() {
               </div>
             )}
             <p className="text-xs text-neutral-600 mb-6 leading-relaxed">
-              Bạn có thể đăng nhập ngay bây giờ để bắt đầu lên kế hoạch cho chuyến đi của mình.
+              Tài khoản đã sẵn sàng. Đăng nhập để bắt đầu.
             </p>
 
             <AppPillButton

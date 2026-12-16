@@ -1240,7 +1240,10 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
           {/* Trên màn hình hẹp (< xl), tách số liệu km · phút · CO₂ xuống góc dưới trái để tuyệt đối không đè nút Lộ trình | Điểm */}
           {!focusedLegVisual && hideDayTabs && routeData && hasRouteMetrics && routeData.stops.length > 0 && (
             <div className="xl:hidden pointer-events-none absolute left-3 bottom-10 z-[1000]">
-              <div className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.12)] border border-black/[0.06] text-[11.5px] whitespace-nowrap">
+              <div
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-3 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.12)] border border-black/[0.06] text-[11.5px] whitespace-nowrap"
+                title={routeData?.routing_provider === 'client_estimate' ? 'Ước tính theo tọa độ khi chưa kết nối tuyến đường bộ' : undefined}
+              >
                 <span className="font-semibold text-[#1D1D1F] tabular-nums">
                   {formatDistance(routeData.distance_meters)}
                 </span>
@@ -1262,7 +1265,6 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
               <button type="button" className="ml-2 min-h-10 font-semibold underline" onClick={() => void loadDayRoute(activeDay, undefined, true)}>Thử lại</button>
             </div>
           )}
-          {routeData?.routing_provider === 'client_estimate' && !loading && <div role="status" className="absolute left-3 bottom-20 z-[1001] max-w-[calc(100%-76px)] rounded-xl bg-white/95 px-3 py-2 text-xs text-neutral-700 shadow-sm">Ước tính từ tọa độ × 1,25; đường thẳng tham khảo, chưa định tuyến.<button type="button" className="ml-2 min-h-8 underline" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></div>}
 
           {focusedLegVisual && (
             <div className="pointer-events-none absolute left-3 bottom-3 z-[1001] max-w-[calc(100%-64px)]">

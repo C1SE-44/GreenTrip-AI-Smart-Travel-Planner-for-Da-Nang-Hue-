@@ -1,27 +1,21 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Route as RouteIcon, Sparkles, Trash2, Utensils } from 'lucide-react';
+import { BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Route as RouteIcon, Sparkles, Trash2, Utensils } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {
   calculateStopsPathKm,
   checkStopOpeningHours,
   computeTripBudgetSummary,
-  durationBetween,
   estimateCarbonFootprint,
   formatCarbonAmount,
-  insertRestInOrder,
-  minutesFromTime,
-  orderSegmentNearestAnd2Opt,
+  optimizeDayRouteSinglePass,
   stopFromPoi,
-  suggestNearbyAlternativesForStop,
-  timeFromMinutes,
   type ItineraryDay,
   type ItineraryStop,
   type RouteTransportMode,
 } from '@/services/itineraryService';
 import type { Poi } from '@/data/pois';
 import {
-  editPreviewStop,
   findPreviewStop,
   insertOrMovePreviewStop,
   removePreviewStop,
@@ -47,7 +41,7 @@ export default function OptimizationPreviewModal({
   onClose,
   onApply,
   onChangePacing,
-  preferLocalAuthentic = false,
+  preferLocalAuthentic: _preferLocalAuthentic = false,
   transportMode = 'driving',
 }: {
   preview: OptimizationPreview;
@@ -65,20 +59,12 @@ export default function OptimizationPreviewModal({
   const [draftAfter, setDraftAfter] = useState(preview.after);
   const [dragItem, setDragItem] = useState<{ column: 'current' | 'proposal' | 'overflow'; dayNumber: number; index: number; stop: ItineraryStop } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ column: 'current' | 'proposal'; dayNumber: number; index: number } | null>(null);
-  const [editor, setEditor] = useState<{ day: number; stopId: string; action: 'time' | 'place' } | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [search, setSearch] = useState('');
-  const [editError, setEditError] = useState('');
   const [routeOptimizeNote, setRouteOptimizeNote] = useState('');
   useEffect(() => {
     setDraftCurrent(preview.before);
     setHasCustomCurrent(false);
     setDraftAfter(preview.after);
-    setEditor(null);
-    setEditError('');
     setRouteOptimizeNote('');
     setDragItem(null);
     setDropTarget(null);
@@ -116,184 +102,101 @@ export default function OptimizationPreviewModal({
     check: checkStopOpeningHours(stop, stop.poi_id ? pois.get(stop.poi_id) : undefined, day.date),
   }))).filter(({ check }) => check.warningMessage);
   const money = (value: number) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
-  const cardTheme = (category: string | null, stopType?: string | null, title?: string | null) => {
+  const STOP_COLOR_PALETTE = [
+    { box: 'bg-emerald-50/90 hover:bg-emerald-100/80 border-emerald-200/85', accent: 'text-emerald-800' },
+    { box: 'bg-sky-50/90 hover:bg-sky-100/80 border-sky-200/85', accent: 'text-sky-800' },
+    { box: 'bg-amber-50/90 hover:bg-amber-100/80 border-amber-200/85', accent: 'text-amber-800' },
+    { box: 'bg-violet-50/90 hover:bg-violet-100/80 border-violet-200/85', accent: 'text-violet-800' },
+    { box: 'bg-rose-50/90 hover:bg-rose-100/80 border-rose-200/85', accent: 'text-rose-800' },
+    { box: 'bg-indigo-50/90 hover:bg-indigo-100/80 border-indigo-200/85', accent: 'text-indigo-800' },
+  ] as const;
+
+  const cardTheme = (category: string | null, stopType?: string | null, title?: string | null, colorKey?: string | null) => {
     const cat = (category || '').toLowerCase();
     const name = (title || '').toLowerCase();
-    if (stopType === 'rest') {
-      return {
-        box: 'bg-rose-50/85 hover:bg-rose-100/75 border-rose-200/75',
-        accent: 'text-rose-700',
-        Icon: Coffee,
-      };
+    const Icon = stopType === 'rest'
+      ? Coffee
+      : cat.includes('luu-tru') || cat.includes('lưu trú') || cat.includes('nghỉ dưỡng') || cat.includes('homestay') || cat.includes('resort') || cat.includes('hotel')
+        ? BedDouble
+        : cat.includes('quan-an') || cat.includes('ẩm thực') || cat.includes('ăn') || cat.includes('cafe') || name.includes('pizza') || name.includes('hải sản') || name.includes('mỳ') || name.includes('chè')
+          ? Utensils
+          : cat.includes('chua') || cat.includes('chùa') || cat.includes('tam-linh') || name.includes('chùa') || name.includes('nhà thờ') || name.includes('đền')
+            ? Sparkles
+            : cat.includes('canh-quan') || cat.includes('thien-nhien') || cat.includes('xanh') || name.includes('rạn') || name.includes('biển') || name.includes('bãi') || name.includes('đèo')
+              ? Leaf
+              : cat.includes('di-tich') || cat.includes('bao-tang') || cat.includes('văn hóa') || name.includes('bảo tàng') || name.includes('di chỉ')
+                ? Landmark
+                : Compass;
+    const seed = (colorKey || name || cat || '0').trim();
+    let hash = 0;
+    for (let i = 0; i < seed.length; i += 1) {
+      hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
     }
-    if (cat.includes('luu-tru') || cat.includes('lưu trú') || cat.includes('nghỉ dưỡng') || cat.includes('homestay') || cat.includes('resort') || cat.includes('hotel')) {
-      return {
-        box: 'bg-indigo-50/90 hover:bg-indigo-100/80 border-indigo-200/80',
-        accent: 'text-indigo-800',
-        Icon: BedDouble,
-      };
-    }
-    if (cat.includes('quan-an') || cat.includes('ẩm thực') || cat.includes('ăn') || cat.includes('cafe') || name.includes('pizza') || name.includes('hải sản') || name.includes('mỳ') || name.includes('chè')) {
-      return {
-        box: 'bg-amber-50/90 hover:bg-amber-100/80 border-amber-200/80',
-        accent: 'text-amber-800',
-        Icon: Utensils,
-      };
-    }
-    if (cat.includes('chua') || cat.includes('chùa') || cat.includes('tam-linh') || name.includes('chùa') || name.includes('nhà thờ') || name.includes('đền')) {
-      return {
-        box: 'bg-violet-50/90 hover:bg-violet-100/80 border-violet-200/80',
-        accent: 'text-violet-800',
-        Icon: Sparkles,
-      };
-    }
-    if (cat.includes('canh-quan') || cat.includes('thien-nhien') || cat.includes('xanh') || name.includes('rạn') || name.includes('biển') || name.includes('bãi') || name.includes('đèo')) {
-      return {
-        box: 'bg-emerald-50/90 hover:bg-emerald-100/80 border-emerald-200/80',
-        accent: 'text-emerald-800',
-        Icon: Leaf,
-      };
-    }
-    if (cat.includes('di-tich') || cat.includes('bao-tang') || cat.includes('văn hóa') || name.includes('bảo tàng') || name.includes('di chỉ')) {
-      return {
-        box: 'bg-sky-50/90 hover:bg-sky-100/80 border-sky-200/80',
-        accent: 'text-sky-800',
-        Icon: Landmark,
-      };
-    }
-    return {
-      box: 'bg-slate-50/90 hover:bg-slate-100/80 border-slate-200/80',
-      accent: 'text-slate-700',
-      Icon: Compass,
-    };
-  };
-  const activate = (stop: ItineraryStop, action: 'time' | 'place') => {
-    const target = findPreviewStop(draftAfter, stop);
-    if (!target || stale) return;
-    setSelectedId(stop.stop_id);
-    setEditor({ day: target.day.day_number, stopId: target.stop.stop_id, action });
-    setStart(target.stop.start_time || '08:00'); setEnd(target.stop.end_time || '09:00');
-    setSearch(''); setEditError('');
-  };
-  const update = (change: { start: string; end: string } | { poi: Poi }) => {
-    if (!editor || stale) return;
-    try {
-      setDraftAfter(editPreviewStop(draftAfter, editor.day, editor.stopId, change));
-      setEditor(null); setEditError('');
-    } catch (cause) { setEditError(cause instanceof Error ? cause.message : 'Chưa sửa được điểm này.'); }
-  };
-  const inlineEditor = (source: ItineraryStop) => {
-    const target = findPreviewStop(draftAfter, source);
-    if (!editor || !target || editor.day !== target.day.day_number || editor.stopId !== target.stop.stop_id) return null;
-    const usedIds = new Set(afterStops.map(stop => stop.poi_id).filter((id): id is string => Boolean(id)));
-    const catalogue = Array.from(pois.values());
-    const candidates = search.trim()
-      ? catalogue.filter(poi => poi.city === target.stop.city && poi.category !== 'luu-tru' && !usedIds.has(poi.id)
-        && poi.name.toLocaleLowerCase('vi-VN').includes(search.trim().toLocaleLowerCase('vi-VN'))).slice(0, 6)
-      : suggestNearbyAlternativesForStop(target.stop, target.day, catalogue, usedIds, 5, { preferLocalAuthentic }).map(item => item.poi);
-    return <div className="mt-3 border-t border-emerald-200/70 pt-3" aria-label={`Chỉnh đề xuất cho ${source.title}`}>
-      {editor.action === 'time' ? <>
-        <p className="mb-2 text-xs font-medium text-neutral-600">Giờ trong đề xuất</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <input autoFocus type="time" aria-label="Giờ bắt đầu đề xuất" value={start} onChange={event => setStart(event.target.value)} className="min-w-0 rounded-lg border border-neutral-300 bg-white p-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" />
-          <span aria-hidden="true">–</span>
-          <input type="time" aria-label="Giờ kết thúc đề xuất" value={end} onChange={event => setEnd(event.target.value)} className="min-w-0 rounded-lg border border-neutral-300 bg-white p-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" />
-          <AppPillButton size="sm" disabled={stale} onClick={() => update({ start, end })}>Lưu giờ vào đề xuất</AppPillButton>
-        </div>
-      </> : <>
-        <input autoFocus type="search" aria-label={`Tìm điểm thay thế ${source.title}`} placeholder="Tìm địa điểm cùng thành phố…" value={search} onChange={event => setSearch(event.target.value)} className="mb-2 w-full rounded-lg border border-neutral-300 bg-white p-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" />
-        <ul className="space-y-1">{candidates.map(poi => <li key={poi.id} className="flex items-center justify-between gap-2 rounded-lg bg-white p-2 text-xs">
-          <span className="min-w-0">{poi.name}</span><AppPillButton size="sm" disabled={stale} onClick={() => update({ poi })} aria-label={`Đổi sang ${poi.name}`}>Đổi</AppPillButton>
-        </li>)}</ul>
-        {!candidates.length && <p className="text-xs text-neutral-600">Chưa có điểm phù hợp. Thử tên khác hoặc giữ điểm hiện tại.</p>}
-      </>}
-      {editError && <p role="alert" className="mt-2 text-xs text-rose-800">{editError}</p>}
-      <button type="button" onClick={() => setEditor(null)} className="mt-2 min-h-8 rounded-lg text-xs text-neutral-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Hủy chỉnh điểm</button>
-    </div>;
+    const palette = STOP_COLOR_PALETTE[hash % STOP_COLOR_PALETTE.length];
+    return { box: palette.box, accent: palette.accent, Icon };
   };
   const isSingleColumn = Boolean(preview.singleColumnProposal);
   const effectivePoiIds = new Set(
     effectiveResultDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
   );
   const remainingOverflow = (preview.overflowIdeas ?? []).filter((poi) => !effectivePoiIds.has(poi.id));
+  const draftSourceDays = hasCustomCurrent && !isSingleColumn ? draftCurrent : draftAfter;
+  const draftRouteEval = (() => {
+    if (!preview.pacing) return { canOptimize: false, reorderedDays: 0, totalSavedKm: 0, optimizedDays: draftSourceDays };
+    let totalSavedKm = 0;
+    let reorderedDays = 0;
+    const optimizedDays = draftSourceDays.map((day) => {
+      const res = optimizeDayRouteSinglePass(day, pois, transportMode);
+      if (res.reordered) {
+        totalSavedKm += res.savedKm;
+        reorderedDays += 1;
+        return res.day;
+      }
+      return day;
+    });
+    return { canOptimize: reorderedDays > 0, reorderedDays, totalSavedKm, optimizedDays };
+  })();
   const canOptimizeDraftRoutes = Boolean(
     preview.pacing &&
-    effectiveResultDays.some((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= 3)
+    draftSourceDays.some((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= 3)
   );
   const handleOptimizeDraftRoutes = () => {
     if (stale) return;
-    const sourceDays = hasCustomCurrent && !isSingleColumn ? draftCurrent : draftAfter;
-    let totalSavedKm = 0;
-    let reorderedDays = 0;
-    const optimizedDays = sourceDays.map((day) => {
-      const places = day.stops.filter((stop) => stop.stop_type !== 'rest');
-      const rests = day.stops.filter((stop) => stop.stop_type === 'rest');
-      if (places.length < 3) return day;
-      const beforeDayKm = calculateStopsPathKm(places, pois, true);
-      const orderedPlaces = orderSegmentNearestAnd2Opt(places, pois, false);
-      const afterDayKm = calculateStopsPathKm(orderedPlaces, pois, true);
-      const deltaKm = beforeDayKm - afterDayKm;
-      if (deltaKm < 0.05) return day;
-      totalSavedKm += deltaKm;
-      reorderedDays += 1;
-      const timedStarts = places
-        .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
-        .filter((v): v is number => v !== null && Number.isFinite(v));
-      let cursor = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
-      const restWindows = rests
-        .filter((r) => r.start_time && r.end_time)
-        .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
-        .sort((a, b) => a.start - b.start);
-      const timedPlaces = orderedPlaces.map((stop, idx) => {
-        if (idx > 0) cursor += 15;
-        const dur = Math.max(
-          15,
-          stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60
-        );
-        for (const rw of restWindows) {
-          if (cursor < rw.end && cursor + dur > rw.start) {
-            cursor = rw.end + 10;
-          }
-        }
-        const startMin = Math.min(cursor, 23 * 60 + 45 - dur);
-        const endMin = Math.min(23 * 60 + 59, startMin + dur);
-        cursor = endMin;
-        return {
-          ...stop,
-          duration_minutes: dur,
-          start_time: timeFromMinutes(Math.max(0, startMin)),
-          end_time: timeFromMinutes(Math.max(15, endMin)),
-        };
-      });
-      const merged = [...timedPlaces];
-      rests.forEach((rest) => insertRestInOrder(merged, rest));
-      return { ...day, stops: merged.map((stop, idx) => ({ ...stop, sequence: idx })) };
-    });
-
-    if (reorderedDays > 0) {
+    if (draftRouteEval.canOptimize) {
       if (hasCustomCurrent && !isSingleColumn) {
-        setDraftCurrent(optimizedDays);
+        setDraftCurrent(draftRouteEval.optimizedDays);
       } else {
-        setDraftAfter(optimizedDays);
+        setDraftAfter(draftRouteEval.optimizedDays);
       }
-      setRouteOptimizeNote(`Đã tối ưu đường đi cho ${reorderedDays} ngày (giảm ~${totalSavedKm.toFixed(1)} km).`);
+      setRouteOptimizeNote(`Đã tối ưu đường đi cho ${draftRouteEval.reorderedDays} ngày (giảm ~${draftRouteEval.totalSavedKm.toFixed(1)} km).`);
     } else {
       setRouteOptimizeNote('Các ngày hiện đã ở thứ tự quãng đường gọn nhất.');
     }
   };
-  const pacingOptions: Array<{ id: 'Relaxed' | 'Balanced' | 'Fast'; label: string; hint: string }> = [
-    { id: 'Relaxed', label: 'Thong thả', hint: '2 điểm/ngày' },
-    { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày' },
-    { id: 'Fast', label: 'Dày đặc', hint: '5 điểm/ngày' },
+  const pacingOptions: Array<{ id: 'Relaxed' | 'Balanced' | 'Fast'; label: string; hint: string; target: number }> = [
+    { id: 'Relaxed', label: 'Thong thả', hint: '2 điểm/ngày', target: 2 },
+    { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày', target: 3 },
+    { id: 'Fast', label: 'Dày đặc', hint: '5 điểm/ngày', target: 5 },
   ];
-  return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle={isSingleColumn ? 'Chọn chế độ bên trên, kéo thả sắp xếp hoặc xóa bớt điểm trước khi lưu.' : 'Kéo thả sắp xếp, kéo từ Đề xuất sang Hiện tại hoặc bấm thùng rác để bỏ điểm.'}
+  const showCo2Stat = Math.abs(beforeCo2 - afterCo2) >= 10 || savedKm >= 0.1;
+  const showCostStat = Math.abs(afterCost - beforeCost) >= 1000;
+  const showStopCountStat = beforeStops.length !== afterStops.length;
+  const showKmArrow = Math.abs(beforeKm - afterKm) >= 0.05;
+  return <AppModalShell title={preview.title} titleId="optimization-preview-title"
     maxWidthClass="max-w-3xl" onClose={onClose}
-    footer={<><AppPillButton onClick={onClose}>{isSingleColumn ? 'Đóng' : 'Giữ lịch hiện tại'}</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length || Boolean(editor)} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Áp dụng và lưu</AppPillButton></>}>
+    footer={<><AppPillButton onClick={onClose}>Hủy</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Lưu thay đổi</AppPillButton></>}>
     <div className="space-y-4 text-sm text-neutral-800">
       {onChangePacing && preview.pacing && (
         <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
           {pacingOptions.map((opt) => {
             const active = preview.pacing === opt.id;
+            const saturated =
+              !isSingleColumn &&
+              preview.before.length > 0 &&
+              preview.before.every((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= opt.target);
+            const optionTitle = saturated
+              ? `Các ngày hiện tại đã đạt mức ${opt.label} (${opt.hint})`
+              : `Xếp theo mức ${opt.label} (${opt.hint})`;
             return (
               <button
                 key={opt.id}
@@ -301,46 +204,71 @@ export default function OptimizationPreviewModal({
                 role="radio"
                 aria-checked={active}
                 disabled={stale}
+                title={optionTitle}
                 onClick={() => onChangePacing(opt.id)}
                 className={`rounded-xl px-3 py-2 text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                   active
                     ? 'bg-white text-neutral-950 shadow-xs ring-1 ring-black/[0.06]'
-                    : 'text-neutral-600 hover:text-neutral-900'
+                    : saturated
+                      ? 'text-neutral-400 hover:text-neutral-700'
+                      : 'text-neutral-600 hover:text-neutral-900'
                 }`}
               >
                 <span className="block text-xs font-semibold">{opt.label}</span>
-                <span className="block text-[11px] text-neutral-500">{opt.hint}</span>
+                <span className="block text-[11px] text-neutral-500">
+                  {saturated && !active ? `${opt.hint} · Đã đủ` : opt.hint}
+                </span>
               </button>
             );
           })}
         </div>
       )}
-      <div className="flex items-start gap-3 rounded-2xl bg-[#F5F5F7] p-4">
+      <div className="flex items-start gap-3 rounded-[20px] bg-[#F5F5F7]/85 p-4 ring-1 ring-black/[0.05]">
         <div className="flex flex-1 flex-wrap gap-x-6 gap-y-3 tabular-nums">
-          <p>
-            <span className="block text-xs text-neutral-600">Quãng đường tham khảo</span>
-            <strong>{beforeKm.toFixed(1)} → {afterKm.toFixed(1)} km</strong>
-            {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toFixed(1)} km</span>}
-          </p>
-          <p>
-            <span className="block text-xs text-neutral-600">Phát thải CO₂ ({modeLabel})</span>
-            <strong>{formatCarbonAmount(beforeCo2)} → {formatCarbonAmount(afterCo2)}</strong>
-            {savedCo2 > 0 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{formatCarbonAmount(savedCo2)}</span>}
-          </p>
-          <p><span className="block text-xs text-neutral-600">Dự trù · {peopleCount} khách</span><strong>{money(beforeCost)} → {money(afterCost)}</strong></p>
-          <p><span className="block text-xs text-neutral-600">Địa điểm trong lịch</span><strong>{beforeStops.length} → {afterStops.length} điểm</strong></p>
+          {(beforeKm > 0 || afterKm > 0) && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Quãng đường tham khảo</span>
+              <strong className="text-[#1D1D1F]">
+                {showKmArrow ? `${beforeKm.toFixed(1)} → ${afterKm.toFixed(1)} km` : `${afterKm.toFixed(1)} km`}
+              </strong>
+              {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toFixed(1)} km</span>}
+            </p>
+          )}
+          {showCo2Stat && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Phát thải CO₂ ({modeLabel})</span>
+              <strong className="text-[#1D1D1F]">{formatCarbonAmount(beforeCo2)} → {formatCarbonAmount(afterCo2)}</strong>
+              {savedCo2 > 0 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{formatCarbonAmount(savedCo2)}</span>}
+            </p>
+          )}
+          {showCostStat && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Dự trù · {peopleCount} khách</span>
+              <strong className="text-[#1D1D1F]">{money(beforeCost)} → {money(afterCost)}</strong>
+            </p>
+          )}
+          {showStopCountStat && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Địa điểm trong lịch</span>
+              <strong className="text-[#1D1D1F]">{beforeStops.length} → {afterStops.length} điểm</strong>
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {canOptimizeDraftRoutes && (
             <button
               type="button"
-              disabled={stale}
+              disabled={stale || !draftRouteEval.canOptimize}
               onClick={handleOptimizeDraftRoutes}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-700/20 transition active:scale-[0.98] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              title="Sắp xếp lại thứ tự các điểm gần nhau trong từng ngày"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-700/20 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title={
+                draftRouteEval.canOptimize
+                  ? `Sắp xếp lại thứ tự các điểm gần nhau (giảm ~${draftRouteEval.totalSavedKm.toFixed(1)} km)`
+                  : 'Tuyến đường hiện tại đã tối ưu'
+              }
             >
               <RouteIcon size={13} aria-hidden="true" />
-              <span>Tối ưu đường đi</span>
+              <span>{draftRouteEval.canOptimize ? 'Tối ưu đường đi' : 'Đã tối ưu tuyến'}</span>
             </button>
           )}
           <InfoDisclosure label="Hướng dẫn chỉnh bản xem trước"><span className="block">Kéo thả các thẻ để đổi thứ tự, kéo thẻ từ Đề xuất sang Hiện tại, hoặc trỏ chuột vào thẻ Hiện tại để xóa bằng nút thùng rác.</span><span className="mt-2 block">{preview.description} {preview.reviewNotes}</span><span className="mt-2 block">Quãng đường, CO₂ và chi phí là số liệu ước tính theo phương tiện đang chọn.</span></InfoDisclosure>
@@ -351,12 +279,11 @@ export default function OptimizationPreviewModal({
           {routeOptimizeNote}
         </p>
       )}
-      {missingCosts > 0 && <p className="text-xs text-neutral-600">{missingCosts} điểm chưa có giá; dự trù chỉ cộng giá đã biết.</p>}
+      {showCostStat && missingCosts > 0 && <p className="text-xs text-neutral-600">{missingCosts} điểm chưa có giá; dự trù chỉ cộng giá đã biết.</p>}
       {openingWarnings.length > 0 && <div role="status" className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
         <span>{openingWarnings.length} điểm cần kiểm tra giờ mở cửa</span><InfoDisclosure label="Chi tiết cảnh báo giờ mở cửa" align="left"><ul className="space-y-2">{openingWarnings.map((warning, index) => <li key={index}>Ngày {warning.day} · {warning.title}: {warning.check.warningMessage}</li>)}</ul></InfoDisclosure>
       </div>}
       {stale && <p role="alert" className="text-rose-800">Lịch đã thay đổi trong lúc xem. Đóng và tạo lại phương án từ lịch mới.</p>}
-      {!changedDays.length && <p role="status" className="text-xs text-neutral-600">Chưa có thay đổi. Bạn có thể chỉnh từng điểm bên dưới.</p>}
       {remainingOverflow.length > 0 && (
         <div className="rounded-2xl bg-[#F5F5F7] p-3.5 ring-1 ring-black/[0.05] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -365,7 +292,7 @@ export default function OptimizationPreviewModal({
                 Ý tưởng chưa xếp ({remainingOverflow.length})
               </p>
               <p className="text-[11px] text-neutral-600 mt-0.5">
-                Kéo thẻ thả trực tiếp vào ngày bên dưới để bổ sung vào lịch.
+                Kéo vào lịch bên dưới
               </p>
             </div>
             {onChangePacing && preview.pacing !== 'Fast' && (
@@ -380,7 +307,7 @@ export default function OptimizationPreviewModal({
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {remainingOverflow.map((poi, idx) => {
-              const theme = cardTheme(poi.category, 'visit', poi.name);
+              const theme = cardTheme(poi.category, 'visit', poi.name, poi.id);
               const OverflowIcon = theme.Icon;
               const overflowStop = stopFromPoi(poi, 'manual');
               return (
@@ -411,28 +338,6 @@ export default function OptimizationPreviewModal({
           </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-700 ring-1 ring-black/[0.05]">
-        {remainingOverflow.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-            <GripVertical size={11} className="text-emerald-700" aria-hidden="true" />
-            Kéo thẻ Chưa xếp thả vào ngày bên dưới
-          </span>
-        )}
-        {!isSingleColumn && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-            <ArrowLeftRight size={11} className="text-emerald-700" aria-hidden="true" />
-            Kéo từ Đề xuất sang Hiện tại để chọn
-          </span>
-        )}
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-          <GripVertical size={11} className="text-neutral-500" aria-hidden="true" />
-          Kéo lên / xuống giữa 2 thẻ để đổi vị trí
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-          <Trash2 size={11} className="text-rose-600" aria-hidden="true" />
-          {isSingleColumn ? 'Trỏ vào thẻ để xóa' : 'Trỏ vào thẻ Hiện tại để xóa'}
-        </span>
-      </div>
       {(changedDays.length > 0 && !remainingOverflow.length && !isSingleColumn && !preview.pacing
         ? draftAfter.filter((day) => {
             const beforeDay = preview.before.find((old) => old.day_number === day.day_number);
@@ -528,16 +433,20 @@ export default function OptimizationPreviewModal({
                   handleDropOnColumn(column, stops.length);
                 }}
               >
-                {!isSingleColumn && <p className="mb-2 text-xs font-semibold text-neutral-600">{label}</p>}
+                {!isSingleColumn && (
+                  <p className="mb-2 px-0.5 text-xs font-semibold text-[#6E6E73]">
+                    {label} <span className="font-normal text-[#86868B]">({stops.length})</span>
+                  </p>
+                )}
                 <ol className="space-y-2">
                   {stops.map((stop, index) => {
                     const original = findPreviewStop(preview.before, stop);
                     const identity = original?.stop.stop_id || stop.stop_id;
                     const target = findPreviewStop(draftAfter, stop);
-                    const highlighted = identity === (hoveredId || selectedId);
+                    const highlighted = identity === hoveredId;
                     const moved = original && target && (original.index !== target.index || original.day.day_number !== target.day.day_number);
                     const isBeingDragged = dragItem?.column === column && dragItem?.dayNumber === day.day_number && dragItem?.index === index;
-                    const theme = cardTheme(stop.category, stop.stop_type, stop.title);
+                    const theme = cardTheme(stop.category, stop.stop_type, stop.title, stop.poi_id || stop.title);
                     const StopIcon = theme.Icon;
                     const computeInsertIndex = (event: React.DragEvent<HTMLLIElement>) => {
                       const rect = event.currentTarget.getBoundingClientRect();
@@ -568,18 +477,26 @@ export default function OptimizationPreviewModal({
                             isBeingDragged
                               ? 'opacity-40 scale-[0.97]'
                               : highlighted
-                                ? 'ring-2 ring-emerald-700/80 shadow-sm'
-                                : 'shadow-2xs'
+                                ? 'ring-2 ring-emerald-700/75 shadow-sm'
+                                : 'shadow-[0_1px_2px_rgba(0,0,0,0.025)]'
                           }`}
                         >
-                          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                            <span className={`inline-flex items-center gap-1.5 font-medium ${theme.accent}`}>
-                              <GripVertical size={12} className="opacity-60" aria-hidden="true" />
-                              <StopIcon size={12} className="opacity-85" aria-hidden="true" />
+                          <div className="mb-1 flex items-center justify-between gap-2 min-h-[22px]">
+                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap ${theme.accent}`}>
+                              <GripVertical size={12} className="opacity-45 shrink-0" aria-hidden="true" />
+                              <StopIcon size={12} className="opacity-80 shrink-0" aria-hidden="true" />
                               <span>#{index + 1}</span>
+                              <span className="text-[#86868B]">·</span>
+                              <span className="tabular-nums text-[#6E6E73]">
+                                {stop.start_time && stop.end_time ? `${stop.start_time}–${stop.end_time}` : 'Linh hoạt'}
+                              </span>
                             </span>
-                            <div className="flex items-center gap-1">
-                              {moved && <span className="rounded-full bg-white/85 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">{original.day.day_number !== target.day.day_number ? `Ngày ${original.day.day_number} → ${target.day.day_number} · ` : ''}#{original.index + 1} → #{target.index + 1}</span>}
+                            <div className="flex items-center gap-1 shrink-0">
+                              {moved && (
+                                <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10.5px] font-semibold text-[#047857] whitespace-nowrap">
+                                  {original.day.day_number !== target.day.day_number ? `N${original.day.day_number}→N${target.day.day_number} · ` : ''}#{original.index + 1}→#{target.index + 1}
+                                </span>
+                              )}
                               {(column === 'current' || isSingleColumn) && !stale && (
                                 <button
                                   type="button"
@@ -594,26 +511,16 @@ export default function OptimizationPreviewModal({
                                   }}
                                   aria-label={`Xóa ${stop.title} khỏi ngày ${day.day_number}`}
                                   title="Xóa khỏi danh sách"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/70 text-neutral-600 hover:bg-rose-50 hover:text-rose-600 opacity-0 group-hover/pcard:opacity-100 focus-visible:opacity-100 transition cursor-pointer"
+                                  className="inline-flex h-5.5 w-5.5 items-center justify-center rounded-full text-[#86868B] hover:bg-rose-50 hover:text-rose-600 opacity-0 group-hover/pcard:opacity-100 focus-visible:opacity-100 transition cursor-pointer"
                                 >
                                   <Trash2 size={12} aria-hidden="true" />
                                 </button>
                               )}
                             </div>
                           </div>
-                          {label === 'Hiện tại' ? <>
-                            <button type="button" disabled={stale || !target} onClick={() => activate(stop, 'time')}
-                              aria-label={`Sửa giờ ${stop.title}, ngày ${day.day_number}`} className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">
-                              <span className={`block text-xs tabular-nums font-medium ${theme.accent}`}>{stop.start_time && stop.end_time ? `${stop.start_time}–${stop.end_time}` : 'Chưa đặt giờ'} · Sửa giờ</span>
-                              <span className="font-semibold text-neutral-900">{stop.title}</span>
-                            </button>
-                            {stop.stop_type !== 'rest' && <button type="button" disabled={stale || !target} onClick={() => activate(stop, 'place')}
-                              aria-label={`Đổi địa điểm ${stop.title}, ngày ${day.day_number}`} className="mt-1 min-h-8 rounded-lg text-xs font-semibold text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">Đổi địa điểm</button>}
-                            {inlineEditor(stop)}
-                          </> : <>
-                            <span className={`block text-xs tabular-nums font-medium ${theme.accent}`}>{stop.start_time && stop.end_time ? `${stop.start_time}–${stop.end_time}` : 'Chưa đặt giờ'}</span>
-                            <span className="font-semibold text-neutral-900">{stop.title}</span>
-                          </>}
+                          <p className="truncate text-[13px] font-semibold text-[#1D1D1F] leading-snug">
+                            {stop.title}
+                          </p>
                         </li>
                       </Fragment>
                     );

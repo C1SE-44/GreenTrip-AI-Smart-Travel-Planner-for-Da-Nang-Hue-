@@ -64,8 +64,9 @@ def _fetch_from_relational_db(poi_id: str) -> _RelationalLookup:
                 SELECT p.poi_id, p.name, p.is_active, p.is_local_business, p.local_business_type,
                        pc.category_id::text as category_key, pc.name as category_name,
                        c.name as city_name, c.code as city_code,
-                       p.sub_category, p.estimated_cost, p.avg_duration_minutes,
-                       p.rating, p.green_score, p.ai_metadata
+                       p.sub_category, p.estimated_cost,
+                       p.average_visit_minutes AS avg_duration_minutes,
+                       p.satisfaction_score AS rating, p.green_score, p.ai_metadata
                 FROM public.pois p
                 LEFT JOIN public.poi_categories pc ON pc.category_id = p.category_id
                 LEFT JOIN public.cities c ON c.city_id = p.city_id

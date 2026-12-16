@@ -1,30 +1,15 @@
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, ChevronDown, Sparkles, Store } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import type { RecommendationScoreBreakdown } from '@/services/recommendations';
+import { generateExplanationParagraph } from '@/utils/explanationGenerator';
 import {
   getPoiExplanationFacts,
   type ExplanationFact,
   type GreenScorePillar,
   type PoiExplanationResponse,
 } from '@/services/poiExplanation';
-
-/** Maps KG relationship types to user-friendly Vietnamese labels. */
-const RELATIONSHIP_LABELS: Record<string, { icon: string; label: string }> = {
-  IN_CATEGORY: { icon: 'ph-tag', label: 'Danh mục' },
-  OFFERS_ACTIVITY: { icon: 'ph-bicycle', label: 'Hoạt động' },
-  LOCATED_IN: { icon: 'ph-map-pin', label: 'Vị trí' },
-  HAS_FEATURE: { icon: 'ph-star', label: 'Đặc điểm' },
-  HAS_ECO_PRACTICE: { icon: 'ph-leaf', label: 'Thực hành xanh' },
-  BEST_TIME: { icon: 'ph-clock', label: 'Giờ nên đi' },
-  NEAR: { icon: 'ph-navigation-arrow', label: 'Lân cận' },
-  BELONGS_TO: { icon: 'ph-folders', label: 'Thuộc về' },
-};
-
-function getRelMeta(rel: string): { icon: string; label: string } {
-  return RELATIONSHIP_LABELS[rel] ?? { icon: 'ph-link-simple', label: rel.replace(/_/g, ' ') };
-}
 
 export interface ExplanationModalProps {
   poiId: string;
@@ -153,14 +138,6 @@ export function formatLocalBusinessTypeLabel(value: string | null | undefined): 
   return /^[a-z0-9_]+$/.test(raw) && raw.includes('_') ? null : raw;
 }
 
-const SCORE_FACTOR_LABELS: Record<string, string> = {
-  preference_similarity: 'Mức phù hợp với sở thích',
-  satisfaction: 'Đánh giá của khách',
-  relative_popularity: 'Mức độ phổ biến trong nhóm địa điểm',
-  green_score: 'Điểm xanh nội bộ',
-  budget_alignment: 'Mức phù hợp ngân sách tham khảo',
-};
-
 function canonicalInterest(value: string): string | null {
   const normalized = normalizeForMatch(value);
   return Object.entries(INTEREST_ALIASES).find(([, aliases]) =>
@@ -208,101 +185,27 @@ function factTargetLabel(fact: ExplanationFact): string {
   return FACT_TARGET_LABELS[fact.target_key] ?? fact.target_name ?? fact.target_key;
 }
 
-function personalizedFactDescription(interest: string, fact: ExplanationFact): string {
-  const label = INTEREST_LABELS[interest];
-  const evidence = factTargetLabel(fact);
-  if (fact.relationship === 'OFFERS_ACTIVITY') {
-    return `Bạn chọn ${label}. Sở thích này đã góp vào điểm gợi ý; dữ liệu địa điểm ghi nhận hoạt động ${evidence}.`;
-  }
-  return `Bạn chọn ${label}. Sở thích này đã góp vào điểm gợi ý; địa điểm thuộc danh mục ${evidence}.`;
-}
-
-function scoreFactorLabel(key: string, rawLabel: string): string {
-  const knownLabel = SCORE_FACTOR_LABELS[key];
-  if (knownLabel) return knownLabel;
-  const cleaned = rawLabel
-    .replace(/\bPB\s?09\b|\bTF[\s-]?IDF\b|\bCosine\b/gi, '')
-    .replace(/\btaxonomy\b/gi, 'danh mục')
-    .replace(/\s*\(\s*\)/g, '')
-    .replace(/\s+([,.)])/g, '$1')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return cleaned || 'Yếu tố gợi ý';
-}
-
-function shouldShowSnippet(snippet?: string): boolean {
-  return Boolean(snippet?.trim() && !/\bPB\s?09\b|TF[\s-]?IDF|cosine|độ tương đồng|tín hiệu nội dung/i.test(snippet));
-}
-
-function activityMatchesDestination(fact: ExplanationFact, destination?: string): boolean {
-  if (fact.relationship !== 'LOCATED_IN' || !destination) return false;
-  const normalizedArea = normalizeForMatch(fact.target_name ?? fact.target_key);
-  const normalizedDestination = normalizeForMatch(destination);
-  const isHue = normalizedArea.includes('hue') && normalizedDestination.includes('hue');
-  const isDaNang = normalizedArea.includes('da nang') && normalizedDestination.includes('da nang');
-  return isHue || isDaNang;
-}
-
-function factSourceDescription(source: PoiExplanationResponse['fact_source']): string | null {
-  if (source === 'NEO4J') return 'Dữ kiện được đối chiếu từ cơ sở tri thức GreenTrip.';
-  if (source === 'POSTGRESQL_FALLBACK') return 'Dữ kiện từ danh mục địa điểm GreenTrip.';
-  if (source === 'CSV_FALLBACK') return 'Dữ kiện từ danh mục địa điểm cơ bản.';
-  return null;
-}
-
-function scoreFactorSourceDescription(source?: string | null): string | null {
-  if (source === 'taxonomy_and_tfidf') return 'Đối chiếu danh mục và nội dung địa điểm với sở thích.';
-  if (source === 'local_business_proxy') return 'Ước lượng dựa trên cờ cơ sở bản địa; đây không phải chứng nhận xanh.';
-  if (source === 'default_proxy') return 'Dùng giá trị mặc định vì hồ sơ chưa có điểm xanh.';
-  if (source === 'missing_default_zero') return 'Hồ sơ chưa có điểm hài lòng; yếu tố này không đóng góp vào gợi ý.';
-  if (source === 'poi_rating') return 'Nguồn: điểm hài lòng của POI.';
-  if (source === 'poi_green_score') return 'Điểm xanh nội bộ của địa điểm; không đồng nghĩa chứng nhận xanh.';
-  return null;
-}
-
-function scoreBreakdownDescription(algorithm: string): string {
-  if (algorithm === 'preference_first_hybrid') {
-    return 'Sở thích được ưu tiên; đánh giá, thông tin xanh, mức phổ biến và ngân sách là các yếu tố bổ sung.';
-  }
-  if (algorithm === 'selected_ideas_context') {
-    return 'Gợi ý cân nhắc khoảng cách tới địa điểm đã chọn, trải nghiệm, đánh giá và ngân sách.';
-  }
-  if (algorithm === 'legacy_budget_quality') {
-    return 'Gợi ý cân nhắc đánh giá, mức phổ biến và phân khúc ngân sách.';
-  }
-  if (algorithm === 'content_quality_green') {
-    return 'Gợi ý cân nhắc đánh giá, mức phổ biến, thông tin xanh và ngân sách.';
-  }
-  return 'Gợi ý được tính từ các yếu tố trong danh sách bên trên.';
-}
-
 type FetchState = 'idle' | 'loading' | 'success' | 'error' | 'empty';
 
 export default function ExplanationModal({
   poiId,
   poiName,
-  explanationSnippet,
   scoreBreakdown,
   selectedInterests,
-  tripDestination,
-  estimatedCost,
   isOpen,
   onClose,
 }: ExplanationModalProps) {
   const [fetchState, setFetchState] = useState<FetchState>('idle');
   const [facts, setFacts] = useState<ExplanationFact[]>([]);
   const [kgPoi, setKgPoi] = useState<PoiExplanationResponse['poi'] | null>(null);
-  const [factSource, setFactSource] = useState<PoiExplanationResponse['fact_source']>(null);
-  const [pillars, setPillars] = useState<GreenScorePillar[]>([]);
-  const [sourceTag, setSourceTag] = useState<string | null>(null);
+  const [, setFactSource] = useState<PoiExplanationResponse['fact_source']>(null);
+  const [, setPillars] = useState<GreenScorePillar[]>([]);
+  const [, setSourceTag] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const abortRef = useRef<AbortController | null>(null);
   const [loadedPoiId, setLoadedPoiId] = useState('');
   const wrapperRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
-  const aiHeadingId = useId();
-  const reasonHeadingId = useId();
-  const kgHeadingId = useId();
 
   const fetchFacts = useCallback(async (targetPoiId: string) => {
     // Abort any previous in-flight request
@@ -391,40 +294,23 @@ export default function ExplanationModal({
 
   // Never render facts from the previous POI while the next effect starts.
   const visibleState = loadedPoiId === poiId ? fetchState : 'loading';
-  const sourceDescription = factSourceDescription(factSource);
   const supportedPersonalizedInterests = personalizedInterests(scoreBreakdown, selectedInterests)
     .flatMap((interest) => {
       const supportedFact = facts.find((fact) => factSupportsInterest(interest, fact));
       return supportedFact ? [{ interest, fact: supportedFact }] : [];
     });
-  const matchingDestinationFacts = tripDestination
-    ? facts.filter((fact) => activityMatchesDestination(fact, tripDestination))
-    : [];
-  const displaySnippet = shouldShowSnippet(explanationSnippet) ? explanationSnippet : undefined;
-  const userFactorReasons: string[] = [];
-  if (scoreBreakdown?.factors?.length) {
-    for (const factor of scoreBreakdown.factors) {
-      const norm = factor.normalized_value ?? 0;
-      if (factor.key === 'preference_similarity' && (norm >= 0.35 || factor.contribution_points >= 12) && supportedPersonalizedInterests.length === 0) {
-        userFactorReasons.push('Nội dung và trải nghiệm tại đây khớp tốt với sở thích chuyến đi của bạn.');
-      } else if ((factor.key === 'selected_ideas' || factor.key === 'proximity') && (norm > 0 || factor.contribution_points > 0)) {
-        userFactorReasons.push('Nằm gần cụm địa điểm bạn đã chọn, thuận tiện ghép chung tuyến.');
-      } else if (factor.key === 'green_score' && norm >= 0.7) {
-        userFactorReasons.push('Có điểm xanh cao, phù hợp định hướng du lịch bền vững.');
-      } else if (factor.key === 'satisfaction' && norm >= 0.8) {
-        userFactorReasons.push('Nhận được mức đánh giá hài lòng cao từ du khách.');
-      } else if (factor.key === 'budget_alignment' && norm >= 0.7) {
-        userFactorReasons.push('Mức chi phí phù hợp với ngân sách chuyến đi bạn đặt ra.');
-      }
-    }
-  }
-  if (estimatedCost != null && Number.isFinite(estimatedCost) && (scoreBreakdown || matchingDestinationFacts.length > 0 || supportedPersonalizedInterests.length > 0)) {
-    userFactorReasons.push(
-      estimatedCost === 0
-        ? 'Miễn phí tham quan, giúp tối ưu ngân sách cho lịch trình.'
-        : `Chi phí tham khảo khoảng ${new Intl.NumberFormat('vi-VN').format(estimatedCost)} đ/người.`
-    );
-  }
+  const explanationParagraph = generateExplanationParagraph({
+    poiName: kgPoi?.name ?? poiName,
+    facts: facts.map((fact) => ({
+      relationship: fact.relationship,
+      targetLabel: factTargetLabel(fact),
+    })),
+    personalizationEvidence: supportedPersonalizedInterests.map(({ interest, fact }) => ({
+      interestLabel: INTEREST_LABELS[interest],
+      targetLabel: factTargetLabel(fact),
+      targetType: fact.target_type === 'Activity' ? 'Activity' : 'Category',
+    })),
+  });
 
   return createPortal(
     <div
@@ -448,219 +334,50 @@ export default function ExplanationModal({
         zIndexClass="z-[9999]"
         bodyClassName="space-y-4 sm:space-y-5 auto-hide-scrollbar"
       >
-        {visibleState === 'success' && (supportedPersonalizedInterests.length > 0 || matchingDestinationFacts.length > 0 || userFactorReasons.length > 0) && (
-          <section aria-labelledby={reasonHeadingId} className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-            <h3 id={reasonHeadingId} className="mb-2 flex items-center gap-1.5 text-sm font-bold text-emerald-950">
-              <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-              Vì sao phù hợp với chuyến đi?
-            </h3>
-            <ul className="space-y-2">
-              {supportedPersonalizedInterests.map(({ interest, fact }) => (
-                <li key={`interest-${interest}-${fact.target_key}`} className="text-sm leading-relaxed text-emerald-950">
-                  {personalizedFactDescription(interest, fact)}
-                </li>
-              ))}
-              {matchingDestinationFacts.map((fact) => (
-                <li key={`destination-${fact.target_key}`} className="text-sm leading-relaxed text-emerald-950">
-                  Địa điểm nằm tại {factTargetLabel(fact)}, thuộc khu vực chuyến đi bạn đã chọn.
-                </li>
-              ))}
-              {userFactorReasons.slice(0, 3).map((reason, idx) => (
-                <li key={`factor-reason-${idx}`} className="text-sm leading-relaxed text-emerald-950">
-                  {reason}
-                </li>
-              ))}
-            </ul>
+        {visibleState === 'success' && explanationParagraph && (
+          <section aria-label="Giải thích địa điểm" className="rounded-2xl border border-neutral-200 bg-white p-4">
+            <p className="text-sm leading-relaxed text-neutral-800">{explanationParagraph}</p>
           </section>
         )}
 
-        <section aria-labelledby={kgHeadingId} aria-live="polite" aria-busy={visibleState === 'loading'}>
-          <h3
-            id={kgHeadingId}
-            className="mb-2 flex items-center gap-1.5 text-sm font-bold text-neutral-900"
-          >
-            <Sparkles className="w-4 h-4 text-neutral-600 shrink-0" aria-hidden="true" />
-            Thông tin về địa điểm
-          </h3>
-          {sourceDescription && (
-            <p className="mb-3 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs leading-relaxed text-neutral-700">
-              {sourceDescription}
-            </p>
-          )}
-
-          {/* Loading state */}
-          {(visibleState === 'loading' || visibleState === 'idle') && (
-            <div className="space-y-2.5" aria-label="Đang tải thông tin địa điểm">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 rounded-xl bg-neutral-50 px-4 py-3 animate-pulse">
-                  <div className="h-5 w-5 rounded bg-neutral-200" />
-                  <div className="flex-1 space-y-1.5">
-                    <div className="h-3 w-20 rounded bg-neutral-200" />
-                    <div className="h-3 w-36 rounded bg-neutral-200" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Populated state */}
-          {visibleState === 'success' && facts.length > 0 && (
-            <ul className="space-y-2" role="list" aria-label="Thông tin địa điểm">
-              {facts.map((fact, i) => {
-                const meta = getRelMeta(fact.relationship);
-                return (
-                  <li
-                    key={`${fact.relationship}-${fact.target_key}-${i}`}
-                    className="flex items-start gap-3 rounded-xl bg-neutral-50 px-4 py-3 text-[13px]"
-                  >
-                    <i
-                      className={`ph ${meta.icon} mt-0.5 shrink-0 text-base text-neutral-500`}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 flex-1 break-words">
-                      <span className="font-semibold text-neutral-800">{meta.label}:</span>{' '}
-                      <span className="text-neutral-600">
-                        {factTargetLabel(fact)}
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          {/* Empty state */}
-          {visibleState === 'empty' && (
-            <div className="flex flex-col items-center rounded-xl border border-dashed border-neutral-200 py-6 text-center">
-              <AlertCircle className="mb-2 w-6 h-6 text-neutral-300" aria-hidden="true" />
-              <p className="text-[13px] font-medium text-neutral-600">
-                {errorMsg || 'Chưa có thông tin giải thích cho địa điểm này.'}
-              </p>
-              <AppPillButton
-                variant="secondary"
-                size="sm"
-                onClick={() => fetchFacts(poiId)}
-                className="mt-3"
-              >
-                Thử lại
-              </AppPillButton>
-            </div>
-          )}
-
-          {/* Error state */}
-          {visibleState === 'error' && (
-            <div className="flex flex-col items-center rounded-xl border border-red-200 bg-red-50 py-6 text-center">
-              <AlertCircle className="mb-2 w-6 h-6 text-red-500" aria-hidden="true" />
-              <p role="alert" className="text-[13px] font-medium text-red-700">
-                {errorMsg}
-              </p>
-              <AppPillButton
-                variant="secondary"
-                size="sm"
-                onClick={() => fetchFacts(poiId)}
-                className="mt-3"
-              >
-                Thử lại
-              </AppPillButton>
-            </div>
-          )}
-
-          {/* Green Score 4-pillar breakdown */}
-          {visibleState === 'success' && pillars.length > 0 && (
-            <div className="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-emerald-950">Cách tính Điểm xanh (4 tiêu chí)</span>
-                {sourceTag && (
-                  <span className="text-xs text-emerald-800">
-                    {sourceTag === 'neo4j' ? 'Đã đối chiếu' : 'Dữ liệu danh mục'}
-                  </span>
-                )}
-              </div>
-              <div className="space-y-2">
-                {pillars.map((pillar) => (
-                  <div key={pillar.key} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs text-emerald-950">
-                      <span>{pillar.label} ({pillar.weight_pct}%)</span>
-                      <span className="font-bold gt-tabular">{pillar.score}/100</span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-emerald-100 overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-emerald-600"
-                        style={{ width: `${Math.max(10, Math.min(100, pillar.score))}%` }}
-                      />
+        {(visibleState === 'loading' || visibleState === 'idle' || visibleState === 'empty' || visibleState === 'error' || (visibleState === 'success' && !explanationParagraph)) && (
+          <section aria-label="Trạng thái giải thích" aria-live="polite" aria-busy={visibleState === 'loading'}>
+            {(visibleState === 'loading' || visibleState === 'idle') && (
+              <div className="space-y-2.5" aria-label="Đang tải thông tin giải thích">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-3 rounded-xl bg-neutral-50 px-4 py-3 animate-pulse">
+                    <div className="h-5 w-5 rounded bg-neutral-200" />
+                    <div className="flex-1 space-y-1.5">
+                      <div className="h-3 w-20 rounded bg-neutral-200" />
+                      <div className="h-3 w-36 rounded bg-neutral-200" />
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* KG POI metadata */}
-          {visibleState === 'success' && kgPoi?.is_local_business && (() => {
-            const localBusinessLabel = formatLocalBusinessTypeLabel(kgPoi.local_business_type);
-            return (
-              <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-[12px] font-semibold text-emerald-800">
-                <Store className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Doanh nghiệp địa phương</span>
-                {localBusinessLabel && (
-                  <span className="text-emerald-800"> · {localBusinessLabel}</span>
-                )}
-              </div>
-            );
-          })()}
-        </section>
-
-        {!scoreBreakdown && displaySnippet && (
-          <section aria-labelledby={aiHeadingId}>
-            <h3 id={aiHeadingId} className="mb-2 flex items-center gap-1.5 text-sm font-bold text-emerald-900">
-              <Sparkles className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-              Lý do gợi ý
-            </h3>
-            <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-relaxed text-emerald-950">
-              {displaySnippet}
-            </p>
-          </section>
-        )}
-
-        {scoreBreakdown && scoreBreakdown.factors.length > 0 && (
-          <details className="rounded-2xl border border-neutral-200 bg-white">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 [&::-webkit-details-marker]:hidden">
-              <span>Chi tiết cách tính điểm</span>
-              <ChevronDown className="w-4 h-4 text-neutral-600" aria-hidden="true" />
-            </summary>
-            <section aria-labelledby={aiHeadingId} className="border-t border-neutral-100 px-4 pb-4 pt-3">
-              <h3 id={aiHeadingId} className="mb-2 text-sm font-bold text-neutral-900">
-                Các yếu tố trong điểm gợi ý
-              </h3>
-              <ul className="space-y-2" aria-label="Các yếu tố trong điểm gợi ý">
-                {scoreBreakdown.factors.map((factor) => (
-                  <li key={factor.key} className="flex items-start justify-between gap-3 rounded-xl bg-neutral-50 px-3 py-3 text-[13px]">
-                    <div className="min-w-0">
-                      <p className="text-neutral-700">{scoreFactorLabel(factor.key, factor.label)}</p>
-                      {typeof factor.normalized_value === 'number' && (
-                        <p className="mt-0.5 text-xs text-neutral-600 gt-tabular">Mức độ: {(factor.normalized_value * 100).toFixed(0)}%.</p>
-                      )}
-                      {scoreFactorSourceDescription(factor.source) && (
-                        <p className="mt-0.5 text-xs text-neutral-600">{scoreFactorSourceDescription(factor.source)}</p>
-                      )}
-                    </div>
-                    <span className="shrink-0 font-semibold text-neutral-900 gt-tabular">
-                      {factor.contribution_points > 0 ? '+' : ''}{factor.contribution_points.toFixed(1)} điểm
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-xs leading-relaxed text-neutral-600">
-                {scoreBreakdownDescription(scoreBreakdown.algorithm)}
-              </p>
-              {scoreBreakdown.budget_time_filter_applied && (
-                <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-3 text-[13px] leading-relaxed text-amber-950">
-                  Địa điểm này phù hợp với ngân sách và thời lượng tham quan đã chọn.
-                  {typeof estimatedCost === 'number' && ` Chi phí tham khảo: ${new Intl.NumberFormat('vi-VN').format(Math.round(estimatedCost))} ₫/người.`}
+            {(visibleState === 'empty' || (visibleState === 'success' && !explanationParagraph)) && (
+              <div className="flex flex-col items-center rounded-xl border border-dashed border-neutral-200 py-6 text-center">
+                <AlertCircle className="mb-2 w-6 h-6 text-neutral-300" aria-hidden="true" />
+                <p className="text-[13px] font-medium text-neutral-600">
+                  {errorMsg || 'Chưa có thông tin giải thích cho địa điểm này.'}
                 </p>
-              )}
-            </section>
-          </details>
+                <AppPillButton variant="secondary" size="sm" onClick={() => fetchFacts(poiId)} className="mt-3">
+                  Thử lại
+                </AppPillButton>
+              </div>
+            )}
+
+            {visibleState === 'error' && (
+              <div className="flex flex-col items-center rounded-xl border border-red-200 bg-red-50 py-6 text-center">
+                <AlertCircle className="mb-2 w-6 h-6 text-red-500" aria-hidden="true" />
+                <p role="alert" className="text-[13px] font-medium text-red-700">{errorMsg}</p>
+                <AppPillButton variant="secondary" size="sm" onClick={() => fetchFacts(poiId)} className="mt-3">
+                  Thử lại
+                </AppPillButton>
+              </div>
+            )}
+          </section>
         )}
       </AppModalShell>
     </div>,

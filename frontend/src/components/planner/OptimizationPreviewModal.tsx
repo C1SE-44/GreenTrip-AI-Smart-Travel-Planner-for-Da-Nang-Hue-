@@ -6,15 +6,11 @@ import {
   calculateStopsPathKm,
   checkStopOpeningHours,
   computeTripBudgetSummary,
-  durationBetween,
   estimateCarbonFootprint,
   formatCarbonAmount,
-  insertRestInOrder,
-  minutesFromTime,
-  orderSegmentNearestAnd2Opt,
+  optimizeDayRouteSinglePass,
   stopFromPoi,
   suggestNearbyAlternativesForStop,
-  timeFromMinutes,
   type ItineraryDay,
   type ItineraryStop,
   type RouteTransportMode,
@@ -216,75 +212,43 @@ export default function OptimizationPreviewModal({
     effectiveResultDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
   );
   const remainingOverflow = (preview.overflowIdeas ?? []).filter((poi) => !effectivePoiIds.has(poi.id));
+  const draftSourceDays = hasCustomCurrent && !isSingleColumn ? draftCurrent : draftAfter;
+  const draftRouteEval = (() => {
+    if (!preview.pacing) return { canOptimize: false, reorderedDays: 0, totalSavedKm: 0, optimizedDays: draftSourceDays };
+    let totalSavedKm = 0;
+    let reorderedDays = 0;
+    const optimizedDays = draftSourceDays.map((day) => {
+      const res = optimizeDayRouteSinglePass(day, pois, transportMode);
+      if (res.reordered) {
+        totalSavedKm += res.savedKm;
+        reorderedDays += 1;
+        return res.day;
+      }
+      return day;
+    });
+    return { canOptimize: reorderedDays > 0, reorderedDays, totalSavedKm, optimizedDays };
+  })();
   const canOptimizeDraftRoutes = Boolean(
     preview.pacing &&
-    effectiveResultDays.some((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= 3)
+    draftSourceDays.some((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= 3)
   );
   const handleOptimizeDraftRoutes = () => {
     if (stale) return;
-    const sourceDays = hasCustomCurrent && !isSingleColumn ? draftCurrent : draftAfter;
-    let totalSavedKm = 0;
-    let reorderedDays = 0;
-    const optimizedDays = sourceDays.map((day) => {
-      const places = day.stops.filter((stop) => stop.stop_type !== 'rest');
-      const rests = day.stops.filter((stop) => stop.stop_type === 'rest');
-      if (places.length < 3) return day;
-      const beforeDayKm = calculateStopsPathKm(places, pois, true);
-      const orderedPlaces = orderSegmentNearestAnd2Opt(places, pois, false);
-      const afterDayKm = calculateStopsPathKm(orderedPlaces, pois, true);
-      const deltaKm = beforeDayKm - afterDayKm;
-      if (deltaKm < 0.05) return day;
-      totalSavedKm += deltaKm;
-      reorderedDays += 1;
-      const timedStarts = places
-        .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
-        .filter((v): v is number => v !== null && Number.isFinite(v));
-      let cursor = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
-      const restWindows = rests
-        .filter((r) => r.start_time && r.end_time)
-        .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
-        .sort((a, b) => a.start - b.start);
-      const timedPlaces = orderedPlaces.map((stop, idx) => {
-        if (idx > 0) cursor += 15;
-        const dur = Math.max(
-          15,
-          stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60
-        );
-        for (const rw of restWindows) {
-          if (cursor < rw.end && cursor + dur > rw.start) {
-            cursor = rw.end + 10;
-          }
-        }
-        const startMin = Math.min(cursor, 23 * 60 + 45 - dur);
-        const endMin = Math.min(23 * 60 + 59, startMin + dur);
-        cursor = endMin;
-        return {
-          ...stop,
-          duration_minutes: dur,
-          start_time: timeFromMinutes(Math.max(0, startMin)),
-          end_time: timeFromMinutes(Math.max(15, endMin)),
-        };
-      });
-      const merged = [...timedPlaces];
-      rests.forEach((rest) => insertRestInOrder(merged, rest));
-      return { ...day, stops: merged.map((stop, idx) => ({ ...stop, sequence: idx })) };
-    });
-
-    if (reorderedDays > 0) {
+    if (draftRouteEval.canOptimize) {
       if (hasCustomCurrent && !isSingleColumn) {
-        setDraftCurrent(optimizedDays);
+        setDraftCurrent(draftRouteEval.optimizedDays);
       } else {
-        setDraftAfter(optimizedDays);
+        setDraftAfter(draftRouteEval.optimizedDays);
       }
-      setRouteOptimizeNote(`Đã tối ưu đường đi cho ${reorderedDays} ngày (giảm ~${totalSavedKm.toFixed(1)} km).`);
+      setRouteOptimizeNote(`Đã tối ưu đường đi cho ${draftRouteEval.reorderedDays} ngày (giảm ~${draftRouteEval.totalSavedKm.toFixed(1)} km).`);
     } else {
       setRouteOptimizeNote('Các ngày hiện đã ở thứ tự quãng đường gọn nhất.');
     }
   };
-  const pacingOptions: Array<{ id: 'Relaxed' | 'Balanced' | 'Fast'; label: string; hint: string }> = [
-    { id: 'Relaxed', label: 'Thong thả', hint: '2 điểm/ngày' },
-    { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày' },
-    { id: 'Fast', label: 'Dày đặc', hint: '5 điểm/ngày' },
+  const pacingOptions: Array<{ id: 'Relaxed' | 'Balanced' | 'Fast'; label: string; hint: string; target: number }> = [
+    { id: 'Relaxed', label: 'Thong thả', hint: '2 điểm/ngày', target: 2 },
+    { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày', target: 3 },
+    { id: 'Fast', label: 'Dày đặc', hint: '5 điểm/ngày', target: 5 },
   ];
   return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle={isSingleColumn ? 'Chọn chế độ bên trên, kéo thả sắp xếp hoặc xóa bớt điểm trước khi lưu.' : 'Kéo thả sắp xếp, kéo từ Đề xuất sang Hiện tại hoặc bấm thùng rác để bỏ điểm.'}
     maxWidthClass="max-w-3xl" onClose={onClose}
@@ -294,6 +258,13 @@ export default function OptimizationPreviewModal({
         <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
           {pacingOptions.map((opt) => {
             const active = preview.pacing === opt.id;
+            const saturated =
+              !isSingleColumn &&
+              preview.before.length > 0 &&
+              preview.before.every((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= opt.target);
+            const optionTitle = saturated
+              ? `Các ngày hiện tại đã đạt mức ${opt.label} (${opt.hint})`
+              : `Xếp theo mức ${opt.label} (${opt.hint})`;
             return (
               <button
                 key={opt.id}
@@ -301,15 +272,20 @@ export default function OptimizationPreviewModal({
                 role="radio"
                 aria-checked={active}
                 disabled={stale}
+                title={optionTitle}
                 onClick={() => onChangePacing(opt.id)}
                 className={`rounded-xl px-3 py-2 text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                   active
                     ? 'bg-white text-neutral-950 shadow-xs ring-1 ring-black/[0.06]'
-                    : 'text-neutral-600 hover:text-neutral-900'
+                    : saturated
+                      ? 'text-neutral-400 hover:text-neutral-700'
+                      : 'text-neutral-600 hover:text-neutral-900'
                 }`}
               >
                 <span className="block text-xs font-semibold">{opt.label}</span>
-                <span className="block text-[11px] text-neutral-500">{opt.hint}</span>
+                <span className="block text-[11px] text-neutral-500">
+                  {saturated && !active ? `${opt.hint} · Đã đủ` : opt.hint}
+                </span>
               </button>
             );
           })}
@@ -334,13 +310,17 @@ export default function OptimizationPreviewModal({
           {canOptimizeDraftRoutes && (
             <button
               type="button"
-              disabled={stale}
+              disabled={stale || !draftRouteEval.canOptimize}
               onClick={handleOptimizeDraftRoutes}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-700/20 transition active:scale-[0.98] disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              title="Sắp xếp lại thứ tự các điểm gần nhau trong từng ngày"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-700/20 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title={
+                draftRouteEval.canOptimize
+                  ? `Sắp xếp lại thứ tự các điểm gần nhau (giảm ~${draftRouteEval.totalSavedKm.toFixed(1)} km)`
+                  : 'Tuyến đường hiện tại đã tối ưu'
+              }
             >
               <RouteIcon size={13} aria-hidden="true" />
-              <span>Tối ưu đường đi</span>
+              <span>{draftRouteEval.canOptimize ? 'Tối ưu đường đi' : 'Đã tối ưu tuyến'}</span>
             </button>
           )}
           <InfoDisclosure label="Hướng dẫn chỉnh bản xem trước"><span className="block">Kéo thả các thẻ để đổi thứ tự, kéo thẻ từ Đề xuất sang Hiện tại, hoặc trỏ chuột vào thẻ Hiện tại để xóa bằng nút thùng rác.</span><span className="mt-2 block">{preview.description} {preview.reviewNotes}</span><span className="mt-2 block">Quãng đường, CO₂ và chi phí là số liệu ước tính theo phương tiện đang chọn.</span></InfoDisclosure>

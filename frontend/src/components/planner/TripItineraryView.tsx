@@ -111,7 +111,6 @@ import {
   reconcileDaysReduction,
   normalizeLegacyLunchBreaks,
   distanceKm,
-  durationBetween,
   minutesFromTime,
   timeFromMinutes,
   findRestSlot,
@@ -122,9 +121,10 @@ import {
   removePoiStopsFromItinerary,
   mergeAssistantStopsIntoIdeas,
   dailyVisitStopTarget,
-  optimizeDayRouteOrder,
-  orderSegmentNearestAnd2Opt,
+  // Unified 1-pass route optimizer (replaces optimizeDayRouteOrder)
+  optimizeDayRouteSinglePass,
   optimizeItineraryRouteOrder,
+  orderSegmentNearestAnd2Opt,
   resolveSequentialVisitTimes,
   estimateCarbonFootprint,
   detectSameDayIntercityConflict,
@@ -2315,66 +2315,63 @@ export default function TripItineraryView({
     [plan.days, poiById, transportMode]
   );
 
-  // Tối ưu cụm điểm giảm zig-zag cho toàn bộ các ngày (có lưu snapshot Hoàn tác)
-  const handleOptimizeAllDays = () => {
+  const tripRouteOptimizationStatus = useMemo(() => {
     const coverage = getRouteCoordinateCoverage(plan.days, poiById);
     if (coverage.optimizableDays === 0) {
-      const msg = coverage.coordinateStops < coverage.totalStops
-        ? `Chưa thể tối ưu: cần ít nhất 3 điểm có tọa độ trong cùng một ngày (${coverage.coordinateStops}/${coverage.totalStops} điểm có tọa độ).`
-        : 'Chưa thể tối ưu: cần ít nhất 3 điểm có tọa độ trong cùng một ngày.';
-      setOptimizeFeedback(msg);
-      setSyncFeedback(msg);
-      return;
+      const reason = coverage.coordinateStops < coverage.totalStops
+        ? `Cần ít nhất 3 điểm có tọa độ trong cùng một ngày (${coverage.coordinateStops}/${coverage.totalStops} điểm có tọa độ).`
+        : 'Cần ít nhất 3 điểm có tọa độ trong cùng một ngày để tối ưu.';
+      return {
+        canOptimize: false,
+        disabledReason: reason,
+        optimizedDays: plan.days,
+        reorderedDaysCount: 0,
+        totalBeforeKm: 0,
+        totalAfterKm: 0,
+      };
     }
-    const res = optimizeItineraryRouteOrder(plan.days, poiById, transportMode);
-    if (res.reorderedDaysCount > 0) {
-      setOptimizationPreview({
-        title: 'Xem trước tuyến gọn hơn',
-        description: 'Sắp xếp lại trong từng ngày, giữ các địa điểm và khoảng nghỉ.',
-        before: plan.days,
-        after: res.days,
-        basePlan: latestPlan.current,
-        mode: tradeoffMode,
-        feedback: `Đã sắp xếp ${res.reorderedDaysCount} ngày; quãng đường tham khảo ${res.totalBeforeKm.toFixed(1)} → ${res.totalAfterKm.toFixed(1)} km.`,
-      });
-      return;
-    }
-    let spatialReorderedCount = 0;
+    let reorderedDaysCount = 0;
     let totalBeforeKm = 0;
     let totalAfterKm = 0;
-    const spatialDays = plan.days.map((day) => {
-      const spatial = buildSpatialRouteFallback(day);
-      if (spatial) {
-        spatialReorderedCount += 1;
-        totalBeforeKm += spatial.beforeKm;
-        totalAfterKm += spatial.afterKm;
-        return spatial.day;
-      }
-      const dayKm = calculateStopsPathKm(day.stops.filter((s) => s.stop_type !== 'rest'), poiById, true);
-      totalBeforeKm += dayKm;
-      totalAfterKm += dayKm;
-      return day;
+    const optimizedDays = plan.days.map((day) => {
+      const res = optimizeDayRouteSinglePass(day, poiById, transportMode);
+      totalBeforeKm += res.beforeKm;
+      totalAfterKm += res.afterKm;
+      if (res.reordered) reorderedDaysCount += 1;
+      return res.day;
     });
-    if (spatialReorderedCount > 0) {
-      setOptimizationPreview({
-        title: 'Xem trước tuyến gọn hơn',
-        description: 'Sắp xếp lại trong từng ngày theo cụm vị trí, giữ các địa điểm và khoảng nghỉ.',
-        before: plan.days,
-        after: spatialDays,
-        basePlan: latestPlan.current,
-        mode: tradeoffMode,
-        feedback: `Đã sắp xếp ${spatialReorderedCount} ngày; quãng đường tham khảo ${totalBeforeKm.toFixed(1)} → ${totalAfterKm.toFixed(1)} km.`,
-      });
+    return {
+      canOptimize: reorderedDaysCount > 0,
+      disabledReason: reorderedDaysCount > 0 ? null : 'Tuyến đường hiện tại đã tối ưu.',
+      optimizedDays,
+      reorderedDaysCount,
+      totalBeforeKm,
+      totalAfterKm,
+    };
+  }, [plan.days, poiById, transportMode]);
+
+  // Tối ưu cụm điểm giảm zig-zag cho toàn bộ các ngày trong 1 lần (có lưu snapshot Hoàn tác)
+  const handleOptimizeAllDays = () => {
+    if (!tripRouteOptimizationStatus.canOptimize) {
+      const sequential = resolveSequentialVisitTimes(latestPlan.current, poiById);
+      if (sequential.adjustedCount > 0 || sequential.reorderedCount > 0) {
+        persistPlan(sequential.plan);
+        return;
+      }
+      const noChangeMsg = tripRouteOptimizationStatus.disabledReason || 'Tuyến đường hiện tại đã tối ưu.';
+      setOptimizeFeedback(noChangeMsg);
+      setSyncFeedback(noChangeMsg);
       return;
     }
-    const sequential = resolveSequentialVisitTimes(latestPlan.current, poiById);
-    if (sequential.adjustedCount > 0) {
-      persistPlan(sequential.plan);
-      return;
-    }
-    const noChangeMsg = 'Thứ tự các điểm hiện tại đã khá gọn và hợp lý.';
-    setOptimizeFeedback(noChangeMsg);
-    setSyncFeedback(noChangeMsg);
+    setOptimizationPreview({
+      title: 'Xem trước tuyến gọn hơn',
+      description: 'Sắp xếp lại tối ưu nhất trong từng ngày, giữ các địa điểm và khoảng nghỉ.',
+      before: plan.days,
+      after: tripRouteOptimizationStatus.optimizedDays,
+      basePlan: latestPlan.current,
+      mode: tradeoffMode,
+      feedback: `Đã sắp xếp ${tripRouteOptimizationStatus.reorderedDaysCount} ngày; quãng đường tham khảo ${tripRouteOptimizationStatus.totalBeforeKm.toFixed(1)} → ${tripRouteOptimizationStatus.totalAfterKm.toFixed(1)} km.`,
+    });
   };
 
   // Tối ưu đa mục tiêu theo chế độ đánh đổi (Nhanh nhất / Tiết kiệm / Xanh & Ít đông) + Hoàn tác
@@ -2423,7 +2420,7 @@ export default function TripItineraryView({
     setOptimizeFeedback('Đã hoàn tác về phương án lịch trình và phương tiện trước đó.');
   };
 
-  // Dời nhanh điểm trùng giờ cao điểm sang khung sáng sớm vắng khách (07:30)
+  // Dời nhanh điểm trùng giờ cao điểm sang khung sáng sớm vắng khách (07:30) và tự xếp lại thứ tự giờ
   const handleShiftStopOffPeak = (dayNumber: number, stopId: string) => {
     const nextDays = plan.days.map((d) => {
       if (d.day_number !== dayNumber) return d;
@@ -2433,54 +2430,21 @@ export default function TripItineraryView({
         const endMins = 7 * 60 + 30 + dur;
         const hh = String(Math.floor(endMins / 60)).padStart(2, '0');
         const mm = String(endMins % 60).padStart(2, '0');
+        const offPeakTag = 'Đã dời sớm 07:30 để tránh giờ cao điểm';
+        const hasTag = s.comment?.includes('tránh giờ cao điểm');
         return {
           ...s,
+          source: s.source === 'assistant' ? 'manual' : s.source,
           start_time: '07:30',
           end_time: `${hh}:${mm}`,
-          comment: s.comment ? `${s.comment} · Đã dời sớm tránh giờ cao điểm` : 'Đã dời sớm 07:30 để tránh giờ cao điểm',
+          comment: hasTag ? s.comment : (s.comment ? `${s.comment} · ${offPeakTag}` : offPeakTag),
         };
       });
       return { ...d, stops: updatedStops };
     });
     persistPlan({ ...plan, days: nextDays });
-    setOptimizeFeedback('Đã dời điểm tham quan sang khung 07:30 sáng sớm để tránh giờ cao điểm.');
+    setSyncFeedback('Đã dời điểm sang 07:30 sáng sớm và tự sắp lại thứ tự ngày.');
   };
-
-  const buildSpatialRouteFallback = useCallback((targetDay: ItineraryDay) => {
-    const places = targetDay.stops.filter((s) => s.stop_type !== 'rest');
-    const rests = targetDay.stops.filter((s) => s.stop_type === 'rest');
-    if (places.length < 3) return null;
-    const beforeKm = calculateStopsPathKm(places, poiById, true);
-    const optimizedPlaces = orderSegmentNearestAnd2Opt(places, poiById, false);
-    const afterKm = calculateStopsPathKm(optimizedPlaces, poiById, true);
-    const savedKm = Math.round((beforeKm - afterKm) * 100) / 100;
-    if (savedKm < 0.3) return null;
-    const timedStarts = places
-      .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
-      .filter((v): v is number => v !== null && Number.isFinite(v));
-    let cursor = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
-    const restWindows = rests
-      .filter((r) => r.start_time && r.end_time)
-      .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
-      .sort((a, b) => a.start - b.start);
-    const timed = optimizedPlaces.map((stop, idx) => {
-      if (idx > 0) cursor += 15;
-      const dur = Math.max(15, stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60);
-      for (const rw of restWindows) {
-        if (cursor < rw.end && cursor + dur > rw.start) {
-          cursor = rw.end + 10;
-        }
-      }
-      const start = Math.min(cursor, 23 * 60 + 45 - dur);
-      const end = Math.min(23 * 60 + 59, start + dur);
-      cursor = end;
-      return { ...stop, sequence: idx, duration_minutes: dur, start_time: timeFromMinutes(start), end_time: timeFromMinutes(end) };
-    });
-    const merged = [...timed];
-    rests.forEach((rest) => insertRestInOrder(merged, rest));
-    const sequenced = merged.map((s, idx) => ({ ...s, sequence: idx }));
-    return { day: { ...targetDay, stops: sequenced }, beforeKm, afterKm, savedKm };
-  }, [poiById]);
 
   const activeDayRouteOptimization = useMemo(() => {
     if (typeof mapDayFilter !== 'number') return null;
@@ -2488,35 +2452,41 @@ export default function TripItineraryView({
     if (!targetDay) return null;
     const coverage = getRouteCoordinateCoverage([targetDay], poiById);
     if (coverage.optimizableDays === 0) return null;
-    const res = optimizeDayRouteOrder(targetDay, poiById, transportMode);
-    if (res.reordered && res.beforeKm - res.afterKm >= 0.3) {
-      return { dayNumber: mapDayFilter, savedKm: res.beforeKm - res.afterKm };
-    }
-    const spatial = buildSpatialRouteFallback(targetDay);
-    return spatial ? { dayNumber: mapDayFilter, savedKm: spatial.savedKm } : null;
-  }, [mapDayFilter, plan.days, poiById, transportMode, buildSpatialRouteFallback]);
+    const res = optimizeDayRouteSinglePass(targetDay, poiById, transportMode);
+    return res.reordered && res.savedKm >= 0.3
+      ? { dayNumber: mapDayFilter, savedKm: res.savedKm }
+      : null;
+  }, [mapDayFilter, plan.days, poiById, transportMode]);
 
-  // Tối ưu cụm điểm giảm zig-zag cho một ngày cụ thể
+  // Tối ưu cụm điểm giảm zig-zag cho một ngày cụ thể trong 1 lần duy nhất
   const handleOptimizeSingleDay = (dayNumber: number) => {
     const targetDay = plan.days.find((d) => d.day_number === dayNumber);
     if (!targetDay) return;
     const coverage = getRouteCoordinateCoverage([targetDay], poiById);
     if (coverage.optimizableDays === 0) {
-      setOptimizeFeedback(
-        coverage.coordinateStops < coverage.totalStops
-          ? `Chưa thể tối ưu Ngày ${dayNumber}: cần ít nhất 3 điểm có tọa độ trong cùng ngày. Hiện có tọa độ cho ${coverage.coordinateStops}/${coverage.totalStops} địa điểm.`
-          : `Chưa thể tối ưu Ngày ${dayNumber}: cần ít nhất 3 điểm có tọa độ trong ngày.`
-      );
+      const msg = coverage.coordinateStops < coverage.totalStops
+        ? `Chưa thể tối ưu Ngày ${dayNumber}: cần ít nhất 3 điểm có tọa độ (${coverage.coordinateStops}/${coverage.totalStops} điểm có tọa độ).`
+        : `Chưa thể tối ưu Ngày ${dayNumber}: cần ít nhất 3 điểm có tọa độ trong ngày.`;
+      setOptimizeFeedback(msg);
+      setSyncFeedback(msg);
       return;
     }
-    const res = optimizeDayRouteOrder(targetDay, poiById, transportMode);
-    const chosen = res.reordered ? res : buildSpatialRouteFallback(targetDay);
-    if (chosen) {
+    const chosen = optimizeDayRouteSinglePass(targetDay, poiById, transportMode);
+    if (chosen.reordered) {
       const nextDays = plan.days.map((d) => (d.day_number === dayNumber ? chosen.day : d));
-      setOptimizationPreview({ title: `Xem trước Ngày ${dayNumber}`, description: 'Chỉ sắp xếp lại ngày này; giữ các địa điểm và khoảng nghỉ.', before: plan.days, after: nextDays,
-        basePlan: latestPlan.current, mode: tradeoffMode, feedback: `Đã sắp xếp Ngày ${dayNumber}: quãng đường tham khảo ${chosen.beforeKm.toFixed(1)} → ${chosen.afterKm.toFixed(1)} km.` });
+      setOptimizationPreview({
+        title: `Xem trước Ngày ${dayNumber}`,
+        description: 'Chỉ sắp xếp lại ngày này theo tuyến ngắn nhất; giữ các địa điểm và khoảng nghỉ.',
+        before: plan.days,
+        after: nextDays,
+        basePlan: latestPlan.current,
+        mode: tradeoffMode,
+        feedback: `Đã sắp xếp Ngày ${dayNumber}: quãng đường tham khảo ${chosen.beforeKm.toFixed(1)} → ${chosen.afterKm.toFixed(1)} km.`,
+      });
     } else {
-      setOptimizeFeedback(`Ngày ${dayNumber} đã được sắp xếp theo thứ tự gần nhất.`);
+      const msg = `Ngày ${dayNumber} đã ở tuyến đường tối ưu nhất.`;
+      setOptimizeFeedback(msg);
+      setSyncFeedback(msg);
     }
   };
 
@@ -3873,11 +3843,24 @@ export default function TripItineraryView({
                       <button
                         type="button"
                         role="menuitem"
+                        aria-disabled={!tripRouteOptimizationStatus.canOptimize}
+                        title={
+                          tripRouteOptimizationStatus.disabledReason ||
+                          `Sắp xếp tuyến gọn hơn (giảm ~${(tripRouteOptimizationStatus.totalBeforeKm - tripRouteOptimizationStatus.totalAfterKm).toFixed(1)} km)`
+                        }
                         onClick={() => {
+                          if (!tripRouteOptimizationStatus.canOptimize) {
+                            setSyncFeedback(tripRouteOptimizationStatus.disabledReason || 'Tuyến đường hiện tại đã tối ưu.');
+                            return;
+                          }
                           setShowTripMenu(false);
                           handleOptimizeAllDays();
                         }}
-                        className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
+                        className={`w-full min-h-9 px-3 rounded-xl text-left font-medium flex items-center gap-2 ${
+                          tripRouteOptimizationStatus.canOptimize
+                            ? 'text-[#1D1D1F] hover:bg-[#F5F5F7] cursor-pointer'
+                            : 'text-[#86868B] opacity-60 cursor-not-allowed'
+                        }`}
                       >
                         <RouteIcon size={13} className="text-[#047857]" aria-hidden="true" />
                         <span>Tối ưu đường đi</span>
@@ -4849,19 +4832,38 @@ export default function TripItineraryView({
                                   <Coffee size={16} className="text-neutral-600" /> Thêm nghỉ trưa
                                 </button>
                               )}
-                              {nonRestCount >= 3 && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    handleOptimizeSingleDay(day.day_number);
-                                    setActiveDayMenuNumber(null);
-                                  }}
-                                  className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-emerald-800 hover:bg-emerald-50"
-                                >
-                                  <RouteIcon size={16} className="text-[#047857]" /> Tối ưu thứ tự ngày
-                                </button>
-                              )}
+                              {(() => {
+                                const dayOpt = optimizeDayRouteSinglePass(day, poiById, transportMode);
+                                const dayCanOpt = nonRestCount >= 3 && dayOpt.reordered;
+                                const dayReason = nonRestCount < 3
+                                  ? 'Cần ít nhất 3 điểm có tọa độ trong ngày này.'
+                                  : !dayOpt.reordered
+                                    ? 'Thứ tự ngày này đã tối ưu.'
+                                    : `Giảm ~${dayOpt.savedKm.toFixed(1)} km`;
+                                return (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    aria-disabled={!dayCanOpt}
+                                    title={dayReason}
+                                    onClick={() => {
+                                      if (!dayCanOpt) {
+                                        setSyncFeedback(dayReason);
+                                        return;
+                                      }
+                                      handleOptimizeSingleDay(day.day_number);
+                                      setActiveDayMenuNumber(null);
+                                    }}
+                                    className={`flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left ${
+                                      dayCanOpt
+                                        ? 'text-emerald-800 hover:bg-emerald-50 cursor-pointer'
+                                        : 'text-[#86868B] opacity-60 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <RouteIcon size={16} className="text-[#047857]" /> Tối ưu thứ tự ngày
+                                  </button>
+                                );
+                              })()}
                               <button type="button" role="menuitem" disabled={plan.days.length >= 31} onClick={() => insertDay(day.day_number, 'before')} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-gray-800 hover:bg-gray-100 disabled:opacity-50">
                                 <ChevronUp size={16} /> Thêm ngày trước
                               </button>
@@ -5151,7 +5153,9 @@ export default function TripItineraryView({
                                           const crowd = evaluateCrowdProfile(matchedPoi);
                                           const inPeak = isTimeInCrowdPeakWindow(stop.start_time, crowd);
                                           const isCrowded = crowd.level === 'high' || evaluateLocalAuthentic(matchedPoi).isCrowded;
-                                          if (!isCrowded && !inPeak) return null;
+                                          // Chỉ cảnh báo Đông khi khung giờ thực tế rơi vào giờ cao điểm (hoặc chưa gán giờ)
+                                          const showCrowdBadge = inPeak || (!stop.start_time && isCrowded);
+                                          if (!showCrowdBadge) return null;
                                           return (
                                             <div className="no-print mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                                               {isCrowded && (

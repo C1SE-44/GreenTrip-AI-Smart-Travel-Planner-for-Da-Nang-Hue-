@@ -1808,9 +1808,10 @@ export interface SequentialOpeningConflict {
 export function resolveSequentialVisitTimes(
   plan: TripItinerary,
   poiById?: Map<string, Poi>,
-): { plan: TripItinerary; adjustedCount: number; overflowUnscheduledCount: number; openingConflicts: SequentialOpeningConflict[] } {
+): { plan: TripItinerary; adjustedCount: number; overflowUnscheduledCount: number; reorderedCount: number; openingConflicts: SequentialOpeningConflict[] } {
   let adjustedCount = 0;
   let overflowUnscheduledCount = 0;
+  let reorderedCount = 0;
   const openingConflicts: SequentialOpeningConflict[] = [];
   const MAX_DAY_MIN = 23 * 60 + 59;
 
@@ -1827,6 +1828,9 @@ export function resolveSequentialVisitTimes(
       return day;
     }
 
+    const isOutOfOrder = timedIndices.some(
+      (entry, idx) => idx > 0 && entry.index < timedIndices[idx - 1].index,
+    );
     const updatedStops = day.stops.map((stop) => ({ ...stop }));
     const restWindows = timedIndices
       .filter(({ stop }) => stop.stop_type === 'rest')
@@ -1911,8 +1915,12 @@ export function resolveSequentialVisitTimes(
       }
     }
 
-    if (!dayChanged) {
+    if (!dayChanged && !isOutOfOrder) {
       return day;
+    }
+
+    if (isOutOfOrder) {
+      reorderedCount += 1;
     }
 
     const untimed = updatedStops.filter((stop) => !(stop.start_time && stop.end_time));
@@ -1928,9 +1936,10 @@ export function resolveSequentialVisitTimes(
   });
 
   return {
-    plan: adjustedCount > 0 ? { ...plan, days } : plan,
+    plan: adjustedCount > 0 || reorderedCount > 0 ? { ...plan, days } : plan,
     adjustedCount,
     overflowUnscheduledCount,
+    reorderedCount,
     openingConflicts,
   };
 }
@@ -2467,6 +2476,103 @@ export function optimizeItineraryRouteOrder(
     totalAfterKm: Math.round(totalAfterKm * 100) / 100,
     totalSavedKm: Math.round(totalSavedKm * 100) / 100,
     reorderedDaysCount,
+  };
+}
+
+/**
+ * Single-pass global route optimizer: evaluates all start anchors (preserveStartAnchor=false)
+ * and picks the route direction (forward vs reverse) with fewer opening-hour conflicts,
+ * assigning realistic travel-time gaps so a second pass is always a no-op.
+ */
+export function optimizeDayRouteSinglePass(
+  day: ItineraryDay,
+  poiById?: Map<string, Poi>,
+  transportMode: RouteTransportMode = 'motorcycle'
+): DayRouteOptimizationResult {
+  const places = day.stops.filter((stop) => stop.stop_type !== 'rest');
+  const rests = day.stops.filter((stop) => stop.stop_type === 'rest');
+  const beforeKm = calculateStopsPathKm(places, poiById, true);
+
+  if (places.length < 3) {
+    return { day, beforeKm, afterKm: beforeKm, savedKm: 0, reordered: false };
+  }
+
+  const forwardOrder = orderSegmentNearestAnd2Opt(places, poiById, false);
+  const afterKm = calculateStopsPathKm(forwardOrder, poiById, true);
+  const savedKm = Math.max(0, Math.round((beforeKm - afterKm) * 100) / 100);
+
+  if (savedKm < 0.3) {
+    return { day, beforeKm, afterKm: beforeKm, savedKm: 0, reordered: false };
+  }
+
+  const timedStarts = places
+    .map((s) => (s.start_time ? minutesFromTime(s.start_time) : null))
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  const baseStart = timedStarts.length > 0 ? Math.min(...timedStarts) : 8 * 60 + 30;
+  const speed = { driving: 30, motorcycle: 25, transit: 18, walking: 4.5 }[transportMode];
+  const restWindows = rests
+    .filter((r) => r.start_time && r.end_time)
+    .map((r) => ({ start: minutesFromTime(r.start_time!), end: minutesFromTime(r.end_time!) }))
+    .sort((a, b) => a.start - b.start);
+  const MAX_DAY_MIN = 23 * 60 + 59;
+
+  const assignTimes = (ordered: ItineraryStop[]) => {
+    let cursor = baseStart;
+    let conflicts = 0;
+    const timed = ordered.map((stop, idx) => {
+      if (idx > 0) {
+        const legKm = calculateStopsPathKm([ordered[idx - 1], stop], poiById, true);
+        cursor += Math.max(10, Math.ceil((legKm / speed) * 60)) + (transportMode === 'transit' ? 10 : 0);
+      }
+      const dur = Math.max(
+        15,
+        stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60,
+      );
+      for (const rw of restWindows) {
+        if (cursor < rw.end && cursor + dur > rw.start) {
+          cursor = rw.end + 10;
+        }
+      }
+      if (cursor >= MAX_DAY_MIN - 15) {
+        return { ...stop, duration_minutes: dur, start_time: null, end_time: null };
+      }
+      const start = Math.min(cursor, MAX_DAY_MIN - 15);
+      const end = Math.min(MAX_DAY_MIN, Math.max(start + 15, start + dur));
+      cursor = end;
+      const candidate: ItineraryStop = {
+        ...stop,
+        duration_minutes: Math.max(15, end - start),
+        start_time: timeFromMinutes(start),
+        end_time: timeFromMinutes(end),
+      };
+      const status = checkStopOpeningHours(
+        candidate,
+        candidate.poi_id ? poiById?.get(candidate.poi_id) : undefined,
+        day.date,
+      ).status;
+      if (status === 'closed' || status === 'outside_hours') {
+        conflicts += 1;
+      }
+      return candidate;
+    });
+    return { timed, conflicts };
+  };
+
+  const forwardRes = assignTimes(forwardOrder);
+  const reverseOrder = [...forwardOrder].reverse();
+  const reverseRes = assignTimes(reverseOrder);
+  const chosenTimed = reverseRes.conflicts < forwardRes.conflicts ? reverseRes.timed : forwardRes.timed;
+
+  const merged = [...chosenTimed];
+  rests.forEach((rest) => insertRestInOrder(merged, rest));
+  const sequenced = merged.map((stop, idx) => ({ ...stop, sequence: idx }));
+
+  return {
+    day: { ...day, stops: sequenced },
+    beforeKm,
+    afterKm,
+    savedKm,
+    reordered: true,
   };
 }
 

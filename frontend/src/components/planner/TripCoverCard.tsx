@@ -4,7 +4,7 @@ import PoiImage from '@/components/ui/PoiImage';
 import { formatTripBudgetLabel, type UserTrip } from '@/components/explore/exploreUtils';
 
 const DEFAULT_TRIP_COVER_URL =
-  'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp';
+  'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp';
 
 export interface TripCoverCardProps {
   trip: UserTrip;

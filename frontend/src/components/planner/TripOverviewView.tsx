@@ -822,7 +822,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
         city: (hueTrip ? 'Huế' : 'Đà Nẵng') as PoiCity,
         lat: hueTrip ? 16.4637 : 16.0544,
         lng: hueTrip ? 107.5909 : 108.2022,
-        image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
+        image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
         description: 'Địa điểm bạn đã thêm vào ý tưởng chuyến đi.',
         rating: 4.8,
         visitDuration: '1–2 giờ',
@@ -2687,7 +2687,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                   {/* Left card: Sea / Beach (Tilted left) */}
                   <div className="absolute w-[110px] h-[135px] bg-white p-2 rounded-2xl shadow-lg border border-gray-100 transform -rotate-12 -translate-x-12 translate-y-3 z-0">
                     <img
-                      src="https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/3868bb63-75e2-41a7-98fb-1b24501dc40b.webp"
+                      src="https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/3868bb63-75e2-41a7-98fb-1b24501dc40b.webp"
                       alt="Biển Mỹ Khê"
                       width={94}
                       height={95}
@@ -2698,7 +2698,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                   {/* Right card: Scenic mountain (Tilted right) */}
                   <div className="absolute w-[110px] h-[135px] bg-white p-2 rounded-2xl shadow-lg border border-gray-100 transform rotate-12 translate-x-12 translate-y-2 z-0">
                     <img
-                      src="https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp"
+                      src="https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp"
                       alt="Cầu Rồng & Núi Non"
                       width={94}
                       height={95}
@@ -2709,7 +2709,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                   {/* Center card: Di tích Cố Đô (Straight / Slight tilt) */}
                   <div className="relative z-10 w-[115px] h-[140px] bg-white p-2 rounded-2xl shadow-xl border border-gray-200 transform -rotate-2">
                     <img
-                      src="https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/bdbe010b-df8e-452b-978f-6a4318baca2b.webp"
+                      src="https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/bdbe010b-df8e-452b-978f-6a4318baca2b.webp"
                       alt="Đại Nội Huế"
                       width={99}
                       height={100}

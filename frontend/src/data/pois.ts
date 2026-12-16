@@ -191,63 +191,63 @@ export const categoryLabels: Record<PoiCategory, string> = {
 
 export const DEFAULT_IMAGES_BY_CATEGORY: Record<PoiCategory, string[]> = {
   chua: [
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/bfed964e-ff10-44f4-8654-2136245ab062.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/3dec7f76-900f-43a3-a623-3bd287bfe310.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/bfed964e-ff10-44f4-8654-2136245ab062.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/3dec7f76-900f-43a3-a623-3bd287bfe310.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
   ],
   'quan-an': [
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/27a8ef48-0c1c-494b-964f-965903416654.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/e250a511-145f-4506-b5ae-782017e3bfe6.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/27a8ef48-0c1c-494b-964f-965903416654.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/e250a511-145f-4506-b5ae-782017e3bfe6.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
   ],
   'canh-quan': [
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/7a50ea49-9566-4988-b14b-e339d372bc76.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/7a50ea49-9566-4988-b14b-e339d372bc76.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
   ],
   'di-tich': [
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f7d6e8a3-2a21-4242-8a84-66f1643f39a1.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c976ac2a-8a0f-41e4-ab2b-c8e6e1c2c36d.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f7d6e8a3-2a21-4242-8a84-66f1643f39a1.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c976ac2a-8a0f-41e4-ab2b-c8e6e1c2c36d.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
   ],
   'luu-tru': [
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a62a8860-93ef-5f5d-9f94-2467b13542cb.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/11289586-dded-54d5-85ed-239a2e576a69.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
-    'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a62a8860-93ef-5f5d-9f94-2467b13542cb.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/11289586-dded-54d5-85ed-239a2e576a69.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+    'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
   ],
 };
 
@@ -266,51 +266,51 @@ export function getDeterministicImage(name: string, id: string | number, categor
   if (category === 'quan-an') {
     if (lower.includes('chay') || lower.includes('tịnh') || lower.includes('rau') || lower.includes('healthy')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/d5a1e6d1-ddc6-4c46-bb2f-73454783e2d2.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/d5a1e6d1-ddc6-4c46-bb2f-73454783e2d2.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
       ]);
     }
     if (lower.includes('tea') || lower.includes('trà') || lower.includes('tearoom')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/dd103afa-246e-4bdd-a536-8cefa2202fb7.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/dd103afa-246e-4bdd-a536-8cefa2202fb7.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
       ]);
     }
     if (lower.includes('cafe') || lower.includes('cà phê') || lower.includes('coffee')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/b0abc908-fe78-4ea0-8c07-48b98b59957f.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/b0abc908-fe78-4ea0-8c07-48b98b59957f.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
       ]);
     }
     if (lower.includes('dê') || lower.includes('bò') || lower.includes('nướng') || lower.includes('bbq') || lower.includes('lẩu')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
       ]);
     }
     if (lower.includes('ăn vặt') || lower.includes('bánh') || lower.includes('chè') || lower.includes('ốc')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/cce05cd8-9e38-460a-b60c-485fb94261e2.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/cce05cd8-9e38-460a-b60c-485fb94261e2.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
       ]);
     }
     if (lower.includes('bún') || lower.includes('phở') || lower.includes('mì')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5c7c846c-aec5-403e-a67b-3f5c590c8a27.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5c7c846c-aec5-403e-a67b-3f5c590c8a27.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
       ]);
     }
     if (lower.includes('hải sản') || lower.includes('seafood') || lower.includes('tôm') || lower.includes('cua')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a12c8108-ca8d-4541-9624-d7bed5d9cbe0.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a12c8108-ca8d-4541-9624-d7bed5d9cbe0.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
       ]);
     }
   }
@@ -319,20 +319,20 @@ export function getDeterministicImage(name: string, id: string | number, categor
   if (category === 'chua') {
     if (lower.includes('thiên mụ')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/07bbba17-b65d-4edc-abf2-8a9466fc2f51.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/07bbba17-b65d-4edc-abf2-8a9466fc2f51.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
       ]);
     }
     if (lower.includes('linh ứng') || lower.includes('tượng') || lower.includes('quán thế âm')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/177df420-aec0-4eca-8443-b373893bf6fe.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/177df420-aec0-4eca-8443-b373893bf6fe.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
       ]);
     }
     if (lower.includes('thiền viện') || lower.includes('trúc lâm') || lower.includes('sen')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
       ]);
     }
   }
@@ -341,26 +341,26 @@ export function getDeterministicImage(name: string, id: string | number, categor
   if (category === 'canh-quan') {
     if (lower.includes('biển') || lower.includes('bãi') || lower.includes('mỹ khê') || lower.includes('non nước')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/b3936724-967f-43d6-b7d5-b59e715e5e23.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/b3936724-967f-43d6-b7d5-b59e715e5e23.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
       ]);
     }
     if (lower.includes('đèo') || lower.includes('hải vân')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/f0a00581-4ed0-4210-ae87-9cd3484afa11.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
       ]);
     }
     if (lower.includes('sông') || lower.includes('hương') || lower.includes('hàn')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
       ]);
     }
     if (lower.includes('bà nà') || lower.includes('bana')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/818378e4-c149-492e-818d-a22efb8d0572.webp',
       ]);
     }
   }
@@ -369,26 +369,26 @@ export function getDeterministicImage(name: string, id: string | number, categor
   if (category === 'di-tich') {
     if (lower.includes('đại nội') || lower.includes('hoàng thành') || lower.includes('ngọ môn')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c4ecef3d-5946-4bd8-974e-fd36c7aa9a7e.webp',
       ]);
     }
     if (lower.includes('cầu rồng') || lower.includes('rồng')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9190b203-7172-4f7b-8069-cb5ba9c590c1.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
       ]);
     }
     if (lower.includes('tràng tiền') || lower.includes('cầu')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/8fb055d5-993d-435f-b4fa-25d04dcc2a0d.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/8fb055d5-993d-435f-b4fa-25d04dcc2a0d.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/a1319702-de6c-469f-8f28-e13dc25de56b.webp',
       ]);
     }
     if (lower.includes('lăng') || lower.includes('khải định') || lower.includes('tự đức') || lower.includes('minh mạng')) {
       return pick([
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/bbccfb8f-b38c-41bb-a348-290a352a46f4.webp',
-        'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/bbccfb8f-b38c-41bb-a348-290a352a46f4.webp',
+        'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
       ]);
     }
   }
@@ -1002,7 +1002,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.0825,
     lng: 108.2238,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/2a9fc4ea-ced9-4156-b2a0-4d0c1efb1494.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/2a9fc4ea-ced9-4156-b2a0-4d0c1efb1494.webp',
     description: 'Madame Lân là nhà hàng ẩm thực Việt nổi tiếng bên bờ sông Hàn, tái hiện nét văn hóa phố cổ với hơn 300 món ăn đặc trưng 3 miền Bắc - Trung - Nam.',
     rating: 4.8,
     visitDuration: '1–1.5 giờ',
@@ -1016,7 +1016,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.0756,
     lng: 108.2236,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0f0bb5ae-dc02-4ffc-8278-8244fcac3f82.webp',
     description: 'Biểu tượng kiến trúc hiện đại của Đà Nẵng, rồng thép phun lửa và nước vào 21:00 cuối tuần.',
     rating: 4.7,
     visitDuration: '30–45 phút',
@@ -1030,7 +1030,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.0544,
     lng: 108.2422,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/7a50ea49-9566-4988-b14b-e339d372bc76.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/7a50ea49-9566-4988-b14b-e339d372bc76.webp',
     description: 'Top 6 bãi biển quyến rũ nhất hành tinh, cát mịn nước trong.',
     rating: 4.8,
     visitDuration: '2–3 giờ',
@@ -1044,7 +1044,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.0012,
     lng: 108.2598,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/0c66039f-d722-4b4a-a1f9-46f62b52197b.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/0c66039f-d722-4b4a-a1f9-46f62b52197b.webp',
     description: 'Ngọn núi đá vôi với hang động và chùa cổ, năm ngọn linh thiêng.',
     rating: 4.6,
     visitDuration: '2–3 giờ',
@@ -1058,7 +1058,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.1058,
     lng: 108.2933,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/bfed964e-ff10-44f4-8654-2136245ab062.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/bfed964e-ff10-44f4-8654-2136245ab062.webp',
     description: 'Chùa có tượng Phật bà cao nhất Việt Nam, nhìn ra biển Đà Nẵng.',
     rating: 4.7,
     visitDuration: '1–2 giờ',
@@ -1072,7 +1072,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 15.9989,
     lng: 107.9889,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/93f9fa97-d463-4f8c-8081-61a20a542587.webp',
     description: 'Khu nghỉ dưỡng trên cao nguyên, cầu vàng icon nổi tiếng.',
     rating: 4.5,
     visitDuration: 'Cả ngày',
@@ -1086,7 +1086,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.0684,
     lng: 108.2218,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/df43dc2c-50fe-4ed3-82f3-55135c0cb87b.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/df43dc2c-50fe-4ed3-82f3-55135c0cb87b.webp',
     description: 'Chợ truyền thống sầm uất, đặc sản hải sản và đồ lưu niệm.',
     rating: 4.3,
     visitDuration: '45–60 phút',
@@ -1100,7 +1100,7 @@ export const pois: Poi[] = [
     city: 'Đà Nẵng',
     lat: 16.0658,
     lng: 108.2186,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/9c13839a-28b0-4571-997f-fb0cc2cb6ae3.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/9c13839a-28b0-4571-997f-fb0cc2cb6ae3.webp',
     description: 'Mì Quảng chuẩn vị Đà Nẵng, tôm thịt trứng gà, nước lèo đậm đà.',
     rating: 4.6,
     visitDuration: '30–45 phút',
@@ -1114,7 +1114,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.4637,
     lng: 107.5809,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/61b4a4f1-ad26-54e8-a1fe-cfc5e65fd119.webp',
     description: 'Di sản thế giới UNESCO, trung tâm quyền lực triều Nguyễn.',
     rating: 4.8,
     visitDuration: '2–3 giờ',
@@ -1128,7 +1128,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.4697,
     lng: 107.5489,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/280e601b-9a91-4c1b-b2d4-24e821481aff.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/280e601b-9a91-4c1b-b2d4-24e821481aff.webp',
     description: 'Ngôi chùa cổ nhất Huế, tháp Phước Duyên biểu tượng bên sông Hương.',
     rating: 4.7,
     visitDuration: '1 giờ',
@@ -1142,7 +1142,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.3942,
     lng: 107.5989,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/c976ac2a-8a0f-41e4-ab2b-c8e6e1c2c36d.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/c976ac2a-8a0f-41e4-ab2b-c8e6e1c2c36d.webp',
     description: 'Lăng tombs kiến trúc Đông – Tây giao thoa, sứ khảm trang trí.',
     rating: 4.6,
     visitDuration: '1–2 giờ',
@@ -1156,7 +1156,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.4356,
     lng: 107.5733,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/df656073-394e-4f39-b788-743153114715.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/df656073-394e-4f39-b788-743153114715.webp',
     description: 'Lăng tẩm rộng nhất Huế, hồ Lưu Khiêm và vườn thơ mộng.',
     rating: 4.5,
     visitDuration: '1–2 giờ',
@@ -1170,7 +1170,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.4658,
     lng: 107.5818,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/2538a95e-a73b-4a06-84bd-17b60e1b40e3.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/2538a95e-a73b-4a06-84bd-17b60e1b40e3.webp',
     description: 'Chợ lớn nhất Huế, đặc sản mè xửng, bánh ép, nón bài thơ.',
     rating: 4.2,
     visitDuration: '45–60 phút',
@@ -1184,7 +1184,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.4672,
     lng: 107.5795,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ff000b3f-3970-4eb9-9ba4-32a800f2d800.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/ff000b3f-3970-4eb9-9ba4-32a800f2d800.webp',
     description: 'Bún bò Huế cay nồng chuẩn vị, nước lèo xương bò đậm đà.',
     rating: 4.7,
     visitDuration: '30–45 phút',
@@ -1198,7 +1198,7 @@ export const pois: Poi[] = [
     city: 'Huế',
     lat: 16.4647,
     lng: 107.5866,
-    image: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
+    image: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
     description: 'Cầu sắt sáu nhịp lịch sử bắc ngang sông Hương, biểu tượng Huế.',
     rating: 4.4,
     visitDuration: '20–30 phút',

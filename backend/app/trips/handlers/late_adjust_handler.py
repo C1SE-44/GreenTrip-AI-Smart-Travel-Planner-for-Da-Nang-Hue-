@@ -86,7 +86,7 @@ def handle_late_adjust(
                 name = r[1]
                 category = r[2]
                 sub_category = r[3] or "quick_visit"
-                image_url = r[4] or "https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp"
+                image_url = r[4] or "https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/52be8ea6-571d-47f9-a9a5-375270c73243.webp"
                 green_score = format_green_score(r[5])
                 rating = float(r[6]) if r[6] is not None else 4.7
                 address = r[7] or "Trung tâm thành phố"

@@ -2120,19 +2120,19 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
                           day: 'Ngày 1',
                           title: 'Bán đảo Sơn Trà & Biển Mỹ Khê',
                           meta: 'Xe điện xanh · Tiết kiệm 2.4 kg CO₂',
-                          img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/fcef1de3-bd58-4eb0-ae95-7d6d8f77f93b.webp',
+                          img: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/fcef1de3-bd58-4eb0-ae95-7d6d8f77f93b.webp',
                         },
                         {
                           day: 'Ngày 2',
                           title: 'Ẩm thực bản địa Tây sông Hàn',
                           meta: 'Quán gia truyền ít đông · Đi bộ cụm gần',
-                          img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
+                          img: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/5ca0cfd4-6576-47ed-892d-571fe2a5e9cc.webp',
                         },
                         {
                           day: 'Ngày 3',
                           title: 'Đại Nội Huế & Chùa Thiên Mụ',
                           meta: 'Tàu hỏa qua đèo Hải Vân · Di sản xanh',
-                          img: 'https://ydqzobtzakttljslkiez.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
+                          img: 'https://ghozgxkbifaxybsrbyzw.supabase.co/storage/v1/object/public/poi-images/ce249bef-0477-4a46-a19c-735b3db10498.webp',
                         },
                       ].map((row, idx) => (
                         <div

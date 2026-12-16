@@ -1254,7 +1254,7 @@ export default function PoiDetailSection({
                 !menuImageUrl && (
                   <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-5 text-sm text-neutral-700 leading-relaxed">
                     Mức giá tham khảo tại <strong>{poi.name}</strong>: <strong>{priceDisplay}</strong>.
-                    Bạn có thể hỏi nhanh Trợ lý GreenTrip AI để biết món nên thử hoặc khẩu phần phù hợp nhóm của mình.
+                    Hỏi nhanh Trợ lý AI về món nên thử.
                   </div>
                 )
               )}

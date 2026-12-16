@@ -229,8 +229,8 @@ export default function ItineraryCarbonBudgetPanel({
             </span>
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            Ước tính từ tọa độ &amp; giá tham khảo cho {safePeople} khách (~{formatVnd(perPersonCost)}/người, chưa gồm lưu trú &amp; liên tỉnh).
-            {routeStopCount > routeCoordinateCount && ` Đã tính ${routeCoordinateCount}/${routeStopCount} điểm có tọa độ.`}
+            ~{formatVnd(perPersonCost)}/người · chưa gồm lưu trú &amp; liên tỉnh.
+            {routeStopCount > routeCoordinateCount && ` (${routeCoordinateCount}/${routeStopCount} điểm có tọa độ)`}
           </p>
         </details>
       )}

@@ -4265,7 +4265,7 @@ export default function TripItineraryView({
               <section className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3" aria-live="polite">
                 <div>
                   <h3 className="text-sm font-bold text-amber-950">Bản xem trước · Chưa lưu</h3>
-                  <p className="text-sm text-amber-900">Bạn có thể chỉnh sửa phương án. Lịch đã lưu chỉ đổi khi bạn sử dụng bản xem trước này.</p>
+                  <p className="text-sm text-amber-900">Bản xem trước — lịch chỉ đổi khi bạn lưu.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -4307,7 +4307,6 @@ export default function TripItineraryView({
                 <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-4 border-b border-black/[0.06]">
                   <div>
                     <h3 className="text-sm font-bold text-[#1D1D1F]">Tùy chỉnh hành trình</h3>
-                    <p className="text-[11px] text-[#86868B] mt-0.5">Nhịp độ, phương tiện và ưu tiên xếp lịch</p>
                   </div>
                   <button
                     type="button"
@@ -5825,7 +5824,7 @@ export default function TripItineraryView({
                     {!selectedSuggestionPack ? (
                       suggestionPacks.length === 0 ? (
                         <p className="py-4 text-sm text-neutral-600" role="status">
-                          Các gợi ý đã tải đều có trong lịch. Bạn có thể xem thêm địa điểm nếu còn kết quả.
+                          Các gợi ý hiện có đã nằm trong lịch.
                         </p>
                       ) : (
                         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -5891,7 +5890,7 @@ export default function TripItineraryView({
                         </div>
                         <div className="planner-recommendation-grid">
                           {recommendationCards.every((poi) => scheduledPoiIds.has(poi.id)) && (
-                            <p className="col-span-full py-4 text-sm text-neutral-600" role="status">Các gợi ý đã tải đều có trong lịch. Bạn có thể xem thêm địa điểm nếu còn kết quả.</p>
+                            <p className="col-span-full py-4 text-sm text-neutral-600" role="status">Các gợi ý hiện có đã nằm trong lịch.</p>
                           )}
                           {recommendationCards.map((poi) => (!scheduledPoiIds.has(poi.id) && (
                             selectedSuggestionPack.poiIds.has(poi.id) ? (

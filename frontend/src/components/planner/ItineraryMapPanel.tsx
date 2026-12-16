@@ -219,8 +219,8 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
           {mapPurpose === 'itinerary' && showPoiMap && (
             <div className="planner-map-overview-summary" role="status">
               {isOverviewAllDays
-                ? `${days.length} ngày · ${validPois.length} điểm có tọa độ · Bấm "Lộ trình" hoặc chọn từng ngày để xem đường đi`
-                : `Ngày ${mapDayFilter} · ${validPois.length} điểm có tọa độ`}
+                ? `${days.length} ngày · ${validPois.length} điểm · Bấm "Lộ trình" xem từng ngày`
+                : `Ngày ${mapDayFilter} · ${validPois.length} điểm`}
             </div>
           )}
 

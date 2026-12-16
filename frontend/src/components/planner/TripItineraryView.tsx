@@ -1567,9 +1567,10 @@ export default function TripItineraryView({
       if (cached) {
         const normalizedCached = normalizeLegacyLunchBreaks(cached);
         alignedCached = alignItineraryToTrip(normalizedCached.itinerary, currentTrip.current);
-        savedPlan.current = alignedCached.itinerary;
-        latestPlan.current = alignedCached.itinerary;
-        setPlan(alignedCached.itinerary);
+        const orderedCached = resolveSequentialVisitTimes(alignedCached.itinerary).plan;
+        savedPlan.current = orderedCached;
+        latestPlan.current = orderedCached;
+        setPlan(orderedCached);
         setIsLoading(false);
       } else {
         setIsLoading(true);
@@ -1579,10 +1580,11 @@ export default function TripItineraryView({
         if (isCancelled) return;
         const normalized = normalizeLegacyLunchBreaks(saved);
         const aligned = alignItineraryToTrip(normalized.itinerary, currentTrip.current);
-        if (!alignedCached || (saveVersion.current === versionBeforeRevalidate && !sameItineraryContent(alignedCached.itinerary, aligned.itinerary))) {
-          savedPlan.current = aligned.itinerary;
-          latestPlan.current = aligned.itinerary;
-          setPlan(aligned.itinerary);
+        const orderedServer = resolveSequentialVisitTimes(aligned.itinerary).plan;
+        if (!alignedCached || (saveVersion.current === versionBeforeRevalidate && !sameItineraryContent(alignedCached.itinerary, orderedServer))) {
+          savedPlan.current = orderedServer;
+          latestPlan.current = orderedServer;
+          setPlan(orderedServer);
           resetHistory();
         }
         const hasPendingDraft = hasPendingItinerarySync(trip.id);
@@ -2359,14 +2361,11 @@ export default function TripItineraryView({
         const endMins = 7 * 60 + 30 + dur;
         const hh = String(Math.floor(endMins / 60)).padStart(2, '0');
         const mm = String(endMins % 60).padStart(2, '0');
-        const offPeakTag = 'Đã dời sớm 07:30 để tránh giờ cao điểm';
-        const hasTag = s.comment?.includes('tránh giờ cao điểm');
         return {
           ...s,
           source: s.source === 'assistant' ? 'manual' : s.source,
           start_time: '07:30',
           end_time: `${hh}:${mm}`,
-          comment: hasTag ? s.comment : (s.comment ? `${s.comment} · ${offPeakTag}` : offPeakTag),
         };
       });
       return { ...d, stops: updatedStops };

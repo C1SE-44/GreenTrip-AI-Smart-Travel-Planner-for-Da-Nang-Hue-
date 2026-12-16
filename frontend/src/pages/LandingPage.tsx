@@ -190,6 +190,14 @@ export default function LandingPage() {
                     Câu hỏi thường gặp
                   </a>
                 </li>
+                <li>
+                  <Link
+                    to="/privacy"
+                    className="inline-flex min-h-[40px] items-center text-neutral-600 hover:text-neutral-950 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    Chính sách bảo mật
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>

@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react';
 import Navbar from '@/components/layout/Navbar';
 const VerifyEmailPage = lazy(() => import('@/pages/VerifyEmailPage'));
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage'));
+const PrivacyPolicyPage = lazy(() => import('@/pages/PrivacyPolicyPage'));
 const ExplorePage = lazy(() => import('@/pages/ExplorePage'));
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const AdminDashboardPage = lazy(() => import('@/pages/AdminDashboardPage'));
@@ -56,6 +57,15 @@ function App() {
         />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route
+          path="/privacy"
+          element={
+            <>
+              <Navbar />
+              <PrivacyPolicyPage />
+            </>
+          }
+        />
 
 
         {/* Explore page - Now has its own Sidebar layout */}

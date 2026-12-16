@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Briefcase, CloudRain, Sun, Umbrella, X } from 'lucide-react';
+import { Bell, CloudRain, Sun, X } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
 import type { TripItinerary } from '@/services/itineraryService';
 import type { CentralVietnamAdvisory } from '@/utils/centralVietnamAdvisories';
@@ -223,37 +223,6 @@ export default function TripNotificationsButton({
                           </span>
                         </div>
                       ))}
-                    </div>
-                  )}
-
-                  {(forecast.shouldPreferIndoor || onOpenChecklist) && (
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      {forecast.shouldPreferIndoor && onSwapOutdoorForRain && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsOpen(false);
-                            onSwapOutdoorForRain();
-                          }}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1D1D1F] px-3 text-[11px] font-semibold text-white hover:bg-neutral-800 transition cursor-pointer"
-                        >
-                          <Umbrella size={12} aria-hidden="true" />
-                          <span>Đổi điểm trong nhà</span>
-                        </button>
-                      )}
-                      {onOpenChecklist && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsOpen(false);
-                            onOpenChecklist();
-                          }}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[11px] font-semibold text-[#1D1D1F] ring-1 ring-black/[0.08] hover:bg-neutral-50 transition cursor-pointer"
-                        >
-                          <Briefcase size={12} className="text-[#047857]" aria-hidden="true" />
-                          <span>Mở Hành trang xanh</span>
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>

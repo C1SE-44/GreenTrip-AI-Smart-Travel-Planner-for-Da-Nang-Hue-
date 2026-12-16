@@ -91,6 +91,7 @@ function summarizeHourlyRainWindow(
   if (!rainyHours.length) return null;
   const startH = Math.min(...rainyHours);
   const endH = Math.min(23, Math.max(...rainyHours) + 1);
+  if (endH - startH >= 12) return 'cả ngày';
   return `${String(startH).padStart(2, '0')}:00–${String(endH).padStart(2, '0')}:00`;
 }
 
@@ -112,7 +113,11 @@ export function buildTodayWeatherSummary(
   const { isRainy } = describeWeatherCode(today.weatherCode);
 
   if (today.rainWindowLabel || rainPct >= 50 || isRainy) {
-    const windowPart = today.rainWindowLabel ? ` vào khoảng ${today.rainWindowLabel}` : '';
+    const windowPart = today.rainWindowLabel
+      ? today.rainWindowLabel === 'cả ngày'
+        ? ' rải rác cả ngày'
+        : ` vào khoảng ${today.rainWindowLabel}`
+      : '';
     return {
       summary: `Hôm nay ${cityName} ${roundedNow}°C (${minC}°–${maxC}°C), khả năng mưa ${rainPct}%${windowPart}. Nên ưu tiên điểm trong nhà vào khung giờ mưa.`,
       shouldPreferIndoor: true,

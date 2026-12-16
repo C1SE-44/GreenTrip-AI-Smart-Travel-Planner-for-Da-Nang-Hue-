@@ -149,6 +149,54 @@ def verify_email_token(token: str) -> dict[str, str] | None:
         return None
 
 
+def create_password_reset_token(
+    email: str, expires_in_minutes: int = 30, *, user_id: str, token_id: str,
+) -> str:
+    """Bind a one-time password reset link to an account and persisted challenge."""
+    settings = get_settings()
+    if not settings.JWT_SECRET_KEY:
+        raise AuthServiceUnavailable
+
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=expires_in_minutes)
+    try:
+        return jwt.encode(
+            {
+                "sub": email.strip().lower(),
+                "uid": user_id,
+                "jti": token_id,
+                "type": "password_reset",
+                "exp": expires_at,
+            },
+            settings.JWT_SECRET_KEY,
+            algorithm=settings.JWT_ALGORITHM,
+        )
+    except (jwt.PyJWTError, ValueError, TypeError):
+        raise AuthServiceUnavailable from None
+
+
+def verify_password_reset_token(token: str) -> dict[str, str] | None:
+    """Verify purpose, expiry and account binding for password reset links."""
+    settings = get_settings()
+    if not settings.JWT_SECRET_KEY:
+        raise AuthServiceUnavailable
+
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["sub", "uid", "jti", "type", "exp"]},
+        )
+        if payload.get("type") != "password_reset":
+            return None
+        if any(not isinstance(payload.get(key), str) or not payload[key].strip()
+               for key in ("sub", "uid", "jti")):
+            return None
+        return {key: payload[key] for key in ("sub", "uid", "jti")}
+    except (jwt.PyJWTError, ValueError, TypeError):
+        return None
+
+
 def verify_google_token(id_token_str: str) -> dict | None:
     """Verify a Google ID token and return user profile information if valid."""
     from google.auth.transport import requests as google_requests

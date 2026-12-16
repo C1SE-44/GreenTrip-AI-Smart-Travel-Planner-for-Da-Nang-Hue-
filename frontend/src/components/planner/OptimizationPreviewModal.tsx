@@ -115,25 +115,53 @@ export default function OptimizationPreviewModal({
   const cardTheme = (category: string | null, stopType?: string | null, title?: string | null) => {
     const cat = (category || '').toLowerCase();
     const name = (title || '').toLowerCase();
-    const baseBox = 'bg-white border-black/[0.08] hover:border-black/[0.16]';
-    const baseAccent = 'text-[#6E6E73]';
-    if (stopType === 'rest') return { box: baseBox, accent: baseAccent, Icon: Coffee };
+    if (stopType === 'rest') {
+      return {
+        box: 'bg-rose-50/85 hover:bg-rose-100/75 border-rose-200/75',
+        accent: 'text-rose-700',
+        Icon: Coffee,
+      };
+    }
     if (cat.includes('luu-tru') || cat.includes('lưu trú') || cat.includes('nghỉ dưỡng') || cat.includes('homestay') || cat.includes('resort') || cat.includes('hotel')) {
-      return { box: baseBox, accent: baseAccent, Icon: BedDouble };
+      return {
+        box: 'bg-indigo-50/90 hover:bg-indigo-100/80 border-indigo-200/80',
+        accent: 'text-indigo-800',
+        Icon: BedDouble,
+      };
     }
     if (cat.includes('quan-an') || cat.includes('ẩm thực') || cat.includes('ăn') || cat.includes('cafe') || name.includes('pizza') || name.includes('hải sản') || name.includes('mỳ') || name.includes('chè')) {
-      return { box: baseBox, accent: baseAccent, Icon: Utensils };
+      return {
+        box: 'bg-amber-50/90 hover:bg-amber-100/80 border-amber-200/80',
+        accent: 'text-amber-800',
+        Icon: Utensils,
+      };
     }
     if (cat.includes('chua') || cat.includes('chùa') || cat.includes('tam-linh') || name.includes('chùa') || name.includes('nhà thờ') || name.includes('đền')) {
-      return { box: baseBox, accent: baseAccent, Icon: Sparkles };
+      return {
+        box: 'bg-violet-50/90 hover:bg-violet-100/80 border-violet-200/80',
+        accent: 'text-violet-800',
+        Icon: Sparkles,
+      };
     }
     if (cat.includes('canh-quan') || cat.includes('thien-nhien') || cat.includes('xanh') || name.includes('rạn') || name.includes('biển') || name.includes('bãi') || name.includes('đèo')) {
-      return { box: baseBox, accent: 'text-[#047857]', Icon: Leaf };
+      return {
+        box: 'bg-emerald-50/90 hover:bg-emerald-100/80 border-emerald-200/80',
+        accent: 'text-emerald-800',
+        Icon: Leaf,
+      };
     }
     if (cat.includes('di-tich') || cat.includes('bao-tang') || cat.includes('văn hóa') || name.includes('bảo tàng') || name.includes('di chỉ')) {
-      return { box: baseBox, accent: baseAccent, Icon: Landmark };
+      return {
+        box: 'bg-sky-50/90 hover:bg-sky-100/80 border-sky-200/80',
+        accent: 'text-sky-800',
+        Icon: Landmark,
+      };
     }
-    return { box: baseBox, accent: baseAccent, Icon: Compass };
+    return {
+      box: 'bg-slate-50/90 hover:bg-slate-100/80 border-slate-200/80',
+      accent: 'text-slate-700',
+      Icon: Compass,
+    };
   };
   const activate = (stop: ItineraryStop, action: 'time' | 'place') => {
     const target = findPreviewStop(draftAfter, stop);
@@ -478,16 +506,9 @@ export default function OptimizationPreviewModal({
                 }}
               >
                 {!isSingleColumn && (
-                  <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-                    <p className="text-xs font-semibold text-[#6E6E73]">
-                      {label} <span className="font-normal text-[#86868B]">({stops.length})</span>
-                    </p>
-                    {column === 'proposal' && stops.length > (currentDay?.stops.length || 0) && (
-                      <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800">
-                        +{stops.length - (currentDay?.stops.length || 0)} mới
-                      </span>
-                    )}
-                  </div>
+                  <p className="mb-2 px-0.5 text-xs font-semibold text-[#6E6E73]">
+                    {label} <span className="font-normal text-[#86868B]">({stops.length})</span>
+                  </p>
                 )}
                 <ol className="space-y-2">
                   {stops.map((stop, index) => {
@@ -495,7 +516,6 @@ export default function OptimizationPreviewModal({
                     const identity = original?.stop.stop_id || stop.stop_id;
                     const target = findPreviewStop(draftAfter, stop);
                     const highlighted = identity === (hoveredId || selectedId);
-                    const isNewlyAdded = column === 'proposal' && !original;
                     const moved = original && target && (original.index !== target.index || original.day.day_number !== target.day.day_number);
                     const isBeingDragged = dragItem?.column === column && dragItem?.dayNumber === day.day_number && dragItem?.index === index;
                     const theme = cardTheme(stop.category, stop.stop_type, stop.title);
@@ -525,11 +545,7 @@ export default function OptimizationPreviewModal({
                             handleDropOnColumn(column, computeInsertIndex(event));
                           }}
                           onMouseEnter={() => setHoveredId(identity)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(identity)} onBlur={() => setHoveredId(null)}
-                          className={`group/pcard relative rounded-xl border px-3 py-2.5 transition-all duration-150 cursor-grab active:cursor-grabbing ${
-                            isNewlyAdded
-                              ? 'bg-emerald-50/65 border-emerald-300/80 hover:border-emerald-400'
-                              : theme.box
-                          } ${
+                          className={`group/pcard relative rounded-xl border px-3 py-2.5 transition-all duration-150 cursor-grab active:cursor-grabbing ${theme.box} ${
                             isBeingDragged
                               ? 'opacity-40 scale-[0.97]'
                               : highlighted
@@ -538,7 +554,7 @@ export default function OptimizationPreviewModal({
                           }`}
                         >
                           <div className="mb-1 flex items-center justify-between gap-2 min-h-[22px]">
-                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${isNewlyAdded ? 'text-emerald-800' : theme.accent}`}>
+                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${theme.accent}`}>
                               <GripVertical size={12} className="opacity-45" aria-hidden="true" />
                               <StopIcon size={12} className="opacity-80" aria-hidden="true" />
                               <span>#{index + 1}</span>
@@ -548,13 +564,8 @@ export default function OptimizationPreviewModal({
                               </span>
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
-                              {isNewlyAdded && (
-                                <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                  + Mới
-                                </span>
-                              )}
-                              {moved && !isNewlyAdded && (
-                                <span className="rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[10.5px] font-semibold text-[#047857]">
+                              {moved && (
+                                <span className="rounded-full bg-white/85 px-2 py-0.5 text-[10.5px] font-semibold text-[#047857]">
                                   {original.day.day_number !== target.day.day_number ? `N${original.day.day_number}→N${target.day.day_number} · ` : ''}#{original.index + 1}→#{target.index + 1}
                                 </span>
                               )}

@@ -299,9 +299,11 @@ test('PB10: PB09 cards open sourced KG explanations with their actual score fact
   assert.ok(viewContent.includes('scoreBreakdown={explanationPoi.recommendationScoreBreakdown'), 'The modal receives the score breakdown for the same POI response');
   assert.ok(viewContent.includes("handleToggleIdeaInTrip(poi.id, 'add')"), 'Adding a PB09 result uses the idempotent selected POI list handler');
   assert.ok(viewContent.includes("rightPaneTab === 'ideas'") && viewContent.includes('recommendationsSectionRef'), 'Unified workspace displays PB09 recommendations in the side-by-side Gợi ý pane');
-  assert.ok(explanationContent.includes('POSTGRESQL_FALLBACK') && explanationContent.includes('CSV_FALLBACK'), 'Fallback facts are clearly attributed and not labeled as Neo4j');
-  assert.ok(explanationContent.includes('scoreBreakdownDescription'), 'PB09 explanation text follows the active scoring algorithm');
-  assert.ok(explanationService.includes('fact_source'), 'The explanation client receives fact provenance');
+  assert.ok(explanationContent.includes('generateExplanationParagraph({') && explanationContent.includes('facts: facts.map'), 'PB10 builds a natural explanation from current graph facts');
+  assert.ok(explanationContent.includes('personalizedInterests(scoreBreakdown, selectedInterests)'), 'PB09 score evidence remains an input to the explanation');
+  assert.ok(explanationContent.includes('setFactSource(data.fact_source ?? null)'), 'PB10 keeps fact provenance internally for fallback handling');
+  assert.ok(!explanationContent.includes('scoreBreakdownDescription') && !explanationContent.includes('<details'), 'Raw score details are not rendered in the user-facing modal');
+  assert.ok(explanationService.includes('fact_source'), 'The explanation client still receives fact provenance without rendering it');
 });
 
 test('Planner ideas keeps the map beside compact PB09 cards and reuses Explore for-you suggestions', () => {

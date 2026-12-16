@@ -4,7 +4,6 @@ import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './pla
 import { buildSuggestionPacks } from './suggestionPacks';
 import { usePlannerIdeaDrag } from './usePlannerIdeaDrag';
 import { type OptimizationPreview } from './OptimizationPreviewModal';
-import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import PlannerModeNavigation from './PlannerModeNavigation';
 import { AppModalShell } from '@/components/ui';
 const OptimizationPreviewModal = lazy(() => import('./OptimizationPreviewModal'));
@@ -4323,11 +4322,16 @@ export default function TripItineraryView({
 
                 <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 auto-hide-scrollbar">
                   {/* ─── NHÓM 1: NHỊP ĐỘ ─── */}
-                  <div className="space-y-3 rounded-[18px] bg-white p-4 ring-1 ring-black/[0.045]">
+                  <div className="space-y-3 rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D1D1F]">Nhịp độ<InfoDisclosure label="Giải thích nhịp độ" align="left">Áp dụng cho lần xếp tiếp theo, không tự xóa điểm khi giảm nhịp. Ưu tiên Ý tưởng chưa xếp rồi mới thêm gợi ý; tối đa {(dailyVisitCapacity(pacingLevel) / 60).toLocaleString('vi-VN')} giờ tham quan/ngày, không gồm đi lại.</InfoDisclosure></span>
+                      <span
+                        className="text-xs font-bold text-[#1D1D1F]"
+                        title={`Áp dụng cho lần xếp tiếp theo, không tự xóa điểm khi giảm nhịp. Tối đa ${(dailyVisitCapacity(pacingLevel) / 60).toLocaleString('vi-VN')} giờ tham quan/ngày.`}
+                      >
+                        Nhịp độ
+                      </span>
                       <span className="text-[11px] text-[#86868B]" id="pacing-help">
-                        {pacingLevel === 'Relaxed' ? 'Mục tiêu 2 điểm/ngày' : pacingLevel === 'Fast' ? 'Mục tiêu 5 điểm/ngày' : 'Mục tiêu 3 điểm/ngày'}
+                        {pacingLevel === 'Relaxed' ? '2 điểm/ngày' : pacingLevel === 'Fast' ? '5 điểm/ngày' : '3 điểm/ngày'}
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-1 rounded-full bg-black/[0.06] p-1" role="group" aria-label="Chọn nhịp chuyến đi">
@@ -4355,13 +4359,14 @@ export default function TripItineraryView({
                       ))}
                     </div>
 
-                    <button type="button" onClick={handleSmartScheduleClick} disabled={isLoading || isSaving || (isScheduleRecommendationsLoading && !ideaPois.length)}
-                      className="min-h-9 rounded-full px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">Xem trước xếp thêm địa điểm</button>
-                    {isScheduleRecommendationsLoading && <p role="status" className="text-xs text-neutral-600">Đang tải gợi ý mới. Bạn vẫn có thể xếp các Ý tưởng đã có.</p>}
-
-                    <div className="planner-setting-toggles">
+                    <div className="planner-setting-toggles pt-1 border-t border-black/[0.05]">
                       <label className="planner-setting-row"><span>Hiện chặng di chuyển</span><PlannerSwitch label="Hiện chặng di chuyển" checked={showDistances} onToggle={() => setShowDistances((current) => !current)} /></label>
-                      <div className="planner-setting-row"><span className="inline-flex items-center gap-1.5">Ưu tiên bản địa, ít đông<InfoDisclosure label="Giải thích ưu tiên bản địa">Ưu tiên trải nghiệm bản địa trong gợi ý mới và điểm thay thế; không tự đổi lịch. Ít đông dựa trên hồ sơ độ phổ biến, không phải lượng khách trực tiếp. Kết quả có thể giữ nguyên khi chưa có lựa chọn phù hợp.</InfoDisclosure></span><PlannerSwitch label="Ưu tiên bản địa, ít đông" checked={preferLocalAuthentic} onToggle={() => setPreferLocalAuthentic((current) => !current)} /></div>
+                      <div className="planner-setting-row">
+                        <span title="Ưu tiên trải nghiệm bản địa trong gợi ý mới và điểm thay thế; không tự đổi lịch hiện tại.">
+                          Ưu tiên bản địa, ít đông
+                        </span>
+                        <PlannerSwitch label="Ưu tiên bản địa, ít đông" checked={preferLocalAuthentic} onToggle={() => setPreferLocalAuthentic((current) => !current)} />
+                      </div>
                     </div>
                   </div>
 

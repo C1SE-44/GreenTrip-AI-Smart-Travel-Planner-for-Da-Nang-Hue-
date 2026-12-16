@@ -113,7 +113,6 @@ import {
   distanceKm,
   minutesFromTime,
   timeFromMinutes,
-  findRestSlot,
   insertRestInOrder,
   getRoutePositionsForStops,
   calculateStopsPathKm,
@@ -1407,14 +1406,6 @@ export default function TripItineraryView({
         );
       } else if (aligned.changed) {
         persistPlan(aligned.itinerary, false, true);
-        if (
-          updatedTrip.daysCount &&
-          trip.daysCount &&
-          updatedTrip.daysCount > trip.daysCount &&
-          latestPlan.current.days.some((d) => d.stops.filter((s) => s.stop_type !== 'rest').length >= 4)
-        ) {
-          setSyncFeedback(`Đã mở rộng thành ${updatedTrip.daysCount} ngày. Bạn có thể kéo thả hoặc bấm "Gợi ý" để san bớt điểm sang ngày mới.`);
-        }
       }
     }
     if (onUpdateTrip) {
@@ -2121,67 +2112,6 @@ export default function TripItineraryView({
     setEditingNoteStopId(null);
   };
 
-  // Thêm khoảng nghỉ 90 phút không trùng khung giờ hiện có
-  const handleAddLunchBreak = (dayNumber: number) => {
-    const nextDays = plan.days.map((day) => {
-      if (day.day_number !== dayNumber) return day;
-      const slot =
-        findRestSlot(day, '11:00–15:00', 90) ?? findRestSlot(day, '09:00–20:00', 90);
-      const isAfternoon = Boolean(slot?.start && slot.start >= '14:30');
-      const restStop: ItineraryStop = {
-        stop_id:
-          globalThis.crypto?.randomUUID?.() ||
-          `rest-${dayNumber}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        poi_id: null,
-        title: isAfternoon ? 'Nghỉ chiều & Cà phê thư giãn' : 'Nghỉ trưa & Thưởng thức ẩm thực',
-        city: day.stops.find((s) => s.city)?.city || null,
-        address: null,
-        category: 'quan-an',
-        stop_type: 'rest',
-        source: 'manual',
-        start_time: slot?.start ?? null,
-        end_time: slot?.end ?? null,
-        duration_minutes: 90,
-        sequence: day.stops.length,
-        latitude: null,
-        longitude: null,
-        comment: 'Khoảng thời gian nghỉ ngơi thư giãn và thưởng thức ẩm thực địa phương.',
-      };
-      const stops = [...day.stops];
-      insertRestInOrder(stops, restStop);
-      return { ...day, stops: stops.map((s, idx) => ({ ...s, sequence: idx })) };
-    });
-    persistPlan({ ...plan, days: nextDays });
-  };
-
-  // San bớt 1 điểm cuối ngày bị quá tải sang ngày ít điểm nhất để giữ nhịp thoải mái
-  const handleRebalanceOverloadedDay = (dayNumber: number) => {
-    const sourceDay = plan.days.find((d) => d.day_number === dayNumber);
-    if (!sourceDay) return;
-    const sourcePlaces = sourceDay.stops.filter((s) => s.stop_type !== 'rest');
-    if (sourcePlaces.length < 3) return;
-    const targetDay = [...plan.days]
-      .filter((d) => d.day_number !== dayNumber)
-      .sort((a, b) => a.stops.filter((s) => s.stop_type !== 'rest').length - b.stops.filter((s) => s.stop_type !== 'rest').length)[0];
-    if (!targetDay) return;
-    const movedStop = sourcePlaces[sourcePlaces.length - 1];
-    const nextDays = plan.days.map((d) => {
-      if (d.day_number === dayNumber) {
-        return {
-          ...d,
-          stops: d.stops.filter((s) => s.stop_id !== movedStop.stop_id).map((s, idx) => ({ ...s, sequence: idx })),
-        };
-      }
-      if (d.day_number === targetDay.day_number) {
-        const nextStops = [...d.stops, { ...movedStop, start_time: null, end_time: null }];
-        return { ...d, stops: nextStops.map((s, idx) => ({ ...s, sequence: idx })) };
-      }
-      return d;
-    });
-    persistPlan({ ...plan, days: nextDays });
-    setSyncFeedback(`Đã chuyển "${movedStop.title}" sang Ngày ${targetDay.day_number} để giảm tải.`);
-  };
-
   // Thu gọn / mở rộng ngày
   const toggleDayCollapse = (dayNumber: number) => {
     setCollapsedDays((prev) => {
@@ -2365,7 +2295,7 @@ export default function TripItineraryView({
     }
     setOptimizationPreview({
       title: 'Xem trước tuyến gọn hơn',
-      description: 'Sắp xếp lại tối ưu nhất trong từng ngày, giữ các địa điểm và khoảng nghỉ.',
+      description: 'Sắp xếp lại tối ưu nhất trong từng ngày, giữ nguyên các địa điểm.',
       before: plan.days,
       after: tripRouteOptimizationStatus.optimizedDays,
       basePlan: latestPlan.current,
@@ -2476,7 +2406,7 @@ export default function TripItineraryView({
       const nextDays = plan.days.map((d) => (d.day_number === dayNumber ? chosen.day : d));
       setOptimizationPreview({
         title: `Xem trước Ngày ${dayNumber}`,
-        description: 'Chỉ sắp xếp lại ngày này theo tuyến ngắn nhất; giữ các địa điểm và khoảng nghỉ.',
+        description: 'Chỉ sắp xếp lại ngày này theo tuyến ngắn nhất, giữ nguyên các địa điểm.',
         before: plan.days,
         after: nextDays,
         basePlan: latestPlan.current,
@@ -4447,6 +4377,8 @@ export default function TripItineraryView({
                       transportMode={transportMode}
                       onChangeTransportMode={setTransportMode}
                       onOptimizeAllDays={handleOptimizeAllDays}
+                      canOptimizeAllDays={tripRouteOptimizationStatus.canOptimize}
+                      optimizeAllDaysReason={tripRouteOptimizationStatus.disabledReason}
                       intercityConflictCount={tripRouteSummary.intercityConflictCount}
                       tradeoffMode={tradeoffMode}
                       onApplyTradeoffOptimize={handleApplyTradeoffOptimize}
@@ -4686,7 +4618,6 @@ export default function TripItineraryView({
                 const dropPreview = <div className="planner-drop-preview" aria-hidden="true">Thêm {poiById.get(draggedIdeaId || '')?.name || 'địa điểm'} vào vị trí này</div>;
                 const hasStops = day.stops.length > 0;
                 const isCollapsed = collapsedDays.has(day.day_number);
-                const hasLunchBreak = day.stops.some((s) => s.stop_type === 'rest');
                 const nonRestCount = day.stops.filter((s) => s.stop_type !== 'rest').length;
                 const measuredRoute = dayRouteMetrics[day.day_number];
                 const dayRoadKm =
@@ -4819,19 +4750,6 @@ export default function TripItineraryView({
                               <button type="button" role="menuitem" onClick={() => openDayEditor(day.day_number, 'note')} className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-gray-800 hover:bg-gray-100">
                                 <MessageCircle size={16} /> Thêm/sửa ghi chú
                               </button>
-                              {!hasLunchBreak && !dayFatigue.needsRest && (
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    handleAddLunchBreak(day.day_number);
-                                    setActiveDayMenuNumber(null);
-                                  }}
-                                  className="flex min-h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-gray-800 hover:bg-gray-100"
-                                >
-                                  <Coffee size={16} className="text-neutral-600" /> Thêm nghỉ trưa
-                                </button>
-                              )}
                               {(() => {
                                 const dayOpt = optimizeDayRouteSinglePass(day, poiById, transportMode);
                                 const dayCanOpt = nonRestCount >= 3 && dayOpt.reordered;
@@ -5534,23 +5452,7 @@ export default function TripItineraryView({
                             })}
 
                             {activeDrop === day.stops.length && <div className="h-[76px]">{dropPreview}</div>}
-                            {dayFatigue.needsRest && !hasLunchBreak && (
-                              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950">
-                                <span className="leading-snug">
-                                  Ngày {day.day_number} khá dày ({nonRestCount} điểm · ~{dayFatigue.durationHours.toFixed(1)}h). Hệ thống đã chừa khoảng nghỉ giữa các chặng.
-                                </span>
-                                {plan.days.some((other) => other.day_number !== day.day_number && other.stops.filter((s) => s.stop_type !== 'rest').length < nonRestCount - 1) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRebalanceOverloadedDay(day.day_number)}
-                                    className="inline-flex h-7 shrink-0 items-center rounded-full bg-emerald-700 px-3 text-[11px] font-semibold text-white hover:bg-emerald-800 transition cursor-pointer"
-                                  >
-                                    San bớt sang ngày khác
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                            {/* 1 nút hành động tối giản cuối ngày (Nghỉ trưa & Tối ưu nằm gọn trong menu ⋯ của ngày) */}
+                            {/* Nút hành động tối giản cuối ngày */}
                             <div className="pt-1.5 flex flex-wrap items-center gap-2">
                               <button
                                 type="button"

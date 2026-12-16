@@ -250,7 +250,10 @@ export default function OptimizationPreviewModal({
     { id: 'Balanced', label: 'Cân bằng', hint: '3 điểm/ngày', target: 3 },
     { id: 'Fast', label: 'Dày đặc', hint: '5 điểm/ngày', target: 5 },
   ];
-  return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle={isSingleColumn ? 'Chọn chế độ bên trên, kéo thả sắp xếp hoặc xóa bớt điểm trước khi lưu.' : 'Kéo thả sắp xếp, kéo từ Đề xuất sang Hiện tại hoặc bấm thùng rác để bỏ điểm.'}
+  const showCo2Stat = Math.abs(beforeCo2 - afterCo2) >= 10 || savedKm >= 0.1;
+  const showCostStat = Math.abs(afterCost - beforeCost) >= 1000;
+  const showStopCountStat = beforeStops.length !== afterStops.length;
+  return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle={isSingleColumn ? 'Chọn chế độ bên trên, kéo thả sắp xếp hoặc xóa bớt điểm trước khi lưu.' : 'Kéo thả để đổi thứ tự, thêm từ Đề xuất hoặc bỏ điểm chưa phù hợp trước khi lưu.'}
     maxWidthClass="max-w-3xl" onClose={onClose}
     footer={<><AppPillButton onClick={onClose}>{isSingleColumn ? 'Đóng' : 'Giữ lịch hiện tại'}</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length || Boolean(editor)} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Áp dụng và lưu</AppPillButton></>}>
     <div className="space-y-4 text-sm text-neutral-800">
@@ -291,20 +294,34 @@ export default function OptimizationPreviewModal({
           })}
         </div>
       )}
-      <div className="flex items-start gap-3 rounded-2xl bg-[#F5F5F7] p-4">
+      <div className="flex items-start gap-3 rounded-[20px] bg-[#F5F5F7]/85 p-4 ring-1 ring-black/[0.05]">
         <div className="flex flex-1 flex-wrap gap-x-6 gap-y-3 tabular-nums">
-          <p>
-            <span className="block text-xs text-neutral-600">Quãng đường tham khảo</span>
-            <strong>{beforeKm.toFixed(1)} → {afterKm.toFixed(1)} km</strong>
-            {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toFixed(1)} km</span>}
-          </p>
-          <p>
-            <span className="block text-xs text-neutral-600">Phát thải CO₂ ({modeLabel})</span>
-            <strong>{formatCarbonAmount(beforeCo2)} → {formatCarbonAmount(afterCo2)}</strong>
-            {savedCo2 > 0 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{formatCarbonAmount(savedCo2)}</span>}
-          </p>
-          <p><span className="block text-xs text-neutral-600">Dự trù · {peopleCount} khách</span><strong>{money(beforeCost)} → {money(afterCost)}</strong></p>
-          <p><span className="block text-xs text-neutral-600">Địa điểm trong lịch</span><strong>{beforeStops.length} → {afterStops.length} điểm</strong></p>
+          {(beforeKm > 0 || afterKm > 0) && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Quãng đường tham khảo</span>
+              <strong className="text-[#1D1D1F]">{beforeKm.toFixed(1)} → {afterKm.toFixed(1)} km</strong>
+              {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toFixed(1)} km</span>}
+            </p>
+          )}
+          {showCo2Stat && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Phát thải CO₂ ({modeLabel})</span>
+              <strong className="text-[#1D1D1F]">{formatCarbonAmount(beforeCo2)} → {formatCarbonAmount(afterCo2)}</strong>
+              {savedCo2 > 0 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{formatCarbonAmount(savedCo2)}</span>}
+            </p>
+          )}
+          {showCostStat && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Dự trù · {peopleCount} khách</span>
+              <strong className="text-[#1D1D1F]">{money(beforeCost)} → {money(afterCost)}</strong>
+            </p>
+          )}
+          {showStopCountStat && (
+            <p>
+              <span className="block text-[11px] font-medium text-neutral-500">Địa điểm trong lịch</span>
+              <strong className="text-[#1D1D1F]">{beforeStops.length} → {afterStops.length} điểm</strong>
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {canOptimizeDraftRoutes && (
@@ -331,7 +348,7 @@ export default function OptimizationPreviewModal({
           {routeOptimizeNote}
         </p>
       )}
-      {missingCosts > 0 && <p className="text-xs text-neutral-600">{missingCosts} điểm chưa có giá; dự trù chỉ cộng giá đã biết.</p>}
+      {showCostStat && missingCosts > 0 && <p className="text-xs text-neutral-600">{missingCosts} điểm chưa có giá; dự trù chỉ cộng giá đã biết.</p>}
       {openingWarnings.length > 0 && <div role="status" className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
         <span>{openingWarnings.length} điểm cần kiểm tra giờ mở cửa</span><InfoDisclosure label="Chi tiết cảnh báo giờ mở cửa" align="left"><ul className="space-y-2">{openingWarnings.map((warning, index) => <li key={index}>Ngày {warning.day} · {warning.title}: {warning.check.warningMessage}</li>)}</ul></InfoDisclosure>
       </div>}

@@ -225,9 +225,10 @@ export default function OptimizationPreviewModal({
   const showCo2Stat = Math.abs(beforeCo2 - afterCo2) >= 10 || savedKm >= 0.1;
   const showCostStat = Math.abs(afterCost - beforeCost) >= 1000;
   const showStopCountStat = beforeStops.length !== afterStops.length;
-  return <AppModalShell title={preview.title} titleId="optimization-preview-title" subtitle={isSingleColumn ? 'Chọn chế độ bên trên, kéo thả sắp xếp hoặc xóa bớt điểm trước khi lưu.' : 'Kéo thả để đổi thứ tự, thêm từ Đề xuất hoặc bỏ điểm chưa phù hợp trước khi lưu.'}
+  const showKmArrow = Math.abs(beforeKm - afterKm) >= 0.05;
+  return <AppModalShell title={preview.title} titleId="optimization-preview-title"
     maxWidthClass="max-w-3xl" onClose={onClose}
-    footer={<><AppPillButton onClick={onClose}>{isSingleColumn ? 'Đóng' : 'Giữ lịch hiện tại'}</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length || Boolean(editor)} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Áp dụng và lưu</AppPillButton></>}>
+    footer={<><AppPillButton onClick={onClose}>Hủy</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length || Boolean(editor)} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Lưu thay đổi</AppPillButton></>}>
     <div className="space-y-4 text-sm text-neutral-800">
       {onChangePacing && preview.pacing && (
         <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
@@ -271,7 +272,9 @@ export default function OptimizationPreviewModal({
           {(beforeKm > 0 || afterKm > 0) && (
             <p>
               <span className="block text-[11px] font-medium text-neutral-500">Quãng đường tham khảo</span>
-              <strong className="text-[#1D1D1F]">{beforeKm.toFixed(1)} → {afterKm.toFixed(1)} km</strong>
+              <strong className="text-[#1D1D1F]">
+                {showKmArrow ? `${beforeKm.toFixed(1)} → ${afterKm.toFixed(1)} km` : `${afterKm.toFixed(1)} km`}
+              </strong>
               {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toFixed(1)} km</span>}
             </p>
           )}
@@ -325,7 +328,6 @@ export default function OptimizationPreviewModal({
         <span>{openingWarnings.length} điểm cần kiểm tra giờ mở cửa</span><InfoDisclosure label="Chi tiết cảnh báo giờ mở cửa" align="left"><ul className="space-y-2">{openingWarnings.map((warning, index) => <li key={index}>Ngày {warning.day} · {warning.title}: {warning.check.warningMessage}</li>)}</ul></InfoDisclosure>
       </div>}
       {stale && <p role="alert" className="text-rose-800">Lịch đã thay đổi trong lúc xem. Đóng và tạo lại phương án từ lịch mới.</p>}
-      {!changedDays.length && <p role="status" className="text-xs text-neutral-600">Chưa có thay đổi. Bạn có thể chỉnh từng điểm bên dưới.</p>}
       {remainingOverflow.length > 0 && (
         <div className="rounded-2xl bg-[#F5F5F7] p-3.5 ring-1 ring-black/[0.05] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -334,7 +336,7 @@ export default function OptimizationPreviewModal({
                 Ý tưởng chưa xếp ({remainingOverflow.length})
               </p>
               <p className="text-[11px] text-neutral-600 mt-0.5">
-                Kéo thẻ thả trực tiếp vào ngày bên dưới để bổ sung vào lịch.
+                Kéo vào lịch bên dưới
               </p>
             </div>
             {onChangePacing && preview.pacing !== 'Fast' && (

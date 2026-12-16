@@ -930,7 +930,7 @@ export default function TripCalendarView({
                     Ngày {selectedCalendarDay} chưa có hoạt động để hiển thị bản đồ
                   </p>
                   <p className="text-xs text-[#6E6E73] mt-1 max-w-[260px]">
-                    Chọn một ngày có lịch trình hoặc bấm vào một sự kiện trên bảng lịch để xem vị trí tương ứng.
+                    Chọn một ngày hoặc sự kiện để xem trên bản đồ.
                   </p>
                 </div>
               ) : (

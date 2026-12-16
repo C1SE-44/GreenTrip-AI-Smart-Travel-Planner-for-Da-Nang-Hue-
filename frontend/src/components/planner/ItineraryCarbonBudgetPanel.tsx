@@ -5,7 +5,6 @@ import {
   Car,
   Footprints,
   Leaf,
-  RotateCcw,
   Route as RouteIcon,
   Wallet,
   X,
@@ -21,7 +20,6 @@ import {
   type OptimizationTradeoffMode,
   type RouteTransportMode,
 } from '@/services/itineraryService';
-import InfoDisclosure from '@/components/ui/InfoDisclosure';
 
 interface ItineraryCarbonBudgetPanelProps {
   totalRoadKm: number;
@@ -34,6 +32,8 @@ interface ItineraryCarbonBudgetPanelProps {
   transportMode: RouteTransportMode;
   onChangeTransportMode: (mode: RouteTransportMode) => void;
   onOptimizeAllDays: () => void;
+  canOptimizeAllDays?: boolean;
+  optimizeAllDaysReason?: string | null;
   tradeoffMode?: OptimizationTradeoffMode;
   onApplyTradeoffOptimize?: (mode: OptimizationTradeoffMode) => void;
   canUndoOptimize?: boolean;
@@ -48,12 +48,6 @@ interface ItineraryCarbonBudgetPanelProps {
   onDismissOptimizeFeedback: () => void;
 }
 
-const TRADEOFF_PRESETS: ReadonlyArray<{ id: OptimizationTradeoffMode; label: string; title: string }> = [
-  { id: 'fast', label: 'Gọn tuyến', title: 'Xem trước thứ tự gần nhau hơn; không có giao thông thời gian thực' },
-  { id: 'budget', label: 'Giảm chi phí', title: 'Xem trước điểm cùng loại có giá tham khảo thấp hơn; giữ phương tiện đã chọn' },
-  { id: 'green_local', label: 'Bản địa ít đông', title: 'Xem trước điểm bản địa thay cho điểm đông theo hồ sơ hiện có' },
-];
-
 export default function ItineraryCarbonBudgetPanel({
   totalRoadKm,
   carbon,
@@ -65,10 +59,12 @@ export default function ItineraryCarbonBudgetPanel({
   transportMode,
   onChangeTransportMode,
   onOptimizeAllDays,
-  tradeoffMode = 'fast',
-  onApplyTradeoffOptimize,
-  canUndoOptimize = false,
-  onUndoOptimize,
+  canOptimizeAllDays = true,
+  optimizeAllDaysReason = null,
+  tradeoffMode: _tradeoffMode = 'fast',
+  onApplyTradeoffOptimize: _onApplyTradeoffOptimize,
+  canUndoOptimize: _canUndoOptimize = false,
+  onUndoOptimize: _onUndoOptimize,
   researchMetrics = null,
   budgetSummary,
   budgetBreakdown: _budgetBreakdown,
@@ -85,15 +81,20 @@ export default function ItineraryCarbonBudgetPanel({
   return (
     <div className="no-print space-y-3">
       {/* ─── NHÓM 2: DI CHUYỂN (INPUT CONTROL) ─── */}
-      <div className="space-y-3 rounded-[18px] bg-white p-4 ring-1 ring-black/[0.045]">
+      <div className="space-y-3 rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05]">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1D1D1F]">Mặc định ước tính trong phiên<InfoDisclosure label="Giải thích phương tiện ước tính" align="left">Áp dụng cho chặng chưa chọn. Giữ phương tiện đã lưu từng chặng; tổng CO₂ đã chọn nằm ở lịch và Map, chặng thiếu dữ liệu được báo riêng. Buýt/đi bộ dùng đường bộ tham khảo, chưa có tuyến xác minh riêng.</InfoDisclosure></span>
-          <span className="text-[11px] font-medium text-[#86868B] tabular-nums" title={carbonEquiv || undefined}>
-            {hasMeasurableDistance ? `Toàn chuyến ~${totalRoadKm.toFixed(1)} km · ${formatCarbonAmount(carbon.co2Grams)}` : 'Chưa đủ tọa độ'}
+          <span
+            className="text-xs font-bold text-[#1D1D1F]"
+            title="Áp dụng cho các chặng chưa chọn phương tiện riêng. Thời gian, quãng đường và CO₂ là số liệu ước tính."
+          >
+            Phương tiện ước tính
+          </span>
+          <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums" title={carbonEquiv || undefined}>
+            {hasMeasurableDistance ? `~${totalRoadKm.toFixed(1)} km · ${formatCarbonAmount(carbon.co2Grams)}` : 'Chưa đủ tọa độ'}
           </span>
         </div>
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className="grid grid-cols-2 gap-2"
           role="group"
           aria-label="Chọn phương tiện ước tính phát thải CO2"
         >
@@ -113,7 +114,7 @@ export default function ItineraryCarbonBudgetPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChangeTransportMode(mode.id)}
-                className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                   active
                     ? 'bg-[#047857] text-white shadow-xs'
                     : 'bg-[#F5F5F7] text-[#1D1D1F] hover:bg-neutral-200/80'
@@ -127,62 +128,28 @@ export default function ItineraryCarbonBudgetPanel({
         </div>
       </div>
 
-      {/* ─── NHÓM 3: ƯU TIÊN CHUYẾN ĐI & NGÂN SÁCH (INPUT CONTROL) ─── */}
-      <div className="space-y-3 rounded-[18px] bg-white p-4 ring-1 ring-black/[0.045]">
+      {/* ─── NHÓM 3: TỐI ƯU TUYẾN & NGÂN SÁCH ─── */}
+      <div className="space-y-2.5 rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05]">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-[#1D1D1F]">Xem phương án điều chỉnh</span>
+          <span className="text-xs font-bold text-[#1D1D1F]">Tối ưu &amp; ngân sách</span>
           <button
             type="button"
+            aria-disabled={!canOptimizeAllDays}
             onClick={onOptimizeAllDays}
-            className="inline-flex min-h-7 items-center gap-1 rounded-full bg-[#F5F5F7] hover:bg-neutral-200/80 px-2.5 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-            title="Sắp xếp lại các điểm trong mỗi ngày theo cụm gần nhau để giảm đi vòng"
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+              canOptimizeAllDays
+                ? 'bg-emerald-50 hover:bg-emerald-100 text-[#047857] ring-1 ring-emerald-700/15 cursor-pointer'
+                : 'bg-[#F5F5F7] text-[#86868B] opacity-55 cursor-not-allowed'
+            }`}
+            title={optimizeAllDaysReason || 'Sắp xếp lại các điểm trong mỗi ngày theo cụm gần nhau để giảm đi vòng'}
           >
             <RouteIcon size={12} className="text-[#047857]" aria-hidden="true" />
             <span>Tối ưu đường đi</span>
           </button>
         </div>
 
-        {onApplyTradeoffOptimize && (
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Chọn mức đánh đổi tối ưu hành trình"
-          >
-            {TRADEOFF_PRESETS.map((preset) => {
-              const active = tradeoffMode === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-pressed={active}
-                  title={preset.title}
-                  onClick={() => onApplyTradeoffOptimize(preset.id)}
-                  className={`inline-flex min-h-8 items-center rounded-full px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                    active
-                      ? 'bg-[#1D1D1F] text-white shadow-xs'
-                      : 'bg-[#F5F5F7] text-[#1D1D1F] hover:bg-neutral-200/80'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
-            {canUndoOptimize && onUndoOptimize && (
-              <button
-                type="button"
-                onClick={onUndoOptimize}
-                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 text-xs font-semibold text-[#1D1D1F] hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-                title="Quay lại phương án trước khi tối ưu"
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-                <span>Hoàn tác</span>
-              </button>
-            )}
-          </div>
-        )}
-
         {/* Ngân sách tóm tắt */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F5F5F7] px-3 py-2.5 text-xs">
           <span
             className={`inline-flex items-center gap-1.5 font-semibold tabular-nums ${
               budgetSummary.isOverBudget ? 'text-rose-700' : 'text-[#1D1D1F]'
@@ -231,18 +198,18 @@ export default function ItineraryCarbonBudgetPanel({
 
       {/* ─── TÁCH RIÊNG KẾT QUẢ ĐÁNH GIÁ: PHÂN TÍCH HÀNH TRÌNH (OUTPUT METRICS) ─── */}
       {researchMetrics && (
-        <details className="group border-t border-black/[0.06] pt-3">
+        <details className="group rounded-[18px] bg-[#F5F5F7]/75 px-4 py-3 ring-1 ring-black/[0.04]">
           <summary className="flex items-center justify-between gap-2 cursor-pointer list-none select-none text-xs font-semibold text-[#6E6E73] hover:text-[#1D1D1F] [&::-webkit-details-marker]:hidden">
             <span className="inline-flex items-center gap-1.5">
               <Leaf size={13} className="text-[#047857]" aria-hidden="true" />
               <span>Phân tích hành trình xanh</span>
             </span>
-            <span className="text-[11px] font-medium text-[#86868B] group-open:hidden">Xem chỉ số ▾</span>
+            <span className="text-[11px] font-medium text-[#86868B] group-open:hidden">Xem chi tiết ▾</span>
             <span className="text-[11px] font-medium text-[#86868B] hidden group-open:inline">Thu gọn ▴</span>
           </summary>
 
           <div
-            className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-[#F5F5F7] p-2.5 text-xs text-[#6E6E73]"
+            className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-white/90 p-2.5 text-xs text-[#6E6E73] ring-1 ring-black/[0.04]"
             aria-label="5 chỉ số đánh giá hành trình xanh"
           >
             <span title="Route feasibility: Độ hợp lý tuyến">
@@ -262,8 +229,8 @@ export default function ItineraryCarbonBudgetPanel({
             </span>
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            Ước tính từ tọa độ &amp; giá tham khảo cho {safePeople} khách (~{formatVnd(perPersonCost)}/người, chưa gồm lưu trú &amp; liên tỉnh).
-            {routeStopCount > routeCoordinateCount && ` Đã tính ${routeCoordinateCount}/${routeStopCount} điểm có tọa độ.`}
+            ~{formatVnd(perPersonCost)}/người · chưa gồm lưu trú &amp; liên tỉnh.
+            {routeStopCount > routeCoordinateCount && ` (${routeCoordinateCount}/${routeStopCount} điểm có tọa độ)`}
           </p>
         </details>
       )}
@@ -276,16 +243,6 @@ export default function ItineraryCarbonBudgetPanel({
         >
           <span>{optimizeFeedback}</span>
           <div className="flex items-center gap-1.5 shrink-0">
-            {canUndoOptimize && onUndoOptimize && (
-              <button
-                type="button"
-                onClick={onUndoOptimize}
-                className="inline-flex items-center gap-1 rounded-full bg-white border border-emerald-300 px-2.5 py-0.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer"
-              >
-                <RotateCcw size={11} aria-hidden="true" />
-                <span>Hoàn tác</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={onDismissOptimizeFeedback}

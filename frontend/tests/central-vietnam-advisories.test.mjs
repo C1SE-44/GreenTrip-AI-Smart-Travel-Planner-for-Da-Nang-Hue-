@@ -138,3 +138,54 @@ test('evaluateCentralVietnamAdvisories detects 1-day Hue pacing, rainy season ge
     assert.ok(!juneIds.has('rainy-season-central'), 'June should not trigger rainy season alert');
   });
 });
+
+test('weatherService detects trip cities from planner stops and formats smart rain/sunny summaries', async () => {
+  await withViteSsr(async (server) => {
+    const weatherMod = await server.ssrLoadModule('/src/services/weatherService.ts');
+
+    assert.deepEqual(
+      weatherMod.detectTripWeatherCities({ destination: 'Đà Nẵng' }, null),
+      ['danang'],
+    );
+    assert.deepEqual(
+      weatherMod.detectTripWeatherCities(
+        { destination: 'Đà Nẵng' },
+        {
+          trip_id: 't-both',
+          title: 'Combo',
+          destination: 'Đà Nẵng',
+          days_count: 2,
+          days: [
+            { day_id: 'd1', day_number: 1, date: null, title: 'Đà Nẵng', note: '', stops: [{ stop_id: '1', poi_id: null, title: 'Cầu Rồng', city: 'Đà Nẵng', address: null, category: null, stop_type: 'visit', source: 'manual', sequence: 0 }] },
+            { day_id: 'd2', day_number: 2, date: null, title: 'Huế', note: '', stops: [{ stop_id: '2', poi_id: null, title: 'Đại Nội', city: 'Huế', address: null, category: null, stop_type: 'visit', source: 'manual', sequence: 0 }] },
+          ],
+        },
+      ),
+      ['danang', 'hue'],
+    );
+
+    const rainy = weatherMod.buildTodayWeatherSummary('Huế', 25, {
+      date: '2026-12-16',
+      tempMinC: 22,
+      tempMaxC: 27,
+      rainProbPct: 75,
+      weatherCode: 61,
+      conditionLabel: 'Có mưa',
+      rainWindowLabel: '14:00–17:00',
+    });
+    assert.equal(rainy.shouldPreferIndoor, true);
+    assert.match(rainy.summary, /Huế 25°C.*75%.*14:00–17:00/);
+
+    const sunny = weatherMod.buildTodayWeatherSummary('Đà Nẵng', 31, {
+      date: '2026-12-16',
+      tempMinC: 24,
+      tempMaxC: 31,
+      rainProbPct: 10,
+      weatherCode: 1,
+      conditionLabel: 'Nắng nhẹ, ít mây',
+      rainWindowLabel: null,
+    });
+    assert.equal(sunny.shouldPreferIndoor, false);
+    assert.match(sunny.summary, /Đà Nẵng.*31°C.*10%/);
+  });
+});

@@ -59,11 +59,13 @@ function RouteOptionCard({
   option,
   selected,
   confirmed = false,
+  legWarnings = [],
 }: {
   leg: TransportLeg;
   option: TransportRouteOption;
   selected: boolean;
   confirmed?: boolean;
+  legWarnings?: string[];
 }) {
   const Icon = option.mode === 'TRAIN' ? Train : option.mode === 'MOTORCYCLE' ? Bike : option.mode === 'BUS' ? Bus : option.mode === 'WALKING' ? Footprints : Car;
   const fare = option.estimated_fare !== null
@@ -71,36 +73,64 @@ function RouteOptionCard({
     ? new Intl.NumberFormat('vi-VN').format(option.estimated_fare)
       + ' ' + (option.fare_currency || '')
       + (option.fare_status === 'USER_PROVIDED' ? ' (bạn nhập)' : option.fare_status === 'PARTIAL' ? ' (ước tính)' : '')
-    : 'Chưa có dữ liệu';
+    : null;
   const carbon = option.estimated_co2e_kg !== null && option.emissions_status !== 'UNAVAILABLE'
     ? String(option.estimated_co2e_kg) + ' ' + (option.emissions_unit || 'kg CO₂e')
-    : 'Chưa có dữ liệu';
+    : null;
+  const allWarnings = [...option.warnings, ...legWarnings];
 
   return (
-    <div className="rounded-xl bg-neutral-50/80 p-3">
+    <div className="rounded-2xl bg-[#F5F5F7]/75 p-3 ring-1 ring-black/[0.04]">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-semibold text-sm text-neutral-900">
-            <Icon size={16} aria-hidden="true" className="shrink-0 text-emerald-800" />
+          <div className="flex items-center gap-1.5 font-semibold text-sm text-[#1D1D1F]">
+            <Icon size={15} aria-hidden="true" className="shrink-0 text-[#047857]" />
             <span className="truncate">{modeLabel(option.mode)}</span>
-            <span className="text-xs font-medium text-emerald-800">· {confirmed ? 'Đã lưu' : selected ? 'Đang chọn' : 'Tham khảo'}</span>
+            <span className="text-[11px] font-medium text-[#047857]">· {confirmed ? 'Đã lưu' : selected ? 'Đang chọn' : 'Tham khảo'}</span>
           </div>
-          <p className="mt-0.5 text-xs text-neutral-500 truncate">{qualityLabel(option)}</p>
+          <p className="mt-0.5 text-[11px] text-[#6E6E73] truncate">{qualityLabel(option)}</p>
         </div>
-        <InfoDisclosure label={`Lưu ý ước tính ${modeLabel(option.mode)} chặng ${leg.sequence}`}><span className="block">Nguồn: {option.provider} · {option.data_source}</span>{option.warnings.map((warning, index) => <span className="mt-2 block" key={index}>{warning}</span>)}</InfoDisclosure>
+        {(allWarnings.length > 0 || option.provider) && (
+          <InfoDisclosure label={`Lưu ý ước tính ${modeLabel(option.mode)} chặng ${leg.sequence}`}>
+            <span className="block">Nguồn: {option.provider} · {option.data_source}</span>
+            {allWarnings.map((warning, index) => <span className="mt-1.5 block" key={index}>{warning}</span>)}
+          </InfoDisclosure>
+        )}
       </div>
       {option.mode === 'TRAIN' && option.train_departure_at && option.train_arrival_at && (
-        <p className="mt-2 text-xs text-neutral-700">{option.train_service_name || 'Chuyến tàu'} · {option.train_departure_at} → {option.train_arrival_at}</p>
+        <p className="mt-2 text-xs text-[#6E6E73]">{option.train_service_name || 'Chuyến tàu'} · {option.train_departure_at} → {option.train_arrival_at}</p>
       )}
-      <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-neutral-700">
-        <p>Quãng đường: <strong className="font-semibold text-neutral-950">{formatDistance(option.distance_meters)}</strong></p>
-        <p>{option.mode === 'TRAIN' ? 'Tổng: ' : 'Thời gian: '}<strong className="font-semibold text-neutral-950">{formatDuration(option.duration_seconds)}</strong></p>
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
+          <span className="block text-[11px] font-medium text-[#86868B]">Quãng đường</span>
+          <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDistance(option.distance_meters)}</strong>
+        </div>
+        <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
+          <span className="block text-[11px] font-medium text-[#86868B]">{option.mode === 'TRAIN' ? 'Tổng thời gian' : 'Thời gian'}</span>
+          <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDuration(option.duration_seconds)}</strong>
+        </div>
         {option.mode === 'TRAIN' && <>
-          <p>Ra ga ({mileSourceLabel(option.first_mile_route_status)}): {formatDistance(option.first_mile_distance_meters)}</p>
-          <p>Từ ga ({mileSourceLabel(option.last_mile_route_status)}): {formatDistance(option.last_mile_distance_meters)}</p>
+          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
+            <span className="block text-[11px] font-medium text-[#86868B]">Ra ga ({mileSourceLabel(option.first_mile_route_status)})</span>
+            <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDistance(option.first_mile_distance_meters)}</strong>
+          </div>
+          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
+            <span className="block text-[11px] font-medium text-[#86868B]">Từ ga ({mileSourceLabel(option.last_mile_route_status)})</span>
+            <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDistance(option.last_mile_distance_meters)}</strong>
+          </div>
         </>}
-        <p>Giá: <span className="font-medium text-neutral-900">{fare}</span></p>
-        <p>CO₂e: <span className="font-medium text-neutral-900">{carbon}</span></p>
+        {fare && (
+          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
+            <span className="block text-[11px] font-medium text-[#86868B]">Giá tham khảo</span>
+            <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{fare}</strong>
+          </div>
+        )}
+        {carbon && (
+          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
+            <span className="block text-[11px] font-medium text-[#86868B]">Phát thải CO₂e</span>
+            <strong className="mt-0.5 block text-xs font-semibold text-[#047857] tabular-nums">{carbon}</strong>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -299,8 +329,8 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
         <p className="mt-1 text-xs text-neutral-600">So sánh từng chặng, rồi xác nhận để lưu; không thay đổi thứ tự hay giờ tham quan.</p>
       </div>
       {!guestLocked && <button type="button" onClick={retryPreview} disabled={loading || saving}
-        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-neutral-800 ring-1 ring-black/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">
-        <RefreshCw size={14} className={loading ? 'animate-spin' : ''} aria-hidden="true" />{loading ? 'Đang tải' : 'Thử lại'}
+        className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-[#1D1D1F] ring-1 ring-black/[0.06] hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">
+        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />{loading ? 'Đang tải' : error ? 'Thử lại' : 'Làm mới'}
       </button>}
     </div>
     {loading && <p role="status" aria-label="Đang tải chặng di chuyển" className="text-xs text-neutral-600">Đang tải tuyến. Có thể so sánh bằng ước tính tọa độ trước.</p>}
@@ -312,23 +342,22 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
     {!legs.length ? <p role="status" className="rounded-[18px] bg-white p-4 text-sm text-neutral-600">Chưa có chặng đủ hai điểm để tính. Hãy thêm POI có vị trí hoặc chọn nơi lưu trú có tọa độ.</p> : legs.map(leg => {
       const chosenMode = estimates[transportLegKey(leg)] || draft[leg.leg_id];
       const active = leg.options.find(option => option.mode === chosenMode) || leg.options[0];
-      return <article key={leg.leg_id} className="space-y-3 rounded-[18px] bg-white p-3.5 ring-1 ring-black/[0.045]" aria-label={`Chặng ngày ${leg.day_number}: ${leg.origin.name} đến ${leg.destination.name}`}>
+      return <article key={leg.leg_id} className="space-y-3 rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05] shadow-[0_1px_2px_rgba(0,0,0,0.03)]" aria-label={`Chặng ngày ${leg.day_number}: ${leg.origin.name} đến ${leg.destination.name}`}>
         <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 text-sm font-semibold leading-relaxed text-neutral-950">Ngày {leg.day_number} · {leg.origin.name} → {leg.destination.name}</h3>
-          <span className="shrink-0 rounded-full bg-neutral-100 px-2 py-1 text-[11px] text-neutral-600">{leg.scope === 'INTERCITY' ? 'Liên tỉnh' : leg.scope === 'INTRACITY' ? 'Nội thành' : 'Chưa rõ phạm vi'}</span>
+          <h3 className="min-w-0 text-sm font-semibold leading-snug text-[#1D1D1F]">Ngày {leg.day_number} · {leg.origin.name} → {leg.destination.name}</h3>
+          <span className="shrink-0 rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6E73]">{leg.scope === 'INTERCITY' ? 'Liên tỉnh' : leg.scope === 'INTRACITY' ? 'Nội thành' : 'Chưa rõ phạm vi'}</span>
         </div>
-        <div role="group" aria-label={`Phương tiện chặng ${leg.sequence}, ngày ${leg.day_number}`} className="flex flex-wrap gap-1 rounded-2xl bg-[#F5F5F7] p-1">
+        <div role="group" aria-label={`Phương tiện chặng ${leg.sequence}, ngày ${leg.day_number}`} className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-[#F5F5F7] p-1">
           {leg.options.map(option => {
             const Icon = option.mode === 'TRAIN' ? Train : option.mode === 'MOTORCYCLE' ? Bike : option.mode === 'BUS' ? Bus : option.mode === 'WALKING' ? Footprints : Car;
             return <button key={option.mode} type="button" aria-pressed={chosenMode === option.mode} disabled={saving || !canSelectTransportOption(option)}
               onClick={() => selectForComparison(leg, option)} title={canSelectTransportOption(option) ? modeLabel(option.mode) : option.mode === 'TRAIN' ? 'Cần lịch tàu và dữ liệu ga' : 'Cần tọa độ hai điểm'}
-              className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 ${chosenMode === option.mode ? 'bg-white text-neutral-950 shadow-sm' : 'text-neutral-600 hover:bg-white/70'}`}>
-              <Icon size={14} aria-hidden="true" />{option.mode === 'PRIVATE_CAR' ? 'Ô tô' : modeLabel(option.mode)}
+              className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 ${chosenMode === option.mode ? 'bg-white text-[#1D1D1F] shadow-xs' : 'text-[#6E6E73] hover:bg-white/70'}`}>
+              <Icon size={13} aria-hidden="true" /><span className="truncate">{option.mode === 'PRIVATE_CAR' ? 'Ô tô' : modeLabel(option.mode)}</span>
             </button>;
           })}
         </div>
-        {active && <RouteOptionCard leg={leg} option={active} selected={Boolean(chosenMode)} confirmed={Boolean(response && confirmed[leg.leg_id] === active.mode && !estimates[transportLegKey(leg)])} />}
-        {leg.warnings.length > 0 && <InfoDisclosure label={`Lưu ý chặng ${leg.sequence}, ngày ${leg.day_number}`} align="left">{leg.warnings.map((warning, index) => <span className="mb-1 block" key={index}>{warning}</span>)}</InfoDisclosure>}
+        {active && <RouteOptionCard leg={leg} option={active} selected={Boolean(chosenMode)} confirmed={Boolean(response && confirmed[leg.leg_id] === active.mode && !estimates[transportLegKey(leg)])} legWarnings={leg.warnings} />}
       </article>;
     })}
     {staleSelection && <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Lịch trình hoặc nơi lưu trú đã đổi. Hãy xem lại trước khi xác nhận.</p>}

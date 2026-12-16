@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ArrowLeftRight, BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Route as RouteIcon, Sparkles, Trash2, Utensils } from 'lucide-react';
+import { BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Route as RouteIcon, Sparkles, Trash2, Utensils } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {
@@ -115,53 +115,25 @@ export default function OptimizationPreviewModal({
   const cardTheme = (category: string | null, stopType?: string | null, title?: string | null) => {
     const cat = (category || '').toLowerCase();
     const name = (title || '').toLowerCase();
-    if (stopType === 'rest') {
-      return {
-        box: 'bg-rose-50/85 hover:bg-rose-100/75 border-rose-200/75',
-        accent: 'text-rose-700',
-        Icon: Coffee,
-      };
-    }
+    const baseBox = 'bg-white border-black/[0.08] hover:border-black/[0.16]';
+    const baseAccent = 'text-[#6E6E73]';
+    if (stopType === 'rest') return { box: baseBox, accent: baseAccent, Icon: Coffee };
     if (cat.includes('luu-tru') || cat.includes('lưu trú') || cat.includes('nghỉ dưỡng') || cat.includes('homestay') || cat.includes('resort') || cat.includes('hotel')) {
-      return {
-        box: 'bg-indigo-50/90 hover:bg-indigo-100/80 border-indigo-200/80',
-        accent: 'text-indigo-800',
-        Icon: BedDouble,
-      };
+      return { box: baseBox, accent: baseAccent, Icon: BedDouble };
     }
     if (cat.includes('quan-an') || cat.includes('ẩm thực') || cat.includes('ăn') || cat.includes('cafe') || name.includes('pizza') || name.includes('hải sản') || name.includes('mỳ') || name.includes('chè')) {
-      return {
-        box: 'bg-amber-50/90 hover:bg-amber-100/80 border-amber-200/80',
-        accent: 'text-amber-800',
-        Icon: Utensils,
-      };
+      return { box: baseBox, accent: baseAccent, Icon: Utensils };
     }
     if (cat.includes('chua') || cat.includes('chùa') || cat.includes('tam-linh') || name.includes('chùa') || name.includes('nhà thờ') || name.includes('đền')) {
-      return {
-        box: 'bg-violet-50/90 hover:bg-violet-100/80 border-violet-200/80',
-        accent: 'text-violet-800',
-        Icon: Sparkles,
-      };
+      return { box: baseBox, accent: baseAccent, Icon: Sparkles };
     }
     if (cat.includes('canh-quan') || cat.includes('thien-nhien') || cat.includes('xanh') || name.includes('rạn') || name.includes('biển') || name.includes('bãi') || name.includes('đèo')) {
-      return {
-        box: 'bg-emerald-50/90 hover:bg-emerald-100/80 border-emerald-200/80',
-        accent: 'text-emerald-800',
-        Icon: Leaf,
-      };
+      return { box: baseBox, accent: 'text-[#047857]', Icon: Leaf };
     }
     if (cat.includes('di-tich') || cat.includes('bao-tang') || cat.includes('văn hóa') || name.includes('bảo tàng') || name.includes('di chỉ')) {
-      return {
-        box: 'bg-sky-50/90 hover:bg-sky-100/80 border-sky-200/80',
-        accent: 'text-sky-800',
-        Icon: Landmark,
-      };
+      return { box: baseBox, accent: baseAccent, Icon: Landmark };
     }
-    return {
-      box: 'bg-slate-50/90 hover:bg-slate-100/80 border-slate-200/80',
-      accent: 'text-slate-700',
-      Icon: Compass,
-    };
+    return { box: baseBox, accent: baseAccent, Icon: Compass };
   };
   const activate = (stop: ItineraryStop, action: 'time' | 'place') => {
     const target = findPreviewStop(draftAfter, stop);
@@ -408,28 +380,6 @@ export default function OptimizationPreviewModal({
           </div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-neutral-50 px-3 py-2 text-[11px] font-medium text-neutral-700 ring-1 ring-black/[0.05]">
-        {remainingOverflow.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-            <GripVertical size={11} className="text-emerald-700" aria-hidden="true" />
-            Kéo thẻ Chưa xếp thả vào ngày bên dưới
-          </span>
-        )}
-        {!isSingleColumn && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-            <ArrowLeftRight size={11} className="text-emerald-700" aria-hidden="true" />
-            Kéo từ Đề xuất sang Hiện tại để chọn
-          </span>
-        )}
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-          <GripVertical size={11} className="text-neutral-500" aria-hidden="true" />
-          Kéo lên / xuống giữa 2 thẻ để đổi vị trí
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 shadow-2xs ring-1 ring-black/[0.05]">
-          <Trash2 size={11} className="text-rose-600" aria-hidden="true" />
-          {isSingleColumn ? 'Trỏ vào thẻ để xóa' : 'Trỏ vào thẻ Hiện tại để xóa'}
-        </span>
-      </div>
       {(changedDays.length > 0 && !remainingOverflow.length && !isSingleColumn && !preview.pacing
         ? draftAfter.filter((day) => {
             const beforeDay = preview.before.find((old) => old.day_number === day.day_number);
@@ -525,13 +475,25 @@ export default function OptimizationPreviewModal({
                   handleDropOnColumn(column, stops.length);
                 }}
               >
-                {!isSingleColumn && <p className="mb-2 text-xs font-semibold text-neutral-600">{label}</p>}
+                {!isSingleColumn && (
+                  <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+                    <p className="text-xs font-semibold text-[#6E6E73]">
+                      {label} <span className="font-normal text-[#86868B]">({stops.length})</span>
+                    </p>
+                    {column === 'proposal' && stops.length > (currentDay?.stops.length || 0) && (
+                      <span className="inline-flex items-center rounded-full bg-emerald-100/90 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800">
+                        +{stops.length - (currentDay?.stops.length || 0)} mới
+                      </span>
+                    )}
+                  </div>
+                )}
                 <ol className="space-y-2">
                   {stops.map((stop, index) => {
                     const original = findPreviewStop(preview.before, stop);
                     const identity = original?.stop.stop_id || stop.stop_id;
                     const target = findPreviewStop(draftAfter, stop);
                     const highlighted = identity === (hoveredId || selectedId);
+                    const isNewlyAdded = column === 'proposal' && !original;
                     const moved = original && target && (original.index !== target.index || original.day.day_number !== target.day.day_number);
                     const isBeingDragged = dragItem?.column === column && dragItem?.dayNumber === day.day_number && dragItem?.index === index;
                     const theme = cardTheme(stop.category, stop.stop_type, stop.title);
@@ -561,22 +523,61 @@ export default function OptimizationPreviewModal({
                             handleDropOnColumn(column, computeInsertIndex(event));
                           }}
                           onMouseEnter={() => setHoveredId(identity)} onMouseLeave={() => setHoveredId(null)} onFocus={() => setHoveredId(identity)} onBlur={() => setHoveredId(null)}
-                          className={`group/pcard relative rounded-xl border px-3 py-2.5 transition-all duration-150 cursor-grab active:cursor-grabbing ${theme.box} ${
+                          className={`group/pcard relative rounded-xl border px-3 py-2.5 transition-all duration-150 cursor-grab active:cursor-grabbing ${
+                            isNewlyAdded
+                              ? 'bg-emerald-50/65 border-emerald-300/80 hover:border-emerald-400'
+                              : theme.box
+                          } ${
                             isBeingDragged
                               ? 'opacity-40 scale-[0.97]'
                               : highlighted
-                                ? 'ring-2 ring-emerald-700/80 shadow-sm'
-                                : 'shadow-2xs'
+                                ? 'ring-2 ring-emerald-700/75 shadow-sm'
+                                : 'shadow-[0_1px_2px_rgba(0,0,0,0.025)]'
                           }`}
                         >
-                          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-                            <span className={`inline-flex items-center gap-1.5 font-medium ${theme.accent}`}>
-                              <GripVertical size={12} className="opacity-60" aria-hidden="true" />
-                              <StopIcon size={12} className="opacity-85" aria-hidden="true" />
+                          <div className="mb-1 flex items-center justify-between gap-2 min-h-[22px]">
+                            <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${isNewlyAdded ? 'text-emerald-800' : theme.accent}`}>
+                              <GripVertical size={12} className="opacity-45" aria-hidden="true" />
+                              <StopIcon size={12} className="opacity-80" aria-hidden="true" />
                               <span>#{index + 1}</span>
+                              <span className="text-[#86868B]">·</span>
+                              <span className="tabular-nums text-[#6E6E73]">
+                                {stop.start_time && stop.end_time ? `${stop.start_time}–${stop.end_time}` : 'Linh hoạt'}
+                              </span>
                             </span>
-                            <div className="flex items-center gap-1">
-                              {moved && <span className="rounded-full bg-white/85 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">{original.day.day_number !== target.day.day_number ? `Ngày ${original.day.day_number} → ${target.day.day_number} · ` : ''}#{original.index + 1} → #{target.index + 1}</span>}
+                            <div className="flex items-center gap-1 shrink-0">
+                              {isNewlyAdded && (
+                                <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                  + Mới
+                                </span>
+                              )}
+                              {moved && !isNewlyAdded && (
+                                <span className="rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[10.5px] font-semibold text-[#047857]">
+                                  {original.day.day_number !== target.day.day_number ? `N${original.day.day_number}→N${target.day.day_number} · ` : ''}#{original.index + 1}→#{target.index + 1}
+                                </span>
+                              )}
+                              {label === 'Hiện tại' && !stale && target && (
+                                <div className="flex items-center gap-1 opacity-0 group-hover/pcard:opacity-100 group-focus-within/pcard:opacity-100 transition-opacity duration-150">
+                                  <button
+                                    type="button"
+                                    onClick={(event) => { event.stopPropagation(); activate(stop, 'time'); }}
+                                    aria-label={`Sửa giờ ${stop.title}, ngày ${day.day_number}`}
+                                    className="rounded-md bg-[#F5F5F7] hover:bg-neutral-200/80 px-1.5 py-0.5 text-[10.5px] font-medium text-[#1D1D1F] cursor-pointer"
+                                  >
+                                    Sửa giờ
+                                  </button>
+                                  {stop.stop_type !== 'rest' && (
+                                    <button
+                                      type="button"
+                                      onClick={(event) => { event.stopPropagation(); activate(stop, 'place'); }}
+                                      aria-label={`Đổi địa điểm ${stop.title}, ngày ${day.day_number}`}
+                                      className="rounded-md bg-emerald-50 hover:bg-emerald-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#047857] cursor-pointer"
+                                    >
+                                      Đổi địa điểm
+                                    </button>
+                                  )}
+                                </div>
+                              )}
                               {(column === 'current' || isSingleColumn) && !stale && (
                                 <button
                                   type="button"
@@ -591,26 +592,17 @@ export default function OptimizationPreviewModal({
                                   }}
                                   aria-label={`Xóa ${stop.title} khỏi ngày ${day.day_number}`}
                                   title="Xóa khỏi danh sách"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/70 text-neutral-600 hover:bg-rose-50 hover:text-rose-600 opacity-0 group-hover/pcard:opacity-100 focus-visible:opacity-100 transition cursor-pointer"
+                                  className="inline-flex h-5.5 w-5.5 items-center justify-center rounded-full text-[#86868B] hover:bg-rose-50 hover:text-rose-600 opacity-0 group-hover/pcard:opacity-100 focus-visible:opacity-100 transition cursor-pointer"
                                 >
                                   <Trash2 size={12} aria-hidden="true" />
                                 </button>
                               )}
                             </div>
                           </div>
-                          {label === 'Hiện tại' ? <>
-                            <button type="button" disabled={stale || !target} onClick={() => activate(stop, 'time')}
-                              aria-label={`Sửa giờ ${stop.title}, ngày ${day.day_number}`} className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">
-                              <span className={`block text-xs tabular-nums font-medium ${theme.accent}`}>{stop.start_time && stop.end_time ? `${stop.start_time}–${stop.end_time}` : 'Chưa đặt giờ'} · Sửa giờ</span>
-                              <span className="font-semibold text-neutral-900">{stop.title}</span>
-                            </button>
-                            {stop.stop_type !== 'rest' && <button type="button" disabled={stale || !target} onClick={() => activate(stop, 'place')}
-                              aria-label={`Đổi địa điểm ${stop.title}, ngày ${day.day_number}`} className="mt-1 min-h-8 rounded-lg text-xs font-semibold text-emerald-900 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">Đổi địa điểm</button>}
-                            {inlineEditor(stop)}
-                          </> : <>
-                            <span className={`block text-xs tabular-nums font-medium ${theme.accent}`}>{stop.start_time && stop.end_time ? `${stop.start_time}–${stop.end_time}` : 'Chưa đặt giờ'}</span>
-                            <span className="font-semibold text-neutral-900">{stop.title}</span>
-                          </>}
+                          <p className="truncate text-[13px] font-semibold text-[#1D1D1F] leading-snug">
+                            {stop.title}
+                          </p>
+                          {label === 'Hiện tại' && inlineEditor(stop)}
                         </li>
                       </Fragment>
                     );

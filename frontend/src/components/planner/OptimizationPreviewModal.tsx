@@ -41,6 +41,7 @@ export default function OptimizationPreviewModal({
   onClose,
   onApply,
   onChangePacing,
+  pacingUnavailable,
   preferLocalAuthentic: _preferLocalAuthentic = false,
   transportMode = 'driving',
 }: {
@@ -51,6 +52,7 @@ export default function OptimizationPreviewModal({
   onClose: () => void;
   onApply: (days: ItineraryDay[]) => void;
   onChangePacing?: (level: 'Relaxed' | 'Balanced' | 'Fast') => void;
+  pacingUnavailable?: (level: 'Relaxed' | 'Balanced' | 'Fast') => string | undefined;
   preferLocalAuthentic?: boolean;
   transportMode?: RouteTransportMode;
 }) {
@@ -190,6 +192,7 @@ export default function OptimizationPreviewModal({
         <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
           {pacingOptions.map((opt) => {
             const active = preview.pacing === opt.id;
+            const unavailable = pacingUnavailable?.(opt.id);
             const saturated =
               !isSingleColumn &&
               preview.before.length > 0 &&
@@ -204,10 +207,12 @@ export default function OptimizationPreviewModal({
                 role="radio"
                 aria-checked={active}
                 disabled={stale}
-                title={optionTitle}
-                onClick={() => onChangePacing(opt.id)}
+                title={unavailable || optionTitle}
+                aria-label={`${opt.label}: ${unavailable || opt.hint}`}
+                aria-disabled={Boolean(unavailable)}
+                onClick={() => { if (!unavailable) onChangePacing(opt.id); }}
                 className={`rounded-xl px-3 py-2 text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  active
+                  unavailable ? 'text-neutral-400 opacity-50 cursor-not-allowed' : active
                     ? 'bg-white text-neutral-950 shadow-xs ring-1 ring-black/[0.06]'
                     : saturated
                       ? 'text-neutral-400 hover:text-neutral-700'
@@ -298,8 +303,10 @@ export default function OptimizationPreviewModal({
             {onChangePacing && preview.pacing !== 'Fast' && (
               <button
                 type="button"
+                disabled={Boolean(pacingUnavailable?.('Fast'))}
+                title={pacingUnavailable?.('Fast')}
                 onClick={() => onChangePacing('Fast')}
-                className="rounded-full bg-[#1D1D1F] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-neutral-800 transition cursor-pointer"
+                className="rounded-full bg-[#1D1D1F] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-neutral-800 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 Thử chế độ Dày đặc
               </button>

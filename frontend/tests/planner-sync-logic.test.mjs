@@ -252,12 +252,19 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
   assert.ok(viewContent.includes('selectAutomaticPois(') && viewContent.includes('optimizeDays('), 'Smart action selects and schedules POIs');
   assert.ok(viewContent.includes('handlePacingChange(level)'), 'Pacing presets select the next scheduling preference');
   const handler = viewContent.slice(viewContent.indexOf('  const handlePacingChange ='), viewContent.indexOf('  const handleUndoSmartSchedule'));
-  const run = new Function('setPacingOverride', 'onUpdateTrip', 'trip', 'setAssistantInsight', 'runSmartSchedule', ts.transpileModule(handler + '; return handlePacingChange;', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+  const run = new Function('customizationReason', 'setAssistantInsight', 'latestPlan', 'redistributePacing', 'setShowAdvancedOptions', 'setOptimizationPreview', 'tradeoffMode', ts.transpileModule(handler + '; return handlePacingChange;', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
   const original = {id:'disposable', days:[{stops:[{title:'Edited',start_time:'09:15'}]}]};
-  let scheduled=0, selected, saved;
-  const select = run(level=>selected=level, trip=>saved=trip, original, ()=>{}, ()=>scheduled++);
-  for(const pace of ['Relaxed','Balanced','Fast']) {select(pace);assert.equal(selected,pace);assert.equal(saved.pacingLevel,pace);assert.equal(saved.days,original.days);}
-  assert.equal(scheduled,0, 'Selecting pacing must never silently rebuild existing stops');
+  let preview, moves=0;
+  const select = run(level=>level==='Fast'?'Chưa đủ địa điểm':undefined, ()=>{}, {current:original}, days=>{moves++;return days;}, ()=>{}, value=>preview=value, 'fast');
+  select('Balanced');
+  assert.equal(preview.pacing, 'Balanced');
+  assert.equal(preview.basePlan, original);
+  assert.equal(preview.pacingOnlyMode, true);
+  assert.equal(original.days[0].stops[0].start_time,'09:15', 'No change is saved before preview confirmation');
+  const previousPreview=preview;
+  select('Fast');
+  assert.equal(preview, previousPreview, 'Unavailable pacing cannot replace the preview');
+  assert.equal(moves,1);
   assert.ok(viewContent.includes('mergeAssistantStopsIntoIdeas('), 'Assistant-scheduled POIs are synced into the Ideas list');
   assert.ok(viewContent.includes('const handleRemoveIdeaFromTrip ='), 'Removing an Idea also removes its scheduled copies');
   assert.ok(viewContent.includes('getRouteCoordinateCoverage('), 'Route buttons validate coordinate availability before optimizing');

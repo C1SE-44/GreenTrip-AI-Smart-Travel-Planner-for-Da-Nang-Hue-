@@ -1,3 +1,4 @@
+import { pacingUnavailableReason, redistributePacing, type Pacing } from './pacingPolicy';
 import React, { lazy, Suspense, useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import PlannerSwitch from './PlannerSwitch';
 import { dayDisplayLabel, dayDisplayTitle, insertStopInDayFlexible } from './plannerDayUtils';
@@ -2233,6 +2234,7 @@ export default function TripItineraryView({
     pacing?: 'Relaxed' | 'Balanced' | 'Fast';
     scheduledIdeas?: string[];
     ideasOnlyMode?: boolean;
+    pacingOnlyMode?: boolean;
   }) | null>(null);
   const [lastOptimizeUndo, setLastOptimizeUndo] = useState<{
     days: ItineraryDay[];
@@ -2822,7 +2824,6 @@ export default function TripItineraryView({
 
   const openIdeasScheduler = (requestedPacing: 'Relaxed' | 'Balanced' | 'Fast' = pacingLevel) => {
     if (isLoading) return;
-    setPacingOverride(requestedPacing);
     const targetPerDay = requestedPacing === 'Relaxed' ? 2 : requestedPacing === 'Fast' ? 5 : 3;
     const alignedPlan = alignItineraryToTrip(latestPlan.current, trip).itinerary;
     const baseDays = alignedPlan.days.map((day) => ({
@@ -2834,7 +2835,12 @@ export default function TripItineraryView({
     const existingPoiIds = new Set(
       baseDays.flatMap((day) => day.stops.map((stop) => stop.poi_id).filter((id): id is string => Boolean(id)))
     );
-    const unscheduledPool = availableIdeas.filter((poi) => !existingPoiIds.has(poi.id));
+    let unscheduledPool = availableIdeas.filter((poi) => !existingPoiIds.has(poi.id));
+
+    const count = baseDays.flatMap(day => day.stops).filter(stop => stop.stop_type !== 'rest').length + unscheduledPool.length;
+    const reason = pacingUnavailableReason(requestedPacing, baseDays.length, count);
+    const insufficientIdeas = reason ? [...unscheduledPool] : [];
+    if (reason) unscheduledPool = [];
 
     const scheduleStopsWithTimes = (day: ItineraryDay, addedPois: Poi[]): ItineraryDay => {
       if (addedPois.length === 0) return day;
@@ -2942,6 +2948,8 @@ export default function TripItineraryView({
       overflowIdeas = remaining;
     }
 
+    if (reason) overflowIdeas = insufficientIdeas;
+
     const previousStopIds = new Set(plan.days.flatMap((day) => day.stops.map((stop) => stop.stop_id)));
     const newVisitStops = nextDays
       .flatMap((day) => day.stops)
@@ -2956,11 +2964,11 @@ export default function TripItineraryView({
       description: hasPlannedStops
         ? `Giữ nguyên lịch hiện tại và tự động xếp thêm điểm từ Ý tưởng theo chế độ ${pacingText}.`
         : `Tự động xếp các địa điểm từ Ý tưởng theo chế độ ${pacingText}. Bạn có thể kéo thả để chỉnh sửa trước khi lưu.`,
-      reviewNotes: newVisitStops.length > 0
+      reviewNotes: reason || (newVisitStops.length > 0
         ? `Dự kiến xếp thêm ${newVisitStops.length} địa điểm từ Ý tưởng.${overflowIdeas.length ? ` Còn ${overflowIdeas.length} điểm chưa xếp do giới hạn ${targetPerDay} điểm/ngày.` : ''}`
         : overflowIdeas.length > 0
           ? `Lịch hiện tại đã đáp ứng đủ chế độ ${pacingText} (${targetPerDay} điểm/ngày). Kéo thẻ từ mục Chưa xếp thả vào ngày nếu muốn thêm.`
-          : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.',
+          : 'Tất cả địa điểm trong Ý tưởng đã nằm trong lịch trình.'),
       before: alignedPlan.days,
       after: nextDays,
       basePlan: latestPlan.current,
@@ -2974,10 +2982,36 @@ export default function TripItineraryView({
     });
   };
 
-  const handlePacingChange = (level: 'Relaxed' | 'Balanced' | 'Fast') => {
-    setPacingOverride(level);
-    onUpdateTrip?.({ ...trip, pacingLevel: level });
-    setAssistantInsight('Đã chọn nhịp độ. Bấm “Xếp thêm địa điểm” để áp dụng; các điểm và giờ bạn đã sửa được giữ nguyên.');
+  const scheduledVisitCount = plan.days.flatMap(day => day.stops).filter(stop => stop.stop_type !== 'rest').length;
+  const ideasPacingReason = (level: Pacing) => {
+    const countReason = pacingUnavailableReason(level, plan.days.length, scheduledVisitCount + unscheduledIdeaPois.length);
+    if (countReason) return countReason;
+    const target = level === 'Relaxed' ? 2 : level === 'Balanced' ? 3 : 5;
+    if (!unscheduledIdeaPois.length) return 'Chưa có địa điểm mới để xếp. Hãy thêm địa điểm vào Ý tưởng.';
+    if (plan.days.every(day => day.stops.filter(stop => stop.stop_type !== 'rest').length >= target)) return 'Các ngày đã đủ điểm ở nhịp độ này. Chọn nhịp độ cao hơn để xếp thêm.';
+  };
+  const customizationReason = (level: Pacing) => {
+    const reason = pacingUnavailableReason(level, plan.days.length, scheduledVisitCount);
+    if (reason) return reason.replace('lịch hoặc Ý tưởng', 'lịch');
+    const proposed = redistributePacing(plan.days, level);
+    const target = level === 'Relaxed' ? 2 : level === 'Balanced' ? 3 : 5;
+    if (proposed.some(day => day.stops.filter(stop => stop.stop_type !== 'rest').length > target)) return 'Chưa thể phân bố đủ theo nhịp này mà giữ nguyên mọi địa điểm và thành phố. Hãy tăng số ngày hoặc chỉnh lịch trước.';
+    if (JSON.stringify(proposed) === JSON.stringify(plan.days)) return 'Lịch hiện tại đã phù hợp hoặc chưa có ngày phù hợp để chuyển điểm. Hãy thêm địa điểm vào lịch để đổi nhịp độ.';
+  };
+  const handlePacingChange = (level: Pacing) => {
+    const reason = customizationReason(level);
+    if (reason) { setAssistantInsight(reason); return; }
+    const before = latestPlan.current;
+    const after = redistributePacing(before.days, level);
+    setShowAdvancedOptions(false);
+    setOptimizationPreview({
+      title: 'Điều chỉnh nhịp độ lịch trình',
+      description: 'Phân bố lại các địa điểm đã có trong lịch; không lấy thêm địa điểm từ Ý tưởng. Giờ tham quan ở các ngày thay đổi sẽ được tính lại.',
+      reviewNotes: 'Kiểm tra ngày và giờ mới trước khi lưu. Các khoảng nghỉ được giữ nguyên.',
+      before: before.days, after, basePlan: before, mode: tradeoffMode,
+      pacing: level, pacingOnlyMode: true,
+      feedback: 'Đã cập nhật nhịp độ và phân bố địa điểm trong lịch.',
+    });
   };
 
   const handleUndoSmartSchedule = () => {
@@ -4350,7 +4384,7 @@ export default function TripItineraryView({
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className="text-xs font-bold text-[#1D1D1F]"
-                        title={`Áp dụng cho lần xếp tiếp theo, không tự xóa điểm khi giảm nhịp. Tối đa ${(dailyVisitCapacity(pacingLevel) / 60).toLocaleString('vi-VN')} giờ tham quan/ngày.`}
+                        title={`Phân bố lại điểm trong lịch, không lấy từ Ý tưởng. Tối đa ${(dailyVisitCapacity(pacingLevel) / 60).toLocaleString('vi-VN')} giờ tham quan/ngày.`}
                       >
                         Nhịp độ
                       </span>
@@ -4368,16 +4402,16 @@ export default function TripItineraryView({
                           key={level}
                           type="button"
                           aria-pressed={pacingLevel === level}
+                          aria-disabled={Boolean(customizationReason(level))}
                           disabled={isLoading || isSaving}
                           onClick={() => {
                             handlePacingChange(level);
-                            setShowAdvancedOptions(false);
-                            openIdeasScheduler(level);
                           }}
-                          title={target}
+                          title={customizationReason(level) || target}
+                          aria-label={`${label}: ${customizationReason(level) || target}`}
                           aria-describedby="pacing-help"
                           className={`min-h-8 rounded-full px-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${
-                            pacingLevel === level
+                            customizationReason(level) ? 'text-neutral-400 opacity-50 cursor-not-allowed' : pacingLevel === level
                               ? 'bg-white text-[#1D1D1F] shadow-[0_1px_3px_rgba(0,0,0,0.09)]'
                               : 'text-[#6E6E73] hover:text-[#1D1D1F]'
                           }`}
@@ -6092,9 +6126,11 @@ export default function TripItineraryView({
             onApply={applyOptimizationPreview}
             onChangePacing={
               optimizationPreview.pacing
-                ? (level) => (optimizationPreview.ideasOnlyMode ? openIdeasScheduler(level) : runSmartSchedule(level))
+                ? (level) => (optimizationPreview.pacingOnlyMode ? handlePacingChange(level) : optimizationPreview.ideasOnlyMode ? openIdeasScheduler(level) : runSmartSchedule(level))
                 : undefined
             }
+            pacingUnavailable={(level) => optimizationPreview.pacingOnlyMode ? customizationReason(level)
+              : optimizationPreview.ideasOnlyMode ? ideasPacingReason(level) : undefined}
             preferLocalAuthentic={preferLocalAuthentic}
             transportMode={transportMode}
           />

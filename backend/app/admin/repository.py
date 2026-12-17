@@ -4,7 +4,13 @@ import json
 from typing import Any, Literal
 import uuid
 
-from app.admin.schemas import AdminAuditLogItem, AdminOverviewResponse, AdminPoiItem, AdminUserItem
+from app.admin.schemas import (
+    AdminAuditLogItem,
+    AdminOverviewResponse,
+    AdminPoiCreateRequest,
+    AdminPoiItem,
+    AdminUserItem,
+)
 from app.db import postgres
 from app.db.postgres import get_connection
 
@@ -456,6 +462,152 @@ def update_poi_with_audit(
     return _build_poi_item(after), audit_id
 
 
+def create_poi_with_audit(
+    *,
+    admin_user_id: str,
+    payload: AdminPoiCreateRequest,
+) -> tuple[AdminPoiItem, str]:
+    is_sqlite = bool(getattr(postgres, "USE_SQLITE_FALLBACK", False))
+    city_lower = payload.city.strip().lower()
+    is_hue = "hu" in city_lower and "đà" not in city_lower and "da " not in city_lower
+    city_name_en = "Hue" if is_hue else "Da Nang"
+    city_code = "HUE" if is_hue else "DANANG"
+    default_lat, default_lng = (16.4637, 107.5909) if is_hue else (16.0544, 108.2022)
+    lat = float(payload.latitude) if payload.latitude is not None else default_lat
+    lng = float(payload.longitude) if payload.longitude is not None else default_lng
+    poi_id = str(uuid.uuid4())
+    clean_name = payload.name.strip()
+    clean_address = (payload.address or "").strip() or None
+    clean_desc = (payload.description or "").strip() or None
+    clean_image = (payload.image_url or "").strip() or None
+    clean_phone = (payload.phone_number or "").strip() or None
+    clean_web = (payload.website_url or "").strip() or None
+    clean_hours = (payload.opening_hours or "").strip()
+    hours_json = json.dumps({"display": clean_hours}, ensure_ascii=False) if clean_hours else None
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT city_id::text FROM public.cities WHERE LOWER(code) = %s OR LOWER(name) = %s LIMIT 1",
+                (city_code.lower(), city_name_en.lower()),
+            )
+            city_row = cursor.fetchone()
+            if city_row:
+                city_id = str(city_row[0])
+            else:
+                city_id = str(uuid.uuid4())
+                cursor.execute(
+                    "INSERT INTO public.cities (city_id, name, code) VALUES (%s, %s, %s)",
+                    (city_id, city_name_en, city_code),
+                )
+
+            cat_clean = payload.category.strip()
+            cursor.execute(
+                "SELECT category_id::text, name FROM public.poi_categories WHERE LOWER(name) = LOWER(%s) LIMIT 1",
+                (cat_clean,),
+            )
+            cat_row = cursor.fetchone()
+            if not cat_row:
+                cursor.execute("SELECT category_id::text, name FROM public.poi_categories LIMIT 1")
+                cat_row = cursor.fetchone()
+            if cat_row:
+                category_id = str(cat_row[0])
+                category_name = str(cat_row[1])
+            else:
+                category_id = str(uuid.uuid4())
+                category_name = cat_clean
+                cursor.execute(
+                    "INSERT INTO public.poi_categories (category_id, name) VALUES (%s, %s)",
+                    (category_id, category_name),
+                )
+
+            if is_sqlite:
+                cursor.execute(
+                    """
+                    INSERT INTO public.pois (
+                        poi_id, city_id, category_id, name, description, address,
+                        estimated_cost, average_visit_minutes, is_local_business,
+                        green_score, is_active, image_url, phone_number, website_url,
+                        opening_hours, latitude, longitude
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        poi_id, city_id, category_id, clean_name, clean_desc, clean_address,
+                        float(payload.estimated_cost), int(payload.average_visit_minutes),
+                        bool(payload.is_local_business), float(payload.green_score),
+                        bool(payload.is_active), clean_image, clean_phone, clean_web,
+                        hours_json, lat, lng,
+                    ),
+                )
+            else:
+                cursor.execute(
+                    """
+                    INSERT INTO public.pois (
+                        poi_id, city_id, category_id, name, description, address,
+                        geom, estimated_cost, average_visit_minutes, is_local_business,
+                        status, green_score, is_active, image_url, phone_number, website_url,
+                        opening_hours
+                    ) VALUES (
+                        %s, %s, %s, %s, %s, %s,
+                        ST_SetSRID(ST_MakePoint(%s, %s), 4326),
+                        %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                    )
+                    """,
+                    (
+                        poi_id, city_id, category_id, clean_name, clean_desc, clean_address,
+                        lng, lat,
+                        float(payload.estimated_cost), int(payload.average_visit_minutes),
+                        bool(payload.is_local_business), "ACTIVE", float(payload.green_score),
+                        bool(payload.is_active), clean_image, clean_phone, clean_web,
+                        hours_json,
+                    ),
+                )
+
+            audit_id = str(uuid.uuid4())
+            cursor.execute(
+                """
+                INSERT INTO public.admin_audit_logs (
+                    audit_id, admin_user_id, action, target_table, target_id, changes_json
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    audit_id,
+                    admin_user_id,
+                    "CREATE_POI",
+                    "pois",
+                    poi_id,
+                    json.dumps(
+                        {
+                            "name": {"before": None, "after": clean_name},
+                            "city": city_name_en,
+                            "category": category_name,
+                        },
+                        ensure_ascii=False,
+                    ),
+                ),
+            )
+            connection.commit()
+
+    created_item = AdminPoiItem(
+        poi_id=poi_id,
+        name=clean_name,
+        city=_normalize_city_display(city_name_en),
+        category=category_name,
+        address=clean_address,
+        description=clean_desc,
+        estimated_cost=float(payload.estimated_cost),
+        green_score=float(payload.green_score),
+        average_visit_minutes=int(payload.average_visit_minutes),
+        opening_hours=clean_hours or None,
+        phone_number=clean_phone,
+        website_url=clean_web,
+        is_local_business=bool(payload.is_local_business),
+        is_active=bool(payload.is_active),
+        image_url=clean_image,
+    )
+    return created_item, audit_id
+
+
 def _safe_cleanup_table(cursor: Any, sql: str, params: tuple[Any, ...]) -> None:
     """Best-effort cleanup for optional child tables across Postgres and SQLite."""
     use_savepoint = not getattr(postgres, "USE_SQLITE_FALLBACK", False)
@@ -511,12 +663,18 @@ def delete_poi_with_audit(*, poi_id: str, admin_user_id: str) -> tuple[str, str]
 
 
 def _build_user_item(row: tuple[Any, ...]) -> AdminUserItem:
+    raw_status = str(row[4] or "ACTIVE").strip().upper()
+    normalized_status = (
+        "LOCKED"
+        if raw_status in {"LOCKED", "INACTIVE", "DISABLED", "SUSPENDED"}
+        else raw_status
+    )
     return AdminUserItem(
         user_id=str(row[0]),
         full_name=str(row[1] or ""),
         email=str(row[2] or ""),
         role=str(row[3] or "USER").upper(),
-        status=str(row[4] or "ACTIVE").upper(),
+        status=normalized_status,
         created_at=_format_timestamp(row[5]),
     )
 
@@ -602,10 +760,25 @@ def update_user_status_with_audit(
             if target_role == "ADMIN":
                 raise AdminUserActionForbidden("Không thể khóa tài khoản có quyền quản trị viên.")
 
-            cursor.execute(
-                "UPDATE public.users SET status = %s WHERE user_id = %s",
-                (new_status, target_user_id),
-            )
+            use_savepoint = not getattr(postgres, "USE_SQLITE_FALLBACK", False)
+            if use_savepoint:
+                cursor.execute("SAVEPOINT admin_user_status_sp")
+            try:
+                cursor.execute(
+                    "UPDATE public.users SET status = %s WHERE user_id = %s",
+                    (new_status, target_user_id),
+                )
+                if use_savepoint:
+                    cursor.execute("RELEASE SAVEPOINT admin_user_status_sp")
+            except Exception:
+                if use_savepoint and new_status == "LOCKED":
+                    cursor.execute("ROLLBACK TO SAVEPOINT admin_user_status_sp")
+                    cursor.execute(
+                        "UPDATE public.users SET status = %s WHERE user_id = %s",
+                        ("INACTIVE", target_user_id),
+                    )
+                else:
+                    raise
 
             audit_id = str(uuid.uuid4())
             audit_action = "LOCK_USER" if new_status == "LOCKED" else "UNLOCK_USER"

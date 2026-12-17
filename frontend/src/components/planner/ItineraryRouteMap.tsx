@@ -1321,11 +1321,11 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
           )}
 
           {/* Loading Overlay */}
-          {loading && !plannerControls && (
-            <div className="absolute inset-0 z-[1000] bg-white/70 backdrop-blur-xs flex items-center justify-center">
-              <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-full shadow-md border border-stone-200 text-xs font-bold text-forest-900">
-                <Loader2 size={16} className="animate-spin text-forest-600" />
-                <span>Đang tải tuyến đường Ngày {activeDay}...</span>
+          {loading && (
+            <div className="pointer-events-none absolute inset-0 z-[1000] flex items-center justify-center">
+              <div className="flex items-center gap-2.5 rounded-full bg-white/95 backdrop-blur-md px-4 py-2 shadow-[0_8px_24px_rgba(0,0,0,0.12)] ring-1 ring-black/[0.06] text-xs font-semibold text-[#1D1D1F]">
+                <Loader2 size={16} className="animate-spin text-emerald-700" aria-hidden="true" />
+                <span>Đang tải tuyến đường Ngày {activeDay}…</span>
               </div>
             </div>
           )}
@@ -1389,7 +1389,7 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
             />
 
             {/* Các tiện ích nổi: Phóng to/Thu nhỏ, Căn giữa, Google Footer */}
-            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={loading ? `Đang tải tuyến đường Ngày ${activeDay}…` : error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></> : undefined} />
+            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></> : undefined} />
 
             {/* Auto fit bounds when stops or polyline change */}
             {routeData && !plannerControls && (

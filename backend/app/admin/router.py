@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.admin.repository import AdminUserActionForbidden
 from app.admin.schemas import (
     AdminOverviewResponse,
+    AdminPoiCreateRequest,
+    AdminPoiCreateResponse,
     AdminPoiDeleteResponse,
     AdminPoiListResponse,
     AdminPoiPatchRequest,
@@ -16,6 +18,7 @@ from app.admin.schemas import (
 )
 from app.admin.service import (
     AdminServiceUnavailable,
+    create_admin_poi,
     delete_admin_poi,
     delete_admin_user,
     get_admin_overview,
@@ -71,6 +74,25 @@ def read_admin_pois(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Không thể tải danh sách địa điểm quản trị.",
+        ) from exc
+
+
+@router.post(
+    "/pois",
+    response_model=AdminPoiCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new POI with audit log",
+)
+def create_admin_poi_route(
+    payload: AdminPoiCreateRequest,
+    admin: AuthenticatedUser = Depends(require_admin),
+) -> AdminPoiCreateResponse:
+    try:
+        return create_admin_poi(admin_user_id=admin.user_id, payload=payload)
+    except AdminServiceUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể thêm địa điểm lúc này.",
         ) from exc
 
 
@@ -152,6 +174,25 @@ def read_admin_users(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Không thể tải danh sách người dùng lúc này.",
+        ) from exc
+
+
+@router.post(
+    "/pois",
+    response_model=AdminPoiCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new POI with audit log",
+)
+def create_admin_poi_route(
+    payload: AdminPoiCreateRequest,
+    admin: AuthenticatedUser = Depends(require_admin),
+) -> AdminPoiCreateResponse:
+    try:
+        return create_admin_poi(admin_user_id=admin.user_id, payload=payload)
+    except AdminServiceUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Không thể thêm địa điểm lúc này.",
         ) from exc
 
 

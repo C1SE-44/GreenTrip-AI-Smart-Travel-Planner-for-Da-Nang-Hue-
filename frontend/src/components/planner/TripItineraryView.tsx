@@ -1050,7 +1050,7 @@ export default function TripItineraryView({
           localDraftAvailable.current = true;
           setSaveSyncStatus('local');
           setHasUnsavedChanges(true);
-          setErrorMessage(result.syncMessage || 'Đã lưu bản nháp trên thiết bị này nhưng chưa đồng bộ lên máy chủ. Kiểm tra kết nối rồi thử lưu lại.');
+          setErrorMessage(result.syncMessage || '');
           setSaveErrorAction('retry');
         }
       }
@@ -1126,9 +1126,9 @@ export default function TripItineraryView({
             : isScheduleValidation
               ? detailText || 'Thời gian hoạt động không hợp lệ. Vui lòng chọn thời gian từ hiện tại trở đi.'
               : apiError.status === 401
-                ? 'Phiên đăng nhập đã hết hạn. Bản nháp còn trên thiết bị; đăng nhập lại để đồng bộ.'
+                ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
                 : apiError.status === 403
-                  ? 'Tài khoản hiện tại không có quyền sửa lịch này. Bản nháp còn trên thiết bị.'
+                  ? 'Tài khoản hiện tại không có quyền sửa lịch này.'
                   : ''
         );
         setSaveErrorAction(isOverlap ? 'repair' : apiError.status === 401 ? 'login' : isScheduleValidation ? null : 'retry');
@@ -3565,7 +3565,7 @@ export default function TripItineraryView({
           isSaving={isSaving || isSavingTripMetadata}
           saveError={
             tripMetadataError ||
-            (!hasUnsavedChanges || saveErrorAction === 'login' || saveErrorAction === 'conflict-draft' || /quá khứ/i.test(errorMessage) ? null : errorMessage) ||
+            (!hasUnsavedChanges || saveErrorAction === 'login' || saveErrorAction === 'conflict-draft' || /quá khứ|bản nháp|nháp/i.test(errorMessage) ? null : errorMessage) ||
             null
           }
           onRetrySave={saveErrorAction === 'retry' ? retrySave : undefined}
@@ -3898,7 +3898,7 @@ export default function TripItineraryView({
         </div>
       )}
 
-      {errorMessage && saveErrorAction !== 'retry' && !/quá khứ/i.test(errorMessage) && (
+      {errorMessage && saveErrorAction !== 'retry' && saveErrorAction !== 'conflict-draft' && !/quá khứ|bản nháp|nháp/i.test(errorMessage) && (
         <div role="alert" className="mx-4 sm:mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3.5 py-2 text-xs text-amber-950">
           <span className="min-w-0 flex-1 leading-snug">{errorMessage}</span>
           {saveErrorAction === 'repair' ? (
@@ -4172,7 +4172,12 @@ export default function TripItineraryView({
                   </h2>
                   <p className="text-[13px] leading-relaxed text-[#6E6E73]">
                     {plan.days.length} ngày · {trip.peopleCount || 2} khách
-                    {trip.preferences?.length ? ` · ${trip.preferences.slice(0, 2).join(', ')}` : ''}
+                    {(() => {
+                      const visiblePrefs = (trip.preferences || []).filter(
+                        (pref) => !['local', 'synced', 'guest'].includes(pref.trim().toLowerCase()),
+                      );
+                      return visiblePrefs.length ? ` · ${visiblePrefs.slice(0, 2).join(', ')}` : '';
+                    })()}
                   </p>
                 </div>
 
@@ -4202,6 +4207,28 @@ export default function TripItineraryView({
                       <span>Xếp lịch thủ công</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedSuggestionPackId(null);
+                      setShowSuggestionsModal(true);
+                    }}
+                    disabled={isSaving}
+                    className="w-full h-11 rounded-full bg-[#F5F5F7] hover:bg-emerald-50 text-[#1D1D1F] hover:text-emerald-900 ring-1 ring-black/[0.06] hover:ring-emerald-200 text-[13px] font-semibold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                  >
+                    <Sparkles size={14} className="text-emerald-700" aria-hidden="true" />
+                    <span>
+                      {(() => {
+                        const suggestedCount = currentRecommendationPage?.total ?? recommendationResults.length;
+                        if (isScheduleRecommendationsLoading && suggestedCount === 0) {
+                          return 'Đang tải gợi ý từ hệ thống...';
+                        }
+                        return suggestedCount > 0
+                          ? `Hệ thống gợi ý (${suggestedCount} địa điểm)`
+                          : 'Xem gợi ý từ hệ thống';
+                      })()}
+                    </span>
+                  </button>
                 </div>
               </section>
             )}

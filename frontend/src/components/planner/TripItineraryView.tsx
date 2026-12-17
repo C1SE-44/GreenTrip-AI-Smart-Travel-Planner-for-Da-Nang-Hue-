@@ -4323,7 +4323,7 @@ export default function TripItineraryView({
                   role="dialog"
                   aria-modal={showAdvancedOptions ? 'true' : undefined}
                   aria-label="Tùy chỉnh hành trình" data-planner-surface="customization"
-                  className={`${showAdvancedOptions ? 'flex' : 'hidden'} no-print fixed inset-0 z-50 justify-end bg-black/30 backdrop-blur-[2px]`}
+                  className={`${showAdvancedOptions ? 'flex' : 'hidden'} no-print fixed inset-0 z-[70] justify-end bg-black/30 backdrop-blur-[2px]`}
                   onClick={() => setShowAdvancedOptions(false)}
                 >
                   <section

@@ -53,7 +53,7 @@ def extract(message, *, context=None, history=None):
     if settings.ASSISTANT_AI_DAILY_LIMIT <= 0:
         return {"_model_status": "quota", "_model_calls": 0}
     model = getattr(settings, "GEMINI_MODEL", "gemini-3.5-flash-lite")
-    if model not in ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-4-hydrogen"):
+    if model not in ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-4-hydrogen"):
         return {"_model_status": "unsupported_model", "_model_calls": 0}
     store.PATH.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(store.PATH, timeout=3) as db:

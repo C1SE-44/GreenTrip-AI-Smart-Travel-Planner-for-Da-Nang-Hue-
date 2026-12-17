@@ -7,6 +7,17 @@ export interface RagSourceListProps {
   className?: string;
 }
 
+function humanizeRagSource(raw: string): string {
+  const lower = (raw || '').toLowerCase();
+  if (lower.includes('food_beverage')) return 'Cẩm nang ẩm thực Đà Nẵng – Huế';
+  if (lower.includes('eco_places')) return 'Cẩm nang du lịch xanh';
+  if (lower.includes('notebooklm') || lower.includes('pois')) return 'Dữ liệu điểm đến GreenTrip';
+  if (lower.includes('data/raw/') || lower.endsWith('.json') || lower.endsWith('.csv')) {
+    return 'Cẩm nang địa phương GreenTrip';
+  }
+  return raw;
+}
+
 export function RagSourceCard({
   source,
   index,
@@ -44,8 +55,8 @@ export function RagSourceCard({
             )}
           </div>
           <p className="text-[11px] text-neutral-600 truncate flex items-center gap-1">
-            <FileText size={12} className="shrink-0 text-neutral-500" />
-            <span className="truncate">{source.source}</span>
+            <FileText size={12} className="shrink-0 text-emerald-700/80" />
+            <span className="truncate">{humanizeRagSource(source.source)}</span>
           </p>
         </div>
 

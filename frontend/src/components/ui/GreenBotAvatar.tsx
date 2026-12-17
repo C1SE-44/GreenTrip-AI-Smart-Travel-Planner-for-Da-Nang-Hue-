@@ -16,6 +16,8 @@ export default function GreenBotAvatar({
       type="flower"
       state={state}
       size={size}
+      color="#10b981"
+      saturation={2.1}
       className={className}
       aria-label="Trợ lý hướng dẫn GreenTrip"
     />

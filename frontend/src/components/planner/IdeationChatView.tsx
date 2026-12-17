@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Calendar,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Clock,
-  Compass,
   Leaf,
   Luggage,
   Map as MapIcon,
@@ -15,6 +17,7 @@ import {
   RotateCcw,
   Sparkles,
   Star,
+  Wallet,
 } from 'lucide-react';
 import { normalizeCategory, normalizeCity, type Poi } from '@/data/pois';
 import { AppModalShell, AppPillButton } from '@/components/ui';
@@ -47,6 +50,39 @@ import {
   type ReadyAttachment,
 } from './chatAttachmentUtils';
 import type { CopilotDayOutline, CopilotTripMessage } from './copilotTripData';
+
+function ChatPoiCarousel({ children }: { children: React.ReactNode }) {
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const scrollByAmount = (delta: number) => {
+    scrollerRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+  return (
+    <div className="relative group/carousel">
+      <button
+        type="button"
+        onClick={() => scrollByAmount(-240)}
+        aria-label="Xem địa điểm trước"
+        className="hidden sm:inline-flex absolute left-1.5 top-[42%] -translate-y-1/2 z-20 h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1D1D1F] shadow-md ring-1 ring-black/[0.08] hover:bg-white transition opacity-85 hover:opacity-100 cursor-pointer"
+      >
+        <ChevronLeft size={16} aria-hidden="true" />
+      </button>
+      <div
+        ref={scrollerRef}
+        className="flex gap-3 overflow-x-auto auto-hide-scrollbar pb-2 px-0.5 snap-x scroll-smooth"
+      >
+        {children}
+      </div>
+      <button
+        type="button"
+        onClick={() => scrollByAmount(240)}
+        aria-label="Xem thêm địa điểm"
+        className="hidden sm:inline-flex absolute right-1.5 top-[42%] -translate-y-1/2 z-20 h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1D1D1F] shadow-md ring-1 ring-black/[0.08] hover:bg-white transition opacity-85 hover:opacity-100 cursor-pointer"
+      >
+        <ChevronRight size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 interface ItineraryPreviewStop {
   order?: number;
@@ -758,125 +794,79 @@ export default function IdeationChatView({
 
   return (
     <main className="flex-1 h-full bg-[#F5F5F7] flex flex-col min-w-0 relative overflow-hidden">
-      {/* Top Bar đồng bộ Apple Frosted Chrome với /planner */}
-      <header className="shrink-0 border-b border-black/[0.055] bg-white/86 backdrop-blur-xl px-4 sm:px-6 py-2.5">
-        <div className="max-w-full mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 overflow-hidden">
-              <GreenBotAvatar size={32} state={isSending ? 'working' : 'default'} />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-[15px] font-bold text-neutral-900 truncate">{chatTitle}</h1>
-              {messages.length > 0 && (
-                <p className="text-xs text-neutral-600 truncate">
-                  Khởi tạo ý tưởng trước chuyến đi • Đà Nẵng &amp; Huế
-                </p>
-              )}
-            </div>
-            {messages.length > 0 && (
-              <AppPillButton
-                variant="secondary"
-                size="md"
-                onClick={handleResetChat}
-                title="Bắt đầu đoạn chat mới"
-                icon={<RotateCcw size={13} aria-hidden="true" />}
-                className="ml-1 min-h-[40px]"
-              >
-                <span className="hidden sm:inline">Chat mới</span>
-              </AppPillButton>
-            )}
+      {/* Top Bar đồng bộ chiều cao & phong cách với TripHeader bên Planner */}
+      <header className="shrink-0 h-14 border-b border-black/[0.055] bg-white/90 backdrop-blur-xl px-4 sm:px-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 overflow-hidden">
+            <GreenBotAvatar size={28} state={isSending ? 'working' : 'default'} />
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {displayedMapPois.length > 0 && (
-              <AppPillButton
-                variant="secondary"
-                size="md"
-                onClick={() => {
-                  if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-                    setIsSplitMapCollapsed((prev) => !prev);
-                  } else {
-                    setIsMapOpen(true);
-                  }
-                }}
-                icon={<MapIcon size={15} className="text-emerald-700" aria-hidden="true" />}
-                className="gt-soft-pill min-h-[40px] border-0"
-              >
-                <span>{mapPois.length > 0 ? `Bản đồ (${mapPois.length})` : 'Bản đồ Miền Trung'}</span>
-              </AppPillButton>
-            )}
-
-            {onSaveIdeasToTrip && selectedIdeaPoiIds.length > 0 && (
-              <AppPillButton
-                variant="tinted"
-                size="md"
-                onClick={() => onSaveIdeasToTrip(selectedIdeaPoiIds, `${selectedIdeaPoiIds.length} điểm từ AI Chat`)}
-                icon={<Plus size={14} aria-hidden="true" />}
-                className="min-h-[40px]"
-              >
-                <span>Thêm vào chuyến ({selectedIdeaPoiIds.length})</span>
-              </AppPillButton>
-            )}
-
-            <AppPillButton
-              variant="primary"
-              size="md"
-              onClick={() => handleCreateTripClick()}
-              icon={<Luggage size={15} aria-hidden="true" />}
-              className="min-h-[40px] px-4 sm:px-5 text-[13px]"
+          <div className="min-w-0">
+            <h1 className="text-[14px] font-bold text-[#1D1D1F] truncate leading-tight">{chatTitle}</h1>
+            <p className="text-[11.5px] text-[#6E6E73] truncate leading-tight">
+              {[
+                liveIntent?.hasExplicitDestination ? liveIntent.routeDisplay : 'Đà Nẵng & Huế',
+                liveIntent?.hasExplicitWhen ? liveIntent.whenDisplay : null,
+                liveIntent?.hasExplicitGuests ? liveIntent.whoDisplay : null,
+                selectedIdeaPoiIds.length > 0 ? `${selectedIdeaPoiIds.length} điểm đã chọn` : null,
+              ].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetChat}
+              title="Bắt đầu đoạn chat mới"
+              className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-full bg-[#F5F5F7] hover:bg-neutral-200/80 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer shrink-0"
             >
-              <span>Tạo lịch trình từ ý tưởng này</span>
-            </AppPillButton>
-          </div>
+              <RotateCcw size={12} aria-hidden="true" />
+              <span className="hidden sm:inline">Chat mới</span>
+            </button>
+          )}
         </div>
 
-        {/* Context Filter Strip (chỉ hiện các thông số người dùng thực sự nhắc tới) */}
-        {(() => {
-          const contextChips = [
-            {
-              label: 'Điểm đến',
-              value: liveIntent?.hasExplicitDestination ? liveIntent.routeDisplay : '',
-              selected: Boolean(liveIntent?.hasExplicitDestination),
-            },
-            {
-              label: 'Thời gian',
-              value: liveIntent?.hasExplicitWhen ? liveIntent.whenDisplay : '',
-              selected: Boolean(liveIntent?.hasExplicitWhen),
-            },
-            {
-              label: 'Số khách',
-              value: liveIntent?.hasExplicitGuests ? liveIntent.whoDisplay : '',
-              selected: Boolean(liveIntent?.hasExplicitGuests),
-            },
-            {
-              label: 'Ngân sách',
-              value: liveIntent?.hasExplicitBudget ? liveIntent.budgetDisplay : '',
-              selected: Boolean(liveIntent?.hasExplicitBudget),
-            },
-          ].filter((chip) => chip.selected);
-          if (contextChips.length === 0 && selectedIdeaPoiIds.length === 0) return null;
-          return (
-            <div className="max-w-full mx-auto mt-2.5 flex flex-wrap items-center gap-2 text-xs">
-              {contextChips.map((chip) => (
-                <span
-                  key={chip.label}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium bg-emerald-500/10 text-emerald-900"
-                >
-                  <span className="text-emerald-700">{chip.label}:</span>
-                  <strong className="font-semibold text-emerald-950">
-                    {chip.value}
-                  </strong>
-                </span>
-              ))}
-              {selectedIdeaPoiIds.length > 0 && (
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-neutral-900 text-white font-semibold">
-                  <Check size={12} />
-                  <span>{selectedIdeaPoiIds.length} điểm đã chọn</span>
-                </span>
-              )}
-            </div>
-          );
-        })()}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+                setIsSplitMapCollapsed((prev) => !prev);
+              } else {
+                setIsMapOpen(true);
+              }
+            }}
+            aria-pressed={!isSplitMapCollapsed}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#F5F5F7] hover:bg-neutral-200/80 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer"
+          >
+            <MapIcon size={14} className="text-[#047857]" aria-hidden="true" />
+            <span className="hidden sm:inline">
+              {isSplitMapCollapsed
+                ? `Hiện bản đồ${mapPois.length > 0 ? ` (${mapPois.length})` : ''}`
+                : `Ẩn bản đồ${mapPois.length > 0 ? ` (${mapPois.length})` : ''}`}
+            </span>
+          </button>
+
+          {onSaveIdeasToTrip && selectedIdeaPoiIds.length > 0 && (
+            <AppPillButton
+              variant="tinted"
+              size="md"
+              onClick={() => onSaveIdeasToTrip(selectedIdeaPoiIds, `${selectedIdeaPoiIds.length} điểm từ AI Chat`)}
+              icon={<Plus size={13} aria-hidden="true" />}
+              className="h-9"
+            >
+              <span>Thêm vào chuyến ({selectedIdeaPoiIds.length})</span>
+            </AppPillButton>
+          )}
+
+          <AppPillButton
+            variant="primary"
+            size="md"
+            onClick={() => handleCreateTripClick()}
+            icon={<Luggage size={14} aria-hidden="true" />}
+            className="h-9 px-3.5 sm:px-4 text-xs"
+          >
+            <span>Tạo lịch trình</span>
+          </AppPillButton>
+        </div>
       </header>
 
       {/* Split-Screen Body: Left Chat Stream + Input | Right Live Synced Map (Desktop lg+) */}
@@ -887,8 +877,8 @@ export default function IdeationChatView({
         <div className="max-w-[780px] mx-auto space-y-6 pb-8">
           {messages.length === 0 ? (
             <section className="py-10 sm:py-16 flex flex-col items-center text-center">
-              <div className="w-16 h-16 rounded-2xl bg-emerald-800 text-white flex items-center justify-center shadow-md mb-5">
-                <Compass size={30} />
+              <div className="mb-4 flex items-center justify-center">
+                <GreenBotAvatar size={56} state="default" />
               </div>
               <h2 className="text-2xl sm:text-[32px] font-bold text-neutral-950 tracking-tight mb-2.5">
                 {currentUserName?.trim()
@@ -999,29 +989,37 @@ export default function IdeationChatView({
                       )}
 
                       {(() => {
+                        const cleanImpact = (val: string) =>
+                          val
+                            .replace(/^(?:🚨|⚠️|🌿|💸|📍)+\s*/u, '')
+                            .replace(/\bmotorcycle\b/gi, 'xe máy')
+                            .replace(/\bCO2e\b/g, 'CO₂e');
                         const visibleGreenSummary = msg.greenImpactSummary && !/Chênh lệch phát thải:\s*\+?0(?:\.00)?\s*kg CO2e/i.test(msg.greenImpactSummary)
-                          ? msg.greenImpactSummary
+                          ? cleanImpact(msg.greenImpactSummary)
                           : null;
                         const visibleBudgetSummary = msg.budgetImpactSummary && !/Chênh lệch chi phí:\s*\+?0\s*₫/i.test(msg.budgetImpactSummary)
-                          ? msg.budgetImpactSummary
+                          ? cleanImpact(msg.budgetImpactSummary)
                           : null;
-                        if (!msg.avoidNotice && !visibleGreenSummary && !visibleBudgetSummary) return null;
+                        const visibleAvoid = msg.avoidNotice ? cleanImpact(msg.avoidNotice) : null;
+                        if (!visibleAvoid && !visibleGreenSummary && !visibleBudgetSummary) return null;
                         return (
-                          <div className="pt-1 flex flex-wrap gap-2 text-xs">
+                          <div className="pt-1.5 flex flex-wrap gap-2 text-xs">
                             {visibleGreenSummary && (
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-900 font-medium">
-                                <Leaf size={13} className="text-emerald-700 shrink-0" />
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-900 font-medium ring-1 ring-emerald-200/70">
+                                <Leaf size={13} className="text-[#047857] shrink-0" aria-hidden="true" />
                                 <span>{visibleGreenSummary}</span>
                               </span>
                             )}
                             {visibleBudgetSummary && (
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-amber-950 font-medium">
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-950 font-medium ring-1 ring-amber-200/70">
+                                <Wallet size={13} className="text-amber-700 shrink-0" aria-hidden="true" />
                                 <span>{visibleBudgetSummary}</span>
                               </span>
                             )}
-                            {msg.avoidNotice && (
-                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/10 text-rose-900 font-medium">
-                                <span>{msg.avoidNotice}</span>
+                            {visibleAvoid && (
+                              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 text-rose-900 font-medium ring-1 ring-rose-200/70">
+                                <AlertTriangle size={13} className="text-rose-700 shrink-0" aria-hidden="true" />
+                                <span>{visibleAvoid}</span>
                               </span>
                             )}
                           </div>
@@ -1051,9 +1049,9 @@ export default function IdeationChatView({
                       />
                     )}
 
-                    {/* Visual POI Cards */}
+                    {/* Visual POI Cards (Square + Carousel arrows) */}
                     {msg.suggestedPois && msg.suggestedPois.length > 0 && (
-                      <div className="flex gap-3 overflow-x-auto auto-hide-scrollbar pb-2 snap-x">
+                      <ChatPoiCarousel>
                         {msg.suggestedPois.map((poi) => {
                           const isSaved = selectedIdeaIdSet.has(poi.id);
                           const ecoReason = getPoiGreenScoreExplanation(poi);
@@ -1072,9 +1070,9 @@ export default function IdeationChatView({
                                 setOpenEcoTipPoiId((prev) => (prev === poi.id ? null : prev));
                               }}
                               onClick={() => handleFocusPoiOnMap(poi.id)}
-                              className="gt-poi-card group/card relative w-[235px] shrink-0 snap-start rounded-[18px] bg-white ring-1 ring-black/[0.045] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.025),0_2px_10px_rgba(0,0,0,0.025)] hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-6px_rgba(10,10,10,0.08)] transition-all duration-200 cursor-pointer flex flex-col"
+                              className="gt-poi-card group/card relative w-[178px] sm:w-[190px] shrink-0 snap-start rounded-[18px] bg-white ring-1 ring-black/[0.05] overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.025),0_2px_10px_rgba(0,0,0,0.025)] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_-6px_rgba(10,10,10,0.08)] transition-all duration-200 cursor-pointer flex flex-col"
                             >
-                              <div className="gt-poi-media relative h-28 bg-neutral-100">
+                              <div className="gt-poi-media relative aspect-square w-full bg-neutral-100">
                                 <PoiImage
                                   src={poi.image_url}
                                   alt={poi.name}
@@ -1104,9 +1102,9 @@ export default function IdeationChatView({
                                       snippet: poi.kg_explanation || poi.swap_reason || undefined,
                                     });
                                   }}
-                                  className="absolute top-2 left-2 min-h-[28px] px-2.5 py-0.5 rounded-full bg-emerald-950/90 hover:bg-emerald-900 text-emerald-100 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 z-10"
+                                  className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-emerald-950/90 hover:bg-emerald-900 text-emerald-100 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer z-10"
                                 >
-                                  <Leaf size={11} />
+                                  <Leaf size={10} />
                                   <span>{poi.green_score}/100</span>
                                 </button>
                                 {matchedExtracted?.timestamp && (
@@ -1122,14 +1120,14 @@ export default function IdeationChatView({
                                     e.stopPropagation();
                                     handleToggleIdeaPoi(poi.id);
                                   }}
-                                  className={`absolute top-2 right-2 w-10 h-10 rounded-full flex items-center justify-center shadow-sm transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 z-10 ${
+                                  className={`absolute top-2 right-2 w-8 h-8 rounded-full flex items-center justify-center shadow-sm transition cursor-pointer z-10 ${
                                     isSaved
-                                      ? 'bg-emerald-700 text-white'
-                                      : 'bg-white/95 text-neutral-900 hover:bg-white'
+                                      ? 'bg-[#047857] text-white'
+                                      : 'bg-white/95 text-[#1D1D1F] hover:bg-white'
                                   }`}
-                                  title={isSaved ? 'Đã thêm vào ý tưởng' : 'Thêm vào ý tưởng chuyến đi'}
+                                  title={isSaved ? 'Đã thêm vào ý tưởng' : 'Thêm vào ý tưởng'}
                                 >
-                                  {isSaved ? <Check size={16} /> : <Plus size={16} />}
+                                  {isSaved ? <Check size={14} /> : <Plus size={14} />}
                                 </button>
                               </div>
 
@@ -1138,7 +1136,7 @@ export default function IdeationChatView({
                                   role="tooltip"
                                   data-testid="poi-green-score-tooltip"
                                   onClick={(e) => e.stopPropagation()}
-                                  className="absolute top-10 left-2 right-2 z-20 rounded-xl bg-neutral-950/95 text-white px-2.5 py-2 text-xs leading-snug shadow-lg border border-emerald-500/30"
+                                  className="absolute top-9 left-2 right-2 z-20 rounded-xl bg-neutral-950/95 text-white px-2.5 py-2 text-xs leading-snug shadow-lg border border-emerald-500/30"
                                 >
                                   <p className="font-semibold text-emerald-300 mb-0.5">
                                     Điểm xanh {poi.green_score}/100
@@ -1147,27 +1145,28 @@ export default function IdeationChatView({
                                 </div>
                               )}
 
-                              <div className="p-3 flex-1 flex flex-col justify-between gap-1">
+                              <div className="p-2.5 flex-1 flex flex-col justify-between gap-1">
                                 <div>
-                                  <h3 className="text-[13px] font-bold text-neutral-950 line-clamp-1">
+                                  <h3 className="text-[12.5px] font-bold text-[#1D1D1F] line-clamp-1">
                                     {poi.name}
                                   </h3>
-                                  <p className="text-xs text-neutral-600 line-clamp-1">
+                                  <p className="text-xs text-[#6E6E73] line-clamp-1">
                                     {poi.city || poi.address}
                                   </p>
                                   <p
-                                    className="text-xs text-emerald-800 line-clamp-1 mt-0.5"
+                                    className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#047857] line-clamp-1"
                                     title={ecoReason}
                                   >
-                                    🌱 {ecoReason}
+                                    <Leaf size={10} className="shrink-0" aria-hidden="true" />
+                                    <span className="truncate">{ecoReason}</span>
                                   </p>
                                 </div>
-                                <div className="flex items-center justify-between pt-1 text-xs text-neutral-700">
-                                  <span className="inline-flex items-center gap-1 font-semibold">
-                                    <Star size={12} className="text-amber-500 fill-amber-500" />
+                                <div className="flex items-center justify-between pt-1 text-xs text-[#6E6E73]">
+                                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#1D1D1F]">
+                                    <Star size={11} className="text-amber-500 fill-amber-500" />
                                     {(poi.rating || 4.7).toFixed(1)}
                                   </span>
-                                  <span className="text-emerald-800 font-medium truncate max-w-[140px]">
+                                  <span className="text-[#047857] font-medium truncate max-w-[100px]">
                                     {poi.price_range_display || poi.category}
                                   </span>
                                 </div>
@@ -1175,7 +1174,7 @@ export default function IdeationChatView({
                             </article>
                           );
                         })}
-                      </div>
+                      </ChatPoiCarousel>
                     )}
 
                     {/* Follow-up prompt chips ở tin nhắn AI gần nhất (không lặp câu hỏi dẫn) */}

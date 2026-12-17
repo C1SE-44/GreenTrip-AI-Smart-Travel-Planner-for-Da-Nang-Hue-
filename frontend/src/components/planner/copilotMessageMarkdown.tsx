@@ -1,4 +1,4 @@
-import { MapPin } from 'lucide-react';
+import { Calendar, CheckCircle2, MapPin, Wallet } from 'lucide-react';
 import type {
   CopilotExtractedPlace,
   CopilotReceiptBooking,
@@ -215,6 +215,46 @@ function renderInlineMarkdown(
   });
 }
 
+function humanizeCopilotLine(raw: string): string {
+  return raw
+    .replace(/Đồ thị tri thức\s*\(KG\)\s*:\s*Đồ thị tri thức\s*:\s*IN_CATEGORY\s*[→>-]+\s*/gi, 'Danh mục: ')
+    .replace(/Đồ thị tri thức\s*\(KG\)\s*:\s*/gi, 'Gợi ý nổi bật: ')
+    .replace(/\s*\((?:Category|Activity)\)/g, '')
+    .replace(/\bnature\/culture\/food\b/gi, 'thiên nhiên, văn hóa, ẩm thực')
+    .replace(/\bmotorcycle\b/gi, 'xe máy')
+    .replace(/\belectric_bus\b/gi, 'xe buýt điện')
+    .replace(/\bpublic_bus\b/gi, 'xe buýt')
+    .replace(/\btaxi_car\b/gi, 'taxi')
+    .replace(/\bprivate_car\b/gi, 'ô tô')
+    .replace(/\bwalking\b/gi, 'đi bộ')
+    .replace(/\bCO2e\b/g, 'CO₂e')
+    .replace(/^(?:📅|🌿|⚠️|🚨|🌱|📍|💸|✅)+\s*/u, '');
+}
+
+function renderTimePillAndInline(
+  text: string,
+  entityLookup?: CopilotEntityLookupItem[],
+  onHoverPoi?: (id: string | null) => void,
+  onSelectPoi?: (id: string) => void,
+  preferredCity?: string
+) {
+  const cleaned = humanizeCopilotLine(text);
+  const timeMatch = cleaned.match(/^\[(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})\]\s*(.*)$/);
+  if (timeMatch) {
+    const slot = timeMatch[1].replace('-', '–');
+    const rest = timeMatch[2];
+    return (
+      <>
+        <span className="inline-flex items-center rounded-md bg-[#F5F5F7] px-1.5 py-0.5 text-[11px] font-semibold text-[#1D1D1F] tabular-nums mr-1.5 align-baseline ring-1 ring-black/[0.04]">
+          {slot}
+        </span>
+        {renderInlineMarkdown(rest, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+      </>
+    );
+  }
+  return renderInlineMarkdown(cleaned, entityLookup, onHoverPoi, onSelectPoi, preferredCity);
+}
+
 export function FormattedCopilotMessage({
   text,
   entityLookup,
@@ -247,7 +287,40 @@ export function FormattedCopilotMessage({
           return <div key={idx} className="h-1" />;
         }
 
-        // Numbered list item (takes precedence so '1. 📍 **Đà Nẵng**' renders as a crisp numbered row)
+        // Hide internal backend/file-path debug lines from end users
+        if (
+          /^\*?\(Nguồn tham khảo đã kiểm chứng:/i.test(trimmed) ||
+          /data\/raw\/[a-z0-9_.-]+\.(?:csv|json)/i.test(trimmed) ||
+          /Đề xuất chỉnh sửa lịch trình đã bị từ chối vì chứa địa điểm không xác minh/i.test(trimmed)
+        ) {
+          return null;
+        }
+
+        // Markdown headings (#### Day header or ### Section header)
+        const h4Match = trimmed.match(/^#{4,6}\s+(.*)$/);
+        if (h4Match) {
+          const heading = humanizeCopilotLine(h4Match[1]).replace(/:\s*$/, '');
+          return (
+            <div key={idx} className="pt-2 pb-0.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-3 py-1 text-xs font-bold text-[#1D1D1F] ring-1 ring-black/[0.04]">
+                <Calendar size={12} className="text-[#047857] shrink-0" aria-hidden="true" />
+                <span>{heading}</span>
+              </span>
+            </div>
+          );
+        }
+
+        const h3Match = trimmed.match(/^#{1,3}\s+(.*)$/);
+        if (h3Match) {
+          const heading = humanizeCopilotLine(h3Match[1]).replace(/:\s*$/, '');
+          return (
+            <h4 key={idx} className="pt-2 pb-0.5 text-[13.5px] font-bold text-[#1D1D1F] tracking-tight">
+              {heading}
+            </h4>
+          );
+        }
+
+        // Numbered list item
         const numMatch = trimmed.match(/^(\d+)\.\s*(.*)/);
         if (numMatch) {
           const num = numMatch[1];
@@ -258,13 +331,13 @@ export function FormattedCopilotMessage({
                 {num}.
               </span>
               <div className="flex-1 leading-normal text-neutral-800">
-                {renderInlineMarkdown(content, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+                {renderTimePillAndInline(content, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
               </div>
             </div>
           );
         }
 
-        // Special Badges: Di chuyển, Chi phí, Lý do
+        // Special Badges: Di chuyển, Chi phí
         if (
           trimmed.startsWith('📍') ||
           trimmed.startsWith('- 📍') ||
@@ -272,57 +345,58 @@ export function FormattedCopilotMessage({
           trimmed.includes('Di chuyển:')
         ) {
           return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2.5 my-1 text-[12px] text-neutral-700 bg-[#F5F5F7]/90 p-2.5 rounded-xl">
-              <span className="shrink-0 text-xs">📍</span>
+            <div key={idx} className="flex items-start gap-2 my-1 text-[12px] text-neutral-700 bg-[#F5F5F7]/90 px-3 py-2 rounded-xl">
+              <MapPin size={13} className="mt-0.5 shrink-0 text-[#047857]" aria-hidden="true" />
               <div className="flex-1 leading-normal">
-                {renderInlineMarkdown(trimmed.replace(/^[-*]\s*/, '').replace(/^📍\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+                {renderTimePillAndInline(trimmed.replace(/^[-*+]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
               </div>
             </div>
           );
         }
 
-        if (trimmed.includes('💸') || trimmed.includes('Chi phí')) {
+        if (trimmed.includes('💸') || trimmed.includes('Chi phí:')) {
           return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2.5 my-1 text-[12px] text-amber-950 bg-amber-50/80 p-2.5 rounded-xl">
-              <span className="shrink-0 text-xs">💸</span>
+            <div key={idx} className="flex items-start gap-2 my-1 text-[12px] text-amber-950 bg-amber-50/80 px-3 py-2 rounded-xl">
+              <Wallet size={13} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
               <div className="flex-1 leading-normal">
-                {renderInlineMarkdown(trimmed.replace(/^[-*]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+                {renderTimePillAndInline(trimmed.replace(/^[-*+]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
               </div>
             </div>
           );
         }
 
-        if (trimmed.includes('✅') || trimmed.includes('Lý do:')) {
+        if (trimmed.startsWith('✅') || trimmed.startsWith('- ✅') || trimmed.startsWith('* ✅')) {
           return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2.5 my-1 text-[12px] text-emerald-950 bg-emerald-50/80 p-2.5 rounded-xl">
-              <span className="shrink-0 text-xs">✅</span>
+            <div key={idx} className="flex items-start gap-2 my-1 text-[12px] text-emerald-950 bg-emerald-50/80 px-3 py-2 rounded-xl">
+              <CheckCircle2 size={13} className="mt-0.5 shrink-0 text-[#047857]" aria-hidden="true" />
               <div className="flex-1 leading-normal">
-                {renderInlineMarkdown(trimmed.replace(/^[-*]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+                {renderTimePillAndInline(trimmed.replace(/^[-*+]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
               </div>
             </div>
           );
         }
 
-        // Bullet point lines starting with "- " or "* "
-        if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-          const content = trimmed.substring(2);
+        // Bullet point lines starting with "- ", "* ", "+ " -> unified green dot
+        if (/^[-*+]\s+/.test(trimmed)) {
+          const content = trimmed.replace(/^[-*+]\s+/, '');
+          const isSubDetail = /^\*?(?:Lý do|Đồ thị tri thức|Gợi ý nổi bật|Danh mục):/i.test(content);
           return (
-            <div key={idx} className="flex items-start gap-2 pl-1 my-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-2 shrink-0" />
-              <div className="flex-1 leading-normal text-neutral-800">
-                {renderInlineMarkdown(content, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+            <div key={idx} className={`flex items-start gap-2 ${isSubDetail ? 'pl-4 text-[12px] text-[#6E6E73]' : 'pl-1 text-neutral-800'} my-1`}>
+              <span className={`rounded-full mt-2 shrink-0 ${isSubDetail ? 'w-1 h-1 bg-emerald-500/70' : 'w-1.5 h-1.5 bg-emerald-600'}`} />
+              <div className="flex-1 leading-normal">
+                {renderTimePillAndInline(content, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
               </div>
             </div>
           );
         }
 
-        // Section header (e.g. "**1. Tiêu đề**" or "**Gợi ý 3 trải nghiệm...**")
+        // Section header (e.g. "**1. Tiêu đề**")
         if (trimmed.startsWith('**') && trimmed.endsWith('**') && !trimmed.slice(2, -2).includes('**')) {
-          const headerText = trimmed.slice(2, -2);
+          const headerText = humanizeCopilotLine(trimmed.slice(2, -2));
           return (
             <h4
               key={idx}
-              className="font-bold text-[14px] text-neutral-950 mt-3 mb-1 first:mt-0 tracking-tight"
+              className="font-bold text-[13.5px] text-[#1D1D1F] mt-2.5 mb-1 first:mt-0 tracking-tight"
             >
               {headerText}
             </h4>
@@ -331,18 +405,18 @@ export function FormattedCopilotMessage({
 
         return (
           <p key={idx} className="leading-relaxed">
-            {renderInlineMarkdown(trimmed, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
+            {renderTimePillAndInline(trimmed, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
           </p>
         );
       })}
       {kgDetailsBlock && (
         <details className="mt-2 rounded-xl bg-[#F5F5F7]/85 px-3 py-2 text-xs text-[#6E6E73]">
           <summary className="cursor-pointer font-medium text-[#1D1D1F] select-none hover:text-emerald-800 transition-colors">
-            Xem chi tiết lý do gợi ý (Knowledge Graph)
+            Xem chi tiết lý do gợi ý
           </summary>
           <div className="mt-2 space-y-1 text-[12px] leading-relaxed text-[#525252]">
             {kgDetailsBlock.split('\n').slice(1).map((item, i) => (
-              <p key={i}>{renderInlineMarkdown(item.replace(/^[-*]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}</p>
+              <p key={i}>{renderTimePillAndInline(item.replace(/^[-*+]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}</p>
             ))}
           </div>
         </details>

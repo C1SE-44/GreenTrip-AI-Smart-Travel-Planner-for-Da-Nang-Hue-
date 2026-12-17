@@ -1,6 +1,6 @@
 import { TransportContext, useTransportState } from './transportContext';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Car, Bike, Bus, Footprints, Check, Info, RefreshCw, Train, X } from 'lucide-react';
+import { AlertCircle, Car, Bike, Bus, ChevronDown, ChevronUp, Footprints, Check, Info, RefreshCw, Train, X } from 'lucide-react';
 import type { ApiError } from '@/lib/api';
 import { loadTripWorkspace, saveTripWorkspace, tokenNow } from '@/services/tripWorkspace';
 import {
@@ -16,122 +16,89 @@ import {
   type TransportRouteOption,
   type TripTransportPlan,
 } from '@/services/transport';
-import type { TripItinerary } from '@/services/itineraryService';
+import type { RouteTransportMode, TripItinerary } from '@/services/itineraryService';
 import type { UserTrip } from '@/pages/ExplorePage';
-import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import { comparisonTransportLegs, reconcileEstimatedTransportChoices, transportLegKey } from './transportEstimates';
 
 interface Props {
   trip: UserTrip;
   itinerary: TripItinerary;
   disabled?: boolean;
+  tripTransportMode?: RouteTransportMode;
   onTripUpdate?: (updatedTrip: UserTrip) => void;
 }
 
 const modeLabel = transportModeLabel;
 
 function formatDistance(meters: number | null): string {
-  if (meters === null || !Number.isFinite(meters)) return 'Chưa có quãng đường';
-  return meters < 1000 ? String(Math.round(meters)) + ' m' : (meters / 1000).toFixed(1) + ' km';
+  if (meters === null || !Number.isFinite(meters)) return '—';
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
 }
 
 function formatDuration(seconds: number | null): string {
-  if (seconds === null || !Number.isFinite(seconds)) return 'Chưa có thời lượng';
+  if (seconds === null || !Number.isFinite(seconds)) return '—';
   const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? String(minutes) + ' phút' : String(Math.floor(minutes / 60)) + ' giờ ' + String(minutes % 60) + ' phút';
+  return minutes < 60 ? `${minutes} phút` : `${Math.floor(minutes / 60)}g ${minutes % 60}p`;
 }
 
 function mileSourceLabel(status: TransportRouteOption['first_mile_route_status']): string {
   if (status === 'ROUTED') return 'Đường bộ';
-  if (status === 'HEURISTIC') return 'ước tính tọa độ';
+  if (status === 'HEURISTIC') return 'ước tính';
   return 'chưa định tuyến';
 }
 
-function qualityLabel(option: TransportRouteOption): string {
-  if (option.mode === 'TRAIN' && option.train_departure_at) return 'Theo lịch tàu hỏa';
-  if (option.route_status === 'ROUTED') return 'Tuyến đường bộ · chưa tính giao thông thực tế';
-  if (option.route_status === 'HEURISTIC') return 'Ước tính từ tọa độ · chưa xác minh tuyến';
-  return option.availability === 'USER_PROVIDED' ? 'Lịch trình bạn cung cấp' : 'Chưa có dữ liệu tuyến';
+function ModeIcon({ mode, size = 13 }: { mode: TransportMode; size?: number }) {
+  if (mode === 'TRAIN') return <Train size={size} aria-hidden="true" />;
+  if (mode === 'MOTORCYCLE') return <Bike size={size} aria-hidden="true" />;
+  if (mode === 'BUS') return <Bus size={size} aria-hidden="true" />;
+  if (mode === 'WALKING') return <Footprints size={size} aria-hidden="true" />;
+  return <Car size={size} aria-hidden="true" />;
 }
 
-function RouteOptionCard({
-  leg,
-  option,
-  selected,
-  confirmed = false,
-  legWarnings = [],
-}: {
-  leg: TransportLeg;
-  option: TransportRouteOption;
-  selected: boolean;
-  confirmed?: boolean;
-  legWarnings?: string[];
-}) {
-  const Icon = option.mode === 'TRAIN' ? Train : option.mode === 'MOTORCYCLE' ? Bike : option.mode === 'BUS' ? Bus : option.mode === 'WALKING' ? Footprints : Car;
+function shortModeLabel(mode: TransportMode): string {
+  if (mode === 'PRIVATE_CAR' || mode === 'CAR') return 'Ô tô';
+  return modeLabel(mode);
+}
+
+function RouteOptionMetrics({ option }: { option: TransportRouteOption }) {
   const fare = option.estimated_fare !== null
     && (option.fare_status === 'ESTIMATED' || option.fare_status === 'PARTIAL' || option.fare_status === 'USER_PROVIDED')
-    ? new Intl.NumberFormat('vi-VN').format(option.estimated_fare)
-      + ' ' + (option.fare_currency || '')
-      + (option.fare_status === 'USER_PROVIDED' ? ' (bạn nhập)' : option.fare_status === 'PARTIAL' ? ' (ước tính)' : '')
+    ? `${new Intl.NumberFormat('vi-VN').format(option.estimated_fare)} ${option.fare_currency || ''}`.trim()
     : null;
   const carbon = option.estimated_co2e_kg !== null && option.emissions_status !== 'UNAVAILABLE'
-    ? String(option.estimated_co2e_kg) + ' ' + (option.emissions_unit || 'kg CO₂e')
+    ? `${option.estimated_co2e_kg.toFixed(2)} ${option.emissions_unit || 'kg CO₂e'}`
     : null;
-  const allWarnings = [...option.warnings, ...legWarnings];
 
   return (
-    <div className="rounded-2xl bg-[#F5F5F7]/75 p-3 ring-1 ring-black/[0.04]">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 font-semibold text-sm text-[#1D1D1F]">
-            <Icon size={15} aria-hidden="true" className="shrink-0 text-[#047857]" />
-            <span className="truncate">{modeLabel(option.mode)}</span>
-            <span className="text-[11px] font-medium text-[#047857]">· {confirmed ? 'Đã lưu' : selected ? 'Đang chọn' : 'Tham khảo'}</span>
-          </div>
-          <p className="mt-0.5 text-[11px] text-[#6E6E73] truncate">{qualityLabel(option)}</p>
-        </div>
-        {(allWarnings.length > 0 || option.provider) && (
-          <InfoDisclosure label={`Lưu ý ước tính ${modeLabel(option.mode)} chặng ${leg.sequence}`}>
-            <span className="block">Nguồn: {option.provider} · {option.data_source}</span>
-            {allWarnings.map((warning, index) => <span className="mt-1.5 block" key={index}>{warning}</span>)}
-          </InfoDisclosure>
-        )}
-      </div>
+    <div className="space-y-1.5">
       {option.mode === 'TRAIN' && option.train_departure_at && option.train_arrival_at && (
-        <p className="mt-2 text-xs text-[#6E6E73]">{option.train_service_name || 'Chuyến tàu'} · {option.train_departure_at} → {option.train_arrival_at}</p>
+        <p className="text-[11px] text-[#6E6E73]">
+          {option.train_service_name || 'Chuyến tàu'} · {option.train_departure_at} → {option.train_arrival_at}
+        </p>
       )}
-      <div className="mt-2.5 grid grid-cols-2 gap-2">
-        <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
-          <span className="block text-[11px] font-medium text-[#86868B]">Quãng đường</span>
-          <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDistance(option.distance_meters)}</strong>
-        </div>
-        <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
-          <span className="block text-[11px] font-medium text-[#86868B]">{option.mode === 'TRAIN' ? 'Tổng thời gian' : 'Thời gian'}</span>
-          <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDuration(option.duration_seconds)}</strong>
-        </div>
-        {option.mode === 'TRAIN' && <>
-          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
-            <span className="block text-[11px] font-medium text-[#86868B]">Ra ga ({mileSourceLabel(option.first_mile_route_status)})</span>
-            <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDistance(option.first_mile_distance_meters)}</strong>
-          </div>
-          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
-            <span className="block text-[11px] font-medium text-[#86868B]">Từ ga ({mileSourceLabel(option.last_mile_route_status)})</span>
-            <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{formatDistance(option.last_mile_distance_meters)}</strong>
-          </div>
-        </>}
-        {fare && (
-          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
-            <span className="block text-[11px] font-medium text-[#86868B]">Giá tham khảo</span>
-            <strong className="mt-0.5 block text-xs font-semibold text-[#1D1D1F] tabular-nums">{fare}</strong>
-          </div>
-        )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#6E6E73] tabular-nums">
+        <span><strong className="font-semibold text-[#1D1D1F]">{formatDistance(option.distance_meters)}</strong></span>
+        <span>·</span>
+        <span><strong className="font-semibold text-[#1D1D1F]">{formatDuration(option.duration_seconds)}</strong></span>
         {carbon && (
-          <div className="rounded-xl bg-white px-3 py-2 ring-1 ring-black/[0.04]">
-            <span className="block text-[11px] font-medium text-[#86868B]">Phát thải CO₂e</span>
-            <strong className="mt-0.5 block text-xs font-semibold text-[#047857] tabular-nums">{carbon}</strong>
-          </div>
+          <>
+            <span>·</span>
+            <span className="font-semibold text-[#047857]">{carbon}</span>
+          </>
+        )}
+        {fare && (
+          <>
+            <span>·</span>
+            <span>{fare}</span>
+          </>
         )}
       </div>
+      {option.mode === 'TRAIN' && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#86868B] tabular-nums">
+          <span>Ra ga ({mileSourceLabel(option.first_mile_route_status)}): {formatDistance(option.first_mile_distance_meters)}</span>
+          <span>Từ ga ({mileSourceLabel(option.last_mile_route_status)}): {formatDistance(option.last_mile_distance_meters)}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -141,7 +108,16 @@ function sameSelections(left: Record<string, TransportMode>, right: Record<strin
   return keys.every((key) => left[key] === right[key]);
 }
 
-function useTransportWorkspace({ trip, itinerary, disabled = false, onTripUpdate }: Props) {
+function mapRouteModeToTransportMode(mode?: RouteTransportMode): TransportMode | null {
+  if (!mode) return null;
+  if (mode === 'driving') return 'CAR';
+  if (mode === 'motorcycle') return 'MOTORCYCLE';
+  if (mode === 'transit') return 'BUS';
+  if (mode === 'walking') return 'WALKING';
+  return null;
+}
+
+function useTransportWorkspace({ trip, itinerary, disabled = false, tripTransportMode, onTripUpdate }: Props) {
   const requestKey = useMemo(
     () => JSON.stringify(buildTransportPreviewRequest(trip, itinerary)),
     [trip, itinerary],
@@ -182,7 +158,6 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, onTripUpdate
     setWorkspaceRevision(undefined);
     void loadTripWorkspace(trip.id, controller.signal).then((workspace) => {
       if (controller.signal.aborted || currentScope.current !== scopeKey || token !== tokenNow()) return;
-      // PostgreSQL/parent owns trip metadata; hydrate only the workspace's transport fields.
       setStoredPlan(workspace?.transportPlan);
       setWorkspaceRevision(workspace?.workspaceRevision);
       setWorkspaceReady(scopeKey);
@@ -249,29 +224,94 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, onTripUpdate
     setEstimatedDraft({ scope: estimateScope, choices: reconciled.remaining });
   }, [confirmed, response, estimateScope]);
 
+  const prevTripTransportModeRef = useRef<RouteTransportMode | undefined>(tripTransportMode);
+  useEffect(() => {
+    if (prevTripTransportModeRef.current === tripTransportMode) return;
+    prevTripTransportModeRef.current = tripTransportMode;
+    const mapped = mapRouteModeToTransportMode(tripTransportMode);
+    if (!mapped || !comparisonLegs.length) return;
+    const nextDraft: Record<string, TransportMode> = {};
+    const nextChoices: Record<string, TransportMode> = {};
+    for (const leg of comparisonLegs) {
+      const opt = leg.options.find((item) => item.mode === mapped && canSelectTransportOption(item));
+      if (!opt) continue;
+      const key = transportLegKey(leg);
+      const canonicalLeg = response?.legs.find((item) => item.leg_id === leg.leg_id || transportLegKey(item) === key);
+      if (canonicalLeg && canonicalLeg.options.some((item) => item.mode === mapped && canSelectTransportOption(item))) {
+        nextDraft[canonicalLeg.leg_id] = mapped;
+      } else {
+        nextChoices[key] = mapped;
+        nextDraft[leg.leg_id] = mapped;
+      }
+    }
+    setDraft((prev) => ({ ...prev, ...nextDraft }));
+    setEstimatedDraft({ scope: estimateScope, choices: nextChoices });
+    setSaveError('');
+    setSaveMessage('');
+  }, [tripTransportMode, comparisonLegs, response, estimateScope]);
+
   const selectForComparison = (leg: TransportLeg, option: TransportRouteOption) => {
     if (!canSelectTransportOption(option) || saving) return;
     const key = transportLegKey(leg);
-    const canonical = response?.legs.find(item => item.leg_id === leg.leg_id)?.options
-      .some(item => item.mode === option.mode && canSelectTransportOption(item));
+    const canonicalLeg = response?.legs.find((item) => item.leg_id === leg.leg_id || transportLegKey(item) === key);
+    const canonical = canonicalLeg?.options.some((item) => item.mode === option.mode && canSelectTransportOption(item));
     const choices = { ...estimates };
-    if (canonical) { delete choices[key]; setDraft(current => ({ ...current, [leg.leg_id]: option.mode })); }
-    else choices[key] = option.mode;
+    if (canonical && canonicalLeg) {
+      delete choices[key];
+      setDraft((current) => ({ ...current, [canonicalLeg.leg_id]: option.mode }));
+    } else {
+      choices[key] = option.mode;
+      setDraft((current) => ({ ...current, [leg.leg_id]: option.mode }));
+    }
     setEstimatedDraft({ scope: estimateScope, choices });
-    setSaveError(''); setSaveMessage('');
+    setSaveError('');
+    setSaveMessage('');
   };
+
+  const selectDayMode = (dayNumber: number, mode: TransportMode) => {
+    if (saving) return;
+    const dayLegs = comparisonLegs.filter((leg) => leg.day_number === dayNumber);
+    if (!dayLegs.length) return;
+    const nextDraft = { ...draft };
+    const nextChoices = { ...estimates };
+    for (const leg of dayLegs) {
+      const opt = leg.options.find((item) => item.mode === mode && canSelectTransportOption(item));
+      if (!opt) continue;
+      const key = transportLegKey(leg);
+      const canonicalLeg = response?.legs.find((item) => item.leg_id === leg.leg_id || transportLegKey(item) === key);
+      if (canonicalLeg && canonicalLeg.options.some((item) => item.mode === mode && canSelectTransportOption(item))) {
+        delete nextChoices[key];
+        nextDraft[canonicalLeg.leg_id] = mode;
+      } else {
+        nextChoices[key] = mode;
+        nextDraft[leg.leg_id] = mode;
+      }
+    }
+    setDraft(nextDraft);
+    setEstimatedDraft({ scope: estimateScope, choices: nextChoices });
+    setSaveError('');
+    setSaveMessage('');
+  };
+
   const retryPreview = () => {
     const choices = { ...estimates };
-    comparisonLegs.forEach(leg => { if (draft[leg.leg_id]) choices[transportLegKey(leg)] = draft[leg.leg_id]; });
+    comparisonLegs.forEach((leg) => { if (draft[leg.leg_id]) choices[transportLegKey(leg)] = draft[leg.leg_id]; });
     setEstimatedDraft({ scope: estimateScope, choices });
-    setRetry(value => value + 1);
+    setRetry((value) => value + 1);
   };
 
   const staleSelection = Boolean(response && workspaceReady === scopeKey && storedPlan?.confirmedAlternatives.some((item) =>
     item.alternativeId === response.alternative_id && item.itineraryFingerprint !== response.itinerary_fingerprint,
   ));
   const pending = !sameSelections(draft, confirmed);
-  const canApply = Boolean(response && workspaceReady === scopeKey && pending && !Object.keys(estimates).length && !disabled && !loading && !saving);
+  const canApply = Boolean(
+    response &&
+    workspaceReady === scopeKey &&
+    (pending || Object.keys(estimates).length > 0) &&
+    !disabled &&
+    !loading &&
+    !saving,
+  );
 
   const applySelections = async (onlyLegId?: string, choice?: TransportMode) => {
     const directEdit = Boolean(onlyLegId && choice);
@@ -283,6 +323,8 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, onTripUpdate
     setSaving(true);
     setSaveError('');
     setSaveMessage('');
+
+    // Use draft directly (selectForComparison & selectDayMode write into draft)
     const selections = Object.fromEntries(Object.entries(onlyLegId ? { ...confirmed, [onlyLegId]: choice || draft[onlyLegId] } : draft).filter(([legId, mode]) => response.legs.some((leg) =>
       leg.leg_id === legId && leg.options.some((option) => option.mode === mode && canSelectTransportOption(option)))));
     const transportPlan = buildConfirmedTransportPlan(
@@ -298,7 +340,7 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, onTripUpdate
       setStoredPlan(savedTrip.transportPlan);
       setWorkspaceRevision(savedTrip.workspaceRevision);
       onTripUpdate?.({ ...latestTrip.current, transportPlan: savedTrip.transportPlan, workspaceRevision: savedTrip.workspaceRevision });
-      setSaveMessage('Đã lưu lựa chọn phương tiện cho lịch trình hiện tại.');
+      setSaveMessage('Đã lưu lựa chọn phương tiện.');
       return true;
     } catch (cause) {
       if (!isCurrent()) return;
@@ -312,72 +354,343 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, onTripUpdate
     }
   };
 
-  return { workspaceLoaded: workspaceReady === scopeKey, readyToSave: workspaceReady === scopeKey && !disabled && !loading && !saving, response, comparisonLegs, estimates, selectForComparison, retryPreview, loading, error, guestLocked, setRetry, draft, setDraft, saving, saveError, setSaveError, saveMessage, setSaveMessage, confirmed, staleSelection, canApply, applySelections };
+  return {
+    workspaceLoaded: workspaceReady === scopeKey,
+    readyToSave: workspaceReady === scopeKey && !disabled && !loading && !saving,
+    response,
+    comparisonLegs,
+    estimates,
+    selectForComparison,
+    selectDayMode,
+    retryPreview,
+    loading,
+    error,
+    guestLocked,
+    setRetry,
+    draft,
+    setDraft,
+    saving,
+    saveError,
+    setSaveError,
+    saveMessage,
+    setSaveMessage,
+    confirmed,
+    staleSelection,
+    canApply,
+    applySelections,
+  };
 }
+
 export type TransportWorkspaceState = ReturnType<typeof useTransportWorkspace>;
+
 export function TransportWorkspaceProvider({ children, ...props }: Props & { children: ReactNode }) {
   const value = useTransportWorkspace(props);
   return <TransportContext.Provider value={value}>{children}</TransportContext.Provider>;
 }
+
 export default function TransportOptionsPanel({ disabled = false, legId }: Props & { legId?: string }) {
-  const { response, comparisonLegs, estimates, selectForComparison, retryPreview, loading, error, guestLocked, draft, confirmed, saving, saveError, saveMessage, staleSelection, canApply, applySelections } = useTransportState();
-  const legs = comparisonLegs.filter(leg => !legId || leg.leg_id === legId);
-  return <section className={legId ? 'mt-2 space-y-3' : 'my-4 space-y-3 rounded-[18px] bg-[#F5F5F7] p-3 sm:p-4'} aria-label="Di chuyển giữa các điểm">
-    <div className="flex items-start justify-between gap-3">
-      <div>
-        <h2 className="text-base font-semibold text-neutral-950">Di chuyển giữa các điểm</h2>
-        <p className="mt-1 text-xs text-neutral-600">So sánh từng chặng, rồi xác nhận để lưu; không thay đổi thứ tự hay giờ tham quan.</p>
-      </div>
-      {!guestLocked && <button type="button" onClick={retryPreview} disabled={loading || saving}
-        className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-[#1D1D1F] ring-1 ring-black/[0.06] hover:bg-neutral-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:opacity-50">
-        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} aria-hidden="true" />{loading ? 'Đang tải' : error ? 'Thử lại' : 'Làm mới'}
-      </button>}
-    </div>
-    {loading && <p role="status" aria-label="Đang tải chặng di chuyển" className="text-xs text-neutral-600">Đang tải tuyến. Có thể so sánh bằng ước tính tọa độ trước.</p>}
-    {guestLocked && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white p-3 text-xs text-neutral-600">
-      <span className="inline-flex items-center gap-1.5"><Info size={14} aria-hidden="true" />Ước tính tọa độ để so sánh. Đăng nhập để tải tuyến và lưu lựa chọn.</span>
-      <a href="/login" className="rounded-full px-3 py-2 font-semibold text-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">Đăng nhập</a>
-    </div>}
-    {error && <p role="status" className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900"><AlertCircle size={15} className="shrink-0" aria-hidden="true" />{error} Đang hiển thị ước tính tọa độ.</p>}
-    {!legs.length ? <p role="status" className="rounded-[18px] bg-white p-4 text-sm text-neutral-600">Chưa có chặng đủ hai điểm để tính. Hãy thêm POI có vị trí hoặc chọn nơi lưu trú có tọa độ.</p> : legs.map(leg => {
-      const chosenMode = estimates[transportLegKey(leg)] || draft[leg.leg_id];
-      const active = leg.options.find(option => option.mode === chosenMode) || leg.options[0];
-      return <article key={leg.leg_id} className="space-y-3 rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05] shadow-[0_1px_2px_rgba(0,0,0,0.03)]" aria-label={`Chặng ngày ${leg.day_number}: ${leg.origin.name} đến ${leg.destination.name}`}>
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 text-sm font-semibold leading-snug text-[#1D1D1F]">Ngày {leg.day_number} · {leg.origin.name} → {leg.destination.name}</h3>
-          <span className="shrink-0 rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6E73]">{leg.scope === 'INTERCITY' ? 'Liên tỉnh' : leg.scope === 'INTRACITY' ? 'Nội thành' : 'Chưa rõ phạm vi'}</span>
+  const {
+    comparisonLegs,
+    estimates,
+    selectForComparison,
+    selectDayMode,
+    retryPreview,
+    loading,
+    error,
+    guestLocked,
+    draft,
+    saving,
+    saveError,
+    saveMessage,
+    staleSelection,
+    canApply,
+    applySelections,
+  } = useTransportState();
+
+  const [expandedDays, setExpandedDays] = useState<Record<number, boolean>>({});
+  const legs = useMemo(
+    () => comparisonLegs.filter((leg) => !legId || leg.leg_id === legId),
+    [comparisonLegs, legId],
+  );
+
+  const groupedByDay = useMemo(() => {
+    const map = new Map<number, TransportLeg[]>();
+    for (const leg of legs) {
+      const list = map.get(leg.day_number) ?? [];
+      list.push(leg);
+      map.set(leg.day_number, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
+  }, [legs]);
+
+  const toggleDay = (dayNumber: number) => {
+    setExpandedDays((prev) => ({ ...prev, [dayNumber]: !prev[dayNumber] }));
+  };
+
+  return (
+    <section
+      className={legId ? 'mt-2 space-y-3' : 'my-3 space-y-3 rounded-[20px] bg-[#F5F5F7] p-3.5 sm:p-4'}
+      aria-label="Di chuyển giữa các điểm"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-[#1D1D1F]">Di chuyển theo ngày</h2>
+          <p className="mt-0.5 text-xs text-[#6E6E73]">
+            Chọn nhanh cho cả ngày hoặc mở chi tiết từng chặng; không thay đổi thứ tự hay giờ tham quan.
+          </p>
         </div>
-        <div role="group" aria-label={`Phương tiện chặng ${leg.sequence}, ngày ${leg.day_number}`} className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-[#F5F5F7] p-1">
-          {leg.options.map(option => {
-            const Icon = option.mode === 'TRAIN' ? Train : option.mode === 'MOTORCYCLE' ? Bike : option.mode === 'BUS' ? Bus : option.mode === 'WALKING' ? Footprints : Car;
-            return <button key={option.mode} type="button" aria-pressed={chosenMode === option.mode} disabled={saving || !canSelectTransportOption(option)}
-              onClick={() => selectForComparison(leg, option)} title={canSelectTransportOption(option) ? modeLabel(option.mode) : option.mode === 'TRAIN' ? 'Cần lịch tàu và dữ liệu ga' : 'Cần tọa độ hai điểm'}
-              className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 ${chosenMode === option.mode ? 'bg-white text-[#1D1D1F] shadow-xs' : 'text-[#6E6E73] hover:bg-white/70'}`}>
-              <Icon size={13} aria-hidden="true" /><span className="truncate">{option.mode === 'PRIVATE_CAR' ? 'Ô tô' : modeLabel(option.mode)}</span>
-            </button>;
+        {!guestLocked && (
+          <button
+            type="button"
+            onClick={retryPreview}
+            disabled={loading || saving}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-xs font-semibold text-[#1D1D1F] ring-1 ring-black/[0.06] hover:bg-neutral-50 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+            <span>{loading ? 'Đang tải' : 'Làm mới'}</span>
+          </button>
+        )}
+      </div>
+
+      {loading && (
+        <p role="status" aria-label="Đang tải chặng di chuyển" className="text-xs text-[#6E6E73]">
+          Đang cập nhật tuyến đường…
+        </p>
+      )}
+
+      {guestLocked && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 text-xs text-[#6E6E73] ring-1 ring-black/[0.04]">
+          <span className="inline-flex items-center gap-1.5">
+            <Info size={14} aria-hidden="true" />
+            Đăng nhập để lưu phương tiện cho chuyến đi.
+          </span>
+          <a href="/login" className="font-semibold text-[#047857] hover:underline">
+            Đăng nhập
+          </a>
+        </div>
+      )}
+
+      {error && (
+        <p role="status" className="flex items-start gap-2 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          <AlertCircle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </p>
+      )}
+
+      {!legs.length ? (
+        <p role="status" className="rounded-2xl bg-white p-4 text-xs text-[#6E6E73] ring-1 ring-black/[0.04]">
+          Chưa có chặng đủ hai điểm để tính.
+        </p>
+      ) : (
+        <div className="space-y-3">
+          {groupedByDay.map(([dayNumber, dayLegs]) => {
+            const isExpanded = Boolean(legId) || Boolean(expandedDays[dayNumber]);
+            const dayModes = dayLegs.map((leg) => {
+              const mode = estimates[transportLegKey(leg)] || draft[leg.leg_id] || leg.options[0]?.mode;
+              return mode;
+            });
+            const uniformMode = dayModes.length > 0 && dayModes.every((m) => m === dayModes[0]) ? dayModes[0] : null;
+
+            const availableModes: TransportMode[] = [];
+            for (const leg of dayLegs) {
+              for (const opt of leg.options) {
+                if (canSelectTransportOption(opt) && !availableModes.includes(opt.mode)) {
+                  availableModes.push(opt.mode);
+                }
+              }
+            }
+
+            let totalMeters = 0;
+            let totalSeconds = 0;
+            let totalCo2 = 0;
+            let hasDist = false;
+            let hasDur = false;
+            let hasCo2 = false;
+            for (const leg of dayLegs) {
+              const chosenMode = estimates[transportLegKey(leg)] || draft[leg.leg_id];
+              const opt = leg.options.find((o) => o.mode === chosenMode) || leg.options[0];
+              if (opt?.distance_meters !== null && opt?.distance_meters !== undefined && Number.isFinite(opt.distance_meters)) {
+                totalMeters += opt.distance_meters;
+                hasDist = true;
+              }
+              if (opt?.duration_seconds !== null && opt?.duration_seconds !== undefined && Number.isFinite(opt.duration_seconds)) {
+                totalSeconds += opt.duration_seconds;
+                hasDur = true;
+              }
+              if (opt?.estimated_co2e_kg !== null && opt?.estimated_co2e_kg !== undefined && opt.emissions_status !== 'UNAVAILABLE') {
+                totalCo2 += opt.estimated_co2e_kg;
+                hasCo2 = true;
+              }
+            }
+
+            return (
+              <div
+                key={dayNumber}
+                className="rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05] shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3"
+              >
+                {/* Day Header & Quick Metrics */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold text-[#1D1D1F]">Ngày {dayNumber}</h3>
+                      <span className="rounded-full bg-[#F5F5F7] px-2 py-0.5 text-xs font-medium text-[#6E6E73]">
+                        {dayLegs.length} chặng
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11.5px] text-[#6E6E73] tabular-nums">
+                      <span><strong className="font-semibold text-[#1D1D1F]">{hasDist ? formatDistance(totalMeters) : '—'}</strong></span>
+                      <span>·</span>
+                      <span>{hasDur ? formatDuration(totalSeconds) : '—'}</span>
+                      {hasCo2 && (
+                        <>
+                          <span>·</span>
+                          <span className="font-semibold text-[#047857]">{totalCo2.toFixed(2)} kg CO₂e</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {!legId && (
+                    <button
+                      type="button"
+                      onClick={() => toggleDay(dayNumber)}
+                      aria-expanded={isExpanded}
+                      className="inline-flex h-8 items-center gap-1 rounded-full bg-[#F5F5F7] hover:bg-neutral-200/70 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer"
+                    >
+                      <span>{isExpanded ? 'Thu gọn' : 'Chi tiết chặng'}</span>
+                      {isExpanded ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+                    </button>
+                  )}
+                </div>
+
+                {/* Day-wide Mode Selector */}
+                {!legId && availableModes.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label={`Chọn phương tiện cho cả Ngày ${dayNumber}`}
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-[#F5F5F7] p-1"
+                  >
+                    {availableModes.map((mode) => {
+                      const active = uniformMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={saving}
+                          onClick={() => selectDayMode(dayNumber, mode)}
+                          className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition cursor-pointer disabled:opacity-40 ${
+                            active
+                              ? 'bg-[#047857] text-white shadow-xs'
+                              : 'text-[#1D1D1F] hover:bg-white/80'
+                          }`}
+                        >
+                          <ModeIcon mode={mode} size={13} />
+                          <span className="truncate">{shortModeLabel(mode)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Expanded Per-Leg Details */}
+                {isExpanded && (
+                  <div className="space-y-2.5 border-t border-black/[0.05] pt-3">
+                    {dayLegs.map((leg) => {
+                      const chosenMode = estimates[transportLegKey(leg)] || draft[leg.leg_id];
+                      const active = leg.options.find((option) => option.mode === chosenMode) || leg.options[0];
+                      return (
+                        <article
+                          key={leg.leg_id}
+                          className="rounded-2xl bg-[#F5F5F7]/75 p-3 space-y-2.5 ring-1 ring-black/[0.03]"
+                          aria-label={`Chặng ngày ${leg.day_number}: ${leg.origin.name} đến ${leg.destination.name}`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <h4 className="min-w-0 text-xs font-semibold leading-snug text-[#1D1D1F]">
+                              {leg.origin.name} → {leg.destination.name}
+                            </h4>
+                            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#6E6E73]">
+                              {leg.scope === 'INTERCITY' ? 'Liên tỉnh' : 'Nội thành'}
+                            </span>
+                          </div>
+
+                          <div
+                            role="group"
+                            aria-label={`Phương tiện chặng ${leg.sequence}, ngày ${leg.day_number}`}
+                            className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-white/80 p-1 ring-1 ring-black/[0.04]"
+                          >
+                            {leg.options.map((option) => {
+                              const isSelected = (chosenMode || active?.mode) === option.mode;
+                              return (
+                                <button
+                                  key={option.mode}
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  disabled={saving || !canSelectTransportOption(option)}
+                                  onClick={() => selectForComparison(leg, option)}
+                                  className={`inline-flex min-h-7 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                                    isSelected
+                                      ? 'bg-[#1D1D1F] text-white shadow-xs'
+                                      : 'text-[#6E6E73] hover:bg-[#F5F5F7]'
+                                  }`}
+                                >
+                                  <ModeIcon mode={option.mode} size={12} />
+                                  <span className="truncate">{shortModeLabel(option.mode)}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {active && <RouteOptionMetrics option={active} />}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
           })}
         </div>
-        {active && <RouteOptionCard leg={leg} option={active} selected={Boolean(chosenMode)} confirmed={Boolean(response && confirmed[leg.leg_id] === active.mode && !estimates[transportLegKey(leg)])} legWarnings={leg.warnings} />}
-      </article>;
-    })}
-    {staleSelection && <p role="status" className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">Lịch trình hoặc nơi lưu trú đã đổi. Hãy xem lại trước khi xác nhận.</p>}
-    {legs.length > 0 && <div className="rounded-[18px] bg-white p-3.5 ring-1 ring-black/[0.045]">
-      <p className="text-sm font-semibold text-neutral-950">Xác nhận phương tiện</p>
-      <p className="mt-1 text-xs text-neutral-600">{Object.keys(estimates).length ? `Có ${Object.keys(estimates).length} lựa chọn tạm từ tọa độ. Tải lại tuyến để kiểm tra trước khi lưu.` : Object.keys(draft).length ? `Đã chọn ${Object.keys(draft).length} chặng. Chỉ lưu phương tiện cho lịch hiện tại.` : 'Chọn phương tiện cho các chặng ở trên.'}</p>
-      <button type="button" disabled={!canApply} onClick={() => void applySelections(legId)}
-        className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-neutral-950 px-4 text-xs font-semibold text-white hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">
-        {saving ? <RefreshCw size={15} className="animate-spin" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}{saving ? 'Đang lưu…' : 'Xác nhận & lưu phương tiện'}
-      </button>
-      {saveError && <p role="alert" className="mt-2 flex items-start gap-2 text-xs text-red-800"><X size={14} className="shrink-0" />{saveError}</p>}
-      {saveMessage && <p role="status" className="mt-2 text-xs text-emerald-800">{saveMessage}</p>}
-      {disabled && <p className="mt-2 text-xs text-neutral-600">Hoàn tất lưu lịch trình trước khi xác nhận phương tiện.</p>}
-    </div>}
-    {!legId && response && (response.uncomputed_endpoints.length > 0 || response.limitations.length > 0) && <div className="flex items-center gap-2 text-xs text-neutral-600">
-      <span>{response.uncomputed_endpoints.length + response.limitations.length} dữ liệu cần kiểm tra</span>
-      <InfoDisclosure label="Giới hạn dữ liệu di chuyển" align="left"><ul className="space-y-2">
-        {response.uncomputed_endpoints.map((endpoint, index) => <li key={`endpoint-${index}`}>Ngày {endpoint.day_number}: {endpoint.endpoint === 'FIRST_MILE' ? 'chặng đến điểm đầu' : 'chặng rời điểm cuối'} — {endpoint.reason}</li>)}
-        {response.limitations.map((limitation, index) => <li key={`limit-${index}`}>{limitation}</li>)}
-      </ul></InfoDisclosure>
-    </div>}
-  </section>;
+      )}
+
+      {staleSelection && (
+        <p role="status" className="rounded-2xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          Lịch trình vừa thay đổi. Bấm lưu để cập nhật phương tiện mới.
+        </p>
+      )}
+
+      {legs.length > 0 && !guestLocked && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 ring-1 ring-black/[0.05]">
+          <div className="min-w-0">
+            {saveError ? (
+              <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-rose-700">
+                <X size={13} className="shrink-0" />
+                <span>{saveError}</span>
+              </p>
+            ) : saveMessage ? (
+              <p role="status" className="flex items-center gap-1.5 text-xs font-medium text-[#047857]">
+                <Check size={13} className="shrink-0" />
+                <span>{saveMessage}</span>
+              </p>
+            ) : disabled ? (
+              <p className="text-[11px] text-[#6E6E73]">Đang lưu lịch trình…</p>
+            ) : (
+              <p className="text-xs font-medium text-[#6E6E73]">
+                {canApply ? 'Có thay đổi phương tiện chưa lưu' : 'Phương tiện đã đồng bộ'}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={!canApply}
+            onClick={() => void applySelections(legId)}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 px-4 text-xs font-semibold text-white transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {saving ? <RefreshCw size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
+            <span>{saving ? 'Đang lưu…' : 'Xác nhận & lưu phương tiện'}</span>
+          </button>
+        </div>
+      )}
+    </section>
+  );
 }

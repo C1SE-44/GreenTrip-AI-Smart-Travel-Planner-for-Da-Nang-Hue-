@@ -324,6 +324,11 @@ export default function LoginModal({
         setEmail(cleanEmail);
         setAttemptedSubmit(false);
         if (check.exists) {
+          const accountStatus = (check.status || '').trim().toUpperCase();
+          if (['LOCKED', 'DISABLED', 'SUSPENDED'].includes(accountStatus)) {
+            setError('Tài khoản của bạn đã bị khóa bởi quản trị viên.');
+            return;
+          }
           switchToLoginStep();
         } else {
           switchToRegisterStep();

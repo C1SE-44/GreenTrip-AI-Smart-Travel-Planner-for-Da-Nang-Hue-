@@ -51,6 +51,33 @@ class AdminPoiListResponse(BaseModel):
     total_pages: int
 
 
+class AdminPoiCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(..., min_length=2, max_length=160)
+    city: Literal["Đà Nẵng", "Huế", "Da Nang", "Hue"]
+    category: str = Field(..., min_length=2, max_length=100)
+    address: str | None = Field(default=None, max_length=240)
+    description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)
+    opening_hours: str | None = Field(default=None, max_length=240)
+    average_visit_minutes: int = Field(default=60, ge=5, le=1440)
+    phone_number: str | None = Field(default=None, max_length=60)
+    website_url: str | None = Field(default=None, max_length=500)
+    is_local_business: bool = False
+    is_active: bool = True
+    estimated_cost: float = Field(default=0.0, ge=0)
+    green_score: float = Field(default=0.75, ge=0.0, le=1.0)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+
+
+class AdminPoiCreateResponse(BaseModel):
+    poi: AdminPoiItem
+    audit_id: str
+    message: str
+
+
 class AdminPoiPatchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

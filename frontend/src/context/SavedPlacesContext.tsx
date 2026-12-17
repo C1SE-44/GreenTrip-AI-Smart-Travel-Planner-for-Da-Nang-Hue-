@@ -266,15 +266,20 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
         if (savedResult?.saved !== true || String(savedResult.poi_id) !== poiId) throw new Error('Save was not confirmed.');
         finishGuestSaveIntent(intent.id);
       }
-      await refresh();
-      if (!request.isCurrent()) return;
       if (wasSaved) {
+        setPlaces((prev) => prev.filter((item) => String(item.id) !== poiId));
         showFeedback('Đã xóa địa điểm khỏi danh sách đã lưu.');
       } else {
+        if (poi) {
+          const nowIso = new Date().toISOString();
+          setPlaces((prev) => (prev.some((item) => String(item.id) === poiId) ? prev : [{ ...poi, id: poiId, saved_at: nowIso, savedAt: nowIso }, ...prev]));
+        }
         showFeedback('Đã lưu địa điểm vào danh sách yêu thích.');
       }
+      void refresh();
     } catch (mutationError) {
       if (!request.isCurrent() || getAccessToken() !== accountToken) return;
+      if (mutationError instanceof Error && mutationError.name === 'AbortError') return;
       if (errorStatus(mutationError) === 401) {
         expireSession();
       } else {

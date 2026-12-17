@@ -9,6 +9,7 @@ import {
   Lock,
   LogOut,
   Pencil,
+  Plus,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -25,6 +26,7 @@ import {
   type AdminPoiStatusFilter,
   type AdminUserItem,
   type AdminUserStatusFilter,
+  createAdminPoi,
   deleteAdminPoi,
   deleteAdminUser,
   getAdminOverview,
@@ -45,6 +47,34 @@ const ADMIN_CITY_FILTERS = [
 
 interface AdminDashboardPageProps {
   adminUser: AuthenticatedAdminUser;
+}
+
+const ADMIN_POI_CATEGORIES = [
+  'Cảnh quan và thiên nhiên',
+  'Di tích lịch sử và văn hóa',
+  'Tâm linh & Tôn giáo',
+  'Ẩm thực và quán ăn',
+  'Quán cafe giải khát',
+  'Lưu trú và nghỉ dưỡng',
+] as const;
+
+interface CreatingPoiState {
+  nameInput: string;
+  city: 'Đà Nẵng' | 'Huế';
+  category: string;
+  addressInput: string;
+  descriptionInput: string;
+  openingHoursInput: string;
+  visitMinutesInput: string;
+  phoneInput: string;
+  websiteInput: string;
+  imageUrlInput: string;
+  costInput: string;
+  greenPercentInput: string;
+  latitudeInput: string;
+  longitudeInput: string;
+  isLocalBusiness: boolean;
+  isActive: boolean;
 }
 
 interface EditingPoiState {
@@ -232,6 +262,8 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isToastPaused, setIsToastPaused] = useState<boolean>(false);
   const [editing, setEditing] = useState<EditingPoiState | null>(null);
+  const [creating, setCreating] = useState<CreatingPoiState | null>(null);
+  const [isCreatingPoi, setIsCreatingPoi] = useState<boolean>(false);
 
   const loadDashboard = useCallback(async () => {
     setIsLoading(true);
@@ -369,6 +401,95 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
       setErrorMessage(err instanceof Error ? err.message : 'Không thể cập nhật trạng thái địa điểm.');
     } finally {
       setBusyPoiId(null);
+    }
+  };
+
+  const openCreateModal = () => {
+    setCreating({
+      nameInput: '',
+      city: cityFilter === 'Huế' ? 'Huế' : 'Đà Nẵng',
+      category: ADMIN_POI_CATEGORIES[0],
+      addressInput: '',
+      descriptionInput: '',
+      openingHoursInput: '07:00 - 21:00',
+      visitMinutesInput: '60',
+      phoneInput: '',
+      websiteInput: '',
+      imageUrlInput: '',
+      costInput: '0',
+      greenPercentInput: '80',
+      latitudeInput: '',
+      longitudeInput: '',
+      isLocalBusiness: false,
+      isActive: true,
+    });
+  };
+
+  const handleCreatePoi = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!creating) return;
+
+    const cleanName = creating.nameInput.trim();
+    if (cleanName.length < 2) {
+      setErrorMessage('Tên địa điểm cần có ít nhất 2 ký tự.');
+      return;
+    }
+
+    const parsedCost = Number(creating.costInput.trim() || '0');
+    const parsedGreenPct = Number(creating.greenPercentInput.trim() || '75');
+    const parsedMins = Number(creating.visitMinutesInput.trim() || '60');
+    if (Number.isNaN(parsedCost) || parsedCost < 0) {
+      setErrorMessage('Chi phí ước tính phải là số không âm.');
+      return;
+    }
+    if (Number.isNaN(parsedGreenPct) || parsedGreenPct < 0 || parsedGreenPct > 100) {
+      setErrorMessage('Điểm xanh phải nằm trong khoảng 0 đến 100.');
+      return;
+    }
+    if (!Number.isFinite(parsedMins) || parsedMins < 5 || parsedMins > 1440) {
+      setErrorMessage('Thời gian tham quan phải từ 5 đến 1440 phút.');
+      return;
+    }
+
+    const latRaw = creating.latitudeInput.trim();
+    const lngRaw = creating.longitudeInput.trim();
+    const parsedLat = latRaw ? Number(latRaw) : undefined;
+    const parsedLng = lngRaw ? Number(lngRaw) : undefined;
+    if ((parsedLat !== undefined && (Number.isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90)) ||
+        (parsedLng !== undefined && (Number.isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180))) {
+      setErrorMessage('Tọa độ vĩ độ/kinh độ không hợp lệ.');
+      return;
+    }
+
+    setIsCreatingPoi(true);
+    setErrorMessage(null);
+    try {
+      const res = await createAdminPoi({
+        name: cleanName,
+        city: creating.city,
+        category: creating.category,
+        address: creating.addressInput.trim() || undefined,
+        description: creating.descriptionInput.trim() || undefined,
+        opening_hours: creating.openingHoursInput.trim() || undefined,
+        average_visit_minutes: Math.round(parsedMins),
+        phone_number: creating.phoneInput.trim() || undefined,
+        website_url: creating.websiteInput.trim() || undefined,
+        image_url: creating.imageUrlInput.trim() || undefined,
+        estimated_cost: parsedCost,
+        green_score: Number((parsedGreenPct / 100).toFixed(2)),
+        latitude: parsedLat,
+        longitude: parsedLng,
+        is_local_business: creating.isLocalBusiness,
+        is_active: creating.isActive,
+      });
+      clearAllPoisCache();
+      setCreating(null);
+      showToast(res.message);
+      await loadDashboard();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Không thể thêm địa điểm mới.');
+    } finally {
+      setIsCreatingPoi(false);
     }
   };
 
@@ -657,6 +778,16 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
 
               <AppPillButton type="submit" variant="brand" size="md" className="h-10 px-5">
                 Tìm
+              </AppPillButton>
+              <AppPillButton
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={openCreateModal}
+                className="h-10 px-4 gap-1.5"
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>Thêm địa điểm</span>
               </AppPillButton>
             </form>
           </div>
@@ -1028,6 +1159,200 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           )}
         </section>
       </main>
+
+      {creating && (
+        <AppModalShell
+          onClose={() => !isCreatingPoi && setCreating(null)}
+          title="Thêm địa điểm mới"
+          titleId="admin-create-poi-title"
+          subtitle="Địa điểm mới sẽ được lưu vào cơ sở dữ liệu và ghi nhận vào nhật ký kiểm toán."
+          maxWidthClass="max-w-xl"
+          bodyClassName="max-h-[72vh] overflow-y-auto px-6 py-5"
+          footer={
+            <div className="flex items-center justify-end gap-2.5">
+              <AppPillButton
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={() => setCreating(null)}
+                disabled={isCreatingPoi}
+              >
+                Hủy
+              </AppPillButton>
+              <AppPillButton
+                type="submit"
+                form="admin-create-poi-form"
+                variant="primary"
+                size="md"
+                disabled={isCreatingPoi}
+              >
+                {isCreatingPoi ? 'Đang thêm...' : 'Thêm địa điểm'}
+              </AppPillButton>
+            </div>
+          }
+        >
+          <form id="admin-create-poi-form" onSubmit={handleCreatePoi} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Tên địa điểm *</span>
+                <input
+                  type="text"
+                  required
+                  value={creating.nameInput}
+                  onChange={(e) => setCreating({ ...creating, nameInput: e.target.value })}
+                  placeholder="Ví dụ: Làng chiếu Cẩm Nê"
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Thành phố *</span>
+                <select
+                  value={creating.city}
+                  onChange={(e) => setCreating({ ...creating, city: e.target.value === 'Huế' ? 'Huế' : 'Đà Nẵng' })}
+                  className="h-10 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                >
+                  <option value="Đà Nẵng">Đà Nẵng</option>
+                  <option value="Huế">Huế</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Danh mục *</span>
+                <select
+                  value={creating.category}
+                  onChange={(e) => setCreating({ ...creating, category: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                >
+                  {ADMIN_POI_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Địa chỉ</span>
+                <input
+                  type="text"
+                  value={creating.addressInput}
+                  onChange={(e) => setCreating({ ...creating, addressInput: e.target.value })}
+                  placeholder="Số nhà, đường, quận/huyện..."
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Chi phí (₫)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={creating.costInput}
+                  onChange={(e) => setCreating({ ...creating, costInput: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Điểm xanh (0–100)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={creating.greenPercentInput}
+                  onChange={(e) => setCreating({ ...creating, greenPercentInput: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Thời lượng (phút)</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={1440}
+                  step={5}
+                  value={creating.visitMinutesInput}
+                  onChange={(e) => setCreating({ ...creating, visitMinutesInput: e.target.value })}
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Giờ mở cửa</span>
+                <input
+                  type="text"
+                  value={creating.openingHoursInput}
+                  onChange={(e) => setCreating({ ...creating, openingHoursInput: e.target.value })}
+                  placeholder="07:00 - 21:00"
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Vĩ độ (Latitude, tùy chọn)</span>
+                <input
+                  type="text"
+                  value={creating.latitudeInput}
+                  onChange={(e) => setCreating({ ...creating, latitudeInput: e.target.value })}
+                  placeholder="16.0544"
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Kinh độ (Longitude, tùy chọn)</span>
+                <input
+                  type="text"
+                  value={creating.longitudeInput}
+                  onChange={(e) => setCreating({ ...creating, longitudeInput: e.target.value })}
+                  placeholder="108.2022"
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Đường dẫn ảnh (URL)</span>
+                <input
+                  type="url"
+                  value={creating.imageUrlInput}
+                  onChange={(e) => setCreating({ ...creating, imageUrlInput: e.target.value })}
+                  placeholder="https://..."
+                  className="h-10 w-full rounded-xl border border-neutral-200 px-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+
+              <label className="block sm:col-span-2">
+                <span className="mb-1.5 block text-xs font-semibold text-neutral-700">Mô tả chi tiết</span>
+                <textarea
+                  rows={3}
+                  value={creating.descriptionInput}
+                  onChange={(e) => setCreating({ ...creating, descriptionInput: e.target.value })}
+                  placeholder="Thông tin nổi bật, trải nghiệm xanh..."
+                  className="w-full rounded-xl border border-neutral-200 p-3 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </label>
+            </div>
+
+            <label className="flex items-center gap-2.5 rounded-xl bg-[#F5F5F7] px-3.5 py-2.5 text-xs font-medium text-neutral-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={creating.isLocalBusiness}
+                onChange={(e) => setCreating({ ...creating, isLocalBusiness: e.target.checked })}
+                className="h-4 w-4 rounded border-neutral-300 accent-emerald-700 cursor-pointer"
+              />
+              <span>Cơ sở / hộ kinh doanh địa phương</span>
+            </label>
+          </form>
+        </AppModalShell>
+      )}
 
       {editing && (
         <AppModalShell

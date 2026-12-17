@@ -50,6 +50,11 @@ def _decode_bearer_user_id(authorization: str | None = Header(default=None)) -> 
 def ensure_active_user_status(raw_status: object) -> str:
     """Enforce that the persisted account status is ACTIVE (reject LOCKED/DISABLED/etc.)."""
     status_val = str(raw_status or "").strip().upper()
+    if status_val in {"LOCKED", "DISABLED", "SUSPENDED"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+        )
     if status_val != "ACTIVE":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

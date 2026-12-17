@@ -51,6 +51,27 @@ export interface AdminPoiListResponse {
   total_pages: number;
 }
 
+export interface AdminPoiCreatePayload {
+  name: string;
+  city: 'Đà Nẵng' | 'Huế';
+  category: string;
+  address?: string;
+  description?: string;
+  image_url?: string;
+  opening_hours?: string;
+  average_visit_minutes?: number;
+  phone_number?: string;
+  website_url?: string;
+  is_local_business?: boolean;
+  is_active?: boolean;
+  estimated_cost?: number;
+  green_score?: number;
+  latitude?: number;
+  longitude?: number;
+}
+
+export type AdminPoiCreateResponse = AdminPoiPatchResponse;
+
 export interface AdminPoiPatchPayload {
   name?: string;
   address?: string;
@@ -268,6 +289,17 @@ export async function getAdminPois(params: AdminPoiQueryParams = {}): Promise<Ad
   const path = qs ? `/admin/pois?${qs}` : '/admin/pois';
   const raw: unknown = await fetchJson<unknown>(path);
   return parseAdminPoiList(raw);
+}
+
+export async function createAdminPoi(
+  payload: AdminPoiCreatePayload,
+): Promise<AdminPoiCreateResponse> {
+  const raw: unknown = await fetchJson<unknown>('/admin/pois', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return parseAdminPoiPatchResponse(raw);
 }
 
 export async function patchAdminPoi(

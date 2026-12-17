@@ -19,6 +19,7 @@ import {
 import { normalizeCategory, normalizeCity, type Poi } from '@/data/pois';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import PoiImage from '@/components/ui/PoiImage';
+import GreenBotAvatar from '@/components/ui/GreenBotAvatar';
 import PoiMap from '@/components/poi/PoiMap';
 import ExplanationModal from '@/components/poi/ExplanationModal';
 import RagSourceList from '@/components/planner/RagSourceList';
@@ -761,8 +762,8 @@ export default function IdeationChatView({
       <header className="shrink-0 border-b border-black/[0.055] bg-white/86 backdrop-blur-xl px-4 sm:px-6 py-2.5">
         <div className="max-w-full mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-800 shrink-0">
-              <Sparkles size={17} />
+            <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 overflow-hidden">
+              <GreenBotAvatar size={32} state={isSending ? 'working' : 'default'} />
             </div>
             <div className="min-w-0">
               <h1 className="text-[15px] font-bold text-neutral-900 truncate">{chatTitle}</h1>

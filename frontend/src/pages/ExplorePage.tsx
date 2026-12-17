@@ -69,6 +69,7 @@ const ProfileSettingsPage = lazy(() => import('@/components/account/ProfileSetti
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 import { PoiCardSkeleton } from '@/components/ui/Skeleton';
 import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
+import GreenGuideAssistant from '@/components/ui/GreenGuideAssistant';
 import LoginModal from '@/components/auth/LoginModal';
 import ConfirmDeleteModal from '@/components/ui/ConfirmDeleteModal';
 import MobileNotchedTabBar from '@/components/layout/MobileNotchedTabBar';
@@ -356,8 +357,12 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
       await persistPlannerTripMetadata(nextTrip, { previousTripOverride: previousTrip });
       return true;
     } catch (err) {
+      const apiErr = err as { status?: number; detail?: string; message?: string };
+      // New local draft trips may not exist on /my-trips until the itinerary first saves.
+      if (apiErr.status === 404 || apiErr.status === 410) {
+        return true;
+      }
       applyTripSnapshot(previousTrip);
-      const apiErr = err as { detail?: string; message?: string };
       setTripLoadError(apiErr.detail || apiErr.message || 'Chưa lưu được địa điểm vào chuyến đi. Vui lòng thử lại.');
       return false;
     }
@@ -617,9 +622,9 @@ export default function ExplorePage({ initialView = 'explore' }: { initialView?:
         return false;
       }
       const message = isUnauthorized
-        ? 'Máy chủ không chấp nhận phiên đăng nhập. Bản nháp còn trên thiết bị; hãy đăng nhập lại rồi thử lưu.'
+        ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
         : isConflict
-          ? detail || 'Không thể lưu vì chuyến đi đã được cập nhật ở phiên khác. Bản nháp của bạn đã được giữ an toàn trên thiết bị — hãy tải lại bản mới nhất.'
+          ? detail || 'Chuyến đi vừa được cập nhật ở phiên khác. Vui lòng tải lại.'
           : 'Tài khoản hiện tại không có quyền lưu chuyến đi này.';
       setTripSaveNotice({
         itinerary,
@@ -3128,6 +3133,7 @@ const currentCityLabel = cityFilter === 'all' ? 'Đà Nẵng & Huế' : cityFilt
           }}
         />
       )}
+      <GreenGuideAssistant currentView={viewMode} />
     </div>
   );
 }

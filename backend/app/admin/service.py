@@ -3,6 +3,7 @@ from typing import Literal
 
 from app.admin.repository import (
     AdminUserActionForbidden,
+    create_poi_with_audit,
     delete_poi_with_audit,
     delete_user_with_audit,
     fetch_admin_overview,
@@ -13,6 +14,8 @@ from app.admin.repository import (
 )
 from app.admin.schemas import (
     AdminOverviewResponse,
+    AdminPoiCreateRequest,
+    AdminPoiCreateResponse,
     AdminPoiDeleteResponse,
     AdminPoiListResponse,
     AdminPoiPatchRequest,
@@ -61,6 +64,27 @@ def get_admin_pois(
         page=page,
         limit=limit,
         total_pages=total_pages,
+    )
+
+
+def create_admin_poi(
+    *,
+    admin_user_id: str,
+    payload: AdminPoiCreateRequest,
+) -> AdminPoiCreateResponse:
+    try:
+        poi, audit_id = create_poi_with_audit(
+            admin_user_id=admin_user_id,
+            payload=payload,
+        )
+    except Exception as exc:
+        raise AdminServiceUnavailable from exc
+
+    poi_cache.invalidate_pois()
+    return AdminPoiCreateResponse(
+        poi=poi,
+        audit_id=audit_id,
+        message=f"Đã thêm địa điểm '{poi.name}' vào hệ thống.",
     )
 
 

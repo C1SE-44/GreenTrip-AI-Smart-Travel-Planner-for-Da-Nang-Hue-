@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Check, Coffee, Compass, Leaf, Loader2, MapPin, Scale, Utensils, Zap } from 'lucide-react';
+import { Calendar, Check, Compass, Leaf, Loader2, MapPin, Scale, Utensils, Zap } from 'lucide-react';
 import { evaluateLocalAuthentic, normalizePoi, type Poi } from '@/data/pois';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
@@ -77,7 +77,6 @@ export default function BuildTripFromCollectionModal({
   const [daysTouched, setDaysTouched] = useState(false);
   const [peopleCount, setPeopleCount] = useState<number | null>(null);
   const [pacing, setPacing] = useState<CollectionTripPacing>('Balanced');
-  const [includeRestBreaks, setIncludeRestBreaks] = useState(true);
   const [preferLocalAuthentic, setPreferLocalAuthentic] = useState(true);
   const [acceptedGapIds, setAcceptedGapIds] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -174,7 +173,6 @@ export default function BuildTripFromCollectionModal({
         daysCount,
         startDate,
         pacing,
-        includeRestBreaks,
         preferLocalAuthentic,
       }),
     [
@@ -184,7 +182,6 @@ export default function BuildTripFromCollectionModal({
       daysCount,
       startDate,
       pacing,
-      includeRestBreaks,
       preferLocalAuthentic,
     ]
   );
@@ -436,20 +433,6 @@ export default function BuildTripFromCollectionModal({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    aria-pressed={includeRestBreaks}
-                    onClick={() => setIncludeRestBreaks(!includeRestBreaks)}
-                    className={`min-h-[40px] px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                      includeRestBreaks
-                        ? 'bg-emerald-50 border-emerald-700 text-emerald-950'
-                        : 'bg-white border-neutral-300 text-neutral-700'
-                    }`}
-                  >
-                    <Coffee size={13} aria-hidden="true" />
-                    <span>Chèn giờ nghỉ trưa</span>
-                  </button>
-
-                  <button
-                    type="button"
                     aria-pressed={preferLocalAuthentic}
                     onClick={() => setPreferLocalAuthentic(!preferLocalAuthentic)}
                     className={`min-h-[40px] px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
@@ -545,13 +528,9 @@ export default function BuildTripFromCollectionModal({
                                     · {stop.title}
                                   </span>
                                   <span
-                                    className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                                      stop.stop_type === 'rest'
-                                        ? 'bg-neutral-100 text-neutral-700'
-                                        : 'bg-emerald-50 text-emerald-800'
-                                    }`}
+                                    className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800"
                                   >
-                                    {stop.stop_type === 'rest' ? 'Nghỉ trưa' : 'Từ bộ sưu tập'}
+                                    Từ bộ sưu tập
                                   </span>
                                 </li>
                               ))}

@@ -25,6 +25,10 @@ class GoogleVerificationTimeout(GoogleVerificationUnavailable):
 class AccountNotActive(Exception):
     """Raised when the user exists and password is correct, but account is not active."""
 
+    def __init__(self, status_val: str = "PENDING") -> None:
+        self.status = str(status_val or "PENDING").strip().upper()
+        super().__init__(self.status)
+
 
 def authenticate_user(email: str, password: str) -> str | None:
     normalized_email = email.strip().lower()
@@ -55,8 +59,9 @@ def authenticate_user(email: str, password: str) -> str | None:
         return None
 
     status_val = user[2] if len(user) > 2 else "ACTIVE"
-    if (status_val or "").upper() != "ACTIVE":
-        raise AccountNotActive
+    normalized_status = (status_val or "").strip().upper()
+    if normalized_status != "ACTIVE":
+        raise AccountNotActive(normalized_status)
 
     return str(user[0])
 

@@ -11,10 +11,12 @@ import AdminRouteGuard from '@/components/admin/AdminRouteGuard';
 import NotFoundPage from '@/pages/NotFoundPage';
 import { SavedPlacesProvider } from '@/context/SavedPlacesContext';
 import WorkspaceLoadingState from '@/components/ui/WorkspaceLoadingState';
+import AccountStatusGuard from '@/components/auth/AccountStatusGuard';
 
 function App() {
   return (
     <BrowserRouter>
+      <AccountStatusGuard />
       <SavedPlacesProvider>
       <Suspense fallback={<WorkspaceLoadingState label="Đang mở GreenTrip…" fullScreen />}>
       <Routes>

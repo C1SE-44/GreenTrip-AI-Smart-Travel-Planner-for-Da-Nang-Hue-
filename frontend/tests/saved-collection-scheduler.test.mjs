@@ -172,7 +172,7 @@ test('buildItineraryFromSavedCollection strictly schedules saved stops by city c
     const scheduledPoiIds = [];
     for (const day of result.itinerary.days) {
       for (const stop of day.stops) {
-        if (stop.stop_type === 'rest') continue;
+        assert.notEqual(stop.stop_type, 'rest', 'Saved collection itinerary must not inject rest stops');
         assert.ok(
           savedDaytimeIds.has(stop.poi_id),
           `Unexpected invented stop ${stop.poi_id} before meal opt-in`

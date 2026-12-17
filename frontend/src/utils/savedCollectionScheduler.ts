@@ -1,5 +1,6 @@
 import { evaluateLocalAuthentic, type Poi } from '@/data/pois';
 import {
+  dailyVisitStopTarget,
   distanceKm,
   orderSegmentNearestAnd2Opt,
   stopFromPoi,
@@ -54,9 +55,9 @@ function hasValidCoordinates(poi: Pick<Poi, 'lat' | 'lng'>): boolean {
 }
 
 const MAX_STOPS_PER_DAY: Record<CollectionTripPacing, number> = {
-  Relaxed: 3,
-  Balanced: 4,
-  Fast: 6,
+  Relaxed: dailyVisitStopTarget('Relaxed'),
+  Balanced: dailyVisitStopTarget('Balanced'),
+  Fast: dailyVisitStopTarget('Fast'),
 };
 
 function isHuePoi(poi: Pick<Poi, 'city'>): boolean {
@@ -81,7 +82,7 @@ export function recommendDaysForSavedPois(savedPois: Poi[]): number {
   if (daytime.length === 0) return 1;
   const hasDanang = daytime.some((p) => !isHuePoi(p));
   const hasHue = daytime.some((p) => isHuePoi(p));
-  const byCapacity = Math.max(1, Math.ceil(daytime.length / 4));
+  const byCapacity = Math.max(1, Math.ceil(daytime.length / dailyVisitStopTarget('Balanced')));
   if (hasDanang && hasHue) {
     return Math.max(2, byCapacity);
   }
@@ -157,7 +158,6 @@ function scheduleStopsForDay(
   tripId: string,
   dayPois: Poi[],
   poiById: Map<string, Poi>,
-  includeRestBreaks: boolean
 ): { day: ItineraryDay; scheduledPois: Poi[] } {
   if (dayPois.length === 0) {
     return {
@@ -178,41 +178,10 @@ function scheduleStopsForDay(
 
   let currentMin = 8 * 60 + 30;
   const timedStops: ItineraryStop[] = [];
-  let insertedLunchRest = false;
 
-  orderedStops.forEach((stop, index) => {
+  orderedStops.forEach((stop) => {
     const matched = stop.poi_id ? poiById.get(stop.poi_id) : undefined;
     const dur = Math.max(30, getPoiVisitDurationMinutes(matched));
-
-    if (
-      includeRestBreaks &&
-      !insertedLunchRest &&
-      index > 0 &&
-      currentMin >= 11 * 60 + 45 &&
-      currentMin <= 13 * 60 + 45
-    ) {
-      const restStart = Math.max(currentMin, 12 * 60);
-      const restEnd = restStart + 75;
-      timedStops.push({
-        stop_id: `rest-${tripId}-d${dayNumber}`,
-        poi_id: null,
-        title: 'Nghỉ trưa & phục hồi sức khỏe',
-        city: stop.city || null,
-        address: null,
-        category: null,
-        stop_type: 'rest',
-        source: 'assistant',
-        sequence: timedStops.length,
-        duration_minutes: 75,
-        start_time: timeFromMinutes(restStart),
-        end_time: timeFromMinutes(restEnd),
-        comment: 'Khoảng nghỉ giữa ngày trước khi tiếp tục các điểm đã lưu.',
-        latitude: null,
-        longitude: null,
-      });
-      currentMin = restEnd + 15;
-      insertedLunchRest = true;
-    }
 
     const startMin = Math.min(currentMin, 21 * 60);
     const endMin = Math.min(startMin + dur, 22 * 60 + 30);
@@ -352,7 +321,6 @@ export function buildItineraryFromSavedCollection(
   const tripId = input.tripId || `trip-saved-${Date.now()}`;
   const daysCount = Math.max(1, Math.min(14, Math.round(input.daysCount || 1)));
   const pacing: CollectionTripPacing = input.pacing || 'Balanced';
-  const includeRestBreaks = Boolean(input.includeRestBreaks);
   const preferLocalAuthentic = Boolean(input.preferLocalAuthentic);
   const maxPerDay = MAX_STOPS_PER_DAY[pacing];
 
@@ -431,8 +399,7 @@ export function buildItineraryFromSavedCollection(
       i + 1,
       tripId,
       bucket,
-      poiById,
-      includeRestBreaks
+      poiById
     );
     days.push(day);
     scheduledSavedPois.push(...scheduledPois);

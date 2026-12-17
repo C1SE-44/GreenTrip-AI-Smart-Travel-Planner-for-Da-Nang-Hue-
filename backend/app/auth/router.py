@@ -410,7 +410,12 @@ def login(request: LoginRequest) -> TokenResponse:
                 detail="Invalid email or password",
             )
         access_token = create_access_token(user_id)
-    except AccountNotActive:
+    except AccountNotActive as exc:
+        if exc.status in {"LOCKED", "DISABLED", "SUSPENDED"}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",
+            )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email của bạn để kích hoạt tài khoản.",

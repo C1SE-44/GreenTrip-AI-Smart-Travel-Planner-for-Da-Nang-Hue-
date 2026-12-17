@@ -321,3 +321,46 @@ def send_password_reset_email(email: str, full_name: str, token: str) -> bool:
         simulation_log=f"[EMAIL SIMULATION] Password reset link for {email}: {reset_link}",
     )
 
+
+def send_google_activation_email(email: str, full_name: str) -> bool:
+    """Notify a newly registered Google user via Gmail SMTP that their account is active."""
+    settings = get_settings()
+    app_url = f"{settings.FRONTEND_URL.rstrip('/')}/home"
+    plain_text = (
+        f"Xin chào {full_name},\n\n"
+        f"Tài khoản GreenTrip AI của bạn ({email}) đã được kích hoạt thành công qua Google.\n"
+        f"Bạn có thể bắt đầu lập lịch trình du lịch xanh tại: {app_url}\n\n"
+        f"Nếu cần đặt mật khẩu riêng để đăng nhập bằng email, bạn có thể dùng tính năng Quên mật khẩu trên màn hình đăng nhập.\n"
+    )
+    html_text = f"""<!DOCTYPE html>
+<html lang="vi">
+<body style="margin:0;padding:0;background:#F5F5F7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1D1D1F;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#FFFFFF;border-radius:20px;padding:32px;border:1px solid #E5E7EB;">
+        <tr><td>
+          <p style="margin:0 0 12px;font-size:13px;font-weight:700;color:#047857;letter-spacing:0.04em;text-transform:uppercase;">GreenTrip AI</p>
+          <h1 style="margin:0 0 12px;font-size:20px;line-height:1.35;color:#1D1D1F;">Tài khoản GreenTrip AI đã được kích hoạt</h1>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#374151;">
+            Xin chào <strong>{html.escape(full_name)}</strong>, tài khoản của bạn (<strong>{html.escape(email)}</strong>) đã sẵn sàng sử dụng.
+          </p>
+          <p style="margin:0 0 24px;">
+            <a href="{html.escape(app_url)}" style="display:inline-block;background:#047857;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 22px;border-radius:999px;">Khám phá GreenTrip AI</a>
+          </p>
+          <p style="margin:0;font-size:12px;line-height:1.5;color:#6B7280;">
+            Mẹo: Nếu muốn đặt thêm mật khẩu riêng cho email này, hãy bấm <em>Quên mật khẩu?</em> ở màn hình đăng nhập để nhận liên kết đặt mật khẩu.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
+    return _send_smtp_email(
+        email=email,
+        subject="🌿 Tài khoản GreenTrip AI của bạn đã được kích hoạt",
+        plain_text=plain_text,
+        html_text=html_text,
+        simulation_log=f"[EMAIL SIMULATION] Google activation email for {email}",
+    )
+

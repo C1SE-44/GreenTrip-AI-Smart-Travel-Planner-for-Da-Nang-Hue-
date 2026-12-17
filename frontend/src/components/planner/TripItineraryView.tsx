@@ -4369,7 +4369,11 @@ export default function TripItineraryView({
                           type="button"
                           aria-pressed={pacingLevel === level}
                           disabled={isLoading || isSaving}
-                          onClick={() => handlePacingChange(level)}
+                          onClick={() => {
+                            handlePacingChange(level);
+                            setShowAdvancedOptions(false);
+                            openIdeasScheduler(level);
+                          }}
                           title={target}
                           aria-describedby="pacing-help"
                           className={`min-h-8 rounded-full px-2 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -4385,12 +4389,6 @@ export default function TripItineraryView({
 
                     <div className="planner-setting-toggles pt-1 border-t border-black/[0.05]">
                       <label className="planner-setting-row"><span>Hiện chặng di chuyển</span><PlannerSwitch label="Hiện chặng di chuyển" checked={showDistances} onToggle={() => setShowDistances((current) => !current)} /></label>
-                      <div className="planner-setting-row">
-                        <span title="Ưu tiên trải nghiệm bản địa trong gợi ý mới và điểm thay thế; không tự đổi lịch hiện tại.">
-                          Ưu tiên bản địa, ít đông
-                        </span>
-                        <PlannerSwitch label="Ưu tiên bản địa, ít đông" checked={preferLocalAuthentic} onToggle={() => setPreferLocalAuthentic((current) => !current)} />
-                      </div>
                     </div>
                   </div>
 

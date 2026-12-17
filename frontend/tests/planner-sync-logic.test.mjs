@@ -250,7 +250,7 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
   assert.ok(viewContent.includes('recommendations?: Poi[]'), 'Itinerary view accepts PB09/Thiện recommendations');
   assert.ok(viewContent.includes('fetchPoiRecommendations({'), 'Standalone itinerary view can request live PB09 suggestions through the recommendation service');
   assert.ok(viewContent.includes('selectAutomaticPois(') && viewContent.includes('optimizeDays('), 'Smart action selects and schedules POIs');
-  assert.ok(viewContent.includes('onClick={() => handlePacingChange(level)}'), 'Pacing presets select the next scheduling preference');
+  assert.ok(viewContent.includes('handlePacingChange(level)'), 'Pacing presets select the next scheduling preference');
   const handler = viewContent.slice(viewContent.indexOf('  const handlePacingChange ='), viewContent.indexOf('  const handleUndoSmartSchedule'));
   const run = new Function('setPacingOverride', 'onUpdateTrip', 'trip', 'setAssistantInsight', 'runSmartSchedule', ts.transpileModule(handler + '; return handlePacingChange;', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
   const original = {id:'disposable', days:[{stops:[{title:'Edited',start_time:'09:15'}]}]};

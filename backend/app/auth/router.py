@@ -719,7 +719,10 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
     response_model=GoogleLoginResponse,
     dependencies=[Depends(rate_limit("auth_google", max_requests=10, window_seconds=60))],
 )
-def google_login(request: GoogleLoginRequest, background_tasks: BackgroundTasks) -> GoogleLoginResponse:
+def google_login(
+    request: GoogleLoginRequest,
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]
+) -> GoogleLoginResponse:
     try:
         google_user = verify_google_token(request.credential)
     except GoogleVerificationTimeout as exc:
@@ -770,7 +773,10 @@ def google_login(request: GoogleLoginRequest, background_tasks: BackgroundTasks)
                     connection.commit()
 
         if is_new_google_user:
-            background_tasks.add_task(_dispatch_google_activation_email, email, full_name)
+            if background_tasks is not None:
+                background_tasks.add_task(_dispatch_google_activation_email, email, full_name)
+            else:
+                _dispatch_google_activation_email(email, full_name)
 
         # A verified Google identity is not an account-unlock operation.
         ensure_active_user_status(user[5])

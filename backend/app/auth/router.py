@@ -411,7 +411,7 @@ def login(request: LoginRequest) -> TokenResponse:
             )
         access_token = create_access_token(user_id)
     except AccountNotActive as exc:
-        if exc.status in {"LOCKED", "INACTIVE", "DISABLED", "SUSPENDED"}:
+        if exc.status in {"LOCKED", "DISABLED", "SUSPENDED"}:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Tài khoản của bạn đã bị khóa bởi quản trị viên.",

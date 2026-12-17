@@ -325,7 +325,7 @@ export default function LoginModal({
         setAttemptedSubmit(false);
         if (check.exists) {
           const accountStatus = (check.status || '').trim().toUpperCase();
-          if (['LOCKED', 'INACTIVE', 'DISABLED', 'SUSPENDED'].includes(accountStatus)) {
+          if (['LOCKED', 'DISABLED', 'SUSPENDED'].includes(accountStatus)) {
             setError('Tài khoản của bạn đã bị khóa bởi quản trị viên.');
             return;
           }

@@ -1162,11 +1162,11 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
 
       {creating && (
         <AppModalShell
-          open={true}
           onClose={() => !isCreatingPoi && setCreating(null)}
           title="Thêm địa điểm mới"
+          titleId="admin-create-poi-title"
           subtitle="Địa điểm mới sẽ được lưu vào cơ sở dữ liệu và ghi nhận vào nhật ký kiểm toán."
-          maxWidthClassName="max-w-xl"
+          maxWidthClass="max-w-xl"
           bodyClassName="max-h-[72vh] overflow-y-auto px-6 py-5"
           footer={
             <div className="flex items-center justify-end gap-2.5">

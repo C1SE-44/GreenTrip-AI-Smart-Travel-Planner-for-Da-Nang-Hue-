@@ -3898,7 +3898,7 @@ export default function TripItineraryView({
         </div>
       )}
 
-      {errorMessage && saveErrorAction !== 'retry' && saveErrorAction !== 'conflict-draft' && !/quá khứ|bản nháp|nháp/i.test(errorMessage) && (
+      {errorMessage && saveErrorAction !== 'retry' && !/quá khứ|bản nháp|nháp/i.test(errorMessage) && (
         <div role="alert" className="mx-4 sm:mx-5 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-amber-50/85 px-3.5 py-2 text-xs text-amber-950">
           <span className="min-w-0 flex-1 leading-snug">{errorMessage}</span>
           {saveErrorAction === 'repair' ? (

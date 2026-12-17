@@ -271,7 +271,8 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
         showFeedback('Đã xóa địa điểm khỏi danh sách đã lưu.');
       } else {
         if (poi) {
-          setPlaces((prev) => (prev.some((item) => String(item.id) === poiId) ? prev : [{ ...poi, id: poiId, savedAt: new Date().toISOString() }, ...prev]));
+          const nowIso = new Date().toISOString();
+          setPlaces((prev) => (prev.some((item) => String(item.id) === poiId) ? prev : [{ ...poi, id: poiId, saved_at: nowIso, savedAt: nowIso }, ...prev]));
         }
         showFeedback('Đã lưu địa điểm vào danh sách yêu thích.');
       }

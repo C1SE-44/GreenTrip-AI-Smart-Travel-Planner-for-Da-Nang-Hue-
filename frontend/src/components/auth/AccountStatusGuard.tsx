@@ -74,10 +74,10 @@ export default function AccountStatusGuard() {
 
   return (
     <AppModalShell
-      open={true}
       onClose={handleConfirmLockedLogout}
       title="Tài khoản đã bị khóa"
-      maxWidthClassName="max-w-md"
+      titleId="account-locked-title"
+      maxWidthClass="max-w-md"
       footer={
         <div className="flex justify-end">
           <AppPillButton

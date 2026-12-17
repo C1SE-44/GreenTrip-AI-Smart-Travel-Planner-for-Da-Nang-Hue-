@@ -291,7 +291,7 @@ test('Landing page removes OSRM/Copilot jargon and exposes direct /chat AI Assis
 test('Entity linking disambiguates Linh Ung pagodas, blocks cross-province pins, and sanitizes raw TikTok errors', async () => {
   const mdSource = await readFile(path.join(root, 'src/components/planner/copilotMessageMarkdown.tsx'), 'utf8');
   const pureHelpersSource = mdSource
-    .replace("import { MapPin } from 'lucide-react';", 'const MapPin = () => null;')
+    .replace("import { Calendar, CheckCircle2, MapPin, Wallet } from 'lucide-react';", 'const Calendar = () => null; const CheckCircle2 = () => null; const MapPin = () => null; const Wallet = () => null;')
     .replace(/export function FormattedCopilotMessage[\s\S]*$/m, '');
   const compiled = ts.transpileModule(pureHelpersSource, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },

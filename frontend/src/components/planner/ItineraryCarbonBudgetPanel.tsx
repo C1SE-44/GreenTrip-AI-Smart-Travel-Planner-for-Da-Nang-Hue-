@@ -3,8 +3,8 @@ import {
   Bike,
   Bus,
   Car,
+  ChevronRight,
   Footprints,
-  Leaf,
   Route as RouteIcon,
   Wallet,
   X,
@@ -31,6 +31,7 @@ interface ItineraryCarbonBudgetPanelProps {
   intercityConflictCount?: number;
   transportMode: RouteTransportMode;
   onChangeTransportMode: (mode: RouteTransportMode) => void;
+  onOpenTransportCompare?: () => void;
   onOptimizeAllDays: () => void;
   canOptimizeAllDays?: boolean;
   optimizeAllDaysReason?: string | null;
@@ -52,12 +53,13 @@ export default function ItineraryCarbonBudgetPanel({
   totalRoadKm,
   carbon,
   hasMeasurableDistance,
-  routeCoordinateCount,
-  routeStopCount,
+  routeCoordinateCount: _routeCoordinateCount,
+  routeStopCount: _routeStopCount,
   openingConflictCount,
   intercityConflictCount = 0,
   transportMode,
   onChangeTransportMode,
+  onOpenTransportCompare,
   onOptimizeAllDays,
   canOptimizeAllDays = true,
   optimizeAllDaysReason = null,
@@ -65,7 +67,7 @@ export default function ItineraryCarbonBudgetPanel({
   onApplyTradeoffOptimize: _onApplyTradeoffOptimize,
   canUndoOptimize: _canUndoOptimize = false,
   onUndoOptimize: _onUndoOptimize,
-  researchMetrics = null,
+  researchMetrics: _researchMetrics = null,
   budgetSummary,
   budgetBreakdown: _budgetBreakdown,
   onOpenBudget,
@@ -126,6 +128,19 @@ export default function ItineraryCarbonBudgetPanel({
             );
           })}
         </div>
+        {onOpenTransportCompare && (
+          <button
+            type="button"
+            onClick={onOpenTransportCompare}
+            className="w-full flex items-center justify-between gap-2 rounded-xl bg-[#F5F5F7]/90 hover:bg-emerald-50/80 px-3 py-2.5 text-xs font-semibold text-[#1D1D1F] hover:text-[#047857] ring-1 ring-black/[0.04] hover:ring-emerald-700/20 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Car size={13} className="text-[#047857]" aria-hidden="true" />
+              <span>So sánh &amp; chỉnh theo từng ngày</span>
+            </span>
+            <ChevronRight size={14} className="text-neutral-600" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
       {/* ─── NHÓM 3: TỐI ƯU TUYẾN & NGÂN SÁCH ─── */}
@@ -194,45 +209,6 @@ export default function ItineraryCarbonBudgetPanel({
             </span>
           )}
         </div>
-      )}
-
-      {/* ─── TÁCH RIÊNG KẾT QUẢ ĐÁNH GIÁ: PHÂN TÍCH HÀNH TRÌNH (OUTPUT METRICS) ─── */}
-      {researchMetrics && (
-        <details className="group rounded-[18px] bg-[#F5F5F7]/75 px-4 py-3 ring-1 ring-black/[0.04]">
-          <summary className="flex items-center justify-between gap-2 cursor-pointer list-none select-none text-xs font-semibold text-[#6E6E73] hover:text-[#1D1D1F] [&::-webkit-details-marker]:hidden">
-            <span className="inline-flex items-center gap-1.5">
-              <Leaf size={13} className="text-[#047857]" aria-hidden="true" />
-              <span>Phân tích hành trình xanh</span>
-            </span>
-            <span className="text-[11px] font-medium text-[#86868B] group-open:hidden">Xem chi tiết ▾</span>
-            <span className="text-[11px] font-medium text-[#86868B] hidden group-open:inline">Thu gọn ▴</span>
-          </summary>
-
-          <div
-            className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-white/90 p-2.5 text-xs text-[#6E6E73] ring-1 ring-black/[0.04]"
-            aria-label="5 chỉ số đánh giá hành trình xanh"
-          >
-            <span title="Route feasibility: Độ hợp lý tuyến">
-              Khả thi: <strong className="text-[#1D1D1F] tabular-nums">{researchMetrics.routeFeasibilityPct}%</strong>
-            </span>
-            <span title="User satisfaction: Điểm hài lòng trung bình">
-              Hài lòng: <strong className="text-[#1D1D1F] tabular-nums">{researchMetrics.userSatisfactionScore}/5</strong>
-            </span>
-            <span title="Diversity: Độ đa dạng trải nghiệm">
-              Đa dạng: <strong className="text-[#1D1D1F] tabular-nums">{researchMetrics.diversityPct}%</strong>
-            </span>
-            <span title="Estimated emission reduction: Tỷ lệ giảm CO₂ ước tính">
-              Giảm CO₂: <strong className="text-[#047857] tabular-nums">{researchMetrics.emissionReductionPct}%</strong>
-            </span>
-            <span title="Local-business exposure: Tỷ lệ cơ sở bản địa">
-              Cộng đồng: <strong className="text-[#047857] tabular-nums">{researchMetrics.localBusinessExposurePct}%</strong>
-            </span>
-          </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            ~{formatVnd(perPersonCost)}/người · chưa gồm lưu trú &amp; liên tỉnh.
-            {routeStopCount > routeCoordinateCount && ` (${routeCoordinateCount}/${routeStopCount} điểm có tọa độ)`}
-          </p>
-        </details>
       )}
 
       {optimizeFeedback && (

@@ -10,7 +10,12 @@ from psycopg.errors import UniqueViolation
 
 from app.rate_limit import rate_limit
 
-from app.auth.email import send_otp_email, send_password_reset_email, send_verification_email
+from app.auth.email import (
+    send_google_activation_email,
+    send_otp_email,
+    send_password_reset_email,
+    send_verification_email,
+)
 from app.auth.avatar_storage import AvatarStorageError, delete_avatar, get_signed_avatar_url, upload_avatar
 from app.auth.dependencies import ensure_active_user_status, get_current_user_id
 from app.auth.password import hash_password, verify_password
@@ -453,6 +458,13 @@ def _dispatch_otp_email(email: str, full_name: str, otp_code: str) -> None:
         pass
 
 
+def _dispatch_google_activation_email(email: str, full_name: str) -> None:
+    try:
+        send_google_activation_email(email, full_name)
+    except Exception:
+        pass
+
+
 @router.post(
     "/signup",
     status_code=status.HTTP_201_CREATED,
@@ -707,7 +719,10 @@ def resend_verification(request: ResendVerificationRequest, background_tasks: Ba
     response_model=GoogleLoginResponse,
     dependencies=[Depends(rate_limit("auth_google", max_requests=10, window_seconds=60))],
 )
-def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
+def google_login(
+    request: GoogleLoginRequest,
+    background_tasks: BackgroundTasks = None,  # type: ignore[assignment]
+) -> GoogleLoginResponse:
     try:
         google_user = verify_google_token(request.credential)
     except GoogleVerificationTimeout as exc:
@@ -738,7 +753,9 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
                 )
                 user = cursor.fetchone()
 
+                is_new_google_user = False
                 if not user:
+                    is_new_google_user = True
                     cursor.execute(
                         """
                         INSERT INTO public.users (
@@ -754,6 +771,12 @@ def google_login(request: GoogleLoginRequest) -> GoogleLoginResponse:
                     )
                     user = cursor.fetchone()
                     connection.commit()
+
+        if is_new_google_user:
+            if background_tasks is not None:
+                background_tasks.add_task(_dispatch_google_activation_email, email, full_name)
+            else:
+                _dispatch_google_activation_email(email, full_name)
 
         # A verified Google identity is not an account-unlock operation.
         ensure_active_user_status(user[5])

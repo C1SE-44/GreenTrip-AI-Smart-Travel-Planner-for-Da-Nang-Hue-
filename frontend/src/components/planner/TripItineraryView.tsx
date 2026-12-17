@@ -25,7 +25,6 @@ import {
   X,
   Coffee,
   RefreshCw,
-  Car,
   MoreHorizontal,
   MessageCircle,
   Eraser,
@@ -3444,7 +3443,7 @@ export default function TripItineraryView({
   }, []);
 
   return (
-    <TransportWorkspaceProvider trip={trip} itinerary={plan} disabled={isLoading || isSaving} onTripUpdate={onUpdateTrip}>
+    <TransportWorkspaceProvider trip={trip} itinerary={plan} disabled={isLoading || isSaving} tripTransportMode={transportMode} onTripUpdate={onUpdateTrip}>
     <div
       onClick={() => {
         setActiveMenuStopId(null);
@@ -4406,6 +4405,11 @@ export default function TripItineraryView({
                       openingConflictCount={tripRouteSummary.openingConflictCount}
                       transportMode={transportMode}
                       onChangeTransportMode={setTransportMode}
+                      onOpenTransportCompare={isDrawerMode ? undefined : () => {
+                        setShowAdvancedOptions(false);
+                        setRightPaneTab('transport');
+                        if (window.matchMedia('(max-width: 1023px)').matches) setIsMapExpanded(true);
+                      }}
                       onOptimizeAllDays={handleOptimizeAllDays}
                       canOptimizeAllDays={tripRouteOptimizationStatus.canOptimize}
                       optimizeAllDaysReason={tripRouteOptimizationStatus.disabledReason}
@@ -4430,23 +4434,6 @@ export default function TripItineraryView({
                     <p className="text-xs leading-5 text-[#6E6E73] border-t border-black/[0.06] pt-3">
                       Thông tin phương tiện, ưu tiên tuyến và chi phí sẽ hiện sau khi lịch có địa điểm.
                     </p>
-                  )}
-
-                  {!isDrawerMode && (
-                    <div className="border-t border-black/[0.06] pt-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAdvancedOptions(false);
-                          setRightPaneTab('transport');
-                          if (window.matchMedia('(max-width: 1023px)').matches) setIsMapExpanded(true);
-                        }}
-                        className="w-full min-h-9 inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5F5F7] hover:bg-neutral-200/70 px-3 text-xs font-semibold text-[#1D1D1F] transition cursor-pointer"
-                      >
-                        <Car size={13} className="text-[#047857]" aria-hidden="true" />
-                        <span>Mở bảng so sánh phương tiện chi tiết</span>
-                      </button>
-                    </div>
                   )}
                 </div>
 

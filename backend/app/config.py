@@ -55,7 +55,7 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_PLACES_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.8-flash"
     REDIS_URL: str = ""
     GEOAPIFY_API_KEY: str = ""
     ORS_API_KEY: str = ""

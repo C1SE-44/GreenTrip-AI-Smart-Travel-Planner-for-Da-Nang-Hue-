@@ -1083,35 +1083,20 @@ def _try_gemini_synthesis(
             f"REFERENCE_DRAFT (giữ nguyên các dữ kiện thực tế và tên địa điểm): {fallback_reply}\n"
             f"USER_MESSAGE: {user_message}"
         )
-        model_name = settings.GEMINI_MODEL or "gemini-2.5-flash"
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model_name}:generateContent?key={settings.GEMINI_API_KEY}"
-        )
-        resp = httpx.post(
-            url,
-            json={
+        from app.trips.gemini_fallback import post_gemini_with_fallback
+
+        resp = post_gemini_with_fallback(
+            primary_model=settings.GEMINI_MODEL,
+            api_key=settings.GEMINI_API_KEY,
+            payload={
                 "system_instruction": {"parts": [{"text": GREENTRIP_COPILOT_SYSTEM_PROMPT}]},
                 "contents": [{"role": "user", "parts": [{"text": prompt_payload}]}],
                 "generationConfig": {"temperature": 0.3, "maxOutputTokens": 900},
             },
-            timeout=15.0,
+            timeout=7.0,
+            post_fn=httpx.post,
         )
-        if resp.status_code != 200 and model_name != "gemini-2.5-flash":
-            fallback_url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"gemini-2.5-flash:generateContent?key={settings.GEMINI_API_KEY}"
-            )
-            resp = httpx.post(
-                fallback_url,
-                json={
-                    "system_instruction": {"parts": [{"text": GREENTRIP_COPILOT_SYSTEM_PROMPT}]},
-                    "contents": [{"role": "user", "parts": [{"text": prompt_payload}]}],
-                    "generationConfig": {"temperature": 0.3, "maxOutputTokens": 900},
-                },
-                timeout=15.0,
-            )
-        if resp.status_code == 200:
+        if resp is not None and resp.status_code == 200:
             data = resp.json()
             candidates = data.get("candidates") or []
             if candidates:

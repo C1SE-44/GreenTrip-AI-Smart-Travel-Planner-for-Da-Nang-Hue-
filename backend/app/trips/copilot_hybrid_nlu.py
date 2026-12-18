@@ -144,13 +144,12 @@ def classify_intent_with_gemini(
             f"recent_history={json.dumps(history_snippet, ensure_ascii=False)}\n"
             f"USER_MESSAGE: {message}"
         )
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
-        )
-        resp = httpx.post(
-            url,
-            json={
+        from app.trips.gemini_fallback import post_gemini_with_fallback
+
+        resp = post_gemini_with_fallback(
+            primary_model=settings.GEMINI_MODEL,
+            api_key=settings.GEMINI_API_KEY,
+            payload={
                 "system_instruction": {"parts": [{"text": _HYBRID_NLU_SYSTEM_PROMPT}]},
                 "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
                 "generationConfig": {
@@ -160,9 +159,13 @@ def classify_intent_with_gemini(
                 },
             },
             timeout=4.0,
+            post_fn=httpx.post,
         )
-        if resp.status_code != 200:
-            logger.warning("Gemini NLU returned HTTP %s, falling back to regex", resp.status_code)
+        if resp is None or resp.status_code != 200:
+            logger.warning(
+                "Gemini NLU returned HTTP %s, falling back to regex",
+                resp.status_code if resp is not None else "timeout",
+            )
             return None
 
         data = resp.json()

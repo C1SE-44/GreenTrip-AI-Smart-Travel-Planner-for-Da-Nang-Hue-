@@ -439,8 +439,9 @@ class ChatbotOrchestrator:
         sources: list[dict[str, Any]],
     ) -> str | None:
         """Call Gemini to synthesize a natural answer incorporating verified tools and RAG."""
+        from app.trips.gemini_fallback import post_gemini_with_fallback
+
         settings = get_settings()
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent?key={settings.GEMINI_API_KEY}"
 
         system_instruction = (
             "Bạn là GreenTrip AI Assistant, trợ lý du lịch xanh chuyên nghiệp cho Đà Nẵng và Huế.\n"
@@ -463,8 +464,14 @@ class ChatbotOrchestrator:
         }
 
         with httpx.Client(timeout=4.0) as client:
-            resp = client.post(url, json=payload)
-            if resp.status_code == 200:
+            resp = post_gemini_with_fallback(
+                primary_model=settings.GEMINI_MODEL,
+                api_key=settings.GEMINI_API_KEY,
+                payload=payload,
+                timeout=4.0,
+                post_fn=client.post,
+            )
+            if resp is not None and resp.status_code == 200:
                 data = resp.json()
                 candidates = data.get("candidates", [])
                 if candidates:

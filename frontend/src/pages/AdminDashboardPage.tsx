@@ -2,8 +2,6 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
-  ClipboardList,
-  Compass,
   Eye,
   EyeOff,
   Lock,
@@ -12,7 +10,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  ShieldCheck,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -582,13 +579,10 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
       <header className="sticky top-0 z-20 bg-white/86 backdrop-blur-xl ring-1 ring-black/[0.05]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-700 text-white shadow-xs">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
-            </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-bold tracking-tight text-[#1D1D1F]">Quản trị GreenTrip</h1>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                   {adminUser.role}
                 </span>
               </div>
@@ -609,8 +603,8 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
               to="/explore"
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#1D1D1F] px-4 text-xs font-semibold text-white hover:bg-neutral-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
-              <Compass size={14} aria-hidden="true" />
-              Trang Khám phá
+
+              Khám phá
             </Link>
             <AppPillButton
               variant="secondary"
@@ -1113,7 +1107,7 @@ export default function AdminDashboardPage({ adminUser }: AdminDashboardPageProp
           className="rounded-[24px] bg-white p-5 ring-1 ring-black/[0.045] shadow-[0_6px_20px_rgba(0,0,0,0.03)] sm:p-6"
         >
           <div className="mb-3 flex items-center gap-2">
-            <ClipboardList className="h-5 w-5 text-emerald-700" aria-hidden="true" />
+
             <h2 id="admin-audit-heading" className="text-base font-bold text-[#1D1D1F]">
               Nhật ký chỉnh sửa gần đây
             </h2>

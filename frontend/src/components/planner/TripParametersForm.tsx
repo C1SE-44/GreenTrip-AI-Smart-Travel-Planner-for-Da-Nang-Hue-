@@ -4,7 +4,6 @@ import {
   Users, 
   Wallet, 
   MapPin, 
-  Sparkles, 
   CheckCircle2, 
   AlertCircle, 
   ArrowRight, 
@@ -824,8 +823,8 @@ export default function TripParametersForm() {
                 </>
               ) : (
                 <>
-                  <Sparkles size={18} className="shrink-0" />
-                  <span>Xác Nhận & Kiểm Tra Thông Số Chuyến Đi</span>
+
+                  <span>Kiểm tra thông tin</span>
                   <ArrowRight size={16} className="shrink-0" />
                 </>
               )}
@@ -1132,7 +1131,7 @@ export default function TripParametersForm() {
               {recommendationLoading ? (
                 <><Loader2 size={17} className="animate-spin" /> Đang tìm địa điểm phù hợp...</>
               ) : (
-                <><Sparkles size={17} /> {recommendationsAreCurrent ? 'Cập nhật gợi ý AI' : 'Lấy gợi ý địa điểm từ AI'} <ArrowRight size={16} /></>
+                <>{recommendationsAreCurrent ? 'Cập nhật gợi ý AI' : 'Gợi ý địa điểm'} <ArrowRight size={16} /></>
               )}
             </button>
           </section>
@@ -1211,7 +1210,7 @@ export default function TripParametersForm() {
           {/* AI Recommendations */}
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-700 mb-2 flex items-center gap-1.5">
-              <Sparkles size={14} className="text-amber-500" />
+
               Khuyến nghị hành trình & Du lịch Bền vững
             </h4>
             <ul className="space-y-1.5 text-xs text-stone-700">

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Calendar, ChevronDown, ArrowRight, Sparkles, MessageSquare } from 'lucide-react';
+import { MapPin, Calendar, ChevronDown, ArrowRight, MessageSquare } from 'lucide-react';
 import { AppPillButton } from '@/components/ui';
 
 export interface HeroSearchPillProps {
@@ -111,7 +111,7 @@ export function HeroSearchPill({
               : 'bg-transparent text-neutral-700 hover:text-neutral-950 hover:bg-neutral-950/[0.05]'
           }`}
         >
-          <Sparkles size={14} aria-hidden="true" />
+
           <span>Lịch tham khảo</span>
         </button>
 
@@ -160,7 +160,7 @@ export function HeroSearchPill({
             >
               <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-500">
                 <MapPin size={13} className="text-emerald-700" aria-hidden="true" />
-                Bạn muốn đi đâu?
+                Điểm đến
               </span>
               <div className="mt-0.5 flex w-full items-center justify-between gap-2">
                 <span className="truncate text-[15px] font-bold text-neutral-950">
@@ -241,7 +241,7 @@ export function HeroSearchPill({
             >
               <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-neutral-500">
                 <Calendar size={13} className="text-emerald-700" aria-hidden="true" />
-                Bạn có bao lâu?
+                Thời gian
               </span>
               <div className="mt-0.5 flex w-full items-center justify-between gap-2">
                 <span className="gt-tabular truncate text-[15px] font-bold text-neutral-950">
@@ -300,7 +300,7 @@ export function HeroSearchPill({
               onClick={onSubmit}
               className="group h-[46px] w-full px-6 text-sm shadow-sm sm:w-auto"
             >
-              <span>Thử lịch mẫu</span>
+              <span>Xem lịch mẫu</span>
               <ArrowRight
                 size={15}
                 className="transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transform-none"

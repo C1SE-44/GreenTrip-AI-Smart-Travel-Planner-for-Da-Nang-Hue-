@@ -15,7 +15,6 @@ import {
   Plus,
   ReceiptText,
   RotateCcw,
-  Sparkles,
   Star,
   Wallet,
 } from 'lucide-react';
@@ -37,8 +36,26 @@ import {
   type RagSourceItem,
 } from '@/services/copilotService';
 import { extractTripIntentFromPrompt } from '@/utils/vietnamesePromptExtractor';
+import {
+  deriveOnboardingDefaults,
+  ONBOARDING_UPDATED_EVENT,
+  readOnboardingProfile,
+} from '@/utils/onboardingProfile';
+
+function getInitialOnboardingMemory(): Record<string, string> {
+  const onboarding = deriveOnboardingDefaults(readOnboardingProfile());
+  return {
+    assistant_tone: onboarding.personality,
+    ...(onboarding.city ? { origin_city: onboarding.city } : {}),
+  };
+}
+
+function getInitialOnboardingConstraints(): string[] {
+  const onboarding = deriveOnboardingDefaults(readOnboardingProfile());
+  return /ăn chay|thuần chay/i.test(onboarding.preferenceText) ? ['vegetarian'] : [];
+}
 import { FormattedCopilotMessage, type CopilotAttachmentSummary } from './TripOverviewView';
-import { sanitizeCopilotReplyText } from './copilotMessageMarkdown';
+import { humanizeCopilotLine, sanitizeCopilotReplyText } from './copilotMessageMarkdown';
 import ChatAttachmentMenu, { AttachmentThumbnail, StagedAttachmentChip } from './ChatAttachmentMenu';
 import {
   fileToReadyAttachment,
@@ -53,33 +70,49 @@ import type { CopilotDayOutline, CopilotTripMessage } from './copilotTripData';
 
 function ChatPoiCarousel({ children }: { children: React.ReactNode }) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  const updateScroll = () => {
+    const scroller = scrollerRef.current;
+    if (scroller) {
+      setCanScroll({ left: scroller.scrollLeft > 2, right: scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2 });
+    }
+  };
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const observer = new ResizeObserver(updateScroll);
+    observer.observe(scroller);
+    updateScroll();
+    return () => observer.disconnect();
+  }, [children]);
   const scrollByAmount = (delta: number) => {
     scrollerRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
   return (
     <div className="relative group/carousel">
-      <button
+      {canScroll.left && <button
         type="button"
         onClick={() => scrollByAmount(-240)}
         aria-label="Xem địa điểm trước"
         className="hidden sm:inline-flex absolute left-1.5 top-[42%] -translate-y-1/2 z-20 h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1D1D1F] shadow-md ring-1 ring-black/[0.08] hover:bg-white transition opacity-85 hover:opacity-100 cursor-pointer"
       >
         <ChevronLeft size={16} aria-hidden="true" />
-      </button>
+      </button>}
       <div
         ref={scrollerRef}
+        onScroll={updateScroll}
         className="flex gap-3 overflow-x-auto auto-hide-scrollbar pb-2 px-0.5 snap-x scroll-smooth"
       >
         {children}
       </div>
-      <button
+      {canScroll.right && <button
         type="button"
         onClick={() => scrollByAmount(240)}
         aria-label="Xem thêm địa điểm"
         className="hidden sm:inline-flex absolute right-1.5 top-[42%] -translate-y-1/2 z-20 h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1D1D1F] shadow-md ring-1 ring-black/[0.08] hover:bg-white transition opacity-85 hover:opacity-100 cursor-pointer"
       >
         <ChevronRight size={16} aria-hidden="true" />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -458,8 +491,21 @@ export default function IdeationChatView({
   const [streamingSources, setStreamingSources] = useState<RagSourceItem[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
-  const [tripMemory, setTripMemory] = useState<Record<string, string>>({});
-  const [activeConstraints, setActiveConstraints] = useState<string[]>([]);
+  const [tripMemory, setTripMemory] = useState<Record<string, string>>(getInitialOnboardingMemory);
+  const [activeConstraints, setActiveConstraints] = useState<string[]>(getInitialOnboardingConstraints);
+
+  useEffect(() => {
+    const syncOnboarding = () => {
+      const mem = getInitialOnboardingMemory();
+      const cons = getInitialOnboardingConstraints();
+      setTripMemory((prev) => ({ ...prev, ...mem }));
+      if (cons.length > 0) {
+        setActiveConstraints((prev) => Array.from(new Set([...prev, ...cons])));
+      }
+    };
+    window.addEventListener(ONBOARDING_UPDATED_EVENT, syncOnboarding);
+    return () => window.removeEventListener(ONBOARDING_UPDATED_EVENT, syncOnboarding);
+  }, []);
   const [isMapOpen, setIsMapOpen] = useState(false);
   const [isSplitMapCollapsed, setIsSplitMapCollapsed] = useState(false);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
@@ -570,8 +616,8 @@ export default function IdeationChatView({
     setPendingAttachment(null);
     setErrorMessage(null);
     setLastFailedPrompt(null);
-    setTripMemory({});
-    setActiveConstraints([]);
+    setTripMemory(getInitialOnboardingMemory());
+    setActiveConstraints(getInitialOnboardingConstraints());
     setOpenEcoTipPoiId(null);
     setIsSplitMapCollapsed(false);
   };
@@ -840,8 +886,8 @@ export default function IdeationChatView({
             <MapIcon size={14} className="text-[#047857]" aria-hidden="true" />
             <span className="hidden sm:inline">
               {isSplitMapCollapsed
-                ? `Hiện bản đồ${mapPois.length > 0 ? ` (${mapPois.length})` : ''}`
-                : `Ẩn bản đồ${mapPois.length > 0 ? ` (${mapPois.length})` : ''}`}
+                ? 'Hiện bản đồ'
+                : 'Ẩn bản đồ'}
             </span>
           </button>
 
@@ -853,7 +899,7 @@ export default function IdeationChatView({
               icon={<Plus size={13} aria-hidden="true" />}
               className="h-9"
             >
-              <span>Thêm vào chuyến ({selectedIdeaPoiIds.length})</span>
+              <span>Thêm {selectedIdeaPoiIds.length} điểm</span>
             </AppPillButton>
           )}
 
@@ -897,10 +943,7 @@ export default function IdeationChatView({
                     onClick={() => handleSend(prompt)}
                     className="min-h-[56px] p-4 rounded-2xl bg-white border border-neutral-200 hover:border-emerald-700 hover:bg-emerald-50/30 transition shadow-2xs flex items-start gap-3 text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    <Sparkles
-                      size={16}
-                      className="text-emerald-700 shrink-0 mt-0.5 group-hover:scale-110 transition-transform"
-                    />
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700" aria-hidden="true" />
                     <span className="text-[13px] font-medium text-neutral-800 leading-snug">
                       {prompt}
                     </span>
@@ -990,7 +1033,7 @@ export default function IdeationChatView({
 
                       {(() => {
                         const cleanImpact = (val: string) =>
-                          val
+                          humanizeCopilotLine(val)
                             .replace(/^(?:🚨|⚠️|🌿|💸|📍)+\s*/u, '')
                             .replace(/\bmotorcycle\b/gi, 'xe máy')
                             .replace(/\bCO2e\b/g, 'CO₂e');
@@ -1054,6 +1097,7 @@ export default function IdeationChatView({
                       <ChatPoiCarousel>
                         {msg.suggestedPois.map((poi) => {
                           const isSaved = selectedIdeaIdSet.has(poi.id);
+                          const catalogPoi = mapSuggestedToPoi(poi, allPois);
                           const ecoReason = getPoiGreenScoreExplanation(poi);
                           const isEcoOpen = openEcoTipPoiId === poi.id;
                           const matchedExtracted = msg.extractedPlaces?.find((ep) => {
@@ -1074,12 +1118,13 @@ export default function IdeationChatView({
                             >
                               <div className="gt-poi-media relative aspect-square w-full bg-neutral-100">
                                 <PoiImage
-                                  src={poi.image_url}
+                                  src={catalogPoi?.image || poi.image_url}
                                   alt={poi.name}
                                   poiId={poi.id}
                                   poiName={poi.name}
                                   category={normalizeCategory(poi.category)}
                                   city={normalizeCity(poi.city)}
+                                  fallbackMode="neutral"
                                   className="w-full h-full object-cover"
                                 />
                                 <button
@@ -1147,26 +1192,19 @@ export default function IdeationChatView({
 
                               <div className="p-2.5 flex-1 flex flex-col justify-between gap-1">
                                 <div>
-                                  <h3 className="text-[12.5px] font-bold text-[#1D1D1F] line-clamp-1">
+                                  <h3 className="text-[13px] font-semibold leading-snug text-[#1D1D1F] line-clamp-2 min-h-[35px]" title={poi.name}>
                                     {poi.name}
                                   </h3>
                                   <p className="text-xs text-[#6E6E73] line-clamp-1">
                                     {poi.city || poi.address}
                                   </p>
-                                  <p
-                                    className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#047857] line-clamp-1"
-                                    title={ecoReason}
-                                  >
-                                    <Leaf size={10} className="shrink-0" aria-hidden="true" />
-                                    <span className="truncate">{ecoReason}</span>
-                                  </p>
                                 </div>
-                                <div className="flex items-center justify-between pt-1 text-xs text-[#6E6E73]">
+                                <div className="grid gap-0.5 pt-1 text-xs text-[#6E6E73]">
                                   <span className="inline-flex items-center gap-0.5 font-semibold text-[#1D1D1F]">
                                     <Star size={11} className="text-amber-500 fill-amber-500" />
                                     {(poi.rating || 4.7).toFixed(1)}
                                   </span>
-                                  <span className="text-[#047857] font-medium truncate max-w-[100px]">
+                                  <span className="text-[#047857] font-medium tabular-nums">
                                     {poi.price_range_display || poi.category}
                                   </span>
                                 </div>
@@ -1273,7 +1311,7 @@ export default function IdeationChatView({
             canSend={Boolean(input.trim() || pendingAttachment)}
             placeholder={getAttachmentPlaceholder(
               pendingAttachment,
-              'Hỏi GreenTrip AI về Đà Nẵng – Huế, hoặc bấm + để tải ảnh, tệp hoặc dán link...'
+              'Hỏi GreenTrip AI...'
             )}
             ariaLabel="Nhập câu hỏi khởi tạo ý tưởng chuyến đi"
             topSlot={

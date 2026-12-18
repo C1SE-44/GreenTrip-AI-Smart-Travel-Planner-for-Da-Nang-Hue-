@@ -391,7 +391,7 @@ export const StudioSampleSheet: React.FC<StudioSampleSheetProps> = ({
               data-itinerary-scroll-body
               className="flex-1 overflow-y-auto auto-hide-scrollbar px-5 py-6 sm:px-8 sm:py-7"
             >
-              <p className="mb-5 text-xs leading-relaxed text-neutral-600">Lịch tham khảo từ địa điểm GreenTrip. Giờ gợi ý chưa tính giờ mở cửa, thời tiết và thời gian di chuyển. Bạn có thể thử chỉnh, đăng nhập khi lưu chuyến riêng.</p>
+              <p className="mb-5 text-xs leading-relaxed text-neutral-600">Giờ tham khảo; kiểm tra giờ mở cửa, thời tiết và thời gian di chuyển trước chuyến đi.</p>
               {!currentPlan ? (
                 <div
                   data-itinerary-unavailable

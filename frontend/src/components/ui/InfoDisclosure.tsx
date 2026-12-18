@@ -1,10 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 
-export default function InfoDisclosure({ label, children, align = 'right' }: {
+export default function InfoDisclosure({ label, children, align = 'right', tone = 'neutral' }: {
   label: string;
   children: ReactNode;
   align?: 'left' | 'right';
+  tone?: 'neutral' | 'warning';
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -44,9 +45,9 @@ export default function InfoDisclosure({ label, children, align = 'right' }: {
   return <span ref={root} className="gt-info relative inline-flex shrink-0 align-middle" onKeyDown={(event) => {
     if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); button.current?.focus(); }
   }}>
-    <button ref={button} type="button" aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined}
+    <button ref={button} type="button" aria-label={label} title={label} aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => { setPosition({ x: 0, y: 0, maxHeight: 288 }); setOpen(value => !value); }}
-      className="gt-info-button inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/[0.045] text-neutral-600 hover:bg-black/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+      className={`gt-info-button inline-flex h-7 w-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${tone === 'warning' ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-black/[0.045] text-neutral-600 hover:bg-black/[0.09]'}`}>
       <Info size={15} aria-hidden="true" />
     </button>
     {open && <span ref={note} id={id} role="note" style={{ transform: `translate(${position.x}px, ${position.y}px)`, maxHeight: position.maxHeight }} className={`absolute top-full z-[60] mt-2 block w-64 overflow-y-auto rounded-xl bg-white p-3 text-left text-xs font-normal leading-relaxed text-neutral-700 shadow-lg ring-1 ring-black/10 ${align === 'left' ? 'left-0' : 'right-0'}`}>{children}</span>}

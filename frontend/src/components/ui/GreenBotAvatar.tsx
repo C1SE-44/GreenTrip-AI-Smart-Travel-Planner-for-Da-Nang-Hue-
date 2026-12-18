@@ -7,17 +7,15 @@ export interface GreenBotAvatarProps {
 }
 
 export default function GreenBotAvatar({
-  state = 'default',
   size = 36,
   className = '',
 }: GreenBotAvatarProps) {
   return (
     <BotAvatar
       type="flower"
-      state={state}
+      state="default"
       size={size}
-      color="#10b981"
-      saturation={2.1}
+      color="#2FCB7A"
       className={className}
       aria-label="Trợ lý hướng dẫn GreenTrip"
     />

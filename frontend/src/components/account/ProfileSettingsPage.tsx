@@ -1,12 +1,18 @@
 import '@/styles/workspace-surfaces.css';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Camera, CheckCircle2, Crop, Loader2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Loader2, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { AppPillButton, AppSectionHeader } from '@/components/ui';
 import Input from '@/components/ui/Input';
 import type { UserProfile } from '@/services/auth';
 import { updateProfile, uploadAvatar } from '@/services/profile';
 import ChangePasswordForm from './ChangePasswordForm';
 import AvatarCropModal from './AvatarCropModal';
+import { getPreferenceLabel } from '@/components/planner/preferenceKeywords';
+import {
+  deriveOnboardingDefaults,
+  ONBOARDING_UPDATED_EVENT,
+  readOnboardingProfile,
+} from '@/utils/onboardingProfile';
 
 interface ProfileSettingsPageProps {
   user: UserProfile | null;
@@ -15,6 +21,7 @@ interface ProfileSettingsPageProps {
   onLogin: () => void;
   onLogout: () => void;
   onProfileUpdated: (user: UserProfile) => void;
+  onOpenOnboarding?: () => void;
 }
 
 type SectionKey = 'personal' | 'security' | 'account';
@@ -30,7 +37,17 @@ export default function ProfileSettingsPage({
   onLogin,
   onLogout,
   onProfileUpdated,
+  onOpenOnboarding,
 }: ProfileSettingsPageProps) {
+  const [onboardingDefaults, setOnboardingDefaults] = useState(() =>
+    deriveOnboardingDefaults(readOnboardingProfile()),
+  );
+
+  useEffect(() => {
+    const refresh = () => setOnboardingDefaults(deriveOnboardingDefaults(readOnboardingProfile()));
+    window.addEventListener(ONBOARDING_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(ONBOARDING_UPDATED_EVENT, refresh);
+  }, []);
   const [fullName, setFullName] = useState(user?.full_name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [activeSection, setActiveSection] = useState<SectionKey>('personal');
@@ -273,7 +290,7 @@ export default function ProfileSettingsPage({
                   size="md"
                   className="gt-soft-pill min-h-10 px-4"
                   onClick={() => fileInputRef.current?.click()}
-                  icon={<Camera size={16} aria-hidden="true" />}
+
                 >
                   Chọn ảnh
                 </AppPillButton>
@@ -283,7 +300,7 @@ export default function ProfileSettingsPage({
                     size="md"
                     className="gt-soft-pill min-h-10 px-4"
                     onClick={() => setCropModalOpen(true)}
-                    icon={<Crop size={15} aria-hidden="true" />}
+
                   >
                     Cắt ảnh
                   </AppPillButton>
@@ -313,7 +330,7 @@ export default function ProfileSettingsPage({
               {([
                 { key: 'personal', id: 'personal-info-heading', label: 'Thông tin cá nhân', Icon: UserRound },
                 { key: 'security', id: 'account-security-heading', label: 'Bảo mật & đăng nhập', Icon: ShieldCheck },
-                { key: 'account', id: 'account-actions-heading', label: 'Tài khoản', Icon: LogOut },
+                { key: 'account', id: 'account-actions-heading', label: 'Tài khoản', Icon: UserRound },
               ] as const).map(({ key, id, label, Icon }) => {
                 const isActive = activeSection === key;
                 return (
@@ -364,7 +381,7 @@ export default function ProfileSettingsPage({
                   readOnly
                   aria-readonly="true"
                   className="cursor-not-allowed bg-neutral-100/90 border-neutral-200 text-neutral-700"
-                  hint="Email đăng nhập cố định của tài khoản."
+                  hint="Email cố định của tài khoản."
                 />
                 <div className="xl:col-span-2">
                   <Input
@@ -396,6 +413,73 @@ export default function ProfileSettingsPage({
                   {profileSuccess && <p role="status" className="text-sm font-medium text-emerald-800">{profileSuccess}</p>}
                 </div>
               </form>
+            </section>
+
+            <section aria-labelledby="travel-preferences-heading" className="gt-workspace-card p-6 scroll-mt-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <AppSectionHeader
+                  titleId="travel-preferences-heading"
+                  title="Gu du lịch"
+                  subtitle="Dùng để tự động gợi ý địa điểm và điền sẵn thông số khi bạn tạo chuyến đi."
+                />
+                {onOpenOnboarding && (
+                  <AppPillButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onOpenOnboarding}
+                  >
+                    {onboardingDefaults.city || onboardingDefaults.interests.length > 0
+                      ? 'Cập nhật khảo sát (7 bước)'
+                      : 'Thiết lập gu'}
+                  </AppPillButton>
+                )}
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 p-3.5">
+                  <p className="text-[11.5px] font-medium text-neutral-500">Nơi ở hiện tại</p>
+                  <p className="mt-1 text-sm font-semibold text-neutral-950">
+                    {onboardingDefaults.city || 'Chưa thiết lập'}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 p-3.5">
+                  <p className="text-[11.5px] font-medium text-neutral-500">Phong cách trợ lý</p>
+                  <p className="mt-1 text-sm font-semibold text-neutral-950">
+                    {onboardingDefaults.personalityLabel}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-neutral-200/80 bg-neutral-50/60 p-3.5">
+                  <p className="text-[11.5px] font-medium text-neutral-500">Ngân sách ưu tiên</p>
+                  <p className="mt-1 text-sm font-semibold text-neutral-950">
+                    {onboardingDefaults.budgetTier === 'budget'
+                      ? 'Tiết kiệm'
+                      : onboardingDefaults.budgetTier === 'luxury'
+                        ? 'Cao cấp / Sang trọng'
+                        : onboardingDefaults.budgetTier === 'standard'
+                          ? 'Giá hợp lý'
+                          : 'Linh hoạt'}
+                  </p>
+                </div>
+              </div>
+
+              {onboardingDefaults.interests.length > 0 && (
+                <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                  {onboardingDefaults.interests.map((id) => (
+                    <span
+                      key={id}
+                      className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200"
+                    >
+                      {getPreferenceLabel(id)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {onboardingDefaults.preferenceText && (
+                <p className="mt-3 text-xs leading-relaxed text-neutral-600">
+                  Lưu ý riêng: {onboardingDefaults.preferenceText}
+                </p>
+              )}
             </section>
 
             <section aria-labelledby="account-security-heading" className="gt-workspace-card p-6 scroll-mt-6">

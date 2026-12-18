@@ -1,8 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, HelpCircle, Sparkles, X } from 'lucide-react';
+import { ChevronDown, HelpCircle, X } from 'lucide-react';
 import GreenBotAvatar from '@/components/ui/GreenBotAvatar';
+import GreenGuideTour from './GreenGuideTour';
+import { getGuideSteps, type GuideScope, type GuideStep, type GuideView } from './greenGuideSteps';
 
-type GuideView = 'home' | 'explore' | 'saved' | 'trips' | 'chat' | 'profile';
+const PLANNER_GUIDE_SEEN = 'greentrip_planner_guide_seen_v1';
+const GUIDE_SCOPES_SEEN_KEY = 'greentrip_guide_seen_scopes_v1';
+
+function hasSeenPlannerGuide() {
+  try {
+    return localStorage.getItem(PLANNER_GUIDE_SEEN) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function hasSeenGuideScope(scope: GuideScope): boolean {
+  try {
+    const raw = localStorage.getItem(GUIDE_SCOPES_SEEN_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.includes(scope)) return true;
+    }
+    if ((scope === 'itinerary' || scope === 'calendar') && localStorage.getItem(PLANNER_GUIDE_SEEN) === '1') {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function markGuideScopeSeen(scope: GuideScope): void {
+  try {
+    const raw = localStorage.getItem(GUIDE_SCOPES_SEEN_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    if (!list.includes(scope)) {
+      localStorage.setItem(GUIDE_SCOPES_SEEN_KEY, JSON.stringify([...list, scope]));
+    }
+    if (scope === 'itinerary' || scope === 'calendar') {
+      localStorage.setItem(PLANNER_GUIDE_SEEN, '1');
+    }
+  } catch {
+    /* Keep the current session usable. */
+  }
+}
 
 interface GuideFaqItem {
   id: string;
@@ -33,7 +76,7 @@ const COMMON_FAQS: Record<string, GuideFaqItem> = {
     id: 'co2',
     question: 'CO₂e được tính như thế nào?',
     answer:
-      'Hệ thống nhân quãng đường di chuyển (km) với hệ số phát thải chuẩn của từng phương tiện: Đi bộ/Xe đạp 0g, Buýt điện 25g, Tàu hỏa 35g, Xe máy 72g, Ô tô/Taxi 114–171g/khách·km.',
+      'GreenTrip ước tính CO₂e theo quãng đường, phương tiện và thông tin số khách khi có. Dùng con số này để so sánh các lựa chọn di chuyển.',
   },
   must_try: {
     id: 'must_try',
@@ -43,15 +86,15 @@ const COMMON_FAQS: Record<string, GuideFaqItem> = {
   },
   add_ideas: {
     id: 'add_ideas',
-    question: 'Xếp thêm địa điểm hoạt động thế nào?',
+    question: 'Xếp ý tưởng vào lịch thế nào?',
     answer:
-      'Hệ thống tự lấy các điểm bạn đã lưu vào mục "Ý tưởng" để chia đều vào những ngày còn trống theo 3 nhịp: Thong thả (2 điểm/ngày), Cân bằng (3 điểm) hoặc Dày đặc (5 điểm).',
+      'Bấm “Xếp vào lịch” để thêm các ý tưởng vào ngày còn chỗ. Chọn nhịp Thong thả, Cân bằng hoặc Dày đặc.',
   },
   optimize_route: {
     id: 'optimize_route',
     question: 'Tối ưu đường đi làm gì?',
     answer:
-      'Sắp xếp lại thứ tự các điểm trong ngày theo cụm gần nhau để bỏ đường đi vòng (zích-zắc), giúp giảm quãng đường km và tiết kiệm lượng khí thải CO₂.',
+      'Sắp xếp lại thứ tự các điểm trong ngày theo cụm gần nhau để bỏ đường vòng, đồng thời tự né giờ nắng trưa (11:00–14:30) cho hoạt động như Chèo SUP, tắm biển.',
   },
   saved_trip: {
     id: 'saved_trip',
@@ -89,9 +132,9 @@ const GUIDE_CONFIG: Record<GuideView, GuidePageConfig> = {
   trips: {
     title: 'Hướng dẫn xếp lịch Planner',
     tips: [
-      'Bấm "Xếp thêm địa điểm" để tự động phân bổ Ý tưởng theo nhịp bạn chọn.',
-      'Bấm "Tối ưu đường đi" để sắp xếp thứ tự gần nhất, giảm km và CO₂.',
-      'Chọn từng ngày trên bản đồ để xem lộ trình và chỉnh phương tiện xanh.',
+      'Bấm “Xếp vào lịch” để thêm ý tưởng vào các ngày còn chỗ.',
+      'Bấm Tùy chỉnh để đổi phương tiện và so sánh quãng đường, phát thải CO₂e theo từng ngày.',
+      'Bấm biểu tượng chuông ở góc phải để xem thời tiết Đà Nẵng – Huế từng ngày và Hành trang xanh.',
     ],
     faqs: [COMMON_FAQS.add_ideas, COMMON_FAQS.optimize_route, COMMON_FAQS.co2, COMMON_FAQS.green_place],
   },
@@ -113,10 +156,13 @@ const GUIDE_CONFIG: Record<GuideView, GuidePageConfig> = {
 
 interface GreenGuideAssistantProps {
   currentView: GuideView;
+  scope?: GuideScope;
 }
 
-export default function GreenGuideAssistant({ currentView }: GreenGuideAssistantProps) {
+export default function GreenGuideAssistant({ currentView, scope = currentView }: GreenGuideAssistantProps) {
   const [open, setOpen] = useState(false);
+  const [tour, setTour] = useState<{ scope: GuideScope; steps: GuideStep[] } | null>(null);
+  const [seenPlannerGuide, setSeenPlannerGuide] = useState(hasSeenPlannerGuide);
   const [activeFaqId, setActiveFaqId] = useState<string | null>(null);
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -131,8 +177,10 @@ export default function GreenGuideAssistant({ currentView }: GreenGuideAssistant
   const suppressClickRef = useRef(false);
 
   useEffect(() => {
+    setOpen(false);
     setActiveFaqId(null);
-  }, [currentView]);
+    setTour(null);
+  }, [scope]);
 
   useEffect(() => {
     if (!isDragging) return;
@@ -199,17 +247,47 @@ export default function GreenGuideAssistant({ currentView }: GreenGuideAssistant
     setIsDragging(true);
   };
 
+  const startGuide = () => {
+    const steps = getGuideSteps(scope);
+    if (!steps.length) {
+      setOpen(true);
+      return;
+    }
+    markGuideScopeSeen(scope);
+    if (scope === 'itinerary' || scope === 'calendar') {
+      setSeenPlannerGuide(true);
+    }
+    setOpen(false);
+    setTour({ scope, steps });
+  };
+
   const handleToggleOpen = () => {
     if (suppressClickRef.current) return;
-    setOpen((prev) => !prev);
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    if (!hasSeenGuideScope(scope)) {
+      startGuide();
+      return;
+    }
+    setOpen(true);
   };
 
   return (
     <div
       ref={containerRef}
+      data-greentrip-guide={scope}
       style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }}
-      className="no-print fixed bottom-5 right-5 z-[45] flex flex-col items-end gap-2.5 select-none"
+      className={`no-print fixed bottom-5 right-5 z-[45] flex flex-col items-end gap-2.5 select-none ${scope === 'itinerary' || currentView === 'explore' ? 'lg:bottom-[76px] lg:right-[76px]' : ''}`}
     >
+      {tour?.scope === scope && (
+        <GreenGuideTour
+          steps={tour.steps}
+          onDismiss={() => setTour(null)}
+          onShowTips={() => { setTour(null); setOpen(true); }}
+        />
+      )}
       {open && (
         <div
           role="dialog"
@@ -248,7 +326,7 @@ export default function GreenGuideAssistant({ currentView }: GreenGuideAssistant
           <ul className="mt-2.5 space-y-2 text-[12.5px] leading-relaxed text-neutral-700">
             {guide.tips.map((tip) => (
               <li key={tip} className="flex items-start gap-2">
-                <Sparkles size={13} className="mt-1 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-700" aria-hidden="true" />
                 <span>{tip}</span>
               </li>
             ))}
@@ -300,16 +378,16 @@ export default function GreenGuideAssistant({ currentView }: GreenGuideAssistant
         type="button"
         onPointerDown={handleStartDrag}
         onClick={handleToggleOpen}
-        aria-expanded={open}
+        aria-expanded={open || tour?.scope === scope}
         aria-label="Mở trợ lý hướng dẫn GreenTrip (kéo để di chuyển)"
         title="Bấm để mở hướng dẫn · Kéo để di chuyển vị trí"
-        className={`group flex items-center gap-2 rounded-full bg-white/95 backdrop-blur-md pl-1.5 pr-3.5 py-1.5 shadow-[0_6px_22px_rgba(0,0,0,0.12)] ring-1 ring-black/[0.07] hover:ring-emerald-300 hover:shadow-[0_10px_28px_rgba(16,185,129,0.2)] transition ${
+        className={`group flex items-center gap-2 rounded-full bg-white/95 backdrop-blur-md pl-1.5 pr-3.5 py-1.5 shadow-[0_6px_22px_rgba(0,0,0,0.12)] ring-1 ring-black/[0.07] hover:ring-emerald-300 hover:shadow-[0_10px_28px_rgba(16,185,129,0.2)] transition ${scope === 'itinerary' || currentView === 'explore' ? 'lg:p-1.5' : ''} ${
           isDragging ? 'cursor-grabbing scale-[1.03]' : 'cursor-grab active:scale-95'
         }`}
       >
         <GreenBotAvatar size={36} state={open ? 'working' : 'default'} className="shrink-0" />
-        <span className="text-xs font-semibold text-[#1D1D1F] hidden sm:inline">
-          Hướng dẫn
+        <span className={`text-xs font-semibold text-[#1D1D1F] ${scope === 'itinerary' && !seenPlannerGuide ? '' : 'hidden sm:inline'} ${scope === 'itinerary' || currentView === 'explore' ? 'lg:hidden' : ''}`}>
+          {scope === 'itinerary' && !seenPlannerGuide ? 'Hướng dẫn lần đầu' : 'Hướng dẫn'}
         </span>
       </button>
     </div>

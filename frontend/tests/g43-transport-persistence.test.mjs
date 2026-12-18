@@ -144,9 +144,12 @@ function panelHarness(save, load = async () => ({ id: 'trip-A', transportPlan: p
       legs: [{ leg_id: 'leg-1', options: [{ mode: 'CAR', availability: 'AVAILABLE', route_status: 'ROUTED' }] }] },
     canApply: true, saveInFlight: { current: false }, scopeKey: 'scope-A', currentScope: { current: 'scope-A' }, token: 'A', tokenNow: () => 'A',
     trip: { id: 'trip-A', title: 'Old title' }, latestTrip: { current: { id: 'trip-A', title: 'Latest title' } },
-    workspaceRevision: 3, draft: { 'leg-1': 'CAR' }, storedPlan: undefined,
+    workspaceRevision: 3, draft: { 'leg-1': 'CAR' }, estimatedDraft: { scope: 'scope-A', choices: {} }, storedPlan: undefined,
     buildConfirmedTransportPlan: transport.buildConfirmedTransportPlan, canSelectTransportOption: transport.canSelectTransportOption,
     saveTripWorkspace: save, loadTripWorkspace: load, AbortController, Error,
+    transportLegKey: (leg) => leg.leg_id,
+    setDraft: next => { state.draft = typeof next === 'function' ? next(context.draft) : next; },
+    setEstimatedDraft: next => { state.estimatedDraft = next(context.estimatedDraft); },
     onTripUpdate: trip => { state.updatedTrip = trip; },
   };
   for (const key of ['Saving', 'SaveError', 'SaveMessage', 'StoredPlan', 'WorkspaceRevision', 'WorkspaceReady']) {
@@ -251,6 +254,30 @@ test('Task4 local popover draft saves exact leg without changing shared draft, r
   assert.deepEqual(plain(context.draft),{});
   assert.equal(sent.transportPlan.confirmedAlternatives[0].selections.find(item=>item.legId==='leg-2').mode,'TRAIN');
   assert.equal(state.StoredPlan.confirmedAlternatives[0].selections.find(item=>item.legId==='leg-1').mode,'CAR');
+});
+
+test('saving from leg details applies the override without committing or discarding another draft', async () => {
+  let sent;
+  const { context, state } = panelHarness(async trip => {
+    sent = trip;
+    return { ...trip, workspaceRevision: 4 };
+  });
+  Object.assign(context, {
+    workspaceReady: 'scope-A', disabled: false, loading: false, saving: false,
+    confirmed: { 'leg-1': 'MOTORCYCLE', 'leg-2': 'TRAIN' },
+    draft: { 'leg-1': 'BUS', 'leg-2': 'CAR' },
+    estimatedDraft: { scope: 'scope-A', choices: { 'leg-1': 'BUS', 'leg-2': 'CAR' } },
+  });
+  context.response.legs.push({
+    leg_id: 'leg-2',
+    options: [{ mode: 'TRAIN', availability: 'USER_PROVIDED', train_departure_at: '08:00', train_arrival_at: '09:00', train_ticket_status: 'NOT_CONFIRMED' }],
+  });
+  assert.equal(await context.apply('leg-1', 'CAR'), true);
+  assert.deepEqual(plain(transport.currentTransportSelections(sent.transportPlan, 'confirmed', fingerprint)), {
+    'leg-1': 'CAR', 'leg-2': 'TRAIN',
+  });
+  assert.deepEqual(plain(state.draft), { 'leg-1': 'CAR', 'leg-2': 'CAR' });
+  assert.deepEqual(plain(state.estimatedDraft.choices), { 'leg-2': 'CAR' });
 });
 
 

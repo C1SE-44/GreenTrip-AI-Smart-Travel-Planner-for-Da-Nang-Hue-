@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Route as RouteIcon, Sparkles, Trash2, Utensils } from 'lucide-react';
+import { BedDouble, Coffee, Compass, GripVertical, Landmark, Leaf, Route as RouteIcon, Trash2, Utensils } from 'lucide-react';
 import { AppModalShell, AppPillButton } from '@/components/ui';
 import InfoDisclosure from '@/components/ui/InfoDisclosure';
 import {
@@ -31,6 +31,8 @@ export interface OptimizationPreview {
   pacing?: 'Relaxed' | 'Balanced' | 'Fast';
   singleColumnProposal?: boolean;
   overflowIdeas?: Poi[];
+  ideasOnlyMode?: boolean;
+  pacingOnlyMode?: boolean;
 }
 
 export default function OptimizationPreviewModal({
@@ -63,11 +65,13 @@ export default function OptimizationPreviewModal({
   const [dropTarget, setDropTarget] = useState<{ column: 'current' | 'proposal'; dayNumber: number; index: number } | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [routeOptimizeNote, setRouteOptimizeNote] = useState('');
+  const [lockedHint, setLockedHint] = useState('');
   useEffect(() => {
     setDraftCurrent(preview.before);
     setHasCustomCurrent(false);
     setDraftAfter(preview.after);
     setRouteOptimizeNote('');
+    setLockedHint('');
     setDragItem(null);
     setDropTarget(null);
   }, [preview]);
@@ -123,7 +127,7 @@ export default function OptimizationPreviewModal({
         : cat.includes('quan-an') || cat.includes('ẩm thực') || cat.includes('ăn') || cat.includes('cafe') || name.includes('pizza') || name.includes('hải sản') || name.includes('mỳ') || name.includes('chè')
           ? Utensils
           : cat.includes('chua') || cat.includes('chùa') || cat.includes('tam-linh') || name.includes('chùa') || name.includes('nhà thờ') || name.includes('đền')
-            ? Sparkles
+            ? Landmark
             : cat.includes('canh-quan') || cat.includes('thien-nhien') || cat.includes('xanh') || name.includes('rạn') || name.includes('biển') || name.includes('bãi') || name.includes('đèo')
               ? Leaf
               : cat.includes('di-tich') || cat.includes('bao-tang') || cat.includes('văn hóa') || name.includes('bảo tàng') || name.includes('di chỉ')
@@ -170,7 +174,7 @@ export default function OptimizationPreviewModal({
       } else {
         setDraftAfter(draftRouteEval.optimizedDays);
       }
-      setRouteOptimizeNote(`Đã tối ưu đường đi cho ${draftRouteEval.reorderedDays} ngày (giảm ~${draftRouteEval.totalSavedKm.toFixed(1)} km).`);
+      setRouteOptimizeNote(`Đã tối ưu đường đi cho ${draftRouteEval.reorderedDays} ngày (giảm ~${draftRouteEval.totalSavedKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km).`);
     } else {
       setRouteOptimizeNote('Các ngày hiện đã ở thứ tự quãng đường gọn nhất.');
     }
@@ -189,54 +193,95 @@ export default function OptimizationPreviewModal({
     footer={<><AppPillButton onClick={onClose}>Hủy</AppPillButton><AppPillButton variant="primary" disabled={stale || !changedDays.length} onClick={() => (hasCustomCurrent && !isSingleColumn ? onApply(draftCurrent) : onApply(draftAfter))}>Lưu thay đổi</AppPillButton></>}>
     <div className="space-y-4 text-sm text-neutral-800">
       {onChangePacing && preview.pacing && (
-        <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
-          {pacingOptions.map((opt) => {
-            const active = preview.pacing === opt.id;
-            const unavailable = pacingUnavailable?.(opt.id);
-            const saturated =
-              !isSingleColumn &&
-              preview.before.length > 0 &&
-              preview.before.every((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= opt.target);
-            const optionTitle = saturated
-              ? `Các ngày hiện tại đã đạt mức ${opt.label} (${opt.hint})`
-              : `Xếp theo mức ${opt.label} (${opt.hint})`;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                disabled={stale}
-                title={unavailable || optionTitle}
-                aria-label={`${opt.label}: ${unavailable || opt.hint}`}
-                aria-disabled={Boolean(unavailable)}
-                onClick={() => { if (!unavailable) onChangePacing(opt.id); }}
-                className={`rounded-xl px-3 py-2 text-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
-                  unavailable ? 'text-neutral-400 opacity-50 cursor-not-allowed' : active
-                    ? 'bg-white text-neutral-950 shadow-xs ring-1 ring-black/[0.06]'
-                    : saturated
-                      ? 'text-neutral-400 hover:text-neutral-700'
-                      : 'text-neutral-600 hover:text-neutral-900'
-                }`}
-              >
-                <span className="block text-xs font-semibold">{opt.label}</span>
-                <span className="block text-[11px] text-neutral-500">
-                  {saturated && !active ? `${opt.hint} · Đã đủ` : opt.hint}
-                </span>
-              </button>
-            );
-          })}
+        <div className="space-y-2">
+          <div role="radiogroup" aria-label="Chọn chế độ xếp lịch" className="grid grid-cols-3 gap-2 rounded-2xl bg-[#F5F5F7] p-1.5">
+            {pacingOptions.map((opt) => {
+              const active = preview.pacing === opt.id;
+              const unavailable = pacingUnavailable?.(opt.id);
+              const saturated =
+                !isSingleColumn &&
+                preview.before.length > 0 &&
+                preview.before.every((day) => day.stops.filter((stop) => stop.stop_type !== 'rest').length >= opt.target);
+              const optionTitle = saturated
+                ? `Các ngày hiện tại đã đạt mức ${opt.label} (${opt.hint})`
+                : `Xếp theo mức ${opt.label} (${opt.hint})`;
+              const tooltipAlign =
+                opt.id === 'Fast'
+                  ? 'right-0'
+                  : opt.id === 'Relaxed'
+                    ? 'left-0'
+                    : 'left-1/2 -translate-x-1/2';
+              return (
+                <div key={opt.id} className="group/pacebtn relative">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={stale}
+                    title={unavailable || optionTitle}
+                    aria-label={`${opt.label}: ${unavailable || opt.hint}`}
+                    aria-disabled={Boolean(unavailable)}
+                    onClick={() => {
+                      if (unavailable) {
+                        setLockedHint(`${opt.label}: ${unavailable}`);
+                        return;
+                      }
+                      setLockedHint('');
+                      onChangePacing(opt.id);
+                    }}
+                    className={`w-full rounded-xl px-3 py-2 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                      unavailable
+                        ? 'cursor-not-allowed bg-black/[0.025] text-neutral-400'
+                        : active
+                          ? 'cursor-pointer bg-white text-neutral-950 shadow-xs ring-1 ring-black/[0.06]'
+                          : saturated
+                            ? 'cursor-pointer text-neutral-400 hover:text-neutral-700'
+                            : 'cursor-pointer text-neutral-600 hover:text-neutral-900'
+                    }`}
+                  >
+                    <span className="block text-xs font-semibold">{opt.label}</span>
+                    <span className="block text-[11px] text-neutral-500">
+                      {unavailable ? 'Chưa đủ điều kiện' : saturated && !active ? `${opt.hint} · Đã đủ` : opt.hint}
+                    </span>
+                  </button>
+                  {unavailable && (
+                    <div
+                      role="tooltip"
+                      className={`pointer-events-none invisible absolute top-[calc(100%+8px)] ${tooltipAlign} z-40 w-56 rounded-xl bg-neutral-900 px-3 py-2 text-left text-[11px] leading-relaxed text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover/pacebtn:visible group-hover/pacebtn:opacity-100 group-focus-within/pacebtn:visible group-focus-within/pacebtn:opacity-100`}
+                    >
+                      {unavailable}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {lockedHint ? (
+            <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+              {lockedHint}
+            </p>
+          ) : preview.ideasOnlyMode ? (
+            <p className="px-1 text-[11.5px] text-neutral-600">
+              {(() => {
+                const activeOpt = pacingOptions.find((opt) => opt.id === preview.pacing) ?? pacingOptions[1];
+                return `Thêm vào ngày còn chỗ · ${activeOpt.hint}.`;
+              })()}
+            </p>
+          ) : null}
         </div>
       )}
       <div className="flex items-start gap-3 rounded-[20px] bg-[#F5F5F7]/85 p-4 ring-1 ring-black/[0.05]">
         <div className="flex flex-1 flex-wrap gap-x-6 gap-y-3 tabular-nums">
+          {beforeKm <= 0 && afterKm <= 0 && !showCo2Stat && !showCostStat && !showStopCountStat && (
+            <p className="text-xs text-neutral-500">Chưa có thay đổi để so sánh.</p>
+          )}
           {(beforeKm > 0 || afterKm > 0) && (
             <p>
               <span className="block text-[11px] font-medium text-neutral-500">Quãng đường tham khảo</span>
               <strong className="text-[#1D1D1F]">
-                {showKmArrow ? `${beforeKm.toFixed(1)} → ${afterKm.toFixed(1)} km` : `${afterKm.toFixed(1)} km`}
+                {showKmArrow ? `${beforeKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} → ${afterKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km` : `${afterKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km`}
               </strong>
-              {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toFixed(1)} km</span>}
+              {savedKm >= 0.1 && <span className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">-{savedKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km</span>}
             </p>
           )}
           {showCo2Stat && (
@@ -268,7 +313,7 @@ export default function OptimizationPreviewModal({
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 px-3.5 text-xs font-semibold text-emerald-900 ring-1 ring-emerald-700/20 transition active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
               title={
                 draftRouteEval.canOptimize
-                  ? `Sắp xếp lại thứ tự các điểm gần nhau (giảm ~${draftRouteEval.totalSavedKm.toFixed(1)} km)`
+                  ? `Sắp xếp lại thứ tự các điểm gần nhau (giảm ~${draftRouteEval.totalSavedKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km)`
                   : 'Tuyến đường hiện tại đã tối ưu'
               }
             >
@@ -294,13 +339,13 @@ export default function OptimizationPreviewModal({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-neutral-950">
-                Ý tưởng chưa xếp ({remainingOverflow.length})
+                Chưa xếp ({remainingOverflow.length})
               </p>
               <p className="text-[11px] text-neutral-600 mt-0.5">
                 Kéo vào lịch bên dưới
               </p>
             </div>
-            {onChangePacing && preview.pacing !== 'Fast' && (
+            {onChangePacing && preview.pacing !== 'Fast' && !pacingUnavailable?.('Fast') && (
               <button
                 type="button"
                 disabled={Boolean(pacingUnavailable?.('Fast'))}
@@ -308,7 +353,7 @@ export default function OptimizationPreviewModal({
                 onClick={() => onChangePacing('Fast')}
                 className="rounded-full bg-[#1D1D1F] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-neutral-800 transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                Thử chế độ Dày đặc
+                Thử Dày đặc
               </button>
             )}
           </div>
@@ -535,7 +580,7 @@ export default function OptimizationPreviewModal({
                   {showSlotAt(stops.length) && dropSlot(stops.length)}
                   {stops.length === 0 && !showSlotAt(0) && (
                     <li className="rounded-xl border border-dashed border-neutral-300 bg-neutral-50/70 px-3 py-5 text-center text-xs text-neutral-500">
-                      {column === 'proposal' ? 'Đã chuyển hết điểm sang Hiện tại' : 'Kéo địa điểm từ Đề xuất thả vào đây'}
+                      {column === 'proposal' ? 'Chưa có địa điểm được xếp' : 'Kéo địa điểm từ Đề xuất thả vào đây'}
                     </li>
                   )}
                 </ol>

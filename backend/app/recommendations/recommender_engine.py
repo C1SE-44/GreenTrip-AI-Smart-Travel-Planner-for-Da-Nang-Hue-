@@ -16,37 +16,54 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 PREFERENCE_TERMS: dict[str, tuple[str, ...]] = {
     "beach": (
-        "bien", "bai bien", "bo bien", "beach", "beaches", "seaside",
+        "bien", "bai bien", "bo bien", "tam bien", "my khe", "lang co",
+        "cu lao cham", "hoang hon", "binh minh", "beach", "beaches", "seaside",
         "sea", "coast", "coastal", "coastline", "shore", "shoreline",
         "swimming", "swim", "snorkeling", "snorkel", "surfing", "surf",
     ),
     "nature": (
-        "thien nhien", "canh quan", "sinh thai", "nature", "landscape",
-        "ecology", "forest", "mountain", "waterfall", "mangrove", "lagoon",
+        "thien nhien", "canh quan", "sinh thai", "nui", "thac", "suoi", "ho",
+        "rung", "deo", "ban dao", "son tra", "ba na", "bach ma", "nature",
+        "landscape", "ecology", "forest", "mountain", "waterfall", "mangrove", "lagoon",
     ),
     "culture": (
-        "van hoa", "lich su", "di san", "di tich", "culture", "heritage",
-        "history", "historic", "historical", "museum", "citadel",
+        "van hoa", "lich su", "di san", "di tich", "bao tang", "co do",
+        "kinh thanh", "lang tam", "dai noi", "pho co", "hoi an", "culture",
+        "heritage", "history", "historic", "historical", "museum", "citadel",
     ),
     "food": (
-        "am thuc", "an uong", "mon an", "dac san", "food", "cuisine",
-        "restaurant", "dining", "seafood", "culinary", "eatery",
+        "am thuc", "an uong", "mon an", "dac san", "hai san", "bun bo",
+        "mi quang", "banh xeo", "an vat", "cho dem", "quan an", "nha hang",
+        "food", "cuisine", "restaurant", "dining", "seafood", "culinary", "eatery",
     ),
-    "coffee": ("ca phe", "coffee", "cafe", "roastery"),
-    "checkin": ("check in", "checkin", "chup anh", "photography", "viewpoint"),
+    "coffee": (
+        "ca phe", "coffee", "cafe", "roastery", "tiem tra", "tra sua",
+        "matcha", "quan nuoc",
+    ),
+    "checkin": (
+        "check in", "checkin", "chup anh", "song ao", "cau rong", "cau vang",
+        "toan canh", "ngam canh", "photography", "viewpoint",
+    ),
     "adventure": (
-        "phieu luu", "trai nghiem ngoai troi", "adventure", "outdoor",
+        "phieu luu", "kham pha", "trai nghiem ngoai troi", "ngoai troi",
+        "leo nui", "cheo sup", "lan bien", "trekking", "adventure", "outdoor",
         "hiking", "kayaking", "cycling",
     ),
     "relaxation": (
-        "thu gian", "yen binh", "yen tinh", "nghi duong", "relax",
-        "peaceful", "quiet", "spa",
+        "thu gian", "yen binh", "yen tinh", "nghi duong", "nghi ngoi", "chill",
+        "homestay", "resort", "relax", "peaceful", "quiet", "spa",
     ),
-    "spiritual": ("tam linh", "hanh huong", "spiritual", "pilgrimage", "worship"),
-    "local": ("trai nghiem dia phuong", "ban dia", "local experience", "local culture"),
+    "spiritual": (
+        "tam linh", "hanh huong", "chua", "nha tho", "den", "mieu",
+        "linh ung", "thien vien", "spiritual", "pilgrimage", "worship",
+    ),
+    "local": (
+        "trai nghiem dia phuong", "ban dia", "dia phuong", "lang nghe",
+        "cho han", "cho dong ba", "local experience", "local culture",
+    ),
     "eco": ("xanh", "ben vung", "sinh thai", "green", "sustainable", "eco"),
     "family": ("gia dinh", "tre em", "family", "children", "kid friendly"),
-    "nightlife": ("ban dem", "am nhac", "nightlife", "night", "live music"),
+    "nightlife": ("ban dem", "am nhac", "cho dem", "nightlife", "night", "live music"),
 }
 
 PREFERENCE_ALIASES: dict[str, str] = {
@@ -187,7 +204,22 @@ class ContentBasedRecommender:
         """Resolve chip IDs and recognizable free-text terms without assuming NLP."""
         profiles: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
+        expanded_inputs: list[str] = []
         for raw_interest in interests:
+            cleaned = raw_interest.strip()
+            if not cleaned:
+                continue
+            parts = [
+                part.strip()
+                for part in re.split(r"[,;/\n]+|\s+(?:và|với|hoặc|cùng)\s+", cleaned, flags=re.IGNORECASE)
+                if part.strip()
+            ]
+            if len(parts) > 1:
+                expanded_inputs.extend(parts)
+            else:
+                expanded_inputs.append(cleaned)
+
+        for raw_interest in expanded_inputs:
             display = raw_interest.strip()
             normalized = cls._normalize_text(display)
             if not normalized:

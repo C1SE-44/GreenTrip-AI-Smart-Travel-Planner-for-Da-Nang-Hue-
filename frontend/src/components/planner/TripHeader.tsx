@@ -49,7 +49,7 @@ function formatTripSummarySubtitle(trip: UserTrip, overrideDaysCount?: number): 
 
   const whenText = tripWhenLabel({ ...trip, daysCount: days });
   const parts: string[] = [
-    trip.hasExplicitWhen === false ? 'Chưa chọn ngày' : trip.dateMode === 'flex' ? whenText : `${whenText} · ${days} ngày`,
+    trip.hasExplicitWhen === false ? 'Chưa chọn ngày' : trip.dateMode === 'flex' || whenText === `${days} ngày` ? whenText : `${whenText} · ${days} ngày`,
     trip.hasExplicitWho === false ? 'Chưa chọn khách' : `${trip.peopleCount || 2} khách`,
   ];
   return parts.join(' · ');

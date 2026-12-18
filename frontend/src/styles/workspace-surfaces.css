@@ -144,7 +144,7 @@
 .gt-floating-map-shell { min-height: 0; padding: 12px; background: var(--gt-canvas, #f5f5f7); }
 .gt-floating-map-surface { min-height: 0; isolation: isolate; z-index: 0; border: 0; border-radius: var(--gt-radius-panel, 22px); background: var(--gt-surface, #fff); box-shadow: var(--gt-shadow-surface); }
 @media (min-width: 1024px) { .gt-floating-map-shell.gt-floating-map-shell { padding: 12px 24px 16px 8px; } }
-.gt-apple-menu { border: 0; border-radius: var(--gt-radius-popover, 18px); background: var(--gt-glass-bg, #fff); -webkit-backdrop-filter: blur(22px) saturate(185%); backdrop-filter: blur(22px) saturate(185%); box-shadow: 0 0 0 1px rgb(0 0 0 / .045), 0 14px 38px rgb(0 0 0 / .14); }
+.gt-apple-menu { border: 0; border-radius: var(--gt-radius-popover, 18px); background: rgba(255, 255, 255, .96); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); box-shadow: 0 0 0 1px rgb(0 0 0 / .045), 0 14px 38px rgb(0 0 0 / .14); }
 .gt-apple-menu :is(button, [role='menuitemradio']) { min-height: 36px; border-radius: 12px; }
 .gt-modal-panel { border-radius: var(--gt-radius-modal, 28px); }
 .gt-poi-card { transition: transform 180ms var(--gt-ease), box-shadow 180ms var(--gt-ease); }

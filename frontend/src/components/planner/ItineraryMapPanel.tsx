@@ -19,6 +19,7 @@ interface ItineraryMapPanelProps {
   isMapExpanded: boolean;
   onToggleExpand: () => void;
   mapDayFilter: number | 'all';
+  dayRouteRequest?: number;
   onChangeMapDayFilter: (filter: number | 'all') => void;
   days: ItineraryDay[];
   pois: Poi[];
@@ -55,6 +56,7 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
   isMapExpanded,
   onToggleExpand,
   mapDayFilter,
+  dayRouteRequest = 0,
   onChangeMapDayFilter,
   days,
   pois,
@@ -87,6 +89,9 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
   useEffect(() => {
     if (focusedLeg) setPanelViewMode('route');
   }, [focusedLeg]);
+  useEffect(() => {
+    if (dayRouteRequest) setPanelViewMode('route');
+  }, [dayRouteRequest]);
   useEffect(() => {
     if (!isScopeMenuOpen) return;
     const handleMouseDown = (event: MouseEvent) => {
@@ -184,6 +189,7 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
                   return (
                     <button
                       type="button"
+                      data-guide="day-route"
                       aria-pressed={!showPoiMap}
                       aria-label="Lộ trình"
                       disabled={!firstRouteDay}
@@ -263,6 +269,7 @@ const ItineraryMapPanel = memo(function ItineraryMapPanel({
                   days={days}
                   pois={validPois}
                   initialDay={mapDayFilter === 'all' ? 1 : mapDayFilter}
+                  dayRouteRequest={dayRouteRequest}
                   totalDays={days.length > 0 ? days.length : 3}
                   selectedStopId={selectedMapPoiId}
                   onSelectStop={(stop) => onSelectPoi(stop?.poi_id || null)}

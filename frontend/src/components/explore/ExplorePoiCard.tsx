@@ -118,9 +118,6 @@ export default function ExplorePoiCard({
       : isCafe
         ? 'Quán cà phê'
         : CATEGORY_META[poi.category]?.label || 'Điểm tham quan';
-  const resolvedCategoryIcon = isCafe
-    ? 'ph-coffee'
-    : CATEGORY_META[poi.category]?.icon || 'ph-map-pin';
 
   const priceDisplay =
     poi.category === 'luu-tru'
@@ -274,7 +271,7 @@ export default function ExplorePoiCard({
             <button
               type="button"
               onClick={onClick}
-              className="block w-full truncate text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+              className="block w-full line-clamp-2 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
             >
               {poi.name}
             </button>
@@ -291,10 +288,9 @@ export default function ExplorePoiCard({
 
         {/* Line 2: Category Icon + Type · Short 2-segment location */}
         <div
-          className="flex items-center gap-1.5 text-[12.5px] text-neutral-500 font-normal min-w-0"
+          className="flex items-center text-[12.5px] text-neutral-600 font-normal min-w-0"
           title={poi.address || shortLocation}
         >
-          <i className={`ph ${resolvedCategoryIcon} text-neutral-400 text-[13px] shrink-0`} aria-hidden="true"></i>
           <span className="truncate">
             {resolvedCategoryLabel} · {shortLocation}
           </span>

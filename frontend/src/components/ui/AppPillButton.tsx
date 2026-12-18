@@ -21,8 +21,8 @@ const VARIANT_CLASSES: Record<AppPillButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<AppPillButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-9 px-3.5 text-xs',
+  sm: 'h-8 lg:h-9 px-3 text-xs',
+  md: 'h-9 lg:h-10 px-3.5 text-xs',
 };
 
 /** Shared pill button matching Explore's neutral + emerald visual language and Apple press feedback. */

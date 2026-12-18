@@ -100,6 +100,7 @@ export default function LoginModal({
   const [showForgotHelp, setShowForgotHelp] = useState(false);
   const [forgotBusy, setForgotBusy] = useState(false);
   const [forgotMessage, setForgotMessage] = useState('');
+  const isNewAccountFlowRef = useRef(false);
 
   const handleSendResetLink = async () => {
     const cleanEmail = email.trim().toLowerCase();
@@ -271,8 +272,16 @@ export default function LoginModal({
               if (res.access_token) {
                 saveAuthSession(res.access_token);
               }
-              finishAuthentication(onLoginSuccess);
+              if (res.is_new_user) {
+                isNewAccountFlowRef.current = true;
+                syncOnboardingNameToStorage(res.user?.full_name || '');
+                finishAuthentication(onRegisterSuccess ?? onLoginSuccess);
+              } else {
+                isNewAccountFlowRef.current = false;
+                finishAuthentication(onLoginSuccess);
+              }
             } else if (res.require_otp && res.otp_session_token) {
+              isNewAccountFlowRef.current = Boolean(res.is_new_user);
               setEmail(res.email);
               setOtpSessionToken(res.otp_session_token);
               setStep('otp');
@@ -296,12 +305,14 @@ export default function LoginModal({
   };
 
   const switchToRegisterStep = () => {
+    isNewAccountFlowRef.current = true;
     setStep('register');
     setError('');
     setAttemptedSubmit(false);
   };
 
   const switchToLoginStep = () => {
+    isNewAccountFlowRef.current = false;
     setStep('login');
     setError('');
     setAttemptedSubmit(false);
@@ -427,7 +438,9 @@ export default function LoginModal({
         });
         saveAuthSession(res.access_token);
 
-        finishAuthentication(onRegisterSuccess ?? onLoginSuccess);
+        finishAuthentication(
+          isNewAccountFlowRef.current ? (onRegisterSuccess ?? onLoginSuccess) : onLoginSuccess,
+        );
       } catch (err: unknown) {
         setError(getErrorMessage(err, 'Mã OTP không chính xác hoặc đã hết hạn.'));
       } finally {
@@ -549,7 +562,7 @@ export default function LoginModal({
                     </p>
                   ) : (
                     <p id="greentrip-auth-email-hint" className="mt-2 text-xs text-neutral-600 leading-relaxed">
-                      Chúng tôi sẽ tự động nhận diện email để đăng nhập hoặc tạo tài khoản mới.
+                  Nhập email để đăng nhập hoặc đăng ký.
                     </p>
                   )}
                 </div>

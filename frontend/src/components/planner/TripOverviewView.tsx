@@ -22,6 +22,24 @@ import {
 } from 'lucide-react';
 import type { UserTrip } from '@/pages/ExplorePage';
 import type { UserProfile } from '@/services/auth';
+import {
+  deriveOnboardingDefaults,
+  ONBOARDING_UPDATED_EVENT,
+  readOnboardingProfile,
+} from '@/utils/onboardingProfile';
+
+function getOverviewOnboardingMemory(): Record<string, string> {
+  const onboarding = deriveOnboardingDefaults(readOnboardingProfile());
+  return {
+    assistant_tone: onboarding.personality,
+    ...(onboarding.city ? { origin_city: onboarding.city } : {}),
+  };
+}
+
+function getOverviewOnboardingConstraints(): string[] {
+  const onboarding = deriveOnboardingDefaults(readOnboardingProfile());
+  return /ăn chay|thuần chay/i.test(onboarding.preferenceText) ? ['vegetarian'] : [];
+}
 import { 
   pois as defaultAllPois, 
   normalizePois,
@@ -121,6 +139,7 @@ export interface TripOverviewViewProps {
   onOpenItineraryDetails?: () => void;
   onNavigateToTab?: (tab: 'ideas' | 'itinerary' | 'calendar') => void;
   onUpdateTrip?: (updatedTrip: UserTrip) => void;
+  onSaveBudget?: (updatedTrip: UserTrip) => Promise<void>;
   isCopilotDrawer?: boolean;
   onCloseCopilot?: () => void;
   initialItineraryPlan?: TripItinerary;
@@ -175,6 +194,7 @@ export default function TripOverviewView({
   onOpenItineraryDetails,
   onNavigateToTab,
   onUpdateTrip,
+  onSaveBudget,
   isCopilotDrawer = false,
   onCloseCopilot,
   initialItineraryPlan,
@@ -244,6 +264,8 @@ export default function TripOverviewView({
 
   // 4. Popup Ngân sách 3 dòng độc lập (Ăn uống, Lưu trú, Hoạt động)
   const [showBudgetModal, setShowBudgetModal] = useState(false);
+  const [isSavingBudget, setIsSavingBudget] = useState(false);
+  const [budgetSaveError, setBudgetSaveError] = useState<string | null>(null);
   const [showCustomSettings, setShowCustomSettings] = useState(false);
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudgets>(() =>
     normalizeCategoryBudgets(trip.categoryBudgets, trip.budgetTier),
@@ -294,8 +316,21 @@ export default function TripOverviewView({
   }, []);
   const [streamingText, setStreamingText] = useState('');
   const [streamingStatus, setStreamingStatus] = useState<string | null>(null);
-  const [activeConstraints, setActiveConstraints] = useState<string[]>([]);
-  const [tripMemory, setTripMemory] = useState<Record<string, string>>({});
+  const [activeConstraints, setActiveConstraints] = useState<string[]>(getOverviewOnboardingConstraints);
+  const [tripMemory, setTripMemory] = useState<Record<string, string>>(getOverviewOnboardingMemory);
+
+  useEffect(() => {
+    const syncOnboarding = () => {
+      const mem = getOverviewOnboardingMemory();
+      const cons = getOverviewOnboardingConstraints();
+      setTripMemory((prev) => ({ ...prev, ...mem }));
+      if (cons.length > 0) {
+        setActiveConstraints((prev) => Array.from(new Set([...prev, ...cons])));
+      }
+    };
+    window.addEventListener(ONBOARDING_UPDATED_EVENT, syncOnboarding);
+    return () => window.removeEventListener(ONBOARDING_UPDATED_EVENT, syncOnboarding);
+  }, []);
   const [openEcoTipPoiId, setOpenEcoTipPoiId] = useState<string | null>(null);
   const [quickPrompts, setQuickPrompts] = useState<string[]>(() => {
     const dest = (trip.destination || '').toLowerCase();
@@ -740,7 +775,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
   const isHue = (c?: string) => /hue|huế/i.test(c || '');
 
   // Lọc POIs trên bản đồ Planner: Đồng bộ theo Copilot AI, Ý tưởng đã lưu & Lộ trình
-  
+
   const singleDestinationCity = useMemo<PoiCity | null>(() => {
     const lower = (trip.destination || '').toLowerCase();
     const hasHue = lower.includes('huế') || lower.includes('hue');
@@ -1171,14 +1206,19 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
   };
 
   // 4. Cập nhật Ngân sách 3 dòng + tổng ngân sách nhóm (B_max)
-  const handleSaveBudget = () => {
+  const handleSaveBudget = async () => {
+    if (isSavingBudget) return;
+    setIsSavingBudget(true); setBudgetSaveError(null);
     const budgetFields = buildUpdatedTripBudgetFields(trip, categoryBudgets, totalBudgetDraft);
-    const updated: UserTrip = {
-      ...trip,
-      ...budgetFields,
-    };
-    onUpdateTrip?.(updated);
-    setShowBudgetModal(false);
+    const updated: UserTrip = { ...trip, ...budgetFields };
+    try {
+      if (onSaveBudget) await onSaveBudget(updated);
+      else onUpdateTrip?.(updated);
+      setShowBudgetModal(false);
+    } catch (cause) {
+      const error = cause as { detail?: string; message?: string };
+      setBudgetSaveError(error.detail || error.message || 'Chưa lưu được ngân sách. Vui lòng thử lại.');
+    } finally { setIsSavingBudget(false); }
   };
 
   // Kiểm tra địa điểm Copilot đề xuất đã được lưu trong Ý tưởng hay chưa
@@ -1697,7 +1737,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
 
       {/* ─── NỘI DUNG CHÍNH: BỐ CỤC CHUẨN TRANG EXPLORE (CỘT GIỮA + BẢN ĐỒ FLEX-1) ─── */}
       <div className={`flex-1 min-w-0 w-full min-h-0 overflow-hidden ${isCopilotDrawer ? 'flex flex-col' : 'flex items-stretch'}`}>
-        
+
         {/* ────── CỘT GIỮA: AI COPILOT CHAT WORKSPACE (CHIỀU RỘNG CHUẨN EXPLORE) ────── */}
         <div
           className={`${isCopilotDrawer
@@ -1728,12 +1768,14 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             ]);
             const visibleEntries = Object.entries(tripMemory).filter(
               ([key, label]) => !hiddenMemoryKeys.has(key) && Boolean(label?.trim())
-            );
+            ).map(([key, label]) => [key, key === 'assistant_tone'
+              ? ({ binh_thuong: 'Thân thiện', trung_lap: 'Ngắn gọn' } as Record<string, string>)[label] || 'Phong cách trợ lý'
+              : label] as const);
             if (visibleEntries.length === 0) return null;
             return (
               <div className="flex flex-wrap items-center gap-1.5 mb-2.5 pb-2 border-b border-gray-100 shrink-0">
                 <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider mr-0.5">
-                  AI đang ghi nhớ:
+                  Sở thích:
                 </span>
                 {visibleEntries.map(([key, label]) => (
                   <span
@@ -1878,7 +1920,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
                     Trợ lý GreenTrip AI
                   </h4>
                   <p className={`${isCopilotDrawer ? 'text-xs mt-1' : 'text-sm mt-1.5'} text-neutral-600 max-w-[380px] leading-relaxed`}>
-                    Hỏi bất kỳ điều gì để tìm quán ăn bản địa, điểm check-in xanh và gợi ý ý tưởng cho chuyến đi{' '}
+                    Khám phá thêm cho chuyến đi{' '}
                     <strong className="font-semibold text-neutral-900">{trip.destination}</strong>.
                   </p>
 
@@ -2228,7 +2270,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
             {pendingCopilotProposal && (
               <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950 shadow-2xs" aria-label="Đề xuất lịch trình đang chờ xác nhận">
                 <div className="flex items-start gap-2">
-                  <Sparkles size={16} className="mt-0.5 shrink-0 text-amber-800" aria-hidden="true" />
+
                   <div className="min-w-0 flex-1">
                     <h4 className="text-sm font-bold">Đề xuất của GreenTrip AI</h4>
                     <p className="mt-0.5 text-xs leading-5">Lịch trình và thông tin chuyến đi chưa thay đổi. Xem nội dung rồi xác nhận để áp dụng.</p>
@@ -2319,7 +2361,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           })()}
 
           {/* Ô nhập tin nhắn floating ghim đáy (+ Pop-up Đính kèm Đa phương thức) */}
-          <div className="w-full shrink-0 relative pt-1">
+          <div className={`w-full shrink-0 relative pt-1 ${isCopilotDrawer ? 'pb-12' : ''}`}>
             <ChatAttachmentMenu
               isOpen={isAttachMenuOpen}
               onClose={() => setIsAttachMenuOpen(false)}
@@ -2338,7 +2380,7 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
               canSend={Boolean(chatInput.trim() || pendingAttachment)}
               placeholder={getAttachmentPlaceholder(
                 pendingAttachment,
-                'Bắt đầu một cuộc trò chuyện mới cho chuyến đi này...'
+                'Hỏi về chuyến đi...'
               )}
               ariaLabel="Nhập câu hỏi cho Trợ lý GreenTrip AI"
               topSlot={
@@ -2520,7 +2562,9 @@ const [modalCategory, setModalCategory] = useState<string>('for-you');
           onChangeCategoryBudgets={setCategoryBudgets}
           totalBudget={totalBudgetDraft}
           onChangeTotalBudget={setTotalBudgetDraft}
-          onClose={() => setShowBudgetModal(false)}
+          errorMessage={budgetSaveError}
+          saving={isSavingBudget}
+          onClose={() => { setBudgetSaveError(null); setShowBudgetModal(false); }}
           onSave={handleSaveBudget}
         />
       )}

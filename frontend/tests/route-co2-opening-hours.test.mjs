@@ -152,6 +152,12 @@ test('Opening hours checker validates weekday_text closures, split hours, overni
     );
     assert.equal(wedOkCheck.status, 'ok');
 
+    // Missing weekday information must not borrow the first day's closure.
+    assert.equal(mod.checkStopOpeningHours(makeStop('missing', 'Bảo tàng', 16, 108, '09:00', '10:00'), museumPoi, '2026-11-17').status, 'unknown');
+    assert.equal(mod.checkStopOpeningHours(makeStop('flex', 'Bảo tàng', 16, 108, '09:00', '10:00'), museumPoi, null).status, 'unknown');
+    const englishPoi = { opening_hours: { weekday_text: ['Monday: Closed', 'Wednesday: 8:00 AM – 5:00 PM'] } };
+    assert.equal(mod.checkStopOpeningHours(makeStop('english1', 'Test', 16, 108, '09:00', '10:00'), englishPoi, '2026-11-16').status, 'closed');
+    assert.equal(mod.checkStopOpeningHours(makeStop('english2', 'Test', 16, 108, '15:00', '16:00'), englishPoi, '2026-11-18').status, 'ok');
     // Overnight venue 17:00 - 02:00
     const nightPoi = {
       id: 'night-1',

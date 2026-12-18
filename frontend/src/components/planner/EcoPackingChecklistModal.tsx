@@ -125,7 +125,7 @@ export default function EcoPackingChecklistModal({ trip, isOpen, onClose }: EcoP
   const defaultTimeForMode = extras.reminder === 'morning' ? '07:00' : '20:00';
 
   return <AppModalShell
-    title="Hành trang chuyến đi"
+    title="Hành trang"
     titleId="eco-packing-title"
     subtitle={
       liveWeather
@@ -142,7 +142,7 @@ export default function EcoPackingChecklistModal({ trip, isOpen, onClose }: EcoP
         <AppSegmentedTrack
           value={saved.season}
           onChange={next => persist(saved.checkedIds, next)}
-          options={[{ id: 'sunny', label: 'Trời nắng / Biển' }, { id: 'rainy', label: 'Trời mưa' }]}
+          options={[{ id: 'sunny', label: 'Nắng & biển' }, { id: 'rainy', label: 'Mưa' }]}
           ariaLabel="Chọn chế độ thời tiết"
           variant="elevated"
           size="md"

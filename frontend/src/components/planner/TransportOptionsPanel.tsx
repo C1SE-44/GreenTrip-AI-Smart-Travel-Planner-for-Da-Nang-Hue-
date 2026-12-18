@@ -277,6 +277,14 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
     setSaveMessage('');
   };
 
+  const selectEstimatedLegMode = (leg: TransportLeg, mode: TransportMode) => {
+    const key = transportLegKey(leg);
+    setDraft((prev) => ({ ...prev, [leg.leg_id]: mode }));
+    setEstimatedDraft({ scope: estimateScope, choices: { ...estimates, [key]: mode } });
+    setSaveError('');
+    setSaveMessage('');
+  };
+
   const retryPreview = () => {
     const choices = { ...estimates };
     comparisonLegs.forEach((leg) => { if (draft[leg.leg_id]) choices[transportLegKey(leg)] = draft[leg.leg_id]; });
@@ -357,6 +365,7 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
     comparisonLegs,
     estimates,
     selectDayMode,
+    selectEstimatedLegMode,
     retryPreview,
     loading,
     error,

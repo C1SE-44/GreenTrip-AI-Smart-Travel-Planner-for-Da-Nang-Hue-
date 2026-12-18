@@ -120,6 +120,7 @@ export default function TripNotificationsButton({
     <div ref={containerRef} className="relative">
       <button
         type="button"
+        data-guide="trip-notifications"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
@@ -225,7 +226,24 @@ export default function TripNotificationsButton({
               );
             })}
 
-            {packingMissing > 0 && <div className="rounded-xl bg-[#F5F5F7] p-3"><p className="text-xs font-semibold text-[#1D1D1F]">Hành trang còn thiếu {packingMissing} món</p><button type="button" className="mt-1.5 min-h-8 rounded-full bg-white px-3 text-xs font-semibold text-[#047857] ring-1 ring-black/[0.06] hover:bg-emerald-50 cursor-pointer" onClick={() => { setIsOpen(false); onOpenChecklist?.(); }}>Chuẩn bị hành trang</button></div>}
+            {onOpenChecklist && (
+              <div className="rounded-xl bg-[#F5F5F7] p-3 flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[#1D1D1F]">Hành trang xanh</p>
+                  <p className="text-[11px] text-[#6E6E73]">
+                    {packingMissing > 0 ? `Còn thiếu ${packingMissing} món gợi ý` : 'Đã sẵn sàng theo thời tiết'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-guide="eco-packing"
+                  className="shrink-0 min-h-8 rounded-full bg-white px-3 text-xs font-semibold text-[#047857] ring-1 ring-black/[0.06] hover:bg-emerald-50 cursor-pointer"
+                  onClick={() => { setIsOpen(false); onOpenChecklist(); }}
+                >
+                  Mở checklist
+                </button>
+              </div>
+            )}
             {forecasts.length === 0 && totalCount === 0 && <p className="p-3 text-sm text-neutral-600">Chưa có thông báo mới.</p>}
 
             {visibleAdvisories.length > 0 && (

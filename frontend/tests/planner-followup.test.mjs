@@ -151,14 +151,15 @@ test('Single-stop time editor rejects reversed or short times and preserves othe
   assert.equal(saved.days[0].stops[1], other);
 });
 
-test('The local preference toggle changes the actual PB09 input and preserves selected interests', () => {
+test('The local preference toggle changes the actual PB09 input and preserves selected interests', async () => {
   const ts = createRequire(import.meta.url)('typescript');
+  const { normalizeCategoryBudgets, resolveSemanticBudgetTier } = await server.ssrLoadModule('/src/components/planner/tripOverviewConstants.ts');
   const source = readFileSync('src/components/planner/TripItineraryView.tsx', 'utf8');
   const ast = ts.createSourceFile('TripItineraryView.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let callback;
   const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'recommendationRequest') callback = node.initializer.arguments[0].getText(ast); ts.forEachChild(node, visit); };
   visit(ast); assert.ok(callback);
-  const context = { exports: {}, recommendationTrip: { destination: 'Huế', preferences: ['culture'], daysCount: 2 }, plan: { days: [{},{}] }, preferLocalAuthentic: false, normalizeRecommendationBudgetTier: () => undefined, hasUserEnteredBudget: () => false };
+  const context = { exports: {}, recommendationTrip: { destination: 'Huế', preferences: ['culture'], daysCount: 2 }, plan: { days: [{},{}] }, preferLocalAuthentic: false, normalizeCategoryBudgets, normalizeRecommendationBudgetTier: () => undefined, resolveSemanticBudgetTier, hasUserEnteredBudget: () => false };
   vm.runInNewContext(ts.transpileModule('export const request = ' + callback, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   assert.deepEqual(Array.from(context.exports.request().interests), ['culture']);
   context.preferLocalAuthentic = true;

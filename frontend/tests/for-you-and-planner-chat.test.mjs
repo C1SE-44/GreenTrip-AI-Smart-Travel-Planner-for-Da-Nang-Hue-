@@ -102,7 +102,7 @@ test('Planner opens the itinerary first and keeps Copilot in an optional drawer'
   assert.ok(pageContent.includes('itineraryOutline: newTrip.itineraryOutline?.map((day) => ({ ...day, stops: [] }))'), 'A new trip must not inherit unselected template POIs as scheduled stops');
   assert.ok(pageContent.includes('isTripCopilotOpen'), 'ExplorePage must own the optional Copilot drawer state');
   assert.ok(pageContent.includes('isCopilotDrawer'), 'Copilot must render as a drawer');
-  assert.ok(content.includes('Bắt đầu một cuộc trò chuyện mới cho chuyến đi này...'), 'The existing trip chat input must remain available');
+  assert.ok(content.includes('Hỏi về chuyến đi...'), 'The existing trip chat input must remain available');
   assert.ok(content.includes('persistTripChatTranscript(trip.id, chatMessages)') && content.includes('greentrip_trip_copilot_${tripId}'), 'Trip chat history must survive closing and reopening the drawer');
 });
 
@@ -182,6 +182,12 @@ test('Copilot collapses KG explanation variants only beside visual cards and kee
   }
   assert.doesNotMatch(render('Danh sách địa điểm yêu thích:\n- Quán mẫu', true), /<details/);
   assert.match(render('### Danh sách điểm (Đồ thị Tri thức):\n- Quán mẫu', true), /<details/);
+  const legacyReply = render('#### Ngày 1\n- [08:30 - 10:30] Chùa Bát Nhã\n- *Lý do:* Không gian yên tĩnh.\n- *Đồ thị tri thức (KG):* Đồ thị tri thức: IN_CATEGORY → Di tích\nBạn muốn thêm điểm này?', true);
+  assert.doesNotMatch(legacyReply, /IN_CATEGORY|Đồ thị tri thức|\(KG\)/);
+  assert.match(legacyReply, /Không gian yên tĩnh/);
+  assert.match(legacyReply, /<details/);
+  assert.ok(legacyReply.indexOf('Bạn muốn thêm điểm này?') < legacyReply.indexOf('<details'));
+  assert.match(render('Phát thải ước tính: 19.56 kg CO₂e', false), /19.56 kg CO₂e/);
 });
 
 test('ExplorePage preserves AI ideation itinerary stops and opens itinerary while keeping normal trips empty', () => {

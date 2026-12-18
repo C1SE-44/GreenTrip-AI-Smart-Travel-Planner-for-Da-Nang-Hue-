@@ -250,6 +250,33 @@ for (const action of ['rename', 'delete', 'add', 'remove']) test(`T033 view ${ac
   assert.equal(h.state.dialogSaving, false); assert.equal(h.state.addingPlaceId, null);
 });
 
+test('Collection removal hides the place immediately and restores it on a failed request', async () => {
+  const q = service(), pending = deferred();
+  const place = { id: 'p', name: 'Test', category: 'di-tich', lat: 16, lng: 108 };
+  let refreshed = 0;
+  const h = component('view', q, { saved: { collections: [collection('c')], refresh: async () => { refreshed++; } }, api: { getCollectionPlaces: async () => ({ items: [place] }), removePlaceFromCollection: () => pending.promise } });
+  await ready(h); h.h.setSelectedCollectionId('c'); await ready(h);
+  assert.equal(h.state.collectionPlaces.length, 1);
+  const removal = h.h.removeFromCollection('p'); h.render();
+  assert.equal(h.state.collectionPlaces.length, 0);
+  assert.equal(refreshed, 0);
+  pending.reject(new Error('network failed')); await removal; h.render();
+  assert.equal(h.state.collectionPlaces[0].id, 'p');
+  assert.ok(h.state.collectionError);
+});
+
+test('Collection removal confirms without waiting for the background refresh', async () => {
+  const q = service(), refreshPending = deferred();
+  const place = { id: 'p', name: 'Test', category: 'di-tich', lat: 16, lng: 108 };
+  let requested = false;
+  const h = component('view', q, { saved: { collections: [collection('c')], refresh: (options) => { requested = options?.silent === true; return refreshPending.promise; } }, api: { getCollectionPlaces: async () => ({ items: [place] }), removePlaceFromCollection: async () => ({ saved: true, changed: true }) } });
+  await ready(h); h.h.setSelectedCollectionId('c'); await ready(h);
+  await h.h.removeFromCollection('p'); h.render();
+  assert.equal(h.state.collectionPlaces.length, 0);
+  assert.equal(requested, true);
+  refreshPending.resolve();
+});
+
 test('T033 refresh timeout releases loading and can be retried', async () => {
   const q = service(() => new Promise(() => {})), h = component('provider', q); await ready(h);
   h.api.getSavedPlaces = q.api.getSavedPlaces; h.api.getSavedCollections = q.api.getSavedCollections;

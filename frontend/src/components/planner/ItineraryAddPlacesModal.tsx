@@ -85,7 +85,7 @@ export default function ItineraryAddPlacesModal({
       : filteredPois.filter((poi) => !excludedOnOpenRef.current!.has(poi.id));
 
   const modalTabOptions: Array<{ id: 'search' | 'ideas' | 'saved' | 'custom'; label: string }> = [
-    { id: 'search', label: 'Tìm kiếm' },
+    { id: 'search', label: 'Tất cả' },
     ...(activeDayAddModal !== null
       ? [{ id: 'ideas' as const, label: `Từ Ý tưởng (${ideaPoisCount})` }]
       : []),

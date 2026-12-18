@@ -2558,6 +2558,57 @@ export function optimizeItineraryRouteOrder(
  * and picks the route direction (forward vs reverse) with fewer opening-hour conflicts,
  * assigning realistic travel-time gaps so a second pass is always a no-op.
  */
+const SUN_SENSITIVE_OUTDOOR_RE =
+  /chèo\s*sup|cheo\s*sup|\bsup\b|kayak|tắm\s*biển|tam\s*bien|bãi\s*biển|bai\s*bien|lặn\s*biển|lan\s*bien|snorkeling|surfing|leo\s*núi|leo\s*nui|trekking|hiking|đạp\s*xe|dap\s*xe|cycling|bán\s*đảo\s*sơn\s*trà|đèo\s*hải\s*vân/i;
+const EVENING_PREFERRED_RE =
+  /chợ\s*đêm|cho\s*dem|phun\s*lửa|phun\s*lua|du\s*thuyền|du\s*thuyen|night\s*market|rooftop|pub|\bbar\b|nhạc\s*sống|nhac\s*song|về\s*đêm|ve\s*dem/i;
+
+export type StopTimeSuitability = 'avoid_midday' | 'evening_only' | 'any';
+
+/**
+ * Determine time-of-day constraints for a stop based on POI best_time metadata
+ * and physical activity characteristics (e.g. SUP/kayak/beach avoid 11:00–14:30 heat;
+ * night markets/cruises prefer >= 17:30).
+ */
+export function getStopTimeSuitability(stop: ItineraryStop, poi?: Poi): StopTimeSuitability {
+  const haystack = `${stop.title || ''} ${poi?.name || ''} ${poi?.sub_category || ''}`;
+  const bestTimes = (poi?.best_time ?? []).map((t) => String(t).toLowerCase());
+  const prefersOnlyEvening =
+    bestTimes.length > 0
+    && bestTimes.every((t) => /evening|night|tối|đêm/.test(t));
+
+  if (prefersOnlyEvening || EVENING_PREFERRED_RE.test(haystack)) {
+    return 'evening_only';
+  }
+  if (SUN_SENSITIVE_OUTDOOR_RE.test(haystack)) {
+    return 'avoid_midday';
+  }
+  return 'any';
+}
+
+/** Shift a proposed start minute out of unsuitable windows (e.g. midday 11:00–14:30 for SUP). */
+export function adjustStartForTimeSuitability(
+  proposedStart: number,
+  durationMinutes: number,
+  suitability: StopTimeSuitability,
+): number {
+  const MIDDAY_START = 11 * 60; // 11:00
+  const MIDDAY_END = 14 * 60 + 30; // 14:30
+  const AFTERNOON_COOL = 15 * 60; // 15:00
+  const EVENING_START = 17 * 60 + 30; // 17:30
+
+  if (suitability === 'evening_only' && proposedStart < EVENING_START) {
+    return EVENING_START;
+  }
+  if (suitability === 'avoid_midday') {
+    const proposedEnd = proposedStart + durationMinutes;
+    if (proposedStart < MIDDAY_END && proposedEnd > MIDDAY_START) {
+      return AFTERNOON_COOL;
+    }
+  }
+  return proposedStart;
+}
+
 export function optimizeDayRouteSinglePass(
   day: ItineraryDay,
   poiById?: Map<string, Poi>,
@@ -2602,6 +2653,13 @@ export function optimizeDayRouteSinglePass(
         15,
         stop.duration_minutes || (stop.start_time && stop.end_time ? durationBetween(stop.start_time, stop.end_time) : null) || 60,
       );
+      const poi = stop.poi_id ? poiById?.get(stop.poi_id) : undefined;
+      const suitability = getStopTimeSuitability(stop, poi);
+      const adjusted = adjustStartForTimeSuitability(cursor, dur, suitability);
+      if (adjusted !== cursor) {
+        conflicts += 0.5;
+        cursor = adjusted;
+      }
       for (const rw of restWindows) {
         if (cursor < rw.end && cursor + dur > rw.start) {
           cursor = rw.end + 10;
@@ -2621,7 +2679,7 @@ export function optimizeDayRouteSinglePass(
       };
       const status = checkStopOpeningHours(
         candidate,
-        candidate.poi_id ? poiById?.get(candidate.poi_id) : undefined,
+        poi,
         day.date,
       ).status;
       if (status === 'closed' || status === 'outside_hours') {
@@ -2805,13 +2863,14 @@ function extractJsDayFromDate(dayDate?: string | null): number | null {
 
 function parseTimeWindowsFromText(text: string): Array<{ start: number; end: number }> {
   const ranges: Array<{ start: number; end: number }> = [];
-  const regex = /(\d{1,2})[:h](\d{2})\s*[–—-]\s*(\d{1,2})[:h](\d{2})/g;
+  const regex = /(\d{1,2})[:h](\d{2})\s*(am|pm)?\s*[–—-]\s*(\d{1,2})[:h](\d{2})\s*(am|pm)?/gi;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(text)) !== null) {
-    const startH = Number(match[1]);
+    const toHour = (hour: number, period?: string) => period ? hour % 12 + (period.toLowerCase() === 'pm' ? 12 : 0) : hour;
+    const startH = toHour(Number(match[1]), match[3]);
     const startM = Number(match[2]);
-    const endH = Number(match[3]);
-    const endM = Number(match[4]);
+    const endH = toHour(Number(match[4]), match[6]);
+    const endM = Number(match[5]);
     if (startH > 24 || startM >= 60 || endH > 24 || endM >= 60) continue;
     const start = startH * 60 + startM;
     let end = endH * 60 + endM;
@@ -2872,13 +2931,17 @@ export function checkStopOpeningHours(
 
   const statusText = typeof oh?.status_text === 'string' ? oh.status_text.trim() : '';
   const hasScheduleInStatus =
-    /\d{1,2}[:h]\d{2}/.test(statusText) || /đóng cửa|cả ngày|24\/24|24\/7/i.test(statusText);
+    /\d{1,2}[:h]\d{2}/.test(statusText) || /cả ngày|24\/24|24\/7|24\s*hours/i.test(statusText) || /^(?:đóng cửa|closed)$/i.test(statusText);
+  const dayRules = weekdayLines.map((line) => line.replace(/^[^:]+:\s*/, '').trim());
+  const uniformWeek = weekdayLines.length === 7 && dayRules.every((rule) => rule === dayRules[0]);
 
   if (!targetRuleText) {
-    if (hasScheduleInStatus) {
-      targetRuleText = statusText;
+    if (uniformWeek) {
+      targetRuleText = dayRules[0];
     } else if (weekdayLines.length > 0) {
-      targetRuleText = weekdayLines[0].replace(/^[^:]+:\s*/, '').trim();
+      return { status: 'unknown', warningMessage: null, openRangeLabel: null };
+    } else if (hasScheduleInStatus) {
+      targetRuleText = statusText;
     } else if (poi?.openHours) {
       targetRuleText = poi.openHours.trim();
     }
@@ -2888,11 +2951,11 @@ export function checkStopOpeningHours(
     return { status: 'unknown', warningMessage: null, openRangeLabel: null };
   }
 
-  if (/cả ngày|24\/24|24\/7|24\s*giờ|lễ tân 24/i.test(targetRuleText) && !/đóng cửa/i.test(targetRuleText)) {
+  if (/cả ngày|24\/24|24\/7|24\s*(giờ|hours)|lễ tân 24/i.test(targetRuleText) && !/đóng cửa/i.test(targetRuleText)) {
     return { status: 'ok', warningMessage: null, openRangeLabel: 'Mở cửa cả ngày' };
   }
 
-  if (/đóng\s*cửa/i.test(targetRuleText) && parseTimeWindowsFromText(targetRuleText).length === 0) {
+  if (/^(?:đóng\s*cửa|closed)(?:\s*$|[.,;])/i.test(targetRuleText) && parseTimeWindowsFromText(targetRuleText).length === 0) {
     const dayInfo = targetDayLabel ? ` vào ${targetDayLabel}` : '';
     return {
       status: 'closed',
@@ -2902,6 +2965,7 @@ export function checkStopOpeningHours(
   }
 
   const allowedWeekdays = extractAllowedWeekdaysFromStatus(targetRuleText);
+  if (allowedWeekdays && jsDay === null) return { status: 'unknown', warningMessage: null, openRangeLabel: targetRuleText };
   if (allowedWeekdays && jsDay !== null && !allowedWeekdays.includes(jsDay)) {
     const dayMeta = WEEKDAY_PREFIXES.find((w) => w.jsDay === jsDay);
     return {

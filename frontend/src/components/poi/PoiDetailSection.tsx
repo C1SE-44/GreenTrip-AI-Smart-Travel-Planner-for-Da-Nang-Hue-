@@ -20,7 +20,6 @@ import {
   Plus,
   Search,
   Share2,
-  Sparkles,
   Star,
   Ticket,
   Timer,
@@ -218,7 +217,7 @@ export default function PoiDetailSection({
       { id: 'overview' as const, label: 'Tổng quan' },
       ...(hasMenu ? [{ id: 'menu' as const, label: 'Thực đơn & Bảng giá' }] : []),
       { id: 'guides' as const, label: 'Mẹo đi bền vững' },
-      { id: 'location' as const, label: 'Vị trí bản đồ' },
+      { id: 'location' as const, label: 'Bản đồ' },
     ],
     [hasMenu],
   );
@@ -780,7 +779,7 @@ export default function PoiDetailSection({
               {/* Quick Trip Facts — clean 2-col monochrome icon rows */}
               <div className="pb-6">
                 <h2 className="text-base font-bold text-neutral-950 font-heading mb-4">
-                  Thông tin nhanh cho chuyến đi
+                  Thông tin
                 </h2>
                 <div className={`grid grid-cols-1 ${plannerEvidenceMode ? 'poi-planner-facts-grid' : 'sm:grid-cols-2'} gap-4`}>
                   <div hidden={plannerEvidenceMode && !poi.address} className="flex items-start gap-3">
@@ -838,7 +837,7 @@ export default function PoiDetailSection({
               {/* Description & Vibes */}
               <div hidden={plannerEvidenceMode && !poi.detailEvidence?.description && vibeBadges.length === 0} className="py-6 space-y-3">
                 <h2 className="text-base font-bold text-neutral-950 font-heading">
-                  Giới thiệu địa điểm
+                  Giới thiệu
                 </h2>
                 <p hidden={plannerEvidenceMode && !poi.detailEvidence?.description} className="text-neutral-700 text-[15px] leading-relaxed whitespace-pre-line">
                   {cleanDescription(poi.description)}
@@ -862,7 +861,7 @@ export default function PoiDetailSection({
               {combinedOffers.length > 0 && (!plannerEvidenceMode || Boolean(poi.eco_features?.length) || Boolean(poi.detailEvidence?.greenStatus && poi.isGreen)) && (
                 <div className="py-6 space-y-4">
                   <h2 className="text-base font-bold text-neutral-950 font-heading">
-                    Tiện ích &amp; Tiêu chuẩn bền vững
+                    Tiện ích &amp; tiêu chí xanh
                   </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {combinedOffers.slice(0, 6).map((item) => (
@@ -949,7 +948,7 @@ export default function PoiDetailSection({
                   {onAskCopilot && (
                     <div className="space-y-2.5">
                       <h2 className="text-base font-bold text-neutral-950 font-heading flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-emerald-700" aria-hidden="true" />
+
                         <span>Hỏi nhanh Trợ lý AI</span>
                       </h2>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

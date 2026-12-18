@@ -17,6 +17,7 @@ interface TripBudgetModalProps {
   totalBudget?: number | null;
   onChangeTotalBudget?: (value: number | null) => void;
   errorMessage?: string | null;
+  saving?: boolean;
   onClose: () => void;
   onSave: () => void;
 }
@@ -27,6 +28,7 @@ export default function TripBudgetModal({
   totalBudget,
   onChangeTotalBudget,
   errorMessage,
+  saving = false,
   onClose,
   onSave,
 }: TripBudgetModalProps) {
@@ -50,6 +52,7 @@ export default function TripBudgetModal({
   };
 
   const handleSaveClick = () => {
+    if (saving) return;
     if (onChangeTotalBudget) {
       const parsed = parseOptionalTripTotalBudget(totalBudgetText);
       if (parsed.error) {
@@ -65,19 +68,19 @@ export default function TripBudgetModal({
       titleId="trip-budget-modal-title"
       subtitle="Chọn mức chi tiêu phù hợp cho từng nhóm."
       maxWidthClass="max-w-[540px]"
-      onClose={onClose}
+      onClose={saving ? () => {} : onClose}
       footer={
         <>
-          <AppPillButton variant="secondary" size="md" onClick={onClose}>
+          <AppPillButton variant="secondary" size="md" onClick={onClose} disabled={saving}>
             Hủy
           </AppPillButton>
           <AppPillButton
             variant="primary"
             size="md"
             onClick={handleSaveClick}
-            disabled={Boolean(totalBudgetError)}
+            disabled={saving || Boolean(totalBudgetError)}
           >
-            Lưu ngân sách
+            {saving ? 'Đang lưu…' : 'Lưu ngân sách'}
           </AppPillButton>
         </>
       }
@@ -104,6 +107,8 @@ export default function TripBudgetModal({
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={saving}
+                    aria-pressed={isSelected}
                     onClick={() => onChangeCategoryBudgets((prev) => ({ ...prev, dining: opt.id }))}
                     className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                       isSelected
@@ -145,6 +150,8 @@ export default function TripBudgetModal({
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={saving}
+                    aria-pressed={isSelected}
                     onClick={() => onChangeCategoryBudgets((prev) => ({ ...prev, lodging: opt.id }))}
                     className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                       isSelected
@@ -186,6 +193,8 @@ export default function TripBudgetModal({
                   <button
                     key={opt.id}
                     type="button"
+                    disabled={saving}
+                    aria-pressed={isSelected}
                     onClick={() => onChangeCategoryBudgets((prev) => ({ ...prev, activities: opt.id }))}
                     className={`py-2 px-1.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
                       isSelected
@@ -227,6 +236,7 @@ export default function TripBudgetModal({
                 inputMode="numeric"
                 placeholder="Ví dụ: 5000000 (hoặc 0 nếu miễn phí)"
                 value={totalBudgetText}
+                disabled={saving}
                 onChange={(event) => handleTotalBudgetChange(event.target.value)}
                 className="w-full rounded-xl border border-black/[0.08] bg-white pl-3.5 pr-12 py-2.5 text-[13.5px] tabular-nums text-neutral-900 placeholder:text-neutral-400 focus:border-[#1D1D1F] focus:outline-none"
               />

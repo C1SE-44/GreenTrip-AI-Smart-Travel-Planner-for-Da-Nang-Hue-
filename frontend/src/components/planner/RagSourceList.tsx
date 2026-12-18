@@ -116,9 +116,6 @@ export default function RagSourceList({ sources, className = '' }: RagSourceList
           <span className="text-xs font-semibold text-emerald-950">
             Nguồn tham khảo ({sources.length})
           </span>
-          <span className="text-[11px] text-emerald-800/90 hidden sm:inline">
-            • Dữ liệu kiểm chứng từ cẩm nang địa phương
-          </span>
         </div>
 
         <button
@@ -127,7 +124,7 @@ export default function RagSourceList({ sources, className = '' }: RagSourceList
           aria-expanded={isOpen}
           className="inline-flex items-center gap-1 text-xs font-medium text-emerald-900 hover:text-emerald-950 hover:underline cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded px-1.5 py-0.5"
         >
-          <span>{isOpen ? 'Ẩn nguồn' : 'Xem danh sách'}</span>
+          <span>{isOpen ? 'Thu gọn' : 'Xem nguồn'}</span>
           {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
       </div>

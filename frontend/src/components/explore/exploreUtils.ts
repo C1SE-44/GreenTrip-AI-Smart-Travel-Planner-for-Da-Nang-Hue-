@@ -155,16 +155,82 @@ export function getDistanceFromLatLonInKm(
   return R * c;
 }
 
+const INTEREST_TO_POI_CATEGORIES: Record<string, string[]> = {
+  food: ['quan-an'],
+  coffee: ['quan-an'],
+  culture: ['di-tich', 'chua'],
+  spiritual: ['chua', 'di-tich'],
+  nature: ['danh-lam'],
+  beach: ['danh-lam'],
+  checkin: ['danh-lam', 'di-tich'],
+  adventure: ['danh-lam'],
+  relaxation: ['luu-tru', 'quan-an'],
+  local: ['quan-an', 'di-tich'],
+};
+
+function readStoredOnboardingInterests(): string[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem('greentrip_onboarding_profile');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const textPool = [
+      ...(Array.isArray(parsed.restaurants) ? parsed.restaurants : []),
+      typeof parsed.otherRestaurant === 'string' ? parsed.otherRestaurant : '',
+      ...(Array.isArray(parsed.diets) ? parsed.diets : []),
+      typeof parsed.otherDiet === 'string' ? parsed.otherDiet : '',
+      ...(Array.isArray(parsed.activities) ? parsed.activities : []),
+      typeof parsed.otherActivity === 'string' ? parsed.otherActivity : '',
+      ...(Array.isArray(parsed.splurges) ? parsed.splurges : []),
+      typeof parsed.finalNotes === 'string' ? parsed.finalNotes : '',
+    ]
+      .join(' ')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .toLowerCase();
+    const ids: string[] = [];
+    if ((Array.isArray(parsed.restaurants) && parsed.restaurants.length > 0) || /am thuc|hai san|dac san/.test(textPool)) ids.push('food');
+    if (/ca phe|cafe|tiem tra|chill/.test(textPool)) ids.push('coffee');
+    if (/ngoai troi|thien nhien|nui|thac|kham pha/.test(textPool)) ids.push('nature');
+    if (/bien|tam bien|the thao nuoc/.test(textPool)) ids.push('beach');
+    if (/van hoa|di san|nghe thuat|bao tang/.test(textPool)) ids.push('culture');
+    if (/nghi duong|spa|luu tru/.test(textPool)) ids.push('relaxation');
+    if (/tam linh|chua/.test(textPool)) ids.push('spiritual');
+    return ids;
+  } catch {
+    return [];
+  }
+}
+
 /** Reuses Explore's existing Hoàng Anh "Dành cho bạn" ranking in Planner. */
-export function rankPoisForYou(matchedPois: Poi[], allPois: Poi[], savedIds: Set<string>): Poi[] {
+export function rankPoisForYou(
+  matchedPois: Poi[],
+  allPois: Poi[],
+  savedIds: Set<string>,
+  preferredInterests?: string[],
+): Poi[] {
+  const effectiveInterests = preferredInterests ?? readStoredOnboardingInterests();
   const likedPois = allPois.filter((poi) => savedIds.has(poi.id));
   const likedCategories = new Set(likedPois.map((poi) => poi.category));
   const likedCities = new Set(likedPois.map((poi) => poi.city));
   const likedSubcategories = new Set(likedPois.map((poi) => poi.sub_category?.toLowerCase()).filter(Boolean));
+  const onboardingCategories = new Set(
+    effectiveInterests.flatMap((id) => INTEREST_TO_POI_CATEGORIES[id] ?? []),
+  );
 
   return [...matchedPois].sort((a, b) => {
     let scoreA = 0;
     let scoreB = 0;
+
+    if (onboardingCategories.size > 0) {
+      if (onboardingCategories.has(a.category)) scoreA += 22;
+      if (onboardingCategories.has(b.category)) scoreB += 22;
+      if (effectiveInterests.includes('coffee')) {
+        if (/coffee|cafe|cà phê|trà/i.test(`${a.name} ${a.sub_category ?? ''}`)) scoreA += 18;
+        if (/coffee|cafe|cà phê|trà/i.test(`${b.name} ${b.sub_category ?? ''}`)) scoreB += 18;
+      }
+    }
 
     if (likedPois.length > 0) {
       if (likedCategories.has(a.category)) scoreA += 30;

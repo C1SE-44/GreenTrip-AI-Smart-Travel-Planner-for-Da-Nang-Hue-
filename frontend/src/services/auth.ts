@@ -233,6 +233,7 @@ export async function login(payload: LoginPayload): Promise<TokenResponse> {
 
 export interface GoogleLoginResponse {
   require_otp?: boolean;
+  is_new_user?: boolean;
   email: string;
   otp_session_token?: string;
   access_token?: string;

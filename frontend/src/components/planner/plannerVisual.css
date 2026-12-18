@@ -259,7 +259,7 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
 [data-planner-map-shell='itinerary'] .planner-map-canvas button:is([aria-label='Căn giữa toàn bộ lộ trình'],[aria-label='Your location'],[aria-label='Map layers'],[aria-label='Phóng to'],[aria-label='Thu nhỏ'],[aria-label='Zoom in'],[aria-label='Zoom out'],[aria-label='Toggle visible items']) svg { width: 18px; height: 18px; }
 
 .planner-route-canvas .absolute.left-3.top-3 > div > span:first-child:not(.hidden) { display: none; }
-.planner-route-canvas .absolute.left-3.top-3 > div:not(:has(span.hidden)) { display: none; }
+.planner-route-canvas .absolute.left-3.top-3 > div:not(:has(span.hidden, a[data-day-directions])) { display: none; }
 
 .planner-route-canvas .absolute.left-3.top-3 > div > :first-child + span.hidden { display: none; }
 
@@ -732,6 +732,12 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
     width: clamp(360px, 38%, 540px);
     flex: 0 0 clamp(360px, 38%, 540px);
     border-left: 1px solid var(--planner-line);
+  }
+}
+
+@media (min-width: 1024px) {
+  body:has([data-planner-ai-toggle="true"][aria-pressed="true"]) [data-greentrip-guide="itinerary"] {
+    bottom: 200px;
   }
 }
 
@@ -1466,7 +1472,7 @@ button.planner-trip-fact:hover { color: #20352b; text-decoration: underline; tex
     max-width: calc(100% - 88px);
     left: 12px;
     right: auto;
-    bottom: 32px;
+    bottom: 94px;
     padding: 6px 14px;
     border-radius: 999px;
     background: var(--gt-glass-bg);

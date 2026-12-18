@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronUp, Clock3, Coffee, GripVertical, Lightbulb, MapPin, MessageSquare, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronUp, Clock3, Coffee, GripVertical, Lightbulb, MapPin, MessageSquare, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import type { Poi } from '@/data/pois';
 import type { UserTrip } from '@/pages/ExplorePage';
 import type { RestPeriod } from '@/services/tripService';
@@ -574,7 +574,7 @@ export default function ItineraryEditor({ trip, ideas, recommendations = [], rec
         <section className="px-5 py-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-bold text-gray-950">Lịch theo ngày <span className="font-normal text-gray-600">{plan.days.length} ngày</span></h4>
-            <button type="button" onClick={() => optimize()} disabled={isLoading || recommendationsLoading || (!ideas.length && !recommendations.length) || Boolean(scheduleWarning)} aria-describedby="smart-schedule-help" aria-busy={recommendationsLoading} className="flex min-h-10 items-center gap-2 rounded-full bg-gray-950 px-4 text-sm font-semibold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">{recommendationsLoading ? <RefreshCw size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />}{recommendationsLoading ? 'Đang lấy gợi ý' : 'Sắp xếp thông minh'}</button>
+            <button type="button" onClick={() => optimize()} disabled={isLoading || recommendationsLoading || (!ideas.length && !recommendations.length) || Boolean(scheduleWarning)} aria-describedby="smart-schedule-help" aria-busy={recommendationsLoading} className="flex min-h-10 items-center gap-2 rounded-full bg-gray-950 px-4 text-sm font-semibold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">{recommendationsLoading ? <RefreshCw size={15} className="animate-spin" aria-hidden="true" /> : null}{recommendationsLoading ? 'Đang lấy gợi ý' : 'Sắp xếp thông minh'}</button>
           </div>
           <p id="smart-schedule-help" className="mb-4 text-sm leading-relaxed text-gray-700">{recommendationsLoading ? 'Trợ lý đang tìm gợi ý phù hợp với điểm đến và ngân sách của chuyến đi.' : `Trợ lý ưu tiên ý tưởng của bạn, chọn thêm từ ${recommendations.length} gợi ý phù hợp ngân sách và nhịp ${pacingLevel}, rồi xếp theo khung giờ, cụm gần nhau và chặng thành phố liên tiếp. Trợ lý xếp tối đa 1 quán cà phê/ngày để hành trình đa dạng hơn. Bạn vẫn có thể kéo thả hoặc sửa từng điểm sau khi xếp.`}</p>
           <div className="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-3">
@@ -617,7 +617,7 @@ export default function ItineraryEditor({ trip, ideas, recommendations = [], rec
               </header>
               {(visitStops.length > 0 || (dayOutline && (dayOutline.assistant_tip || dayOutline.rest_periods?.length))) ? (
                 <aside className="border-b border-emerald-100 bg-emerald-50/60 px-4 py-3">
-                  <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-950"><Sparkles size={14} aria-hidden="true" />Trợ lý GreenTrip gợi ý</p>
+                  <p className="flex items-center gap-1.5 text-sm font-semibold text-emerald-950">Trợ lý GreenTrip gợi ý</p>
                   {visitStops.length > 0 && <p className="mt-1 text-sm leading-relaxed text-emerald-950"><span className="font-semibold">Vì sao gợi ý ngày này?</span> {dayScheduleReason}</p>}
                   {dayOutline?.assistant_tip && <p className="mt-1 text-sm leading-relaxed text-emerald-950">{dayOutline.assistant_tip}</p>}
                   {dayOutline?.rest_periods?.map((period: RestPeriod, index: number) => {

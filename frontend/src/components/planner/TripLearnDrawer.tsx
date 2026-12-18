@@ -1,4 +1,4 @@
-import { Leaf, Sparkles, X } from 'lucide-react';
+import { Leaf, X } from 'lucide-react';
 
 interface TripLearnDrawerProps {
   onClose: () => void;
@@ -85,7 +85,7 @@ export default function TripLearnDrawer({ onClose, onAskCopilot }: TripLearnDraw
           }}
           className="min-h-[40px] px-4 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
         >
-          <Sparkles size={14} className="shrink-0" />
+
           <span>Hỏi AI theo mẹo cẩm nang này</span>
         </button>
         <button

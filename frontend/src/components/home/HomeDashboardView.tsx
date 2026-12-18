@@ -3,9 +3,8 @@ import { createPortal } from 'react-dom';
 import HomeCityPicker from './HomeCityPicker';
 import '@/styles/workspace-surfaces.css';
 import {
-  Sparkles,
   CalendarPlus,
-  Send,
+  ArrowUp,
   Plus,
   ChevronLeft,
   ChevronRight,
@@ -17,6 +16,11 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import OnboardingModal from '@/components/auth/OnboardingModal';
+import {
+  deriveOnboardingDefaults,
+  ONBOARDING_UPDATED_EVENT,
+  readOnboardingProfile,
+} from '@/utils/onboardingProfile';
 import ExplorePoiCard from '@/components/explore/ExplorePoiCard';
 import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack } from '@/components/ui';
 import '@/styles/discovery-workspaces.css';
@@ -67,6 +71,8 @@ const TOP_CATEGORIES: Array<{
 
 const SUGGESTED_PROMPTS = [
   'Lên ý tưởng chuyến đi Đà Nẵng 3 ngày 2 đêm',
+  'Gợi ý cho tôi chuyến đi xanh 2 ngày tại Đà Nẵng',
+  'Lên ý tưởng lịch trình ngẫu nhiên',
   'Gợi ý các quán ăn ngon nhất định phải thử tại Huế',
   'Lịch trình du lịch xanh tiết kiệm CO2 cho gia đình',
 ];
@@ -222,8 +228,24 @@ export default function HomeDashboardView({
   const [activeTabFilter, setActiveTabFilter] = useState('all');
   const [cityFilter, setCityFilter] = useState<'all' | 'Đà Nẵng' | 'Huế'>('all');
   const [searchText, setSearchText] = useState('');
+  const [onboardingDefaults, setOnboardingDefaults] = useState(() =>
+    deriveOnboardingDefaults(readOnboardingProfile()),
+  );
 
-  const displayName = currentUser?.full_name?.trim().split(/\s+/)[0] || 'bạn';
+  useEffect(() => {
+    const refresh = () => setOnboardingDefaults(deriveOnboardingDefaults(readOnboardingProfile()));
+    window.addEventListener(ONBOARDING_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(ONBOARDING_UPDATED_EVENT, refresh);
+  }, []);
+
+  const displayName =
+    onboardingDefaults.fullName.trim().split(/\s+/).slice(-1)[0]
+    || currentUser?.full_name?.trim().split(/\s+/)[0]
+    || 'bạn';
+  const homeCity = onboardingDefaults.city;
+  const hasSavedSurvey = Boolean(
+    homeCity || onboardingDefaults.interests.length > 0 || onboardingDefaults.preferenceText,
+  );
 
   const handleSendPrompt = (promptText?: string) => {
     const query = (promptText || chatPrompt).trim();
@@ -383,8 +405,10 @@ export default function HomeDashboardView({
 
             <div className="relative z-10 flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 max-w-2xl">
-                {currentUser?.full_name?.trim() && (
-                  <p className="text-xs font-medium text-white/85 mb-1">Chào {displayName}</p>
+                {(currentUser?.full_name?.trim() || onboardingDefaults.fullName || homeCity) && (
+                  <p className="text-xs font-medium text-white/85 mb-1">
+                    Chào {displayName}{homeCity ? ` · từ ${homeCity}` : ''}
+                  </p>
                 )}
                 <h1
                   id="home-hero-title"
@@ -393,6 +417,16 @@ export default function HomeDashboardView({
                   Khám phá Đà Nẵng &amp; Huế
                 </h1>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsOnboardingOpen(true)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-md ring-1 ring-white/25 transition hover:bg-white/25 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                title={hasSavedSurvey ? 'Chỉnh sửa lại câu trả lời khảo sát 7 bước' : 'Trả lời 7 bước để cá nhân hóa gợi ý'}
+              >
+
+                <span>{hasSavedSurvey ? 'Làm lại khảo sát gu du lịch' : 'Thiết lập gu du lịch'}</span>
+              </button>
             </div>
 
             {/* Frosted Liquid Glass Discovery Search Bar */}
@@ -418,7 +452,7 @@ export default function HomeDashboardView({
                         handleExploreSearch();
                       }
                     }}
-                    placeholder="Tìm homestay, khách sạn, quán ăn, điểm xanh…"
+                    placeholder="Tìm địa điểm…"
                     className="w-full min-h-[38px] bg-transparent text-[13.5px] text-neutral-950 placeholder:text-neutral-500 focus:outline-none"
                   />
                   {searchText && (
@@ -529,7 +563,7 @@ export default function HomeDashboardView({
                     variant="brand"
                     size="md"
                     onClick={() => handleSendPrompt(searchText || `Gợi ý địa điểm xanh ở ${cityFilter}`)}
-                    icon={<Sparkles size={13} aria-hidden="true" />}
+
                   >
                     Hỏi Trợ lý AI
                   </AppPillButton>
@@ -672,38 +706,20 @@ export default function HomeDashboardView({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleSendPrompt();
             }}
-            placeholder="Hỏi GreenTrip AI... (Lên ý tưởng chuyến đi, hỏi thời tiết, quán ăn ngon)"
+            placeholder="Hỏi GreenTrip AI..."
             className="flex-1 min-h-[40px] py-2 bg-transparent text-[13.5px] text-neutral-900 placeholder:text-neutral-500 focus:outline-none min-w-0"
           />
 
           <div className="flex items-center gap-1.5 shrink-0 pr-1">
             <button
               type="button"
-              onClick={() => handleSendPrompt('Gợi ý cho tôi chuyến đi xanh 2 ngày tại Đà Nẵng')}
-              aria-label="Gửi gợi ý mẫu nhanh"
-              className="w-10 h-10 rounded-full hover:bg-neutral-100 flex items-center justify-center text-neutral-600 hover:text-black transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              title="Gửi gợi ý mẫu nhanh"
+              onClick={() => handleSendPrompt()}
+              disabled={isGeneratingIdea || !chatPrompt.trim()}
+              aria-label="Gửi câu hỏi cho trợ lý AI"
+              className="w-10 h-10 rounded-full bg-emerald-800 text-white hover:bg-emerald-900 disabled:bg-neutral-200 disabled:text-neutral-500 disabled:cursor-not-allowed flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              title="Gửi câu hỏi"
             >
-              <Sparkles size={17} aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                handleSendPrompt(
-                  chatPrompt.trim() ? undefined : 'Lên ý tưởng lịch trình ngẫu nhiên'
-                )
-              }
-              disabled={isGeneratingIdea}
-              aria-label={chatPrompt.trim() ? 'Gửi câu hỏi cho trợ lý AI' : 'Kích hoạt trợ lý AI'}
-              className="w-10 h-10 rounded-full bg-emerald-800 text-white hover:bg-emerald-900 flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
-              title={chatPrompt.trim() ? 'Gửi câu hỏi' : 'Kích hoạt trợ lý AI'}
-            >
-              {chatPrompt.trim() ? (
-                <Send size={14} />
-              ) : (
-                <Sparkles size={15} className="text-white" aria-hidden="true" />
-              )}
+              <ArrowUp size={20} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -735,6 +751,8 @@ export default function HomeDashboardView({
       <OnboardingModal
         isOpen={isOnboardingOpen}
         onClose={() => setIsOnboardingOpen(false)}
+        initialFullName={currentUser?.full_name}
+        onStartTripFromOnboarding={(prompt) => onCreateTrip('Đà Nẵng & Huế', prompt)}
       />
     </div>
   );

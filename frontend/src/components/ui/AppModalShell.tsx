@@ -41,8 +41,13 @@ export default function AppModalShell({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
+    const onGuideClose = () => onClose();
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('greentrip:guide-close-modals', onGuideClose);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('greentrip:guide-close-modals', onGuideClose);
+    };
   }, [onClose]);
 
   return createPortal(

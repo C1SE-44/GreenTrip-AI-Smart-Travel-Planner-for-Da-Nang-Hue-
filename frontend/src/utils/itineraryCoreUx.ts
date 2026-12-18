@@ -38,9 +38,9 @@ export type OpeningHoursQuickFix =
       kind: 'move_day';
       label: string;
       targetDayNumber: number;
-      startTime?: string;
-      endTime?: string;
-      durationMinutes?: number;
+      startTime: string;
+      endTime: string;
+      durationMinutes: number;
     };
 
 export interface ItineraryHistoryState {
@@ -224,58 +224,76 @@ export function suggestNextStopTimeSlot(
 }
 
 export function suggestOpeningHoursQuickFix(
-  stop: Pick<ItineraryStop, 'stop_type' | 'start_time' | 'end_time' | 'duration_minutes'>,
+  stop: Pick<ItineraryStop, 'stop_type' | 'start_time' | 'end_time' | 'duration_minutes'> & Partial<Pick<ItineraryStop, 'stop_id'>>,
   poi: Poi | undefined,
   days: ItineraryDay[],
   currentDayNumber: number
 ): OpeningHoursQuickFix | null {
-  if (!poi || stop.stop_type === 'rest') return null;
+  if (!poi || stop.stop_type === 'rest' || !stop.start_time) return null;
 
-  const currentDay = days.find((d) => d.day_number === currentDayNumber);
+  const currentDay = days.find((day) => day.day_number === currentDayNumber);
   const check = checkStopOpeningHours(stop, poi, currentDay?.date);
   if (check.status === 'ok' || check.status === 'unknown') return null;
 
-  const dur = Math.max(15, stop.duration_minutes || resolveDefaultPoiDuration(poi));
+  const originalStart = minutesFromTime(stop.start_time);
+  const originalEnd = stop.end_time ? minutesFromTime(stop.end_time) : NaN;
+  const duration = Number.isFinite(originalEnd) && originalEnd !== originalStart
+    ? (originalEnd - originalStart + 1440) % 1440
+    : stop.duration_minutes || resolveDefaultPoiDuration(poi);
+  if (!Number.isFinite(originalStart) || duration <= 0 || duration >= 1440) return null;
 
-  if (check.status === 'outside_hours') {
-    const slot = pickWindowSlot(check.openRangeLabel, dur);
-    if (!slot) return null;
-    return {
-      kind: 'change_time',
-      label: `Đổi sang ${slot.startTime}–${slot.endTime}`,
-      startTime: slot.startTime,
-      endTime: slot.endTime,
-      durationMinutes: slot.durationMinutes,
-    };
-  }
-
-  if (check.status === 'closed') {
-    for (const day of days) {
-      if (day.day_number === currentDayNumber) continue;
-      const candidate = checkStopOpeningHours(stop, poi, day.date);
-      if (candidate.status === 'ok') {
-        return {
-          kind: 'move_day',
-          label: `Chuyển sang Ngày ${day.day_number}`,
-          targetDayNumber: day.day_number,
-        };
-      }
-      if (candidate.status === 'outside_hours') {
-        const slot = pickWindowSlot(candidate.openRangeLabel, dur);
-        if (slot) {
-          return {
-            kind: 'move_day',
-            label: `Chuyển sang Ngày ${day.day_number} (${slot.startTime})`,
-            targetDayNumber: day.day_number,
-            startTime: slot.startTime,
-            endTime: slot.endTime,
-            durationMinutes: slot.durationMinutes,
-          };
+  const findSlot = (day: ItineraryDay): SuggestedTimeSlot | null => {
+    const hours = checkStopOpeningHours(stop, poi, day.date);
+    if (hours.status === 'closed' || hours.status === 'unknown') return null;
+    const windows = hours.openRangeLabel === 'Mở cửa cả ngày'
+      ? [{ start: 0, end: 1440 }]
+      : parseOpeningWindows(hours.openRangeLabel);
+    const busy = day.stops.filter((item) => item.stop_id !== stop.stop_id && item !== stop && item.start_time)
+      .map((item) => {
+        const start = minutesFromTime(item.start_time!);
+        let end = item.end_time ? minutesFromTime(item.end_time) : start + (item.duration_minutes || 60);
+        if (end <= start) end += 1440;
+        return { start: start - 15, end: end + 15 };
+      })
+      .filter((window) => Number.isFinite(window.start) && Number.isFinite(window.end))
+      .sort((a, b) => a.start - b.start);
+    let bestStart: number | null = null;
+    for (const window of windows) {
+      // Planner stores visits on one calendar day, so do not propose a visit crossing midnight.
+      const end = Math.min(window.end, 1439);
+      let freeStart = window.start;
+      for (const occupied of [...busy, { start: end, end }]) {
+        if (occupied.end <= freeStart) continue;
+        const latestStart = Math.min(occupied.start, end) - duration;
+        if (latestStart >= freeStart) {
+          const candidate = Math.max(freeStart, Math.min(originalStart, latestStart));
+          if (bestStart === null || Math.abs(candidate - originalStart) < Math.abs(bestStart - originalStart)) {
+            bestStart = candidate;
+          }
         }
+        freeStart = Math.max(freeStart, occupied.end);
+        if (freeStart >= end) break;
       }
     }
-  }
+    if (bestStart === null) return null;
+    const slot = { startTime: formatSlotTime(bestStart), endTime: formatSlotTime(bestStart + duration), durationMinutes: duration };
+    return checkStopOpeningHours({ ...stop, start_time: slot.startTime, end_time: slot.endTime, duration_minutes: duration }, poi, day.date).status === 'ok' ? slot : null;
+  };
 
+  const slot = currentDay ? findSlot(currentDay) : null;
+  if (slot) return { kind: 'change_time', label: `Đổi sang ${slot.startTime}–${slot.endTime}`, ...slot };
+
+  const otherDays = days.filter((day) => day.day_number !== currentDayNumber)
+    .sort((a, b) => Math.abs(a.day_number - currentDayNumber) - Math.abs(b.day_number - currentDayNumber));
+  for (const day of otherDays) {
+    const alternative = findSlot(day);
+    if (alternative) return {
+      kind: 'move_day',
+      label: `Chuyển sang Ngày ${day.day_number} (${alternative.startTime})`,
+      targetDayNumber: day.day_number,
+      ...alternative,
+    };
+  }
   return null;
 }
 

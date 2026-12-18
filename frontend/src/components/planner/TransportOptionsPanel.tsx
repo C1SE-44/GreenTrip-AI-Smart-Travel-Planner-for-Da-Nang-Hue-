@@ -32,7 +32,7 @@ const modeLabel = transportModeLabel;
 
 function formatDistance(meters: number | null): string {
   if (meters === null || !Number.isFinite(meters)) return '—';
-  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km`;
 }
 
 function formatDuration(seconds: number | null): string {
@@ -66,7 +66,7 @@ function RouteOptionMetrics({ option }: { option: TransportRouteOption }) {
     ? `${new Intl.NumberFormat('vi-VN').format(option.estimated_fare)} ${option.fare_currency || ''}`.trim()
     : null;
   const carbon = option.estimated_co2e_kg !== null && option.emissions_status !== 'UNAVAILABLE'
-    ? `${option.estimated_co2e_kg.toFixed(2)} ${option.emissions_unit || 'kg CO₂e'}`
+    ? `${option.estimated_co2e_kg.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ${option.emissions_unit || 'kg CO₂e'}`
     : null;
 
   return (
@@ -80,12 +80,12 @@ function RouteOptionMetrics({ option }: { option: TransportRouteOption }) {
         <span><strong className="font-semibold text-[#1D1D1F]">{formatDistance(option.distance_meters)}</strong></span>
         <span>·</span>
         <span><strong className="font-semibold text-[#1D1D1F]">{formatDuration(option.duration_seconds)}</strong></span>
-        {carbon && (
+        {carbon ? (
           <>
             <span>·</span>
             <span className="font-semibold text-[#047857]">{carbon}</span>
           </>
-        )}
+        ) : <span className="text-neutral-500">· Chưa có CO₂</span>}
         {fare && (
           <>
             <span>·</span>
@@ -217,12 +217,14 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
       ? currentTransportSelections(storedPlan, 'confirmed', response?.itinerary_fingerprint || '', response?.legs) : {},
     [storedPlan, response, workspaceReady, scopeKey],
   );
+  const hydratedPreview = useRef<TransportPreviewResponse | null>(null);
   useEffect(() => {
-    if (!response) return;
+    if (!response || workspaceReady !== scopeKey || hydratedPreview.current === response) return;
+    hydratedPreview.current = response;
     const reconciled = reconcileEstimatedTransportChoices(response, estimateChoicesRef.current, confirmed);
     setDraft(reconciled.selections);
     setEstimatedDraft({ scope: estimateScope, choices: reconciled.remaining });
-  }, [confirmed, response, estimateScope]);
+  }, [confirmed, response, estimateScope, scopeKey, workspaceReady]);
 
   const prevTripTransportModeRef = useRef<RouteTransportMode | undefined>(tripTransportMode);
   useEffect(() => {
@@ -249,24 +251,6 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
     setSaveError('');
     setSaveMessage('');
   }, [tripTransportMode, comparisonLegs, response, estimateScope]);
-
-  const selectForComparison = (leg: TransportLeg, option: TransportRouteOption) => {
-    if (!canSelectTransportOption(option) || saving) return;
-    const key = transportLegKey(leg);
-    const canonicalLeg = response?.legs.find((item) => item.leg_id === leg.leg_id || transportLegKey(item) === key);
-    const canonical = canonicalLeg?.options.some((item) => item.mode === option.mode && canSelectTransportOption(item));
-    const choices = { ...estimates };
-    if (canonical && canonicalLeg) {
-      delete choices[key];
-      setDraft((current) => ({ ...current, [canonicalLeg.leg_id]: option.mode }));
-    } else {
-      choices[key] = option.mode;
-      setDraft((current) => ({ ...current, [leg.leg_id]: option.mode }));
-    }
-    setEstimatedDraft({ scope: estimateScope, choices });
-    setSaveError('');
-    setSaveMessage('');
-  };
 
   const selectDayMode = (dayNumber: number, mode: TransportMode) => {
     if (saving) return;
@@ -324,7 +308,6 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
     setSaveError('');
     setSaveMessage('');
 
-    // Use draft directly (selectForComparison & selectDayMode write into draft)
     const selections = Object.fromEntries(Object.entries(onlyLegId ? { ...confirmed, [onlyLegId]: choice || draft[onlyLegId] } : draft).filter(([legId, mode]) => response.legs.some((leg) =>
       leg.leg_id === legId && leg.options.some((option) => option.mode === mode && canSelectTransportOption(option)))));
     const transportPlan = buildConfirmedTransportPlan(
@@ -339,6 +322,19 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
       if (!isCurrent()) return;
       setStoredPlan(savedTrip.transportPlan);
       setWorkspaceRevision(savedTrip.workspaceRevision);
+      if (onlyLegId) {
+        const savedLeg = response.legs.find((leg) => leg.leg_id === onlyLegId);
+        if (savedLeg && selections[onlyLegId]) {
+          setDraft((current) => ({ ...current, [onlyLegId]: selections[onlyLegId] }));
+          setEstimatedDraft((current) => {
+            const choices = { ...current.choices };
+            delete choices[transportLegKey(savedLeg)];
+            return { ...current, choices };
+          });
+        }
+      } else {
+        setDraft(selections);
+      }
       onTripUpdate?.({ ...latestTrip.current, transportPlan: savedTrip.transportPlan, workspaceRevision: savedTrip.workspaceRevision });
       setSaveMessage('Đã lưu lựa chọn phương tiện.');
       return true;
@@ -360,7 +356,6 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
     response,
     comparisonLegs,
     estimates,
-    selectForComparison,
     selectDayMode,
     retryPreview,
     loading,
@@ -368,7 +363,6 @@ function useTransportWorkspace({ trip, itinerary, disabled = false, tripTranspor
     guestLocked,
     setRetry,
     draft,
-    setDraft,
     saving,
     saveError,
     setSaveError,
@@ -392,7 +386,8 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
   const {
     comparisonLegs,
     estimates,
-    selectForComparison,
+    readyToSave,
+    response,
     selectDayMode,
     retryPreview,
     loading,
@@ -429,14 +424,14 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
 
   return (
     <section
-      className={legId ? 'mt-2 space-y-3' : 'my-3 space-y-3 rounded-[20px] bg-[#F5F5F7] p-3.5 sm:p-4'}
+      className={legId ? 'mt-2 space-y-3' : 'space-y-3'}
       aria-label="Di chuyển giữa các điểm"
     >
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-[#1D1D1F]">Di chuyển theo ngày</h2>
-          <p className="mt-0.5 text-xs text-[#6E6E73]">
-            Chọn nhanh cho cả ngày hoặc mở chi tiết từng chặng; không thay đổi thứ tự hay giờ tham quan.
+          <p className="mt-0.5 text-xs text-[#6E6E73]" title="Đổi phương tiện không thay đổi thứ tự hay giờ tham quan.">
+            Chọn phương tiện cho ngày hoặc từng chặng.
           </p>
         </div>
         {!guestLocked && (
@@ -506,6 +501,7 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
             let hasDist = false;
             let hasDur = false;
             let hasCo2 = false;
+            let missingCo2 = 0;
             for (const leg of dayLegs) {
               const chosenMode = estimates[transportLegKey(leg)] || draft[leg.leg_id];
               const opt = leg.options.find((o) => o.mode === chosenMode) || leg.options[0];
@@ -520,13 +516,15 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
               if (opt?.estimated_co2e_kg !== null && opt?.estimated_co2e_kg !== undefined && opt.emissions_status !== 'UNAVAILABLE') {
                 totalCo2 += opt.estimated_co2e_kg;
                 hasCo2 = true;
+              } else {
+                missingCo2 += 1;
               }
             }
 
             return (
               <div
                 key={dayNumber}
-                className="rounded-[20px] bg-white p-4 ring-1 ring-black/[0.05] shadow-[0_1px_2px_rgba(0,0,0,0.03)] space-y-3"
+                className="rounded-2xl bg-white p-3.5 border border-black/[0.07] space-y-3"
               >
                 {/* Day Header & Quick Metrics */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -544,9 +542,10 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
                       {hasCo2 && (
                         <>
                           <span>·</span>
-                          <span className="font-semibold text-[#047857]">{totalCo2.toFixed(2)} kg CO₂e</span>
+                          <span className="font-semibold text-[#047857]">{totalCo2.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} kg CO₂e</span>
                         </>
                       )}
+                      {missingCo2 > 0 && <span className="text-amber-800">· {missingCo2} chặng thiếu CO₂</span>}
                     </div>
                   </div>
 
@@ -568,7 +567,7 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
                   <div
                     role="group"
                     aria-label={`Chọn phương tiện cho cả Ngày ${dayNumber}`}
-                    className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-[#F5F5F7] p-1"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
                   >
                     {availableModes.map((mode) => {
                       const active = uniformMode === mode;
@@ -579,10 +578,10 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
                           aria-pressed={active}
                           disabled={saving}
                           onClick={() => selectDayMode(dayNumber, mode)}
-                          className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition cursor-pointer disabled:opacity-40 ${
+                          className={`inline-flex min-h-8 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition cursor-pointer disabled:opacity-40 ${
                             active
-                              ? 'bg-[#047857] text-white shadow-xs'
-                              : 'text-[#1D1D1F] hover:bg-white/80'
+                              ? 'bg-emerald-50 text-emerald-950 ring-1.5 ring-emerald-700/45'
+                              : 'bg-[#F7F7F9] text-neutral-700 hover:bg-neutral-100'
                           }`}
                         >
                           <ModeIcon mode={mode} size={13} />
@@ -595,21 +594,22 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
 
                 {/* Expanded Per-Leg Details */}
                 {isExpanded && (
-                  <div className="space-y-2.5 border-t border-black/[0.05] pt-3">
+                  <div className="space-y-3 border-t border-black/[0.06] pt-3">
                     {dayLegs.map((leg) => {
                       const chosenMode = estimates[transportLegKey(leg)] || draft[leg.leg_id];
                       const active = leg.options.find((option) => option.mode === chosenMode) || leg.options[0];
+                      const serverLeg = response?.legs.find((entry) => entry.leg_id === leg.leg_id);
                       return (
                         <article
                           key={leg.leg_id}
-                          className="rounded-2xl bg-[#F5F5F7]/75 p-3 space-y-2.5 ring-1 ring-black/[0.03]"
+                          className="space-y-2 border-b border-black/[0.05] pb-3 last:border-b-0 last:pb-0"
                           aria-label={`Chặng ngày ${leg.day_number}: ${leg.origin.name} đến ${leg.destination.name}`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <h4 className="min-w-0 text-xs font-semibold leading-snug text-[#1D1D1F]">
                               {leg.origin.name} → {leg.destination.name}
                             </h4>
-                            <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#6E6E73]">
+                            <span className="shrink-0 rounded-full bg-[#F7F7F9] px-2 py-0.5 text-[10.5px] font-medium text-[#6E6E73]">
                               {leg.scope === 'INTERCITY' ? 'Liên tỉnh' : 'Nội thành'}
                             </span>
                           </div>
@@ -617,21 +617,22 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
                           <div
                             role="group"
                             aria-label={`Phương tiện chặng ${leg.sequence}, ngày ${leg.day_number}`}
-                            className="grid grid-cols-2 sm:grid-cols-4 gap-1 rounded-xl bg-white/80 p-1 ring-1 ring-black/[0.04]"
+                            className="grid grid-cols-2 sm:grid-cols-4 gap-1.5"
                           >
                             {leg.options.map((option) => {
                               const isSelected = (chosenMode || active?.mode) === option.mode;
+                              const canSaveOption = serverLeg?.options.some((entry) => entry.mode === option.mode && canSelectTransportOption(entry));
                               return (
                                 <button
                                   key={option.mode}
                                   type="button"
                                   aria-pressed={isSelected}
-                                  disabled={saving || !canSelectTransportOption(option)}
-                                  onClick={() => selectForComparison(leg, option)}
-                                  className={`inline-flex min-h-7 items-center justify-center gap-1 rounded-lg px-2 text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+                                  disabled={guestLocked || !readyToSave || !canSaveOption}
+                                  onClick={() => void applySelections(leg.leg_id, option.mode)}
+                                  className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-xl px-2 text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
                                     isSelected
-                                      ? 'bg-[#1D1D1F] text-white shadow-xs'
-                                      : 'text-[#6E6E73] hover:bg-[#F5F5F7]'
+                                      ? 'bg-emerald-50 text-emerald-950 ring-1.5 ring-emerald-700/45'
+                                      : 'bg-[#F7F7F9] text-[#6E6E73] hover:bg-neutral-100 hover:text-[#1D1D1F]'
                                   }`}
                                 >
                                   <ModeIcon mode={option.mode} size={12} />
@@ -660,7 +661,7 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
       )}
 
       {legs.length > 0 && !guestLocked && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-white px-4 py-3 ring-1 ring-black/[0.05]">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F7F7F9] px-4 py-3 border border-black/[0.05]">
           <div className="min-w-0">
             {saveError ? (
               <p role="alert" className="flex items-center gap-1.5 text-xs font-medium text-rose-700">
@@ -676,7 +677,7 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
               <p className="text-[11px] text-[#6E6E73]">Đang lưu lịch trình…</p>
             ) : (
               <p className="text-xs font-medium text-[#6E6E73]">
-                {canApply ? 'Có thay đổi phương tiện chưa lưu' : 'Phương tiện đã đồng bộ'}
+                {canApply ? 'Có thay đổi chưa lưu' : 'Đã lưu phương tiện'}
               </p>
             )}
           </div>
@@ -684,10 +685,10 @@ export default function TransportOptionsPanel({ disabled = false, legId }: Props
             type="button"
             disabled={!canApply}
             onClick={() => void applySelections(legId)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#1D1D1F] hover:bg-neutral-800 px-4 text-xs font-semibold text-white transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#047857] hover:bg-[#065F46] px-4 text-xs font-semibold text-white transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
           >
             {saving ? <RefreshCw size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
-            <span>{saving ? 'Đang lưu…' : 'Xác nhận & lưu phương tiện'}</span>
+            <span>{saving ? 'Đang lưu…' : 'Lưu phương tiện'}</span>
           </button>
         </div>
       )}

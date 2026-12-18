@@ -878,3 +878,34 @@ test('optimizeDayRouteSinglePass finds global optimum in 1 pass and second pass 
   assert.equal(pass2.reordered, false);
   assert.equal(pass2.savedKm, 0);
 });
+
+test('time suitability avoids midday 11:00-14:30 for SUP/outdoor water activities and schedules night markets >= 17:30', async () => {
+  const {
+    adjustStartForTimeSuitability,
+    getStopTimeSuitability,
+    stopFromPoi,
+  } = await loadItineraryService();
+
+  const supPoi = makePoi('sup-huong', 'canh-quan', 0, {
+    name: 'Chèo SUP Sông Hương',
+    category: 'Thiên nhiên & Hoạt động ngoài trời',
+  });
+  const supStop = { ...stopFromPoi(supPoi, 0), duration_minutes: 90 };
+  const supSuitability = getStopTimeSuitability(supStop, supPoi);
+  assert.ok(supSuitability, 'SUP stop returns a time suitability rule');
+
+  // Morning slot 08:30 (510) ends at 10:00 (600), before midday window -> stays 08:30
+  assert.equal(adjustStartForTimeSuitability(8 * 60 + 30, 90, supSuitability), 8 * 60 + 30);
+  // Midday slot 11:30 (690) overlaps 11:00-14:30 -> pushed to 15:00 (900)
+  const shiftedSupStart = adjustStartForTimeSuitability(11 * 60 + 30, 90, supSuitability);
+  assert.ok(shiftedSupStart >= 15 * 60, `Expected SUP to avoid midday sun (>= 15:00), got ${shiftedSupStart}`);
+
+  const nightMarketPoi = makePoi('night-market', 'am-thuc', 1, {
+    name: 'Chợ đêm Sơn Trà',
+    category: 'Ẩm thực & Phố đêm',
+  });
+  const nightStop = { ...stopFromPoi(nightMarketPoi, 1), duration_minutes: 90 };
+  const nightSuitability = getStopTimeSuitability(nightStop, nightMarketPoi);
+  const shiftedNightStart = adjustStartForTimeSuitability(14 * 60, 90, nightSuitability);
+  assert.ok(shiftedNightStart >= 17 * 60 + 30, `Expected night market >= 17:30, got ${shiftedNightStart}`);
+});

@@ -1057,12 +1057,23 @@ def _try_gemini_synthesis(
             constraints=constraints,
             is_intercity="đà nẵng" in (trip_context.destination or "").lower() and "huế" in (trip_context.destination or "").lower(),
         )
+        trip_memory = trip_context.trip_memory or {}
+        assistant_tone = str(trip_memory.get("assistant_tone") or "").strip().lower()
+        tone_instruction = (
+            "Ngắn gọn, thực tế, đi thẳng vào số liệu giờ mở cửa, quãng đường km, chi phí và CO2e; hạn chế lời mở đầu dài dòng."
+            if assistant_tone == "trung_lap"
+            else "Thân thiện, gần gũi, chủ động gợi mở thêm trải nghiệm xanh & bản địa phù hợp."
+        )
+        origin_city = str(trip_memory.get("origin_city") or "").strip()
+        traveler_name = str(trip_context.traveler_name or "").strip()
         prompt_payload = (
             f"MODE: {getattr(trip_context, 'mode', 'trip')} | "
-            f"USER_PROFILE & CONSTRAINTS: destination={trip_context.destination}, days={trip_context.days_count}, "
+            f"ASSISTANT_TONE: {tone_instruction}\n"
+            f"USER_PROFILE & CONSTRAINTS: traveler_name={traveler_name or 'N/A'}, "
+            f"origin_city={origin_city or 'N/A'}, destination={trip_context.destination}, days={trip_context.days_count}, "
             f"current_day={trip_context.current_day}, total_budget={trip_context.total_budget}, "
             f"budget_tier={budget_info['tier_label']}, num_people={trip_context.num_people}, "
-            f"transport_mode={trip_context.transport_mode}, active_constraints={constraints}\n"
+            f"transport_mode={trip_context.transport_mode}, preferences={list(trip_context.preferences or [])}, active_constraints={constraints}\n"
             f"SUGGESTED_PLACES_DO_NOT_REPEAT: {json.dumps(prior_suggested, ensure_ascii=False)}\n"
             f"BUDGET_ESTIMATE_FOR_GROUP: {budget_info['summary_text']}\n"
             f"CONTEXTUAL_TRANSPORT_TIP: {recommended_transport}\n"

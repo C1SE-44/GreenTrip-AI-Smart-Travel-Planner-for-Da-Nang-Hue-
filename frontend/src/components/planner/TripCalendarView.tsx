@@ -11,7 +11,6 @@ import {
   MessageCircle,
   MoreHorizontal,
   Check,
-  Download,
   FileText,
   Maximize2,
   Minimize2,
@@ -41,7 +40,6 @@ import { tripStartDate, vietnamNow } from '@/utils/tripDates';
 import { evaluateCentralVietnamAdvisories } from '@/utils/centralVietnamAdvisories';
 import PoiMap from '@/components/poi/PoiMap';
 import EcoPackingChecklistModal from '@/components/planner/EcoPackingChecklistModal';
-import { downloadTripIcs } from '@/utils/tripExportAndChecklist';
 import { useSavedPlaces } from '@/context/SavedPlacesContext';
 
 export interface TripCalendarViewProps {
@@ -287,10 +285,10 @@ export default function TripCalendarView({
     setIsSaving(true);
     const savingTripId = trip.id;
     saveTripItineraryWithStatus(nextPlan)
-      .then((result) => {
+      .then(() => {
         if (currentTripId.current !== savingTripId) return;
         setIsSaving(false);
-        setSaveError(result.syncStatus === 'synced' || result.syncStatus === 'guest' ? '' : result.syncMessage || 'Lịch đang ở bản nháp, chưa đồng bộ lên tài khoản.');
+        setSaveError('');
       })
       .catch((err) => {
         if (currentTripId.current !== savingTripId) return;
@@ -375,7 +373,7 @@ export default function TripCalendarView({
   const visibleWeekDays = useMemo(() => {
     const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
     const tripDayByKey = new Map(calendarDaysMeta.map((d) => [d.dateKey, d]));
-    return Array.from({ length: 7 }, (_, idx) => {
+    const week = Array.from({ length: 7 }, (_, idx) => {
       const dateObj = new Date(
         baseWeekMonday.getFullYear(),
         baseWeekMonday.getMonth(),
@@ -391,12 +389,14 @@ export default function TripCalendarView({
         tripDay: tripDayByKey.get(dateKey) ?? null,
       };
     });
+    return week;
   }, [calendarDaysMeta, baseWeekMonday, weekOffset]);
 
   const calendarRangeText = useMemo(() => {
     if (visibleWeekDays.length === 0) return '';
     const first = visibleWeekDays[0];
     const last = visibleWeekDays[visibleWeekDays.length - 1];
+    if (first.dateKey === last.dateKey) return `${first.dayOfMonth} thg ${first.monthNum}, ${first.yearNum}`;
     if (first.monthNum === last.monthNum && first.yearNum === last.yearNum) {
       return `${first.dayOfMonth} – ${last.dayOfMonth} thg ${first.monthNum}, ${first.yearNum}`;
     }
@@ -561,11 +561,11 @@ export default function TripCalendarView({
         </div>
       )}
 
-      {/* Lưới thời gian 7 ngày (T2 → CN) */}
+      {/* Lưới thời gian trong chuyến đi */}
       <div ref={calendarScrollRef} className="planner-calendar-scroll flex-1 min-h-0 overflow-y-auto overflow-x-auto relative auto-hide-scrollbar print-scroll-unlock" role="region" aria-label="Thời gian biểu chuyến đi" tabIndex={0}
         onScroll={(event) => { if (event.currentTarget.clientHeight > 0) { calendarScrollPosition.current = { top: event.currentTarget.scrollTop, left: event.currentTarget.scrollLeft }; event.currentTarget.style.setProperty('--calendar-scroll-top', `${event.currentTarget.scrollTop}px`); } }}>
-        <div className="planner-calendar-grid" style={{ minWidth: effectiveFullWidth ? '780px' : '980px' }}>
-          {/* Header cột 7 ngày trong tuần */}
+        <div className="planner-calendar-grid" style={{ minWidth: `max(100%, ${56 + visibleWeekDays.length * (effectiveFullWidth ? 110 : 132)}px)` }}>
+          {/* Header ngày trong chuyến đi */}
           <div className="planner-calendar-days sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-black/[0.05] flex items-stretch">
             <div className="w-14 shrink-0 flex items-center justify-center py-2 text-[11px] font-medium text-neutral-400 border-r border-black/[0.04] select-none">
               GMT+7
@@ -795,7 +795,7 @@ export default function TripCalendarView({
                 onClick={() => setShowTripMenu((prev) => !prev)}
                 aria-expanded={showTripMenu}
                 aria-label="Chi tiết và thao tác chuyến đi"
-                title="Công cụ chuyến đi & Xuất lịch trình"
+                title="Công cụ chuyến đi"
                 className={`w-10 h-10 lg:w-9 lg:h-9 rounded-full border flex items-center justify-center transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                   showTripMenu
                     ? 'bg-[#1D1D1F] text-white border-[#1D1D1F]'
@@ -826,21 +826,6 @@ export default function TripCalendarView({
                     <span>Hành trang xanh</span>
                   </button>
                   <div className="my-1 border-t border-black/[0.06]" />
-                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#86868B]">
-                    Xuất lịch trình
-                  </div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowTripMenu(false);
-                      downloadTripIcs(activePlan, trip);
-                    }}
-                    className="w-full min-h-9 px-3 rounded-xl text-left font-medium text-[#1D1D1F] hover:bg-[#F5F5F7] flex items-center gap-2 cursor-pointer"
-                  >
-                    <Download size={13} className="text-[#6E6E73]" aria-hidden="true" />
-                    <span>Xuất lịch (.ics)</span>
-                  </button>
                   <button
                     type="button"
                     role="menuitem"

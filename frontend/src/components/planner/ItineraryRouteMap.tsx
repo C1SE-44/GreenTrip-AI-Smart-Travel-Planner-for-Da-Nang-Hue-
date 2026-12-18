@@ -68,6 +68,7 @@ export interface ItineraryRouteMapProps {
   days?: ItineraryDay[];
   pois?: Poi[];
   initialDay?: number;
+  dayRouteRequest?: number;
   totalDays?: number;
   selectedStopId?: string | null;
   onSelectStop?: (stop: RouteStop | null) => void;
@@ -437,14 +438,29 @@ function AutoFitBounds({
 // ─── 3. GOOGLE MAPS CONTROLS LAYER ───
 const ROUTE_TILE_URL = 'https://{s}.google.com/vt/lyrs=m&hl=vi&x={x}&y={y}&z={z}&apistyle=s.t:2|p.v:off,s.t:5|s.e:l.i|p.v:off,s.t:17|s.e:l.i|p.v:off,s.t:18|s.e:l.i|p.v:off,s.t:road|s.e:l.i|p.v:off,s.t:road.highway|s.e:labels.icon|p.v:off,s.t:road.arterial|s.e:labels.icon|p.v:off';
 
-function RouteMapControlsLayer({ onRecenter, plannerControls = false, locations = [], status }: { onRecenter: () => void; plannerControls?: boolean; locations?: [number, number][]; status?: React.ReactNode }) {
+function RouteMapControlsLayer({ onRecenter, onLocateUser, plannerControls = false, locations = [], status, scopeKey, isVisible }: { onRecenter: () => void; onLocateUser?: () => void; plannerControls?: boolean; locations?: [number, number][]; status?: React.ReactNode; scopeKey?: string; isVisible?: boolean }) {
   const map = useMap();
 
   return (
     <>
-      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={ROUTE_TILE_URL} status={status} /> : <>
+      {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={ROUTE_TILE_URL} onLocateUser={onLocateUser} status={status} scopeKey={scopeKey} isVisible={isVisible} /> : <>
       {/* Nút điều khiển nổi góc phải (GPS Recenter & Zoom +/-) */}
       <div className="absolute right-3.5 bottom-8 flex flex-col space-y-2 z-[1000] pointer-events-auto">
+        {onLocateUser && (
+          <button
+            type="button"
+            onClick={onLocateUser}
+            aria-label="Vị trí của tôi"
+            title="Định vị vị trí của tôi"
+            className="w-9 h-9 bg-white rounded-full flex items-center justify-center text-zinc-700 hover:text-black hover:bg-zinc-50 transition cursor-pointer shadow-md"
+          >
+            <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3" strokeLinecap="round" strokeLinejoin="round"></path>
+              <circle cx="12" cy="12" r="8" strokeOpacity="0.35"></circle>
+            </svg>
+          </button>
+        )}
         <button
           type="button"
           onClick={onRecenter}
@@ -516,7 +532,7 @@ function formatDuration(seconds: number): string {
 function formatDistance(meters: number): string {
   if (meters <= 0) return '0 m';
   if (meters < 1000) return `${Math.round(meters)} m`;
-  return `${(meters / 1000).toFixed(1)} km`;
+  return `${(meters / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km`;
 }
 
 // Tính toán thời lượng theo phương tiện di chuyển
@@ -543,6 +559,7 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
   days,
   pois,
   initialDay = 1,
+  dayRouteRequest = 0,
   totalDays: propTotalDays,
   selectedStopId = null,
   onSelectStop,
@@ -692,6 +709,32 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
   const mapRef = useRef<L.Map | null>(null);
   const markerRefs = useRef<Map<string, L.Marker>>(new Map());
   const routeCacheRef = useRef<Map<string, DayRouteResponse>>(new Map());
+  const [userPosition, setUserPosition] = useState<[number, number] | null>(null);
+  const [locationNotice, setLocationNotice] = useState<string | null>(null);
+
+  const handleLocateUser = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setLocationNotice('Trình duyệt chưa hỗ trợ định vị vị trí.');
+      return;
+    }
+    setLocationNotice(null);
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) return;
+        const pos: [number, number] = [coords.latitude, coords.longitude];
+        setUserPosition(pos);
+        mapRef.current?.flyTo(pos, 15, { duration: 0.8 });
+      },
+      (err) => {
+        setLocationNotice(
+          err.code === 1
+            ? 'Bạn chưa cấp quyền vị trí trên trình duyệt.'
+            : 'Chưa lấy được vị trí hiện tại.'
+        );
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 0 },
+    );
+  }, []);
 
   // Xóa cache in-memory khi đổi lịch trình (vẫn giữ cache bền vững trong sessionStorage)
   useEffect(() => {
@@ -1061,10 +1104,10 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
 
   // Khi khung bản đồ hiển thị lại sau khi đóng Trợ lý AI / Phương tiện, đồng bộ lại kích thước Leaflet & khung nhìn tuyến
   useEffect(() => {
-    if (!isVisible) return;
+    if (!isVisible || plannerControls) return;
     const timer = setTimeout(() => {
-      mapRef.current?.invalidateSize();
-      if (!plannerControls) handleRecenterMap();
+      mapRef.current?.invalidateSize({ pan: false });
+      handleRecenterMap();
     }, 120);
     return () => clearTimeout(timer);
   }, [isVisible, handleRecenterMap, plannerControls]);
@@ -1166,9 +1209,8 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
             }
           `}</style>
 
-          {/* ─── APPLE MAPS SINGLE-LINE FLOATING SUMMARY PILL (không bao giờ xuống 2 dòng) ─── */}
           <div className={`absolute left-3 ${hideDayTabs ? 'right-[148px]' : 'right-3'} top-3 z-[1000] pointer-events-none flex items-start`}>
-            <div className="pointer-events-auto inline-flex max-w-full flex-nowrap items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-2.5 py-1.5 shadow-[0_4px_18px_rgba(0,0,0,0.10)] border border-black/[0.06] text-xs overflow-hidden">
+            <div className={`pointer-events-auto inline-flex max-w-full ${plannerControls ? 'flex-wrap' : 'flex-nowrap'} items-center gap-1.5 rounded-full bg-white/95 backdrop-blur-xl px-2.5 py-1 shadow-[0_4px_14px_rgba(0,0,0,0.09)] border border-black/[0.06] text-[11px] overflow-hidden`}>
               {hideDayTabs && totalDays > 1 ? (
                 <div className="inline-flex items-center gap-0.5 shrink-0">
                   <button
@@ -1211,7 +1253,7 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
                 <>
                   <span className="text-neutral-300 hidden xl:inline shrink-0" aria-hidden="true">·</span>
                   <span className="font-medium text-[#6E6E73] tabular-nums whitespace-nowrap hidden xl:inline truncate">
-                    {formatDistance(routeData.distance_meters)} · {formatDuration(currentDurationSec).replace(' phút', 'p')}
+                    {formatDistance(routeData.distance_meters)} · {formatDuration(currentDurationSec)}
                   </span>
                   <span className="text-neutral-300 hidden 2xl:inline shrink-0" aria-hidden="true">·</span>
                   <span
@@ -1220,19 +1262,21 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
                   >
                     <TransportCarbonSummary day={activeDay} fallbackGrams={carbonEstimate.co2Grams} />
                   </span>
-                  {googleMapsDirectionsUrl && (
-                    <a
-                      href={googleMapsDirectionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ml-0.5 w-5 h-5 rounded-full hover:bg-emerald-50 inline-flex items-center justify-center text-[#047857] hover:text-[#065F46] transition cursor-pointer shrink-0"
-                      title="Mở toàn tuyến theo phương tiện mặc định; dùng Xem tuyến để mở phương tiện riêng từng chặng"
-                      aria-label="Mở toàn tuyến trên Google Maps theo phương tiện mặc định"
-                    >
-                      <ExternalLink size={12} aria-hidden="true" />
-                    </a>
-                  )}
                 </>
+              )}
+              {!focusedLegVisual && googleMapsDirectionsUrl && (plannerControls || hasRouteMetrics) && (
+                <a
+                  href={googleMapsDirectionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-day-directions
+                  className={`ml-0.5 rounded-full hover:bg-emerald-100/80 inline-flex items-center justify-center text-[#047857] hover:text-[#065F46] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${plannerControls ? 'h-7 gap-1 bg-emerald-50/90 px-2.5 text-[11px] font-semibold' : 'h-5 w-5 shrink-0'}`}
+                  title="Mở toàn tuyến theo phương tiện mặc định"
+                  aria-label={`Mở lộ trình Ngày ${activeDay} trên Google Maps theo phương tiện mặc định`}
+                >
+                  {plannerControls && <span>Google Maps</span>}
+                  <ExternalLink size={12} className="shrink-0" aria-hidden="true" />
+                </a>
               )}
             </div>
           </div>
@@ -1249,7 +1293,7 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
                 </span>
                 <span className="text-neutral-300" aria-hidden="true">·</span>
                 <span className="font-medium text-[#6E6E73] tabular-nums">
-                  {formatDuration(currentDurationSec).replace(' phút', 'p')}
+                  {formatDuration(currentDurationSec)}
                 </span>
                 <span className="text-neutral-300" aria-hidden="true">·</span>
                 <span className="font-semibold text-[#047857] tabular-nums">
@@ -1389,7 +1433,21 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
             />
 
             {/* Các tiện ích nổi: Phóng to/Thu nhỏ, Căn giữa, Google Footer */}
-            <RouteMapControlsLayer onRecenter={handleRecenterMap} plannerControls={plannerControls} locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]} status={error ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></> : undefined} />
+            <RouteMapControlsLayer
+              onRecenter={handleRecenterMap}
+              onLocateUser={handleLocateUser}
+              plannerControls={plannerControls}
+              locations={[...polylinePositions, ...(routeData?.stops || []).map((stop): [number, number] => [stop.latitude, stop.longitude])]}
+              scopeKey={`${itineraryId}:${initialDay}:${dayRouteRequest}`}
+              isVisible={isVisible}
+              status={
+                error
+                  ? <>{error}<button type="button" onClick={() => loadDayRoute(activeDay, undefined, true)}>Thử lại</button></>
+                  : locationNotice
+                    ? <span>{locationNotice}</span>
+                    : undefined
+              }
+            />
 
             {/* Auto fit bounds when stops or polyline change */}
             {routeData && !plannerControls && (
@@ -1503,6 +1561,19 @@ const ItineraryRouteMap = React.memo(function ItineraryRouteMap({
                 </Marker>
               );
             })}
+            {userPosition && (
+              <Marker
+                position={userPosition}
+                title="Vị trí của bạn"
+                zIndexOffset={1500}
+                icon={L.divIcon({
+                  className: 'gt-user-location-pin',
+                  html: '<span style="position:relative;display:flex;align-items:center;justify-content:center;width:22px;height:22px;"><span style="position:absolute;inset:0;border-radius:9999px;background:rgba(16,185,129,0.28);"></span><span style="width:12px;height:12px;border-radius:9999px;background:#047857;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span></span>',
+                  iconSize: [22, 22],
+                  iconAnchor: [11, 11],
+                })}
+              />
+            )}
           </MapContainer>
         </div>
 

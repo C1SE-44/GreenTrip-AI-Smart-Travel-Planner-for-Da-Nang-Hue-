@@ -226,8 +226,11 @@ test('suggestOpeningHoursQuickFix returns change_time, move_day, or null accurat
   );
   assert.deepStrictEqual(moveSameTime, {
     kind: 'move_day',
-    label: 'Chuyển sang Ngày 2',
+    label: 'Chuyển sang Ngày 2 (18:00)',
     targetDayNumber: 2,
+    startTime: '18:00',
+    endTime: '19:00',
+    durationMinutes: 60,
   });
 
   const alwaysClosedPoi = {
@@ -322,4 +325,24 @@ test('Planner P1 UX UI components wire day selection, opening hours quick-fix, a
   assert.ok(viewSource.includes('handleApplyOpeningHoursQuickFix'), 'Stop card applies 1-click quick fix');
   assert.ok(viewSource.includes('handleUndoItinerary') && viewSource.includes('handleRedoItinerary'), 'TripItineraryView implements global Undo/Redo');
   assert.ok(viewSource.includes("['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)"), 'Keyboard shortcuts skip form inputs');
+});
+
+test('Opening-hours quick fix preserves visit duration, avoids occupied slots and finds the nearest day', async () => {
+  const { suggestOpeningHoursQuickFix } = await loadCoreUxModule();
+  const stop = { stop_id: 'target', stop_type: 'poi', start_time: '15:34', end_time: '16:34', duration_minutes: 60 };
+  const poi = { id: 'target', name: 'Quán ăn', opening_hours: { status_text: '16:00–22:00' } };
+  const occupied = { stop_id: 'busy', stop_type: 'poi', start_time: '16:00', end_time: '17:00', duration_minutes: 60 };
+  const day = { day_number: 1, date: '2026-12-14', stops: [stop, occupied] };
+  const fix = suggestOpeningHoursQuickFix(stop, poi, [day], 1);
+  assert.equal(fix.startTime, '17:15');
+  assert.equal(fix.endTime, '18:15');
+  assert.equal(fix.durationMinutes, 60);
+  const fullDay = { ...day, stops: [stop, { ...occupied, start_time: '16:00', end_time: '22:00' }] };
+  assert.equal(suggestOpeningHoursQuickFix(stop, poi, [fullDay], 1), null);
+  const alternate = suggestOpeningHoursQuickFix(stop, poi, [fullDay, { day_number: 2, date: '2026-12-15', stops: [] }], 1);
+  assert.equal(alternate.targetDayNumber, 2);
+  assert.equal(alternate.startTime, '16:00');
+  assert.equal(alternate.endTime, '17:00');
+  const shortHours = { ...poi, opening_hours: { status_text: '16:00–16:30' } };
+  assert.equal(suggestOpeningHoursQuickFix(stop, shortHours, [{ ...day, stops: [stop] }], 1), null);
 });

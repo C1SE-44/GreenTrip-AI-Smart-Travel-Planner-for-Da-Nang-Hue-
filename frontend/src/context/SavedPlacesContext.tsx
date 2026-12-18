@@ -32,7 +32,7 @@ interface SavedPlacesContextValue {
   loading: boolean;
   error: string | null;
   feedback: { message: string; isError: boolean } | null;
-  refresh: () => Promise<void>;
+  refresh: (options?: { silent?: boolean }) => Promise<void>;
   refreshCollections: () => Promise<void>;
   toggleSaved: (poiId: string, poi?: Poi) => Promise<void>;
   openCollectionPicker: (poi: Poi) => void;
@@ -106,7 +106,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
     goToLogin();
   }, [goToLogin]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options?: { silent?: boolean }) => {
     const requestId = ++requestIdRef.current;
     const request = requests.current.start('refresh');
     const collectionRequestId = ++collectionRequestIdRef.current;
@@ -119,8 +119,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    if (!options?.silent) { setLoading(true); setError(null); }
     try {
       const [placesResponse, collectionsResponse] = await Promise.all([
         getSavedPlaces(request.signal),
@@ -137,7 +136,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
         expireSession();
         return;
       }
-      setError('Chưa thể tải địa điểm đã lưu. Vui lòng thử lại.');
+      if (!options?.silent) setError('Chưa thể tải địa điểm đã lưu. Vui lòng thử lại.');
     } finally { request.finish(); }
   }, [expireSession]);
 
@@ -344,7 +343,7 @@ export function SavedPlacesProvider({ children }: PropsWithChildren) {
         <SaveToCollectionModal
           poi={collectionPoi}
           onClose={closeCollectionPicker}
-          onChanged={refresh}
+          onChanged={() => refresh({ silent: true })}
         />
       )}
     </SavedPlacesContext.Provider>

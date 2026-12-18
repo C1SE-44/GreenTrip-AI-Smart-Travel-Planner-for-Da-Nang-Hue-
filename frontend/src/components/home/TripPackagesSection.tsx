@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
-import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Compass, ExternalLink, Hotel, MapPin, Phone, RotateCcw, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Compass, ExternalLink, Hotel, MapPin, Phone, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import type { Poi } from '@/data/pois';
 import { AppModalShell, AppPillButton, AppSectionHeader, AppSegmentedTrack } from '@/components/ui';
 import type { AuthoritativeCatalogStatus } from '@/utils/samplePoiValidation';
@@ -79,7 +79,7 @@ const DESTINATION_FILTERS: Array<{ id: DestinationFilter; label: string }> = [
   { id: 'all', label: 'Tất cả' },
   { id: 'Đà Nẵng', label: 'Đà Nẵng' },
   { id: 'Huế', label: 'Huế' },
-  { id: 'route', label: 'Liên tuyến ĐN–Huế' },
+  { id: 'route', label: 'Đà Nẵng & Huế' },
 ];
 
 const THEME_FILTERS: Array<{ id: Exclude<ThemeFilter, 'all'>; label: string }> = [
@@ -168,7 +168,7 @@ function PackageDetail({
             disabled={!tripPackage.availability.canSave}
             onClick={onSelect}
             className="min-h-11 px-5 text-sm"
-            icon={<Sparkles size={16} aria-hidden="true" />}
+
           >
             {tripPackage.availability.canSave ? 'Dùng gói này' : 'Có điểm không khả dụng'}
           </AppPillButton>
@@ -389,7 +389,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
 
   return (
     <section id="trip-packages" ref={sectionRef} className="gt-home-packages space-y-3.5 scroll-mt-4" aria-labelledby="trip-packages-title">
-      <AppSectionHeader titleId="trip-packages-title" title="Gói hành trình tuyển chọn" />
+      <AppSectionHeader titleId="trip-packages-title" title="Hành trình tuyển chọn" />
 
       {isLoading ? (
         <div className="gt-package-grid grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" aria-label="Đang tải dữ liệu gói hành trình">
@@ -430,7 +430,7 @@ export default function TripPackagesSection({ pois, isLoading, loadError, catalo
             </div>
 
             {filteredPackages.length > 3 && (<AppPillButton variant="ghost" className="gt-tabular" onClick={toggleShowAll} aria-expanded={showAll}>
-            {showAll ? 'Thu gọn về 3 gói' : `Xem tất cả ${filteredPackages.length} gói`}
+            {showAll ? 'Thu gọn' : 'Xem tất cả'}
             <ChevronDown size={14} className={showAll ? 'rotate-180 transition-transform' : 'transition-transform'} />
           </AppPillButton>)}
             <div ref={popoverAnchorRef} className="relative flex flex-wrap items-center gap-2 ml-auto">

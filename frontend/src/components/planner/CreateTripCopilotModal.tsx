@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { X, Minus, Plus, Calendar, Loader2, Sparkles } from 'lucide-react';
+import { X, Minus, Plus, Calendar, Loader2 } from 'lucide-react';
 import DateRangeCalendar from './DateRangeCalendar';
 import type { UserTrip } from '@/pages/ExplorePage';
 import { validateTripParameters } from '@/services/tripService';
@@ -23,6 +23,8 @@ import {
   type CopilotTripMessage,
 } from './copilotTripData';
 import { extractTripIntentFromPrompt, type ExtractedTripIntent } from '@/utils/vietnamesePromptExtractor';
+import { extractPreferenceIdsFromText } from './preferenceKeywords';
+import { deriveOnboardingDefaults, readOnboardingProfile } from '@/utils/onboardingProfile';
 import TripPreferencesModal, { TRIP_INTERESTS } from './TripPreferencesModal';
 
 export { buildDefaultMindtripItinerary, buildDefaultMindtripConversation };
@@ -84,10 +86,11 @@ export default function CreateTripCopilotModal({
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [preferenceText, setPreferenceText] = useState('');
   const [showInterestsModal, setShowInterestsModal] = useState(false);
-  const manualFieldsRef = useRef({ where: false, when: false, who: false, budget: false });
+  const manualFieldsRef = useRef({ where: false, when: false, who: false, budget: false, interests: false });
 
   // Bộ bóc tách thông số tự nhiên tức thì từ prompt chuẩn Mindtrip AI
   const toggleInterest = (interestId: string) => {
+    manualFieldsRef.current.interests = true;
     setSelectedInterests((current) => current.includes(interestId)
       ? current.filter((interest) => interest !== interestId)
       : [...current, interestId]);
@@ -124,6 +127,10 @@ export default function CreateTripCopilotModal({
     if (forceResetAll || !manualFieldsRef.current.budget) {
       setBudgetTier(null);
       setCustomBudgetVnd(null);
+    }
+    if (forceResetAll || !manualFieldsRef.current.interests) {
+      setSelectedInterests([]);
+      setPreferenceText('');
     }
   };
 
@@ -197,11 +204,28 @@ export default function CreateTripCopilotModal({
         setCustomBudgetVnd(null);
       }
     }
+
+    // 5. Tự động nhận diện từ khóa sở thích từ prompt nhập liệu
+    if (!manualFieldsRef.current.interests) {
+      setSelectedInterests(extractPreferenceIdsFromText(text));
+    }
   };
 
   useEffect(() => {
-    if (isOpen && initialPrompt && initialPrompt.trim()) {
+    if (!isOpen) return;
+    if (initialPrompt && initialPrompt.trim()) {
       handlePromptChange(initialPrompt);
+      return;
+    }
+    const onboarding = deriveOnboardingDefaults(readOnboardingProfile());
+    if (onboarding.interests.length > 0 && !manualFieldsRef.current.interests) {
+      setSelectedInterests(onboarding.interests);
+    }
+    if (onboarding.budgetTier && !manualFieldsRef.current.budget) {
+      setBudgetTier(onboarding.budgetTier);
+    }
+    if (onboarding.preferenceText) {
+      setPreferenceText((current) => current.trim() ? current : onboarding.preferenceText);
     }
   }, [isOpen, initialPrompt]);
 
@@ -346,6 +370,11 @@ export default function CreateTripCopilotModal({
 
     const resolvedBudgetTier = budgetTier ?? 'standard';
     const resolvedStartDateLabel = hasWhenSelected ? whenDisplay : undefined;
+    const mergedInterests = Array.from(new Set([
+      ...selectedInterests,
+      ...extractPreferenceIdsFromText(preferenceText),
+      ...extractPreferenceIdsFromText(tripPrompt),
+    ]));
 
     try {
       const backendResponse = await validateTripParameters({
@@ -357,7 +386,7 @@ export default function CreateTripCopilotModal({
         activities_tier: activitiesTier !== 'any' ? (activitiesTier === '$' ? 'budget' : activitiesTier === '$$$' ? 'luxury' : 'standard') : undefined,
         num_people: validPeople,
         start_date: startDateStr,
-        preferences: selectedInterests,
+        preferences: mergedInterests,
       });
 
       const validatedData = backendResponse.data;
@@ -382,7 +411,7 @@ export default function CreateTripCopilotModal({
         createdAt: new Date().toISOString(),
         status: 'upcoming',
         prompt: tripPrompt.trim(),
-        preferences: selectedInterests,
+        preferences: mergedInterests,
         preferenceText: preferenceText.trim() || undefined,
         budgetTier: budgetTier ?? undefined,
         totalBudget: enteredTotalBudget,
@@ -436,7 +465,7 @@ export default function CreateTripCopilotModal({
         createdAt: new Date().toISOString(),
         status: 'upcoming',
         prompt: tripPrompt.trim(),
-        preferences: selectedInterests,
+        preferences: mergedInterests,
         preferenceText: preferenceText.trim() || undefined,
         budgetTier: budgetTier ?? undefined,
         totalBudget: enteredTotalBudget,
@@ -486,12 +515,9 @@ export default function CreateTripCopilotModal({
           <X size={18} strokeWidth={2.2} />
         </button>
 
-        <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto mb-3.5 ring-1 ring-emerald-200/70">
-          <Sparkles size={18} className="text-emerald-700" />
-        </div>
 
         <h2 className="text-[19px] sm:text-[20px] font-bold text-[#1D1D1F] text-center tracking-tight mb-5 px-8 leading-[1.3]">
-          Bạn muốn chuyến đi như thế nào?
+          Tạo chuyến đi
         </h2>
 
         <div className="mb-4">
@@ -511,7 +537,7 @@ export default function CreateTripCopilotModal({
 
         {/* Dòng chữ gợi ý: cách bộ đếm 70px (mt-[16px]), màu xám trung bình #666666 */}
         <p className="text-[13px] text-[#666666] mt-[16px] mb-[12px] font-normal">
-          Bạn có thông tin chi tiết? Hãy chia sẻ những gì bạn biết.
+          Chi tiết chuyến đi
         </p>
 
         {/* 3 Detail Rows: cao mỗi hàng 81px (h-[44px], -17%), khoảng cách giữa các hàng 16px (space-y-[9px], -27%), viền #c8c8c8, padding trái nhãn 31px (pl-[17px]), padding phải 31px (pr-[17px]), đã bỏ mũi tên ">" */}
@@ -677,7 +703,7 @@ export default function CreateTripCopilotModal({
               >
                 <X size={18} />
               </button>
-              <div className="text-[16px] font-bold text-black">Ở đâu</div>
+              <div className="text-[16px] font-bold text-black">Điểm đến</div>
               <div className="w-8"></div>
             </div>
 
@@ -742,7 +768,7 @@ export default function CreateTripCopilotModal({
                   whereTarget === 'Đà Nẵng & Huế' ? 'bg-black text-white border-black shadow-xs' : 'border-gray-200 text-gray-800 hover:border-black'
                 }`}
               >
-                Cả 2
+                Đà Nẵng &amp; Huế
               </button>
             </div>
 
@@ -779,7 +805,7 @@ export default function CreateTripCopilotModal({
 
             {/* Header: Title Khi + Pill switch Ngày tháng / Linh hoạt */}
             <div className="flex flex-col items-center mb-6">
-              <div className="text-[17px] font-bold text-black mb-3">Khi</div>
+              <div className="text-[17px] font-bold text-black mb-3">Thời gian</div>
               <div className="bg-gray-100 p-1 rounded-full flex gap-1">
                 <button 
                   type="button"
@@ -863,7 +889,7 @@ export default function CreateTripCopilotModal({
                 {/* 2. Du lịch bất cứ lúc nào (Chỉ trong phạm vi 3 tháng) */}
                 <div className="text-center mb-8">
                   <div className="text-[15px] font-bold text-gray-950 mb-4">
-                    Du lịch bất cứ lúc nào
+                    Tháng dự kiến
                   </div>
                   <div className="flex justify-center gap-3.5">
                     {threeMonthsList.map((m) => {
@@ -929,7 +955,7 @@ export default function CreateTripCopilotModal({
                 <X size={18} />
               </button>
               <div className="text-center">
-                <div className="font-bold text-black text-[16px]">Ai</div>
+                <div className="font-bold text-black text-[16px]">Số khách</div>
                 <div className="text-gray-400 text-[12px] font-light">{totalGuests} du khách</div>
               </div>
               <div className="w-8 h-8"></div>
@@ -970,7 +996,7 @@ export default function CreateTripCopilotModal({
               {/* Những đứa trẻ */}
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="text-[14px] font-bold text-black">Những đứa trẻ</div>
+                  <div className="text-[14px] font-bold text-black">Trẻ em</div>
                   <div className="text-[12px] text-gray-400 font-light">Độ tuổi 2–12</div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -1103,9 +1129,9 @@ export default function CreateTripCopilotModal({
 
             <div className="space-y-3 mb-5">
               {([
-                { id: 'budget', label: '$ Tiết kiệm', desc: 'Quán bản địa bình dân, homestay xanh (~650k/người/ngày)' },
-                { id: 'standard', label: '$$ Tiêu chuẩn', desc: 'Khách sạn 3–4 sao, ẩm thực đặc sản (~1,3tr/người/ngày)' },
-                { id: 'luxury', label: '$$$ Cao cấp', desc: 'Resort sinh thái 5 sao, fine dining (~2,8tr+/người/ngày)' },
+                { id: 'budget', label: 'Tiết kiệm', desc: 'Khoảng 650.000 ₫/khách/ngày' },
+                { id: 'standard', label: 'Tiêu chuẩn', desc: 'Khoảng 1,3 triệu ₫/khách/ngày' },
+                { id: 'luxury', label: 'Cao cấp', desc: 'Từ 2,8 triệu ₫/khách/ngày' },
               ] as const).map((tier) => (
                 <button
                   key={tier.id}
@@ -1135,7 +1161,7 @@ export default function CreateTripCopilotModal({
 
             <div className="mb-6">
               <label className="block text-[12.5px] font-bold text-gray-800 mb-1.5">
-                Tổng ngân sách dự kiến (VNĐ - tùy chọn)
+                Tổng ngân sách (₫, tùy chọn)
               </label>
               <input
                 type="number"
@@ -1172,6 +1198,9 @@ export default function CreateTripCopilotModal({
           preferenceText={preferenceText}
           onToggleInterest={toggleInterest}
           onChangePreferenceText={setPreferenceText}
+          onAutoSelectInterests={(matchedIds) => {
+            setSelectedInterests((current) => Array.from(new Set([...current, ...matchedIds])));
+          }}
           onClose={() => setShowInterestsModal(false)}
           onSave={() => setShowInterestsModal(false)}
         />

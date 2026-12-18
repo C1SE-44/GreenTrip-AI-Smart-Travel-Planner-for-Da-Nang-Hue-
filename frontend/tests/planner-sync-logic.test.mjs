@@ -8,6 +8,7 @@ const itineraryServicePath = path.resolve('src/services/itineraryService.ts');
 const tripItineraryViewPath = path.resolve('src/components/planner/TripItineraryView.tsx');
 const tripOverviewViewPath = path.resolve('src/components/planner/TripOverviewView.tsx');
 const tripCalendarViewPath = path.resolve('src/components/planner/TripCalendarView.tsx');
+const optimizationPreviewModalPath = path.resolve('src/components/planner/OptimizationPreviewModal.tsx');
 const tripIdeaSelectionPath = path.resolve('src/components/planner/tripIdeaSelection.ts');
 const tripIdeaSelectionSource = fs.readFileSync(tripIdeaSelectionPath, 'utf8');
 const tripIdeaSelectionJs = ts.transpileModule(tripIdeaSelectionSource, {
@@ -269,10 +270,13 @@ test('PB11: Trợ lý xếp lịch dùng nhịp độ, ý tưởng, gợi ý và
   assert.ok(viewContent.includes('const handleRemoveIdeaFromTrip ='), 'Removing an Idea also removes its scheduled copies');
   assert.ok(viewContent.includes('getRouteCoordinateCoverage('), 'Route buttons validate coordinate availability before optimizing');
   assert.ok(viewContent.includes('onClick={handleSmartScheduleClick}'), 'Smart schedule runs only after the user requests it');
-  assert.ok(viewContent.includes('aria-pressed={pacingLevel === level}'), 'Selected pacing is exposed accessibly');
+  const previewModalContent = fs.readFileSync(optimizationPreviewModalPath, 'utf8');
+  assert.ok(previewModalContent.includes('role="radio"') && previewModalContent.includes('aria-checked={active}'), 'Selected pacing in preview modal is exposed accessibly');
   assert.ok(!viewContent.includes('Vì sao GreenTrip xếp như vậy?'), 'The redundant scheduling banner is removed');
-  assert.ok(viewContent.includes('Hoàn tác xếp lịch'), 'Undo remains available in the trip menu');
-  assert.ok(viewContent.includes('Xếp thêm địa điểm'), 'Rerunning communicates that it adds new places');
+  assert.ok(!viewContent.includes('Hoàn tác xếp lịch'), 'Undo menu item is removed from the trip menu');
+  assert.ok(viewContent.includes('Xếp vào lịch'), 'Rerunning communicates moving ideas into the official schedule');
+  assert.ok(!viewContent.includes('Bắt đầu xây dựng lịch trình'), 'Empty planner skips the redundant welcome card and goes straight to the itinerary workspace');
+  assert.ok(!viewContent.includes('Xếp lịch thủ công'), 'Empty planner exposes day slots directly without a separate manual-start CTA');
   assert.ok(viewContent.includes('handleUndoSmartSchedule'), 'The latest automatic schedule can be undone');
   assert.ok(viewContent.includes('excludeDismissedPois(ideaPois, dismissed)'), 'Removed ideas stay excluded from automatic runs');
   assert.ok(viewContent.includes('setSmartScheduleUndoPlan(null)'), 'Later itinerary edits clear stale undo state');
@@ -361,7 +365,7 @@ test('PB11: Guest drafts are saved locally and server failures keep a retry path
   assert.ok(serviceContent.includes('Máy chủ gặp lỗi (500)'), 'HTTP 500 is reported as a retained local draft');
   assert.ok(viewContent.includes("result.syncStatus === 'guest'"), 'Guest save status is presented as local-only');
   assert.ok(viewContent.includes("setSaveErrorAction('login')"), 'Guest receives an action to sign in for account sync');
-  assert.ok(viewContent.includes('result.syncMessage ||'), 'Server error feedback explains the retained draft and retry option');
+  assert.ok(viewContent.includes("setSaveErrorAction('retry')"), 'Server failures keep a silent retry path without exposing draft banners');
 });
 
 test('Landing sample keeps its saved schedule when opening Planner', () => {
@@ -445,6 +449,7 @@ test('ISSUE-01 regression: Map stays mounted across AI/Transport tab transitions
   const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
   const mapPanelContent = fs.readFileSync(path.resolve('src/components/planner/ItineraryMapPanel.tsx'), 'utf8');
   const routeMapContent = fs.readFileSync(path.resolve('src/components/planner/ItineraryRouteMap.tsx'), 'utf8');
+  const controlsContent = fs.readFileSync(path.resolve('src/components/planner/PlannerMapControls.tsx'), 'utf8');
 
   assert.ok(
     !viewContent.includes("{rightPaneTab === 'map' && (\n                  <ItineraryMapPanel"),
@@ -452,7 +457,7 @@ test('ISSUE-01 regression: Map stays mounted across AI/Transport tab transitions
   );
   assert.ok(
     viewContent.includes("className={rightPaneTab === 'map' ? 'flex-1 min-h-0 flex flex-col' : 'hidden'}")
-      && viewContent.includes("isVisible={rightPaneTab === 'map'}"),
+      && viewContent.includes("isVisible={rightPaneTab === 'map' && !(activeTab === 'calendar' && hideRightPaneInCalendar && !isMapExpanded)}"),
     'TripItineraryView keeps ItineraryMapPanel mounted and passes isVisible state',
   );
   assert.ok(
@@ -460,8 +465,10 @@ test('ISSUE-01 regression: Map stays mounted across AI/Transport tab transitions
     'ItineraryMapPanel forwards isVisible to ItineraryRouteMap',
   );
   assert.ok(
-    routeMapContent.includes('if (!isVisible) return;') && routeMapContent.includes('mapRef.current?.invalidateSize()'),
-    'ItineraryRouteMap invalidates Leaflet size and recenters when returning from AI panel',
+    routeMapContent.includes('if (!isVisible || plannerControls) return;')
+      && controlsContent.includes("fittedScope.current = ''")
+      && controlsContent.includes('map.invalidateSize({ pan: false })'),
+    'PlannerMapControls owns camera fitting across pane transitions without competing resize pans',
   );
 });
 

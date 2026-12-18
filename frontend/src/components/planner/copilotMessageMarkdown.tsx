@@ -215,10 +215,15 @@ function renderInlineMarkdown(
   });
 }
 
-function humanizeCopilotLine(raw: string): string {
+export function humanizeCopilotLine(raw: string): string {
   return raw
-    .replace(/Đồ thị tri thức\s*\(KG\)\s*:\s*Đồ thị tri thức\s*:\s*IN_CATEGORY\s*[→>-]+\s*/gi, 'Danh mục: ')
-    .replace(/Đồ thị tri thức\s*\(KG\)\s*:\s*/gi, 'Gợi ý nổi bật: ')
+    .replace(/(?:\*{1,2})?Đồ thị tri thức\s*(?:\(KG\))?(?:\*{1,2})?\s*:\s*(?:\*{1,2})?\s*(?:Đồ thị tri thức\s*:\s*)?/gi, 'Gợi ý: ')
+    .replace(/\bIN_CATEGORY\s*[→>-]+\s*/gi, 'Danh mục: ')
+    .replace(/\bKnowledge Graph\b/gi, 'Thông tin địa điểm')
+    .replace(/\(KG\)/g, '(Thông tin địa điểm)')
+    .replace(/\bdriving\b/gi, 'ô tô')
+    .replace(/chống zig-zag/gi, 'nhờ tuyến đường ngắn hơn')
+    .replace(/\b(\d{1,3}(?:,\d{3})+)\s*(?:đ|₫)/g, (_, amount: string) => `${amount.replace(/,/g, '.')} ₫`)
     .replace(/\s*\((?:Category|Activity)\)/g, '')
     .replace(/\bnature\/culture\/food\b/gi, 'thiên nhiên, văn hóa, ẩm thực')
     .replace(/\bmotorcycle\b/gi, 'xe máy')
@@ -239,13 +244,13 @@ function renderTimePillAndInline(
   preferredCity?: string
 ) {
   const cleaned = humanizeCopilotLine(text);
-  const timeMatch = cleaned.match(/^\[(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})\]\s*(.*)$/);
+  const timeMatch = cleaned.match(/^(\*\*)?\[?(\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2})\]?\s*(.*)$/);
   if (timeMatch) {
-    const slot = timeMatch[1].replace('-', '–');
-    const rest = timeMatch[2];
+    const slot = timeMatch[2].replace(/\s*[-–]\s*/, '–');
+    const rest = timeMatch[1] ? `**${timeMatch[3]}` : timeMatch[3];
     return (
       <>
-        <span className="inline-flex items-center rounded-md bg-[#F5F5F7] px-1.5 py-0.5 text-[11px] font-semibold text-[#1D1D1F] tabular-nums mr-1.5 align-baseline ring-1 ring-black/[0.04]">
+        <span className="inline-block text-xs font-medium text-[#6E6E73] tabular-nums mr-2 align-baseline">
           {slot}
         </span>
         {renderInlineMarkdown(rest, entityLookup, onHoverPoi, onSelectPoi, preferredCity)}
@@ -277,7 +282,10 @@ export function FormattedCopilotMessage({
     ? normalizedText.replace(kgMatch[0], '\n').replace(/\n{3,}/g, '\n\n').trim()
     : normalizedText;
   const kgDetailsBlock = kgMatch ? kgMatch[0].trim() : null;
-  const lines = displayText.split('\n');
+  const detailLine = /^\s*(?:[-*+•]\s+)?\*{0,2}(?:Lý do|Đồ thị tri thức(?:\s*\(KG\))?)\s*\*{0,2}\s*:/i;
+  const allLines = displayText.split('\n');
+  const detailLines = allLines.filter((line) => detailLine.test(line));
+  const lines = allLines.filter((line) => !detailLine.test(line));
 
   return (
     <div className="space-y-1.5 text-[13px] leading-relaxed text-neutral-800">
@@ -302,7 +310,7 @@ export function FormattedCopilotMessage({
           const heading = humanizeCopilotLine(h4Match[1]).replace(/:\s*$/, '');
           return (
             <div key={idx} className="pt-2 pb-0.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-3 py-1 text-xs font-bold text-[#1D1D1F] ring-1 ring-black/[0.04]">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D1D1F] tabular-nums">
                 <Calendar size={12} className="text-[#047857] shrink-0" aria-hidden="true" />
                 <span>{heading}</span>
               </span>
@@ -409,13 +417,13 @@ export function FormattedCopilotMessage({
           </p>
         );
       })}
-      {kgDetailsBlock && (
+      {(kgDetailsBlock || detailLines.length > 0) && (
         <details className="mt-2 rounded-xl bg-[#F5F5F7]/85 px-3 py-2 text-xs text-[#6E6E73]">
           <summary className="cursor-pointer font-medium text-[#1D1D1F] select-none hover:text-emerald-800 transition-colors">
             Xem chi tiết lý do gợi ý
           </summary>
           <div className="mt-2 space-y-1 text-[12px] leading-relaxed text-[#525252]">
-            {kgDetailsBlock.split('\n').slice(1).map((item, i) => (
+            {[...(kgDetailsBlock?.split('\n').slice(1) || []), ...detailLines].map((item, i) => (
               <p key={i}>{renderTimePillAndInline(item.replace(/^[-*+]\s*/, ''), entityLookup, onHoverPoi, onSelectPoi, preferredCity)}</p>
             ))}
           </div>

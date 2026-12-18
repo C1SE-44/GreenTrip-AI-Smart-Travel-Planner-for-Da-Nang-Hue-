@@ -83,14 +83,14 @@ export const ECO_PACKING_ITEMS: EcoPackingItem[] = [
   },
   {
     id: 'compact-umbrella',
-    label: 'Ô / Dù gấp',
+    label: 'Ô gấp',
     hint: '',
     group: 'weather',
     season: 'rainy',
   },
   {
     id: 'waterproof-pouch',
-    label: 'Túi chống nước ĐT',
+    label: 'Túi chống nước điện thoại',
     hint: '',
     group: 'weather',
     season: 'rainy',

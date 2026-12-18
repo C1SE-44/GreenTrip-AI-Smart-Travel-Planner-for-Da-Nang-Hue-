@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { extractPreferenceIdsFromText, getPreferenceLabel } from './preferenceKeywords';
 
 export const TRIP_INTERESTS = [
   { id: 'beach', label: 'Biển' },
@@ -18,6 +19,7 @@ interface TripPreferencesModalProps {
   preferenceText: string;
   onToggleInterest: (interestId: string) => void;
   onChangePreferenceText: (value: string) => void;
+  onAutoSelectInterests?: (interestIds: string[]) => void;
   onClose: () => void;
   onSave: () => void;
   nested?: boolean;
@@ -28,10 +30,12 @@ export default function TripPreferencesModal({
   preferenceText,
   onToggleInterest,
   onChangePreferenceText,
+  onAutoSelectInterests,
   onClose,
   onSave,
   nested = false,
 }: TripPreferencesModalProps) {
+  const detectedInterestIds = extractPreferenceIdsFromText(preferenceText);
   return (
     <div
       className={`${nested ? 'absolute' : 'fixed'} inset-0 z-[610] flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs animate-fadeIn`}
@@ -86,10 +90,30 @@ export default function TripPreferencesModal({
         <textarea
           id="trip-preference-text"
           value={preferenceText}
-          onChange={(event) => onChangePreferenceText(event.target.value)}
-          placeholder="Ví dụ: Thích nơi yên tĩnh, ngắm bình minh, ăn món địa phương..."
+          onChange={(event) => {
+            const nextValue = event.target.value;
+            onChangePreferenceText(nextValue);
+            const matched = extractPreferenceIdsFromText(nextValue);
+            if (matched.length > 0 && onAutoSelectInterests) {
+              onAutoSelectInterests(matched);
+            }
+          }}
+          placeholder="Ví dụ: Cà phê yên tĩnh, ăn hải sản, đi chùa, tắm biển..."
           className="w-full min-h-[76px] resize-y rounded-[14px] border border-[#c8c8c8] px-3 py-2.5 text-[13px] leading-relaxed text-gray-900 placeholder:text-gray-500 focus:border-black focus:outline-none focus:ring-1 focus:ring-black transition-all"
         />
+        {detectedInterestIds.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] text-emerald-800">
+            <span className="font-medium">Đã khớp bộ lọc:</span>
+            {detectedInterestIds.map((id) => (
+              <span
+                key={id}
+                className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800 ring-1 ring-emerald-200"
+              >
+                {getPreferenceLabel(id)}
+              </span>
+            ))}
+          </div>
+        )}
         <div className="flex justify-end pt-5">
           <button
             type="button"

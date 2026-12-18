@@ -26,7 +26,7 @@ export default function AppSectionHeader({
     <div className={`flex flex-wrap items-center justify-between gap-3 ${className}`.trim()}>
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-emerald-700">
+          <p className="text-xs font-medium text-neutral-600">
             {eyebrow}
           </p>
         )}

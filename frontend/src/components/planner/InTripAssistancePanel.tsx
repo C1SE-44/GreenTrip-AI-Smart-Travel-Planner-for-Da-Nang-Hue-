@@ -5,7 +5,7 @@ import { actualStatusForStop, type ActualStopStatus, type TripActualProgress } f
 import { evaluateTripFeasibility } from '@/utils/tripFeasibility';
 import type { Poi } from '@/data/pois';
 import type { UserTrip } from '@/pages/ExplorePage';
-import { AlertTriangle, Check, Clock3, Leaf, LoaderCircle, MoveRight, RotateCcw, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock3, Leaf, LoaderCircle, MoveRight, RotateCcw, X } from 'lucide-react';
 import CommunityGreenReviewForm from './CommunityGreenReviewForm';
 
 const STATUS_LABEL: Record<ActualStopStatus, string> = {
@@ -286,7 +286,7 @@ export default function InTripAssistancePanel({tripId, trip, cataloguePois, itin
 
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-4">
         <button type="button" disabled={disabled || previewBusy || !canEndDayEarly} onClick={() => void startPreview('end_day_early')} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-neutral-900 px-4 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 disabled:opacity-50">
-          {previewBusy ? <LoaderCircle size={16} className="animate-spin" aria-label="Đang tính" /> : <Sparkles size={15} aria-hidden="true" />} Kết thúc ngày sớm và xem phương án
+          {previewBusy ? <LoaderCircle size={16} className="animate-spin" aria-label="Đang tính" /> : null} Kết thúc ngày sớm và xem phương án
         </button>
         {!canEndDayEarly && stops.some((stop) => stop.source !== 'assistant' && !['VISITED', 'SKIPPED'].includes(statusOf(stop))) && <p className="text-sm text-neutral-700">Điểm thêm từ Ý tưởng hoặc thủ công được giữ nguyên theo lịch đã xác nhận.</p>}
       </div>

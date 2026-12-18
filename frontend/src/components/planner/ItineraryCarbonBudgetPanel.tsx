@@ -89,10 +89,10 @@ export default function ItineraryCarbonBudgetPanel({
             className="text-xs font-bold text-[#1D1D1F]"
             title="Áp dụng cho các chặng chưa chọn phương tiện riêng. Thời gian, quãng đường và CO₂ là số liệu ước tính."
           >
-            Phương tiện ước tính
+            Phương tiện mặc định
           </span>
-          <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums" title={carbonEquiv || undefined}>
-            {hasMeasurableDistance ? `~${totalRoadKm.toFixed(1)} km · ${formatCarbonAmount(carbon.co2Grams)}` : 'Chưa đủ tọa độ'}
+          <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums" title={`Ước tính toàn chuyến theo phương tiện mặc định, mỗi khách${carbonEquiv ? ` · ${carbonEquiv}` : ''}`}>
+            {hasMeasurableDistance ? `~${totalRoadKm.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km · ${formatCarbonAmount(carbon.co2Grams)}/khách` : 'Chưa có quãng đường'}
           </span>
         </div>
         <div
@@ -116,13 +116,13 @@ export default function ItineraryCarbonBudgetPanel({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChangeTransportMode(mode.id)}
-                className={`inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
                   active
-                    ? 'bg-[#047857] text-white shadow-xs'
-                    : 'bg-[#F5F5F7] text-[#1D1D1F] hover:bg-neutral-200/80'
+                    ? 'bg-emerald-50/90 text-emerald-950 ring-1.5 ring-emerald-700/45 shadow-[0_1px_2px_rgba(4,120,87,0.08)]'
+                    : 'bg-white text-[#1D1D1F] ring-1 ring-black/[0.07] hover:bg-neutral-50 hover:ring-black/[0.14]'
                 }`}
               >
-                <ModeIcon size={13} aria-hidden="true" />
+                <ModeIcon size={14} className={active ? 'text-[#047857]' : 'text-[#6E6E73]'} aria-hidden="true" />
                 <span>{mode.label}</span>
               </button>
             );
@@ -131,12 +131,13 @@ export default function ItineraryCarbonBudgetPanel({
         {onOpenTransportCompare && (
           <button
             type="button"
+            data-guide="transport-compare"
             onClick={onOpenTransportCompare}
-            className="w-full flex items-center justify-between gap-2 rounded-xl bg-[#F5F5F7]/90 hover:bg-emerald-50/80 px-3 py-2.5 text-xs font-semibold text-[#1D1D1F] hover:text-[#047857] ring-1 ring-black/[0.04] hover:ring-emerald-700/20 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            className="w-full flex items-center justify-between gap-2 rounded-xl bg-[#F7F7F9] hover:bg-emerald-50/80 px-3 py-2.5 text-xs font-semibold text-[#1D1D1F] hover:text-[#047857] ring-1 ring-black/[0.05] hover:ring-emerald-700/20 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
           >
             <span className="inline-flex items-center gap-2">
               <Car size={13} className="text-[#047857]" aria-hidden="true" />
-              <span>So sánh &amp; chỉnh theo từng ngày</span>
+              <span>Chỉnh theo ngày</span>
             </span>
             <ChevronRight size={14} className="text-neutral-600" aria-hidden="true" />
           </button>

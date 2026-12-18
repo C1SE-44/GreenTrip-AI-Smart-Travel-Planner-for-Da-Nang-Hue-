@@ -70,9 +70,7 @@ export default function LandingPage() {
                 <br />Đi theo nhịp của bạn.
               </h1>
               <p>
-                Lên lịch trình, gom điểm gần nhau và khám phá bản địa.{' '}
-                <br className="mobile-only" />
-                Bắt đầu với một lịch tham khảo, rồi chỉnh theo ý bạn.
+                Lên lịch, khám phá bản địa và di chuyển xanh theo cách của bạn.
               </p>
 
               {/* Hero Search Pill (2 Tabs: Sample vs AI Chat) */}

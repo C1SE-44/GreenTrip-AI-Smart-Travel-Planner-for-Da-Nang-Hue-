@@ -804,6 +804,7 @@ def google_login(
 
         return GoogleLoginResponse(
             require_otp=False,
+            is_new_user=is_new_google_user,
             email=email,
             access_token=access_token,
             token_type="bearer",

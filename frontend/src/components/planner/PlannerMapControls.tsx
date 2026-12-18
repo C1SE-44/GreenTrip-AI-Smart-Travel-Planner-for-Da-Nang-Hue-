@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
-import { Crosshair, Layers, Minus, Plus, X } from 'lucide-react';
+import { Crosshair, Layers, LocateFixed, Minus, Plus, X } from 'lucide-react';
 import { plannerScopeNeedsFit } from './plannerMapScope';
 
 type MapStyle = 'street' | 'satellite';
@@ -76,12 +76,25 @@ export default function PlannerMapControls({ locations, baseTileUrl, onLocateUse
   }, []);
 
   useEffect(() => {
-    if (!isVisible) return;
+    if (!isVisible) {
+      fittedScope.current = '';
+      return;
+    }
     const timer = setTimeout(() => {
       if (requestedScope.current !== fittedScope.current) fit();
       else { map.invalidateSize({ pan: false }); reportCoverage(); }
     }, 0);
-    return () => clearTimeout(timer);
+    // The calendar/list transition may change Leaflet's pane offset after its initial fit.
+    // Recheck once the workspace transition has settled, without overriding later manual panning.
+    const settledTimer = setTimeout(() => {
+      const container = map.getContainer();
+      if (!container.isConnected || !container.clientWidth || !container.clientHeight) return;
+      map.invalidateSize({ pan: false });
+      const bounds = map.getBounds();
+      if (locationsRef.current.some((point) => !bounds.contains(point))) fit();
+      else reportCoverage();
+    }, 350);
+    return () => { clearTimeout(timer); clearTimeout(settledTimer); };
   }, [fit, coordinateKey, scopeKey, isVisible, map, reportCoverage]);
   useEffect(() => {
     const changed = previousSelection.current !== (selection?.id || null);
@@ -95,7 +108,10 @@ export default function PlannerMapControls({ locations, baseTileUrl, onLocateUse
       clearTimeout(timer);
       timer = setTimeout(() => {
         const node = map.getContainer();
-        if (!node.isConnected || !node.clientWidth || !node.clientHeight) return;
+        if (!node.isConnected || !node.clientWidth || !node.clientHeight) {
+          fittedSize.current = '';
+          return;
+        }
         const size = node.clientWidth + ':' + node.clientHeight;
         map.invalidateSize({ pan: false });
         if (plannerScopeNeedsFit(fittedScope.current, requestedScope.current, fittedSize.current, size)) fit();
@@ -156,6 +172,7 @@ export default function PlannerMapControls({ locations, baseTileUrl, onLocateUse
         {status || (tileError ? <>Nền bản đồ chưa tải đủ. <button type="button" onClick={() => { setTileError(false); map.eachLayer((layer) => { if (layer instanceof L.TileLayer) layer.redraw(); }); }}>Thử lại</button></> : fittedCoordinates.current !== coordinateKey ? 'Đang căn khung các địa điểm…' : 'Đang tải nền bản đồ…')}
       </div>, map.getContainer())}
     <button ref={trigger} type="button" className="planner-map-utility" aria-label="Tùy chọn bản đồ" title="Tùy chọn bản đồ" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((previous) => !previous)}><Layers size={18} aria-hidden="true" /></button>
+    {onLocateUser && <button type="button" className="planner-map-utility" aria-label="Vị trí của tôi" title="Định vị vị trí của tôi" onClick={onLocateUser}><LocateFixed size={18} aria-hidden="true" /></button>}
     <button type="button" className="planner-map-utility" aria-label="Căn vừa các địa điểm" title="Căn vừa các địa điểm đang xem" onClick={fit} disabled={!valid.length}><Crosshair size={18} aria-hidden="true" /></button>
     <button type="button" className="planner-map-utility" aria-label="Phóng to bản đồ" title="Phóng to" onClick={() => map.zoomIn()}><Plus size={18} aria-hidden="true" /></button>
     <button type="button" className="planner-map-utility" aria-label="Thu nhỏ bản đồ" title="Thu nhỏ" onClick={() => map.zoomOut()}><Minus size={18} aria-hidden="true" /></button>

@@ -39,16 +39,15 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
   const [uiScope, setUiScope] = useState(scopeKey);
   const close = useCallback(() => { requests.current.reset(); onClose(); }, [onClose]);
 
-  const loadCollections = useCallback(async () => {
+  const loadCollections = useCallback(async (background = false) => {
     const request = requests.current.start('load');
-    setLoading(true);
-    setError(null);
+    if (!background) { setLoading(true); setError(null); }
     try {
       const response = await getSavedCollections(poi.id, request.signal);
       if (!request.isCurrent()) return;
       setCollections(response.items ?? []);
     } catch {
-      if (request.isCurrent()) setError('Chưa tải được bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent() && !background) setError('Chưa tải được bộ sưu tập. Vui lòng thử lại.');
     } finally {
       if (request.isCurrent()) setLoading(false);
       request.finish();
@@ -83,6 +82,11 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
     mutation.current = request;
     setPendingCollectionId(collection.collection_id);
     setError(null); setMessage(null);
+    requests.current.cancel('load');
+    setCollections((current) => current.map((item) => item.collection_id === collection.collection_id ? {
+      ...item, contains_poi: !collection.contains_poi,
+      place_count: Math.max(0, item.place_count + (collection.contains_poi ? -1 : 1)),
+    } : item));
     try {
       let message = 'Đã lưu địa điểm vào bộ sưu tập.';
       if (collection.contains_poi) {
@@ -92,10 +96,13 @@ export default function SaveToCollectionModal({ poi, onClose, onChanged }: SaveT
         await addPlaceToCollection(collection.collection_id, poi.id, request.signal);
       }
       if (!request.isCurrent()) return;
-      await Promise.all([loadCollections(), onChanged()]);
-      if (request.isCurrent()) setMessage(message);
+      setMessage(message);
+      void Promise.allSettled([loadCollections(true), onChanged()]);
     } catch {
-      if (request.isCurrent()) setError('Không thể cập nhật bộ sưu tập. Vui lòng thử lại.');
+      if (request.isCurrent()) {
+        setCollections((current) => current.map((item) => item.collection_id === collection.collection_id ? collection : item));
+        setError('Không thể cập nhật bộ sưu tập. Vui lòng thử lại.');
+      }
     } finally {
       if (request.isCurrent()) setPendingCollectionId(null);
       request.finish();

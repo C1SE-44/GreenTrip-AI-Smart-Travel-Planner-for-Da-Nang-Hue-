@@ -888,7 +888,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
 
           {/* 0. Gợi ý nhanh cho bạn (Airbnb "Recommended for you" 4 square icon cards) */}
           <div className="border-b border-neutral-200 pb-6">
-            <h3 className="text-sm font-bold text-neutral-950 mb-3.5">Gợi ý nhanh cho bạn</h3>
+            <h3 className="text-sm font-bold text-neutral-950 mb-3.5">Lọc nhanh</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button
                 type="button"
@@ -903,7 +903,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                 <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${ecoCertifiedOnly ? 'bg-emerald-800 text-white' : 'bg-emerald-50 text-emerald-700'}`}>
                   <Leaf className="w-4 h-4" aria-hidden="true" />
                 </span>
-                <span className="text-xs font-semibold leading-tight">Chuẩn Xanh</span>
+                <span className="text-xs font-semibold leading-tight">Điểm xanh</span>
               </button>
 
               <button
@@ -919,7 +919,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                 <span className={`w-9 h-9 rounded-xl flex items-center justify-center ${localAuthenticOnly ? 'bg-emerald-800 text-white' : 'bg-neutral-100 text-neutral-800'}`}>
                   <Compass className="w-4 h-4" aria-hidden="true" />
                 </span>
-                <span className="text-xs font-semibold leading-tight">Bản địa ít đông</span>
+                <span className="text-xs font-semibold leading-tight">Ít đông</span>
               </button>
 
               <button
@@ -1138,7 +1138,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
 
           {/* 5. Thời gian hoạt động */}
           <div className="border-b border-neutral-200 pb-6">
-            <h3 className="text-sm font-bold text-neutral-950 mb-3">Khung giờ trải nghiệm</h3>
+            <h3 className="text-sm font-bold text-neutral-950 mb-3">Thời gian</h3>
             <div className="flex flex-wrap gap-2">
               <AppPillButton
                 variant="secondary"
@@ -1164,7 +1164,7 @@ export const ExploreFilterModal: React.FC<ExploreFilterModalProps> = ({
                 }}
                 className="min-h-[40px] px-4 py-2"
               >
-                Buổi tối &amp; Đêm
+                Buổi tối
               </AppPillButton>
               {activeTab === 'all' && (
                 <AppPillButton

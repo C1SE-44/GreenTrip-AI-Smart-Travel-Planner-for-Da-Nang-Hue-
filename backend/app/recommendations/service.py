@@ -237,7 +237,7 @@ def _rank_and_format(
 
     trip_data = request.trip_data
     interests = list(dict.fromkeys(
-        [*(trip_data.preferences if trip_data else []), *request.interests]
+        request.interests if request.interests else (trip_data.preferences if trip_data else [])
     ))
     candidates = poi_list
     if not candidates:

@@ -1,5 +1,31 @@
 import type { Poi } from '@/data/pois';
 
+const PREFERENCE_LABELS: Record<string, string> = {
+  beach: 'Biển',
+  nature: 'Thiên nhiên',
+  culture: 'Văn hóa – Lịch sử',
+  food: 'Ẩm thực',
+  coffee: 'Cà phê',
+  checkin: 'Check-in',
+  adventure: 'Phiêu lưu',
+  relaxation: 'Nghỉ dưỡng',
+  spiritual: 'Tâm linh',
+  local: 'Trải nghiệm địa phương',
+};
+
+const PREFERENCE_KEYWORDS: Record<string, string[]> = {
+  beach: ['bien', 'bai bien', 'bo bien', 'tam bien', 'my khe', 'lang co', 'hoang hon', 'binh minh', 'beach', 'sea', 'coastal'],
+  nature: ['thien nhien', 'canh quan', 'sinh thai', 'nui', 'thac', 'suoi', 'ho', 'rung', 'deo', 'son tra', 'ba na', 'bach ma', 'nature', 'eco'],
+  culture: ['van hoa', 'lich su', 'di san', 'di tich', 'bao tang', 'co do', 'kinh thanh', 'lang tam', 'hoi an', 'culture', 'heritage'],
+  food: ['am thuc', 'an uong', 'mon an', 'dac san', 'hai san', 'bun bo', 'mi quang', 'banh xeo', 'an vat', 'cho dem', 'quan an', 'food', 'seafood'],
+  coffee: ['ca phe', 'cafe', 'coffee', 'tiem tra', 'tra sua', 'matcha', 'roastery', 'quan nuoc'],
+  checkin: ['check in', 'checkin', 'chup anh', 'song ao', 'viewpoint', 'cau rong', 'cau vang', 'toan canh'],
+  adventure: ['phieu luu', 'kham pha', 'ngoai troi', 'leo nui', 'cheo sup', 'kayak', 'lan bien', 'trekking', 'hiking', 'adventure'],
+  relaxation: ['thu gian', 'nghi duong', 'yen tinh', 'yen binh', 'chill', 'spa', 'homestay', 'resort', 'nghi ngoi'],
+  spiritual: ['tam linh', 'chua', 'nha tho', 'den', 'mieu', 'linh ung', 'thien vien', 'hanh huong', 'spiritual'],
+  local: ['ban dia', 'dia phuong', 'lang nghe', 'cho han', 'cho dong ba', 'trai nghiem dia phuong', 'local'],
+};
+
 export interface TripRecommendationSignals {
   submittedSearches: string[];
   viewedPoiIds: string[];
@@ -195,21 +221,85 @@ function submittedQueryMatch(candidate: Poi, query: string): { score: number; re
   return { score: 0, reason: null };
 }
 
+function preferenceMatch(
+  candidate: Poi,
+  preferenceIds: string[],
+  preferencePhrases: string[],
+): { score: number; reasons: string[] } {
+  if (preferenceIds.length === 0 && preferencePhrases.length === 0) {
+    return { score: 0, reasons: [] };
+  }
+  const poiText = searchablePoiText(candidate);
+  let score = 0;
+  const matchedLabels: string[] = [];
+  const matchedPhrases: string[] = [];
+
+  for (const id of preferenceIds) {
+    const keywords = PREFERENCE_KEYWORDS[id] ?? [normalizeText(id)];
+    if (keywords.some((kw) => poiText.includes(kw))) {
+      score += 26;
+      matchedLabels.push(PREFERENCE_LABELS[id] ?? id);
+    }
+  }
+
+  for (const phrase of preferencePhrases) {
+    const normalizedPhrase = normalizeText(phrase);
+    if (!normalizedPhrase) continue;
+    if (poiText.includes(normalizedPhrase)) {
+      score += 24;
+      matchedPhrases.push(phrase);
+      continue;
+    }
+    const words = Array.from(new Set(normalizedPhrase.split(/\s+/).filter((w) => w.length >= 3)));
+    const hits = words.filter((w) => poiText.includes(w));
+    if (hits.length >= 2) {
+      score += Math.min(18, hits.length * 6);
+      matchedPhrases.push(phrase);
+    }
+  }
+
+  const reasons: string[] = [];
+  if (matchedLabels.length > 0) {
+    reasons.push(`Phù hợp sở thích: ${Array.from(new Set(matchedLabels)).slice(0, 2).join(', ')}.`);
+  } else if (matchedPhrases.length > 0) {
+    reasons.push(`Khớp mô tả sở thích: “${matchedPhrases[0]}”.`);
+  }
+  return { score, reasons };
+}
+
 export function rankTripRelatedPois(
   baselineCandidates: Poi[],
   allPois: Poi[],
   selectedPoiIds: Set<string>,
   viewedPoiIds: Set<string>,
   submittedSearches: string[],
+  tripPreferences: string[] = [],
+  tripPreferenceText = '',
 ): TripRelatedPoi[] {
   const baselinePosition = new Map(baselineCandidates.map((poi, index) => [poi.id, index]));
   const selectedPois = allPois.filter((poi) => selectedPoiIds.has(poi.id));
   const viewedPois = allPois.filter((poi) => viewedPoiIds.has(poi.id) && !selectedPoiIds.has(poi.id));
+  const normalizedPrefText = normalizeText(tripPreferenceText);
+  const extractedFromText = Object.entries(PREFERENCE_KEYWORDS)
+    .filter(([, kws]) => kws.some((kw) => normalizedPrefText.includes(kw)))
+    .map(([id]) => id);
+  const effectivePreferenceIds = Array.from(new Set([
+    ...tripPreferences,
+    ...extractedFromText,
+  ]));
+  const preferencePhrases = tripPreferenceText
+    .split(/[,;/\n]+|\s+(?:và|với|hoặc|cùng)\s+/i)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 2);
 
   return baselineCandidates
     .map((poi) => {
       let score = 0;
       const reasons: string[] = [];
+
+      const prefMatch = preferenceMatch(poi, effectivePreferenceIds, preferencePhrases);
+      score += prefMatch.score;
+      reasons.push(...prefMatch.reasons);
 
       for (const source of selectedPois) {
         const match = sharedExperienceScore(poi, source, 1);
@@ -237,6 +327,10 @@ export function rankTripRelatedPois(
     .slice(0, 6);
 }
 
-export function hasTripRecommendationSignals(signals: TripRecommendationSignals, selectedPoiCount: number): boolean {
-  return selectedPoiCount > 0 || signals.viewedPoiIds.length > 0 || signals.submittedSearches.length > 0;
+export function hasTripRecommendationSignals(
+  signals: TripRecommendationSignals,
+  selectedPoiCount: number,
+  preferenceCount = 0,
+): boolean {
+  return selectedPoiCount > 0 || preferenceCount > 0 || signals.viewedPoiIds.length > 0 || signals.submittedSearches.length > 0;
 }

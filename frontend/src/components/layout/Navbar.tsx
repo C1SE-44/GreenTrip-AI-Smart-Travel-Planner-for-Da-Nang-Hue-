@@ -1,20 +1,22 @@
 import { useState, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, Home, Compass, CalendarCheck, Heart, Sparkles, LogIn, LogOut } from 'lucide-react';
+import { Menu, X, Home, Compass, CalendarCheck, Heart, MessageCircle, LogIn, LogOut } from 'lucide-react';
 import Logo from '@/components/ui/Logo';
 import LoginModal from '@/components/auth/LoginModal';
 import OnboardingModal from '@/components/auth/OnboardingModal';
 import { clearAuthSession, getMe } from '@/services/auth';
 import { cancelGuestSaveIntent, readGuestSaveIntent } from '@/services/guestSaveIntent';
+import { loadGuestTrips } from '@/utils/accountTrips';
+import { markOnboardingCompleted, shouldLaunchOnboardingOnNewAccount } from '@/utils/onboardingProfile';
 import '@/styles/greentrip-tokens.css';
 import '@/styles/home-presentation.css';
 
 const navItems = [
   { to: '/home', label: 'Trang chủ', icon: Home },
-  { to: '/explore', label: 'Khám Phá', icon: Compass },
-  { to: '/chat', label: 'Trợ Lý AI', icon: Sparkles },
-  { to: '/planner', label: 'Lịch Trình', icon: CalendarCheck },
-  { to: '/saved', label: 'Đã Lưu', icon: Heart },
+  { to: '/explore', label: 'Khám phá', icon: Compass },
+  { to: '/chat', label: 'Trợ lý AI', icon: MessageCircle },
+  { to: '/planner', label: 'Lịch trình', icon: CalendarCheck },
+  { to: '/saved', label: 'Đã lưu', icon: Heart },
 ];
 
 export default function Navbar() {
@@ -129,13 +131,23 @@ export default function Navbar() {
 
   const handleRegisterSuccess = () => {
     setAuthModal((prev) => ({ ...prev, isOpen: false }));
-    localStorage.setItem('greentrip_onboarding_completed', 'true');
-    navigate(getReturnTo());
+    const returnTo = getReturnTo();
+    const shouldOnboard = shouldLaunchOnboardingOnNewAccount({
+      pathname: returnTo === '/explore' ? location.pathname : returnTo,
+      hasGuestTrips: loadGuestTrips(localStorage).length > 0,
+      hasGuestSaveIntent: Boolean(readGuestSaveIntent()),
+    });
+    if (shouldOnboard) {
+      setIsOnboardingOpen(true);
+      return;
+    }
+    markOnboardingCompleted();
+    navigate(returnTo);
   };
 
   const handleCloseOnboarding = () => {
     setIsOnboardingOpen(false);
-    localStorage.setItem('greentrip_onboarding_completed', 'true');
+    markOnboardingCompleted();
     if (location.pathname === '/onboarding' || location.pathname === '/register' || location.pathname === '/login') {
       navigate(getReturnTo());
     }
@@ -274,6 +286,11 @@ export default function Navbar() {
       <OnboardingModal
         isOpen={isOnboardingOpen}
         onClose={handleCloseOnboarding}
+        onStartTripFromOnboarding={(prompt) => {
+          setIsOnboardingOpen(false);
+          markOnboardingCompleted();
+          navigate(`/explore?onboardingPrompt=${encodeURIComponent(prompt)}`);
+        }}
       />
     </>
   );

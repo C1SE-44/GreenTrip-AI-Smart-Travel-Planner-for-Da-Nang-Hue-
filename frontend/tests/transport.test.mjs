@@ -166,7 +166,7 @@ test('panel distinguishes loading, empty and API error and requires explicit Wor
   assert.ok(panel.includes('Đang tải chặng di chuyển'));
   assert.ok(panel.includes('Chưa có chặng đủ hai điểm để tính'));
   assert.ok(panel.includes('Chưa tải được lựa chọn di chuyển'));
-  assert.ok(panel.includes('Xác nhận & lưu phương tiện'));
+  assert.ok(panel.includes('Lưu phương tiện'));
   assert.ok(panel.includes('saveTripWorkspace({ ...trip, transportPlan, workspaceRevision }, { transportOnly: true })'));
   assert.ok(panel.includes('loadTripWorkspace(trip.id, controller.signal)'));
   assert.ok(panel.includes('previewTransport(JSON.parse(requestKey)'));

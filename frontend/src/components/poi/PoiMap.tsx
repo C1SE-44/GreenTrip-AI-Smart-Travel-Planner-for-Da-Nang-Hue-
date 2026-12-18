@@ -686,6 +686,7 @@ function MapControlsLayer({
 
   const [locationError, setLocationError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [userPosition, setUserPosition] = useState<[number, number] | null>(null);
   const locationRequest = useRef({ id: 0, pending: false });
   const locationTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -720,6 +721,7 @@ function MapControlsLayer({
               || Math.abs(coords.latitude) > 90 || Math.abs(coords.longitude) > 180) {
             setLocationError('Vị trí nhận được không hợp lệ.'); return;
           }
+          setUserPosition([coords.latitude, coords.longitude]);
           map.flyTo([coords.latitude, coords.longitude], 15, { duration: 0.8 });
         }),
         (error) => settle(() => setLocationError(error.code === 1
@@ -771,6 +773,19 @@ function MapControlsLayer({
         </>
       )}
 
+      {userPosition && (
+        <Marker
+          position={userPosition}
+          title="Vị trí của bạn"
+          zIndexOffset={1500}
+          icon={L.divIcon({
+            className: 'gt-user-location-pin',
+            html: '<span style="position:relative;display:flex;align-items:center;justify-content:center;width:22px;height:22px;"><span style="position:absolute;inset:0;border-radius:9999px;background:rgba(16,185,129,0.28);"></span><span style="width:12px;height:12px;border-radius:9999px;background:#047857;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span></span>',
+            iconSize: [22, 22],
+            iconAnchor: [11, 11],
+          })}
+        />
+      )}
       {plannerControls ? <PlannerMapControls locations={locations} baseTileUrl={POINT_TILE_URL} onLocateUser={locateUser} scopeKey={plannerScopeKey} isVisible={isVisible} selection={selection} /> : <>
       {/* 2. Right Toolbar Layer - cách mép phải +15% khi ẩn top controls */}
       <div className={`absolute ${hideTopControls ? 'right-6' : 'right-4'} bottom-8 flex flex-col space-y-2 z-[1000]`}>

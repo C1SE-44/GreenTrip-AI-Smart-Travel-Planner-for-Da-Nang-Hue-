@@ -193,6 +193,7 @@ class GoogleLoginRequest(BaseModel):
 
 class GoogleLoginResponse(BaseModel):
     require_otp: bool = False
+    is_new_user: bool = False
     email: str
     otp_session_token: str | None = None
     access_token: str | None = None

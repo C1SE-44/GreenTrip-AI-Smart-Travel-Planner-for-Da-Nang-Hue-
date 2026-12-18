@@ -13,7 +13,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Star,
   Trash2,
   X,
@@ -102,6 +101,7 @@ function CollectionCoverCollage({
           src={validImages[0]}
           alt=""
           fallbackSeed={`${collectionId}-0`}
+          fallbackMode="neutral"
           className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
         />
       </span>
@@ -117,6 +117,7 @@ function CollectionCoverCollage({
             src={src}
             alt=""
             fallbackSeed={`${collectionId}-${index}`}
+            fallbackMode="neutral"
             className="h-full min-h-0 w-full object-cover"
           />
         ))}
@@ -136,6 +137,7 @@ function CollectionCoverCollage({
               src={src}
               alt=""
               fallbackSeed={`${collectionId}-${index}`}
+              fallbackMode="neutral"
               className="h-full w-full object-cover"
             />
           </span>
@@ -152,6 +154,7 @@ function CollectionCoverCollage({
           src={src}
           alt=""
           fallbackSeed={`${collectionId}-${index}`}
+          fallbackMode="neutral"
           className="h-full min-h-0 w-full object-cover"
         />
       ))}
@@ -272,6 +275,7 @@ export default function SavedPlacesView({
   const [modalCategory, setModalCategory] = useState<string>('for-you');
   const [showAddPlaceDialog, setShowAddPlaceDialog] = useState(false);
   const [addingPlaceId, setAddingPlaceId] = useState<string | null>(null);
+  const [removingPlaceId, setRemovingPlaceId] = useState<string | null>(null);
   const [directoryPois, setDirectoryPois] = useState<Poi[]>([]);
   const [directoryLoading, setDirectoryLoading] = useState(false);
   const [directoryError, setDirectoryError] = useState<string | null>(null);
@@ -295,6 +299,7 @@ export default function SavedPlacesView({
   const naming = useRef<ReturnType<typeof requests.current.start> | null>(null);
   const deleting = useRef<ReturnType<typeof requests.current.start> | null>(null);
   const [collectionScope, setCollectionScope] = useState('');
+  const collectionScopeRef = useRef('');
   const currentCollectionScope = JSON.stringify([getSavedAccessToken(), selectedCollectionId]);
 
   useEffect(() => {
@@ -303,10 +308,11 @@ export default function SavedPlacesView({
     const onAuthChange = () => {
       accountToken = getSavedAccessToken();
       scope.reset();
+      collectionScopeRef.current = '';
       setSelectedCollectionId(null); setCollectionPlaces([]); setSelectedPoiId(null);
       setFullDetailPoi(null); setHoveredPoiId(null); setDialog(null); setDeleteConfirm(null);
       setShowAddPlaceDialog(false); setDirectoryPois([]); setDirectoryLoading(false);
-      setAddingPlaceId(null); setDialogSaving(false); setCollectionLoading(false);
+      setAddingPlaceId(null); setRemovingPlaceId(null); setDialogSaving(false); setCollectionLoading(false);
       setCollectionError(null); setDialogError(null); setDeleteError(null);
     };
     const onStorage = () => { if (getSavedAccessToken() !== accountToken) onAuthChange(); };
@@ -321,23 +327,27 @@ export default function SavedPlacesView({
 
   useEffect(() => { requests.current.cancel('dialog'); setDialogSaving(false); }, [dialog]);
   useEffect(() => { requests.current.cancel('dialog'); setDialogSaving(false); }, [deleteConfirm]);
-  useEffect(() => { requests.current.cancel('membership'); setAddingPlaceId(null); }, [selectedCollectionId]);
+  useEffect(() => { requests.current.cancel('membership'); setAddingPlaceId(null); setRemovingPlaceId(null); }, [selectedCollectionId]);
 
   const selectedCollection =
     collections.find((collection) => collection.collection_id === selectedCollectionId) ?? null;
 
   useEffect(() => {
     const id = selectedCollectionId;
-    setCollectionPlaces([]); setCollectionError(null);
-    if (!id) { setCollectionLoading(false); setMobileMapOpen(false); return; }
+    const scopeKey = JSON.stringify([getSavedAccessToken(), id]);
+    const sameScope = collectionScopeRef.current === scopeKey;
+    if (!sameScope) setCollectionPlaces([]);
+    setCollectionError(null);
+    if (!id) { collectionScopeRef.current = ''; setCollectionLoading(false); setMobileMapOpen(false); return; }
     const scope = requests.current;
     const request = scope.start('collection-load', () => selectedRef.current === id);
-    setCollectionLoading(true);
+    if (!sameScope) setCollectionLoading(true);
     getCollectionPlaces(id, request.signal)
       .then((response) => {
         if (!request.isCurrent()) return;
         setCollectionPlaces(response.items ?? []);
-        setCollectionScope(JSON.stringify([getSavedAccessToken(), id]));
+        collectionScopeRef.current = scopeKey;
+        setCollectionScope(scopeKey);
       })
       .catch(() => { if (request.isCurrent()) setCollectionError('Chưa tải được địa điểm trong bộ sưu tập.'); })
       .finally(() => { if (request.isCurrent()) setCollectionLoading(false); request.finish(); });
@@ -346,8 +356,8 @@ export default function SavedPlacesView({
 
   const normalizedPlaces = useMemo(() => normalizeSavedPlaces(places), [places]);
   const normalizedCollectionPlaces = useMemo(
-    () => normalizeSavedPlaces(collectionScope === currentCollectionScope ? collectionPlaces : []),
-    [collectionPlaces, collectionScope, currentCollectionScope],
+    () => normalizeSavedPlaces(collectionScope === currentCollectionScope ? collectionPlaces.filter((item) => String(item.id) !== removingPlaceId) : []),
+    [collectionPlaces, collectionScope, currentCollectionScope, removingPlaceId],
   );
   const collectionMapPlaces = useMemo(
     () => normalizedCollectionPlaces.filter(hasValidCoordinates),
@@ -525,15 +535,32 @@ export default function SavedPlacesView({
     const id = selectedCollectionId;
     const request = requests.current.start('membership', () => selectedRef.current === id);
     membership.current = request;
+    const index = collectionPlaces.findIndex((item) => String(item.id) === poiId);
+    const removed = collectionPlaces[index];
+    requests.current.cancel('collection-load');
+    setCollectionLoading(false);
+    setRemovingPlaceId(poiId);
     setCollectionError(null);
+    setCollectionPlaces((current) => current.filter((item) => String(item.id) !== poiId));
     try {
       await removePlaceFromCollection(id, poiId, request.signal);
       if (!request.isCurrent()) return;
-      await refresh();
-      if (request.isCurrent()) setCollectionReloadKey((value) => value + 1);
+      requests.current.cancel('collection-load');
+      setCollectionPlaces((current) => current.filter((item) => String(item.id) !== poiId));
+      void refresh({ silent: true });
     } catch {
-      if (request.isCurrent()) setCollectionError('Không thể bỏ địa điểm khỏi bộ sưu tập. Vui lòng thử lại.');
-    } finally { request.finish(); }
+      if (!request.isCurrent()) return;
+      if (removed) setCollectionPlaces((current) => {
+        if (current.some((item) => String(item.id) === poiId)) return current;
+        const restored = [...current];
+        restored.splice(index, 0, removed);
+        return restored;
+      });
+      setCollectionError('Không thể bỏ địa điểm khỏi bộ sưu tập. Vui lòng thử lại.');
+    } finally {
+      if (request.isCurrent()) setRemovingPlaceId(null);
+      request.finish();
+    }
   };
 
   const addSavedPlaceToCollection = async (poiId: string) => {
@@ -668,7 +695,7 @@ export default function SavedPlacesView({
                     title="Tự động xếp lịch theo cụm đúng các địa điểm trong bộ sưu tập này"
                     className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-emerald-800 hover:bg-emerald-900 px-4 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-45 shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
                   >
-                    <Sparkles size={14} aria-hidden="true" />
+
                     <span>Xếp lịch từ bộ sưu tập</span>
                   </button>
                 )}
@@ -747,7 +774,6 @@ export default function SavedPlacesView({
           /* ─── AIRBNB WISHLISTS TOP HEADER ─── */
           <header className="mb-6 space-y-5">
             <AppSectionHeader as="h1" title="Đã lưu"
-              subtitle={`${places.length} địa điểm yêu thích · ${collections.length} bộ sưu tập`}
               actions={<AppPillButton variant="primary" onClick={openCreateDialog} icon={<Plus size={16} />}>Tạo bộ sưu tập</AppPillButton>}
             />
 
@@ -830,7 +856,8 @@ export default function SavedPlacesView({
 
         {/* ─── BODY STATES (Loading / Error / Collection Detail / Collections Grid / All Places) ─── */}
         <div className={isCollectionDetail ? 'px-4 sm:px-7 py-5 pb-28 lg:pb-12' : ''}>
-          {loading ? (
+          {isCollectionDetail && collectionError && normalizedCollectionPlaces.length > 0 && <p role="alert" className="mb-3 rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800">{collectionError}</p>}
+          {loading && !isCollectionDetail ? (
             <div
               className="gt-saved-collections grid"
               aria-label="Đang tải nội dung đã lưu"
@@ -840,7 +867,7 @@ export default function SavedPlacesView({
                 <PoiCardSkeleton key={index} />
               ))}
             </div>
-          ) : error ? (
+          ) : error && !isCollectionDetail ? (
             <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-8 text-center" role="alert">
               <p className="text-base font-bold text-rose-950">Chưa tải được nội dung đã lưu</p>
               <p className="mt-1 text-sm text-rose-900">{error}</p>
@@ -863,7 +890,7 @@ export default function SavedPlacesView({
                   <PoiCardSkeleton key={index} />
                 ))}
               </div>
-            ) : collectionError ? (
+            ) : collectionError && normalizedCollectionPlaces.length === 0 ? (
               <div className="rounded-2xl border border-rose-200 bg-rose-50/70 px-5 py-6 text-center" role="alert">
                 <p className="text-sm font-medium text-rose-950">{collectionError}</p>
                 <button
@@ -921,7 +948,7 @@ export default function SavedPlacesView({
                         index={index}
                         active={isSelected || isHovered}
                         favorite={savedIds.has(poi.id)}
-                        favoritePending={pendingIds.has(poi.id)}
+                        favoritePending={pendingIds.has(poi.id) || Boolean(removingPlaceId || addingPlaceId)}
                         isAdded={addedTrips?.has(poi.id)}
                         onClick={() => {
                           setSelectedPoiId(poi.id);
@@ -938,6 +965,7 @@ export default function SavedPlacesView({
                       <div className="gt-saved-card-actions mt-2 flex items-center justify-end">
                         <button
                           type="button"
+                          disabled={Boolean(removingPlaceId || addingPlaceId)}
                           onClick={(e) => {
                             e.stopPropagation();
                             void removeFromCollection(poi.id);
@@ -996,7 +1024,7 @@ export default function SavedPlacesView({
                       {collection.name}
                     </span>
                     <span className="mt-0.5 block text-xs font-medium text-neutral-600">
-                      {collection.place_count} địa điểm đã lưu
+                      {collection.place_count} địa điểm
                       {collection.is_default ? ' · Mặc định' : ''}
                     </span>
                   </button>
@@ -1039,9 +1067,9 @@ export default function SavedPlacesView({
             )
           ) : (
             <>
-              <p className="mb-4 text-xs font-semibold text-neutral-600" aria-live="polite">
-                Hiển thị {filteredPlaces.length} / {places.length} địa điểm đã lưu
-              </p>
+              {filteredPlaces.length !== places.length && <p className="mb-4 text-xs font-semibold text-neutral-600" aria-live="polite">
+                {filteredPlaces.length} địa điểm
+              </p>}
               <div className="gt-saved-pois grid">
                 {filteredPlaces.map((poi, index) => (
                   <ExplorePoiCard
@@ -1288,7 +1316,7 @@ export default function SavedPlacesView({
                 ) : (
                   modalFilteredPois.map((poi) => {
                     const isAdded = collectionPoiIds.has(poi.id);
-                    const isBusy = addingPlaceId === poi.id;
+                    const isBusy = addingPlaceId === poi.id || removingPlaceId === poi.id;
                     const ratingVal = (
                       typeof poi.rating === 'number' ? poi.rating : Number(poi.rating || 4.5)
                     ).toFixed(1);
@@ -1313,7 +1341,7 @@ export default function SavedPlacesView({
                           )}
                           <button
                             type="button"
-                            disabled={isBusy}
+                            disabled={Boolean(addingPlaceId || removingPlaceId)}
                             onClick={() => {
                               if (isAdded) {
                                 void removeFromCollection(poi.id);

@@ -479,9 +479,9 @@ Nếu không phải hóa đơn/vé đặt chỗ, đặt `receipt_info = null`. C
                 "responseMimeType": "application/json",
             },
         }
-        candidate_models = [settings.GEMINI_MODEL, settings.GEMINI_MODEL]
-        for fallback_model in ("gemini-3.5-flash", "gemini-2.5-flash"):
-            if fallback_model not in candidate_models:
+        candidate_models = [settings.GEMINI_MODEL]
+        for fallback_model in ("gemini-3.6-flash", "gemini-3.5-flash-lite"):
+            if fallback_model and fallback_model not in candidate_models:
                 candidate_models.append(fallback_model)
 
         resp: httpx.Response | None = None
@@ -490,13 +490,16 @@ Nếu không phải hóa đơn/vé đặt chỗ, đặt `receipt_info = null`. C
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{model_name}:generateContent?key={settings.GEMINI_API_KEY}"
             )
-            resp = safe_post(url, json=req_payload, timeout=16.0)
+            try:
+                resp = safe_post(url, json=req_payload, timeout=8.0)
+            except httpx.TimeoutException:
+                logger.warning("Gemini model %s timed out, trying next fallback...", model_name)
+                continue
             if resp.status_code == 200:
                 break
-            if resp.status_code in (404, 429, 503):
+            if resp.status_code in (404, 429, 500, 502, 503, 504):
                 logger.warning("Gemini model %s returned HTTP %s, retrying...", model_name, resp.status_code)
                 if idx < len(candidate_models) - 1:
-                    time.sleep(0.9 if resp.status_code in (429, 503) else 0.2)
                     continue
             break
 

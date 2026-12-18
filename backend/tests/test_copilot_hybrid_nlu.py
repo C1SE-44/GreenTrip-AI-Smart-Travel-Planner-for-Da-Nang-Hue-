@@ -248,3 +248,68 @@ def test_hybrid_nlu_sanitizes_unknown_gemini_constraint_tags(monkeypatch: pytest
     assert "bad_tag" not in constraints
     assert meta["source"] == "gemini"
     assert meta["mutation_action"] == "none"
+
+
+def test_gemini_fallback_chain_38_to_36_to_35_lite_on_overload_and_timeout() -> None:
+    from app.trips.gemini_fallback import post_gemini_with_fallback
+
+    called_models: list[str] = []
+
+    def fake_post(url: str, **kwargs: object) -> MagicMock:
+        model = url.split("/models/")[1].split(":generateContent")[0]
+        called_models.append(model)
+        if model == "gemini-3.8-flash":
+            return _mock_gemini_response("{}", status_code=503)
+        if model == "gemini-3.6-flash":
+            raise httpx.ReadTimeout("timed out")
+        return _mock_gemini_response("ok", status_code=200)
+
+    resp = post_gemini_with_fallback(
+        primary_model="gemini-3.8-flash",
+        api_key="test-key",
+        payload={"contents": []},
+        timeout=5.0,
+        post_fn=fake_post,
+    )
+
+    assert resp is not None and resp.status_code == 200
+    assert called_models == ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+
+
+def test_hybrid_nlu_falls_back_through_38_36_35_lite_and_succeeds(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-3.8-flash")
+    get_settings.cache_clear()
+
+    nlu_json = json.dumps(
+        {
+            "intent_category": "POI_RECOMMENDATION",
+            "sub_intent": "cafe_culture",
+            "target_city": "Đà Nẵng",
+            "constraints": ["quiet_vibe"],
+            "confidence": 0.92,
+        }
+    )
+    called_models: list[str] = []
+
+    def fake_post(url: str, **kwargs: object) -> MagicMock:
+        model = url.split("/models/")[1].split(":generateContent")[0]
+        called_models.append(model)
+        if model == "gemini-3.8-flash":
+            return _mock_gemini_response("{}", status_code=503)
+        if model == "gemini-3.6-flash":
+            raise httpx.ReadTimeout("timed out")
+        return _mock_gemini_response(nlu_json, status_code=200)
+
+    ctx = TripContextPayload(destination="Đà Nẵng", days_count=3, current_day=1)
+    with patch("app.trips.copilot_hybrid_nlu.httpx.post", side_effect=fake_post):
+        category, intent, _, constraints, _, meta = classify_copilot_request_hybrid(
+            "Tìm quán yên tĩnh ngồi đọc sách ở Đà Nẵng giúp mình",
+            ctx,
+        )
+
+    assert called_models == ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+    assert category == "POI_RECOMMENDATION"
+    assert intent == "cafe_culture"
+    assert "quiet_vibe" in constraints
+    assert meta["source"] == "gemini"

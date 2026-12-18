@@ -151,7 +151,10 @@ export default function GreenGuideTour({ steps, onDismiss, onShowTips }: Props) 
       activeObserver?.disconnect();
       window.removeEventListener('resize', scheduleMeasure);
       window.removeEventListener('scroll', scheduleMeasure, true);
-      runCurrentExit();
+      if (exitedStepRef.current !== step) {
+        exitedStepRef.current = step;
+        step.afterExit?.();
+      }
     };
   }, [step]);
 

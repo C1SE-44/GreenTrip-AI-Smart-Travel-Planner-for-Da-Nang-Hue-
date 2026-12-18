@@ -492,3 +492,37 @@ test('ISSUE-02 regression: Calendar shares itinerary hydration source of truth a
     'TripCalendarView excludes rest breaks and stops without finite coordinates from map markers',
   );
 });
+
+test('Planner QA fixes: Ideas scheduling with <2×days stops, startDate-only edits, and transport mode persistence', () => {
+  const viewContent = fs.readFileSync(tripItineraryViewPath, 'utf8');
+
+  const ideasPacingStart = viewContent.indexOf('const ideasPacingReason = (level: Pacing) => {');
+  const ideasPacingEnd = viewContent.indexOf('const customizationReason = (level: Pacing) => {', ideasPacingStart);
+  assert.ok(ideasPacingStart >= 0 && ideasPacingEnd > ideasPacingStart, 'Must locate ideasPacingReason block');
+  const ideasPacingBlock = viewContent.slice(ideasPacingStart, ideasPacingEnd);
+  assert.ok(
+    !ideasPacingBlock.includes('pacingUnavailableReason('),
+    'ideasPacingReason must not block scheduling Ideas when count < 2×days',
+  );
+  assert.ok(
+    viewContent.includes('onClick={() => openIdeasScheduler(pacingLevel, true)}'),
+    'Xếp vào lịch button must auto-select an available pacing tier when the current tier is unavailable',
+  );
+
+  const commitStart = viewContent.indexOf('const commitTripMetadata = async');
+  const commitEnd = viewContent.indexOf('if (hasPlannedStops && scheduleInputsChanged)', commitStart);
+  assert.ok(commitStart >= 0 && commitEnd > commitStart, 'Must locate commitTripMetadata scheduleInputsChanged');
+  const scheduleChangeBlock = viewContent.slice(commitStart, commitEnd);
+  assert.ok(
+    !scheduleChangeBlock.includes('nextTrip.startDate !== trip.startDate'),
+    'Changing only startDate must not force schedule preview regeneration or scramble existing stops',
+  );
+
+  assert.ok(
+    viewContent.includes("const TRIP_TRANSPORT_MODE_PREFIX = 'greentrip_trip_transport_mode_'")
+      && viewContent.includes('readStoredTransportMode(trip.id, trip.byCar)')
+      && viewContent.includes('writeStoredTransportMode(trip.id, mode)')
+      && viewContent.includes('onChangeTransportMode={handleSelectTransportMode}'),
+    'Trip transport mode selection must persist per trip across page reloads',
+  );
+});

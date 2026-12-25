@@ -19,7 +19,6 @@ import {
   Phone,
   Plus,
   Search,
-  Share2,
   Star,
   Ticket,
   Timer,
@@ -39,7 +38,6 @@ import ExplanationModal from '@/components/poi/ExplanationModal';
 import PoiMap from '@/components/poi/PoiMap';
 import { AppModalShell, AppPillButton, AppSegmentedTrack } from '@/components/ui';
 import PoiImage from '@/components/ui/PoiImage';
-import FavoriteHeartButton from '@/components/ui/FavoriteHeartButton';
 
 interface PoiDetailSectionProps {
   poi: Poi;
@@ -110,7 +108,6 @@ export default function PoiDetailSection({
   const [localAddedToTrip, setLocalAddedToTrip] = useState(false);
   const isAdded = isAddedToTrip !== undefined ? isAddedToTrip : localAddedToTrip;
 
-  const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [isMobileView, setIsMobileView] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : false,
@@ -405,12 +402,6 @@ export default function PoiDetailSection({
     };
   }, [plannerEvidenceMode, poi.name, poi.category, poi.city, isCafe]);
 
-  const handleShare = () => {
-    navigator.clipboard?.writeText(window.location.href);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
-  };
-
   const handleCopyPhone = (phone: string) => {
     navigator.clipboard?.writeText(phone);
     setCopiedPhone(true);
@@ -485,40 +476,23 @@ export default function PoiDetailSection({
             </AppPillButton>
           )}
           <AppPillButton
-            variant="ghost"
+            variant={isFavorite ? 'secondary' : 'ghost'}
             size="md"
-            aria-label={copiedLink ? 'Đã sao chép liên kết' : 'Chia sẻ địa điểm'}
-            onClick={handleShare}
-            title={copiedLink ? 'Đã sao chép liên kết!' : 'Chia sẻ'}
-            icon={<Share2 className="w-4 h-4 shrink-0" aria-hidden="true" />}
-            className="h-9 min-h-0 px-3"
-          >
-            <span className="hidden sm:inline underline underline-offset-2">
-              {copiedLink ? 'Đã chép link' : 'Chia sẻ'}
-            </span>
-          </AppPillButton>
-
-          <FavoriteHeartButton
-            active={isFavorite}
-            pending={isFavoritePending}
-            variant="pill"
-            label={isFavorite ? 'Đã lưu' : 'Lưu'}
-            ariaLabel={isFavorite ? `Bỏ lưu ${poi.name}` : `Lưu ${poi.name}`}
+            aria-label={isFavorite ? `Bỏ lưu ${poi.name}` : `Lưu ${poi.name}`}
+            aria-pressed={isFavorite}
+            aria-busy={isFavoritePending}
+            disabled={isFavoritePending}
             title={isFavorite ? 'Đã lưu yêu thích' : 'Lưu yêu thích'}
             onClick={() => onToggleFavorite(poi.id, poi)}
-          />
-
-          <AppPillButton
-            variant="secondary"
-            size="md"
-            aria-label="Xem vị trí bản đồ"
-            onClick={onViewOnMap || onClose}
-            disabled={!hasDetailCoordinates}
-            title={hasDetailCoordinates ? 'Xem vị trí bản đồ' : 'Chưa có tọa độ chính xác'}
-            icon={<MapPin className="w-4 h-4" aria-hidden="true" />}
-            className="w-9 h-9 min-h-0 px-0"
+            icon={
+              <Heart
+                className={`w-4 h-4 shrink-0 ${isFavorite ? 'fill-neutral-900 text-neutral-900' : ''}`}
+                aria-hidden="true"
+              />
+            }
+            className="h-9 min-h-0 px-3 no-underline"
           >
-            <span className="sr-only">Xem vị trí bản đồ</span>
+            <span className="hidden sm:inline">{isFavorite ? 'Đã lưu' : 'Lưu'}</span>
           </AppPillButton>
 
           <AppPillButton
@@ -1516,23 +1490,16 @@ export default function PoiDetailSection({
               </span>
               <div className="flex items-center gap-2">
                 <AppPillButton
-                  variant="ghost"
-                  onClick={handleShare}
-                  icon={<Share2 className="w-4 h-4" aria-hidden="true" />}
-                  className="min-h-[40px]"
-                >
-                  <span className="hidden sm:inline">{copiedLink ? 'Đã chép' : 'Chia sẻ'}</span>
-                </AppPillButton>
-                <AppPillButton
-                  variant="ghost"
+                  variant={isFavorite ? 'secondary' : 'ghost'}
                   onClick={() => onToggleFavorite(poi.id, poi)}
+                  disabled={isFavoritePending}
                   icon={
                     <Heart
-                      className={`w-4 h-4 ${isFavorite ? 'fill-rose-600 text-rose-600' : ''}`}
+                      className={`w-4 h-4 ${isFavorite ? 'fill-neutral-900 text-neutral-900' : ''}`}
                       aria-hidden="true"
                     />
                   }
-                  className="min-h-[40px]"
+                  className="min-h-[40px] no-underline"
                 >
                   <span className="hidden sm:inline">{isFavorite ? 'Đã lưu' : 'Lưu'}</span>
                 </AppPillButton>
